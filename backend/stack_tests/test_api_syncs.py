@@ -86,6 +86,23 @@ def test_a_sync_is_saved_queued_and_answered_with_its_row(
     assert latest == data
 
 
+def test_when_the_queue_takes_no_job_the_row_is_failed_and_the_answer_is_a_503(
+    api: ApiProcess, redis_client: Redis, person_a: Person
+) -> None:
+    link(api, person_a, "lichess", "some_player")
+    redis_client.set("rq:queue:sync", "not a list")
+    try:
+        response = begin(api, person_a, "lichess")
+    finally:
+        redis_client.delete("rq:queue:sync")
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "service_unavailable"
+    latest = call(api, "GET", f"{SYNCS}/latest", person_a.token).json()["data"]
+    assert (latest["status"], latest["error_code"]) == ("failed", "queue_unavailable")
+    assert begin(api, person_a, "lichess").status_code == 202
+
+
 def test_a_site_without_a_linked_account_is_refused_and_leaves_nothing(
     api: ApiProcess, admin_engine: Engine, person_a: Person
 ) -> None:
