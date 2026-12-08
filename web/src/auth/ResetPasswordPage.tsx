@@ -11,7 +11,7 @@ import { z } from "zod";
 import { PageHeading } from "@/components/PageHeading";
 import { Button } from "@/components/ui/button";
 import { textLink } from "@/lib/utils";
-import { auth } from "./client";
+import { auth, storageKey } from "./client";
 import { errorCodeOf, sessionExpired } from "./errorCode";
 import { linkMessageFor, messageFor } from "./messages";
 import { passwordRule } from "./passwordRule";
@@ -31,7 +31,15 @@ export function ResetPasswordPage() {
     const { data } = auth.onAuthStateChange((_event, session) => {
       if (session?.user.id !== user.id) void router.invalidate();
     });
-    return () => data.subscription.unsubscribe();
+    // Chrome can deliver the auth event before the new session can be read in this tab.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === storageKey) void router.invalidate();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      data.subscription.unsubscribe();
+      window.removeEventListener("storage", onStorage);
+    };
   }, [router, user.id]);
 
   return <NewPasswordForm key={user.id} user={user} />;

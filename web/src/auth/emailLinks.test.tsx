@@ -351,6 +351,22 @@ test("the reset page keeps what was typed when the same user's session is refres
   expect(screen.getByText("me@example.com")).toBeDefined();
 });
 
+test("the reset page ignores storage changes that are not the session", async () => {
+  storeSession("user-1", "me@example.com", "my-access");
+  serverAnswers({});
+  await open("/reset-password");
+  const reads = readsOfSession();
+
+  window.dispatchEvent(
+    new StorageEvent("storage", { key: "other", newValue: "1" }),
+  );
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+
+  expect(reads).not.toHaveBeenCalled();
+});
+
 test("signing out from the top bar of the reset page ends on the landing page", async () => {
   storeSession("user-1", "me@example.com", "my-access");
   serverAnswers({

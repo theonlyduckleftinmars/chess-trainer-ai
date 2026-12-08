@@ -2,6 +2,7 @@ import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
 vi.mock("@/auth/client", () => ({
+  storageKey: "supabase.auth.token",
   auth: {
     getSession: vi.fn(),
     onAuthStateChange: vi.fn(() => ({
