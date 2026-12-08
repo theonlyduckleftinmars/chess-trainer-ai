@@ -1,0 +1,105 @@
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+
+from app.main import app_from_env, create_app
+from tests.support import DATABASE_URL, FakeCounter, settings_for
+
+CANARY = "canary-55aa1"
+ENV = {
+    "ENVIRONMENT": "development",
+    "DATABASE_URL": DATABASE_URL,
+    "SUPABASE_URL": "http://127.0.0.1:54321",
+    "WEB_ORIGIN": "http://localhost:5173",
+    "REDIS_URL": "redis://127.0.0.1:1/0",
+}
+
+
+def use_env(monkeypatch: pytest.MonkeyPatch, **env: str) -> None:
+    for name in ENV:
+        monkeypatch.delenv(name, raising=False)
+    for name, value in {**ENV, **env}.items():
+        monkeypatch.setenv(name, value)
+
+
+def test_the_factory_builds_the_app_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_env(monkeypatch)
+
+    assert isinstance(app_from_env(), FastAPI)
+
+
+def test_missing_settings_stop_the_app_with_a_clear_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_env(monkeypatch)
+    monkeypatch.delenv("REDIS_URL")
+
+    with pytest.raises(SystemExit) as stopped:
+        app_from_env()
+
+    assert "REDIS_URL: is not set" in str(stopped.value)
+
+
+def test_unsafe_settings_stop_the_app_without_printing_the_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_env(
+        monkeypatch,
+        ENVIRONMENT="production",
+        REDIS_URL=f"redis://:{CANARY}@{CANARY}.example.com",
+    )
+
+    with pytest.raises(SystemExit) as stopped:
+        app_from_env()
+
+    assert CANARY not in str(stopped.value)
+    assert "REDIS_URL" in str(stopped.value)
+
+
+def test_a_remote_database_without_a_ca_file_stops_the_app(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_env(
+        monkeypatch,
+        DATABASE_URL=f"postgresql+pg8000://app_api:{CANARY}@db.example.com/postgres",
+    )
+
+    with pytest.raises(SystemExit) as stopped:
+        app_from_env()
+
+    assert "CA certificate" in str(stopped.value)
+    assert CANARY not in str(stopped.value)
+
+
+def test_a_ca_file_that_is_not_a_certificate_stops_the_app(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "ca.pem"
+    path.write_text("not a certificate")
+    use_env(
+        monkeypatch,
+        DATABASE_URL=f"postgresql+pg8000://app_api:{CANARY}@127.0.0.1/postgres",
+        DATABASE_CA_FILE=str(path),
+    )
+
+    with pytest.raises(SystemExit) as stopped:
+        app_from_env()
+
+    assert CANARY not in str(stopped.value)
+
+
+def test_nothing_is_built_at_import_time() -> None:
+    import app.main
+
+    assert not hasattr(app.main, "app")
+
+
+def test_create_app_takes_the_settings_it_is_given() -> None:
+    first = create_app(settings_for("http://127.0.0.1:1"), FakeCounter())
+    second = create_app(settings_for("http://127.0.0.1:2"), FakeCounter())
+
+    assert first.state.verifier is not second.state.verifier
+    assert first.state.settings.supabase_url == "http://127.0.0.1:1"

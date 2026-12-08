@@ -143,3 +143,16 @@ def test_the_engine_hides_parameters() -> None:
 def test_creating_a_database_checks_the_tls_rules_before_connecting() -> None:
     with pytest.raises(DatabaseConfigError):
         Database(REMOTE_URL)
+
+
+def test_the_engine_pings_pooled_connections_before_using_them() -> None:
+    database = Database(LOCAL_URL)
+
+    assert database._engine.pool._pre_ping is True
+    database.dispose()
+
+
+def test_the_statement_timeout_is_below_the_socket_timeout() -> None:
+    from app.db import STATEMENT_TIMEOUT_MS, TIMEOUT_SECONDS
+
+    assert 0 < STATEMENT_TIMEOUT_MS < TIMEOUT_SECONDS * 1000
