@@ -16,6 +16,7 @@ from sqlalchemy.engine import make_url
 from app.db import DRIVER, Database, connect_args
 from stack_tests.api import ApiProcess
 from stack_tests.data import FIRST_SITE, SECOND_SITE, World, seed
+from stack_tests.people import Person
 from stack_tests.stack import (
     Reply,
     SignUp,
@@ -133,6 +134,46 @@ def world(database: Database, new_user: Callable[[], UUID]) -> World:
         a=seed(database, new_user(), FIRST_SITE),
         b=seed(database, new_user(), SECOND_SITE),
     )
+
+
+@pytest.fixture(scope="session")
+def new_person(stack: Stack, admin_engine: Engine) -> Iterator[Callable[[], Person]]:
+    """A confirmed user with a real session. No email is sent, and each one costs one
+    password sign-in, of the 30 Auth allows every 5 minutes.
+    """
+    created: list[UUID] = []
+
+    def create() -> Person:
+        email = new_email()
+        password = "".join(
+            secrets.choice(string.ascii_lowercase) for _ in range(PASSWORD_LENGTH)
+        )
+        made = stack.create_confirmed_user(email, password)
+        if made.status != 200 or "id" not in made.body:
+            pytest.fail(f"Could not create a test user: {made}", pytrace=False)
+        user_id = UUID(str(made.body["id"]))
+        created.append(user_id)
+        signed_in = stack.sign_in(email, password)
+        if signed_in.status != 200:
+            pytest.fail(f"Could not sign the test user in: {signed_in}", pytrace=False)
+        return Person(user_id, email, password, str(signed_in.body["access_token"]))
+
+    yield create
+    with admin_engine.begin() as connection:
+        for user_id in created:
+            connection.execute(
+                text("delete from auth.users where id = :id"), {"id": user_id}
+            )
+
+
+@pytest.fixture(scope="module")
+def person_a(new_person: Callable[[], Person]) -> Person:
+    return new_person()
+
+
+@pytest.fixture(scope="module")
+def person_b(new_person: Callable[[], Person]) -> Person:
+    return new_person()
 
 
 WEB_ORIGIN = "http://localhost:5173"

@@ -53,6 +53,7 @@ class Stack:
     publishable_key: str
     mail_url: str
     db_url: str = field(repr=False)
+    admin_key: str = field(default="", repr=False)
 
     def request(
         self,
@@ -62,8 +63,9 @@ class Stack:
         body: dict[str, Any] | None = None,
         params: dict[str, str] | None = None,
         token: str | None = None,
+        apikey: str | None = None,
     ) -> Reply:
-        headers = {"apikey": self.publishable_key}
+        headers = {"apikey": apikey or self.publishable_key}
         if token is not None:
             headers["Authorization"] = f"Bearer {token}"
         try:
@@ -92,6 +94,23 @@ class Stack:
             "/auth/v1/token",
             params={"grant_type": "password"},
             body={"email": email, "password": password},
+        )
+
+    def create_confirmed_user(self, email: str, password: str) -> Reply:
+        """Sends no email, so it does not count against the email limits."""
+        if not self.admin_key:
+            pytest.fail("`supabase status` printed no admin key", pytrace=False)
+        return self.request(
+            "POST",
+            "/auth/v1/admin/users",
+            body={"email": email, "password": password, "email_confirm": True},
+            token=self.admin_key,
+            apikey=self.admin_key,
+        )
+
+    def sign_out(self, token: str) -> Reply:
+        return self.request(
+            "POST", "/auth/v1/logout", params={"scope": "local"}, token=token
         )
 
     def resend_confirmation(self, email: str) -> Reply:
@@ -166,6 +185,7 @@ def read_stack() -> Stack:
             values["PUBLISHABLE_KEY"],
             values["MAILPIT_URL"],
             values["DB_URL"],
+            values.get("SERVICE_ROLE_KEY") or values.get("SECRET_KEY") or "",
         )
     except (ValueError, KeyError) as error:
         raise StackUnavailableError(
