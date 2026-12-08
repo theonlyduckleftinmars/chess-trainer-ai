@@ -1,0 +1,284 @@
+import chess
+import pytest
+
+from app.evals import Position
+from app.explain import explain
+
+GENERAL = "This move made your position worse."
+BACK_RANK = "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"
+BACK_RANK_BLACK = "r5k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1"
+OPEN_BACK_RANK = "3r2k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"
+OPEN_BACK_RANK_BLACK = "r5k1/5ppp/8/8/8/8/5PPP/3R2K1 b - - 0 1"
+KNIGHT_JUMPS_IN = "4k3/8/3p4/8/8/5N2/PPPP1PPP/4K3 w - - 0 1"
+KNIGHT_JUMPS_IN_DEFENDED = "4k3/8/3p4/8/8/2B2N2/PPPP1PPP/4K3 w - - 0 1"
+KNIGHT_JUMPS_IN_TO_EQUAL = "4k3/5n2/8/8/8/2B2N2/PPPP1PPP/4K3 w - - 0 1"
+KNIGHT_TAKES_KNIGHT = "4k3/8/3p4/4n3/8/5N2/PPPP1PPP/4K3 w - - 0 1"
+BISHOP_HITS_PAWN = "4k3/8/8/8/2b5/8/PPPP1PPP/4K3 w - - 0 1"
+PAWN_ABOUT_TO_PROMOTE = "4k3/8/8/8/8/8/3p4/2R3K1 w - - 0 1"
+EN_PASSANT = "4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1"
+PAWN_ATTACKS_KNIGHT = "4k3/8/8/4n3/3P4/8/8/4K3 w - - 0 1"
+PAWN_ATTACKS_DEFENDED_KNIGHT = "4k3/8/3p4/4n3/3P4/8/8/4K3 w - - 0 1"
+KNIGHT_ATTACKS_DEFENDED_KNIGHT = "4k3/8/3p4/4n3/8/5N2/8/4K3 w - - 0 1"
+TWO_KNIGHTS_HANG = "4k3/8/8/2n1n3/3P4/8/8/4K3 w - - 0 1"
+ROOK_ON_THE_CORNER = "r3k3/1P6/8/8/8/8/8/4K3 w - - 0 1"
+KNIGHT_DEFENDED_BY_A_PINNED_PAWN = "4k3/8/8/3p4/2b5/3P2N1/4K3/8 w - - 0 1"
+DEFENDER_PINNED = "8/4k3/3p4/2B1n3/3P4/8/8/4K3 w - - 0 1"
+
+
+def cp(score: int, best: str) -> Position:
+    return Position(cp=score, best=best)
+
+
+def mate(moves: int, best: str) -> Position:
+    return Position(mate=moves, best=best)
+
+
+def say(fen: str, played: str, before: Position, after: Position | None = None) -> str:
+    board = chess.Board(fen)
+    after = after or cp(-300, "e8e7")
+    return explain(board, chess.Move.from_uci(played), before, after)
+
+
+def test_a_forced_mate_in_one_that_was_missed_names_the_mating_move() -> None:
+    text = say(BACK_RANK, "g1h1", mate(1, "a1a8"))
+
+    assert text == "You could have given checkmate. Better was Ra8#."
+
+
+def test_a_missed_mate_works_for_black_too() -> None:
+    text = say(BACK_RANK_BLACK, "g8h8", mate(-1, "a8a1"))
+
+    assert text == "You could have given checkmate. Better was Ra1#."
+
+
+def test_a_longer_forced_mate_that_was_missed_says_how_many_moves() -> None:
+    text = say(BACK_RANK, "g1h1", mate(3, "a1a8"))
+
+    assert text == "You had a forced checkmate in 3 moves. Better was Ra8#."
+
+
+def test_a_claimed_mate_in_one_that_is_not_mate_falls_back_to_the_general_message() -> (
+    None
+):
+    text = say(BACK_RANK, "g1h1", mate(1, "a1a7"))
+
+    assert text == f"{GENERAL} Better was Ra7."
+
+
+def test_a_claimed_mate_whose_move_is_not_legal_names_nothing() -> None:
+    text = say(BACK_RANK, "g1h1", mate(1, "a1a1"))
+
+    assert text == GENERAL
+
+
+def test_a_mate_against_the_player_is_not_a_missed_mate() -> None:
+    text = say(BACK_RANK, "g1h1", mate(-2, "a1a7"), cp(-300, "e8e7"))
+
+    assert text == f"{GENERAL} Better was Ra7."
+
+
+def test_a_move_that_allows_mate_in_one_says_so_and_names_what_to_play_instead() -> (
+    None
+):
+    after = mate(-1, "d8d1")
+
+    text = say(OPEN_BACK_RANK, "a1a4", cp(0, "h2h3"), after)
+
+    assert text == (
+        "This move lets your opponent give checkmate next move. Better was h3."
+    )
+
+
+def test_a_move_that_allows_mate_works_for_black_too() -> None:
+    text = say(OPEN_BACK_RANK_BLACK, "a8a5", cp(0, "h7h6"), mate(1, "d1d8"))
+
+    assert text == (
+        "This move lets your opponent give checkmate next move. Better was h6."
+    )
+
+
+def test_a_move_that_allows_a_longer_mate_says_how_many_moves() -> None:
+    text = say(OPEN_BACK_RANK, "a1a4", cp(0, "h2h3"), mate(-4, "d8d1"))
+
+    assert text == (
+        "This move lets your opponent force checkmate in 4 moves. Better was h3."
+    )
+
+
+def test_an_allowed_mate_in_one_that_the_reply_does_not_deliver_is_general() -> None:
+    text = say(OPEN_BACK_RANK, "a1a4", cp(0, "h2h3"), mate(-1, "d8d2"))
+
+    assert text == f"{GENERAL} Better was h3."
+
+
+def test_a_mate_the_player_was_already_facing_is_not_allowed_by_the_move() -> None:
+    text = say(OPEN_BACK_RANK, "a1a4", mate(-1, "h2h3"), mate(-1, "d8d1"))
+
+    assert text.startswith("This move lets your opponent")
+
+
+def test_a_piece_left_where_nothing_defends_it_is_to_be_taken_for_free() -> None:
+    text = say(KNIGHT_JUMPS_IN, "f3e5", cp(0, "h2h3"), cp(-300, "d6e5"))
+
+    assert text == (
+        "This move leaves your knight on e5 to be taken for free. Better was h3."
+    )
+
+
+def test_a_defended_piece_that_a_cheaper_piece_can_take_is_still_lost_value() -> None:
+    text = say(KNIGHT_JUMPS_IN_DEFENDED, "f3e5", cp(0, "h2h3"), cp(-200, "d6e5"))
+
+    assert text == (
+        "This move leaves your knight on e5 to be taken by a pawn. Better was h3."
+    )
+
+
+def test_a_defended_piece_taken_by_an_equal_piece_is_only_a_trade() -> None:
+    text = say(KNIGHT_JUMPS_IN_TO_EQUAL, "f3e5", cp(0, "h2h3"), cp(-30, "f7e5"))
+
+    assert text == f"{GENERAL} Better was h3."
+
+
+def test_a_piece_whose_only_defender_is_pinned_is_free() -> None:
+    board = chess.Board(KNIGHT_DEFENDED_BY_A_PINNED_PAWN)
+    assert board.is_pinned(chess.WHITE, chess.D3)
+
+    text = say(
+        KNIGHT_DEFENDED_BY_A_PINNED_PAWN, "g3e4", cp(0, "e2f2"), cp(-300, "d5e4")
+    )
+
+    assert text == (
+        "This move leaves your knight on e4 to be taken for free. Better was Kf2."
+    )
+
+
+def test_a_piece_left_to_be_taken_works_for_black_too() -> None:
+    text = say(
+        "4k3/pppp1ppp/5n2/8/8/3P4/8/4K3 b - - 0 1",
+        "f6e4",
+        cp(0, "h7h6"),
+        cp(300, "d3e4"),
+    )
+
+    assert text == (
+        "This move leaves your knight on e4 to be taken for free. Better was h6."
+    )
+
+
+def test_an_en_passant_capture_counts_as_taking_a_pawn_when_a_piece_is_then_lost() -> (
+    None
+):
+    text = say(
+        "4k3/8/7b/3pP3/5N2/8/8/4K3 w - d6 0 1", "e5d6", cp(0, "f4e6"), cp(-250, "h6f4")
+    )
+
+    assert text == (
+        "This move leaves your knight on f4 to be taken for free. Better was Ne6."
+    )
+
+
+def test_capturing_a_piece_and_losing_the_capturer_for_nothing_extra_is_a_trade() -> (
+    None
+):
+    text = say(KNIGHT_TAKES_KNIGHT, "f3e5", cp(0, "h2h3"), cp(-300, "d6e5"))
+
+    assert text == f"{GENERAL} Better was h3."
+
+
+def test_a_pawn_left_to_be_taken_is_not_a_piece() -> None:
+    text = say(BISHOP_HITS_PAWN, "h2h3", cp(0, "b2b3"), cp(-100, "c4a2"))
+
+    assert text == f"{GENERAL} Better was b3."
+
+
+def test_a_capture_that_also_promotes_is_not_described_as_a_piece_for_free() -> None:
+    text = say(PAWN_ABOUT_TO_PROMOTE, "g1f1", cp(0, "c1d1"), cp(-900, "d2c1q"))
+
+    assert text == f"{GENERAL} Better was Rd1."
+
+
+def test_an_en_passant_capture_is_not_described_as_a_piece_for_free() -> None:
+    text = say(EN_PASSANT, "e2e4", cp(0, "e1f2"), cp(-100, "d4e3"))
+
+    assert text == f"{GENERAL} Better was Kf2."
+
+
+def test_a_reply_that_is_not_legal_names_nothing() -> None:
+    text = say(KNIGHT_JUMPS_IN, "f3e5", cp(0, "h2h3"), cp(-300, "d6d5"))
+
+    assert text == f"{GENERAL} Better was h3."
+    assert say(KNIGHT_JUMPS_IN, "f3e5", cp(0, "h2h3"), cp(-300, "a1a2")) == text
+
+
+def test_a_free_piece_that_was_there_to_win_and_was_missed_is_named() -> None:
+    text = say(PAWN_ATTACKS_KNIGHT, "e1e2", cp(300, "d4e5"), cp(0, "e8e7"))
+
+    assert text == ("You missed a chance to win a free knight on e5. Better was dxe5.")
+
+
+def test_a_defended_piece_that_a_pawn_could_have_taken_is_won_for_the_pawn() -> None:
+    text = say(PAWN_ATTACKS_DEFENDED_KNIGHT, "e1e2", cp(200, "d4e5"), cp(0, "e8e7"))
+
+    assert text == ("You missed a chance to win a knight for a pawn. Better was dxe5.")
+
+
+def test_a_trade_of_equal_pieces_that_was_missed_is_not_a_missed_win() -> None:
+    text = say(KNIGHT_ATTACKS_DEFENDED_KNIGHT, "e1e2", cp(30, "f3e5"), cp(0, "e8e7"))
+
+    assert text == f"{GENERAL} Better was Nxe5."
+
+
+def test_a_free_piece_is_not_missed_when_the_move_played_took_one_as_good() -> None:
+    text = say(TWO_KNIGHTS_HANG, "d4c5", cp(300, "d4e5"), cp(0, "e8e7"))
+
+    assert text == f"{GENERAL} Better was dxe5."
+
+
+def test_a_capture_that_promotes_is_not_described_as_a_free_piece() -> None:
+    text = say(ROOK_ON_THE_CORNER, "e1e2", cp(900, "b7a8q"), cp(0, "e8e7"))
+
+    assert text == f"{GENERAL} Better was bxa8=Q+."
+
+
+def test_a_piece_whose_defender_is_pinned_is_free_to_take() -> None:
+    board = chess.Board(DEFENDER_PINNED)
+    assert board.is_pinned(chess.BLACK, chess.D6)
+
+    text = say(DEFENDER_PINNED, "e1e2", cp(300, "d4e5"), cp(0, "e7e8"))
+
+    assert text == ("You missed a chance to win a free knight on e5. Better was dxe5.")
+
+
+def test_the_first_template_that_applies_decides() -> None:
+    text = say(KNIGHT_JUMPS_IN, "f3e5", mate(3, "h2h3"), cp(-300, "d6e5"))
+
+    assert text == "You had a forced checkmate in 3 moves. Better was h3."
+
+
+def test_a_move_with_nothing_special_gets_the_general_message_and_the_better_move() -> (
+    None
+):
+    text = say(BACK_RANK, "g1h1", cp(200, "g1f1"), cp(100, "g8f8"))
+
+    assert text == f"{GENERAL} Better was Kf1."
+
+
+def test_the_better_move_is_written_as_the_position_needs_it() -> None:
+    castling = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"
+
+    text = say(castling, "e1d1", cp(100, "e1g1"))
+
+    assert text == f"{GENERAL} Better was O-O."
+
+
+@pytest.mark.parametrize("best", ["e2e5", "a1a1", "h8h7"])
+def test_a_better_move_that_is_not_legal_is_not_named(best: str) -> None:
+    text = say(BACK_RANK, "g1h1", cp(200, best), cp(100, "g8f8"))
+
+    assert text == GENERAL
+
+
+def test_the_move_that_ended_the_game_has_no_reply_to_look_at() -> None:
+    text = say(BACK_RANK, "g1h1", cp(200, "g1f1"), Position(end="draw"))
+
+    assert text == f"{GENERAL} Better was Kf1."
