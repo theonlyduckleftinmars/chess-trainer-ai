@@ -10,9 +10,11 @@ from redis.asyncio import Redis
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 
+from app import account
 from app.auth import TokenVerifier
 from app.db import Database, DatabaseConfigError
 from app.envelope import Envelope, install_error_handlers, ok
+from app.live_session import SessionCheck
 from app.logs import configure_logging
 from app.middleware import (
     BodyLimit,
@@ -90,9 +92,13 @@ def create_app(settings: Settings, counter: Counter | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.database = database
     app.state.verifier = TokenVerifier(settings.supabase_url)
+    app.state.session_check = SessionCheck(
+        settings.supabase_url, settings.supabase_publishable_key.get_secret_value()
+    )
     app.state.limiter = limiter
     install_error_handlers(app)
     app.add_api_route("/health", health, response_model=Envelope[Health])
+    app.include_router(account.router)
     return app
 
 
