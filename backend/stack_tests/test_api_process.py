@@ -11,6 +11,7 @@ from stack_tests.stack import Stack
 
 pytestmark = pytest.mark.usefixtures("clean_limits")
 CANARY = "canary-6b0e7"
+METHOD_CANARY = "CANARY-6B0E7"
 LEAKY_EMAIL = "someone@example.com"
 README = Path(__file__).resolve().parents[2] / "README.md"
 UVICORN_ACCESS_LINE = re.compile(r'127\.0\.0\.1:\d+ - "')
@@ -35,12 +36,20 @@ def traffic(api: ApiProcess, token: str | None = None) -> None:
     )
     httpx2.get(f"{api.url}/test/read?q={CANARY}", headers=headers)
     httpx2.get(f"{api.url}/test/boom?q={CANARY}", headers=headers)
+    httpx2.request(METHOD_CANARY, f"{api.url}/test/open?q={CANARY}", headers=headers)
     with pytest.raises(httpx2.RemoteProtocolError):
         httpx2.get(f"{api.url}/test/stream-boom?q={CANARY}", headers=headers)
 
 
 def assert_clean(output: str, token: str) -> None:
-    for secret in (CANARY, LEAKY_EMAIL, "someone", token, "203.0.113.77"):
+    for secret in (
+        CANARY,
+        METHOD_CANARY,
+        LEAKY_EMAIL,
+        "someone",
+        token,
+        "203.0.113.77",
+    ):
         assert secret not in output, secret
     assert not UVICORN_ACCESS_LINE.search(output)
     assert "Traceback" not in output
@@ -67,7 +76,8 @@ def test_the_log_has_our_line_per_request_and_nothing_that_is_forbidden(
         for line in output.splitlines()
         if " app.access " in line and "route=/health " not in line
     ]
-    assert len(lines) == 6
+    assert len(lines) == 7
+    assert any("method=- route=/test/open status=405" in line for line in lines)
     assert any("route=/test/open status=200" in line for line in lines)
     assert any("route=- status=404" in line for line in lines)
     assert any("route=/test/boom status=500" in line for line in lines)

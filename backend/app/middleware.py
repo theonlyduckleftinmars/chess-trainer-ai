@@ -1,4 +1,5 @@
 import time
+from http import HTTPMethod
 from uuid import uuid4
 
 from starlette.datastructures import Headers, MutableHeaders
@@ -8,6 +9,7 @@ from app.envelope import error_response, request_id_of
 from app.logs import ACCESS, PROBLEMS, describe_error
 
 MAX_BODY_BYTES = 64 * 1024
+LOGGED_METHODS = frozenset(HTTPMethod)
 SECURITY_HEADERS = {
     "strict-transport-security": "max-age=31536000; includeSubDomains",
     "x-content-type-options": "nosniff",
@@ -41,7 +43,7 @@ class RequestContext:
             ACCESS.info(
                 "request_id=%s method=%s route=%s status=%d duration_ms=%.1f",
                 request_id_of(scope),
-                scope["method"],
+                scope["method"] if scope["method"] in LOGGED_METHODS else "-",
                 route,
                 status,
                 (time.perf_counter() - started) * 1000,

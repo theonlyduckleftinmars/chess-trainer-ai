@@ -9,9 +9,10 @@ from app.logs import configure_logging, describe_error
 from tests.support import LEAKY_EMAIL, FakeCounter, JwksServer, build_app, settings_for
 
 CANARY = "canary-91d2c"
+METHOD_CANARY = "CANARY-91D2C"
 CLIENT_IP = "203.0.113.9"
 ACCESS_LINE = re.compile(
-    r"^request_id=(?P<id>[0-9a-f]{32}) method=(?P<method>[A-Z]+) "
+    r"^request_id=(?P<id>[0-9a-f]{32}) method=(?P<method>\S+) "
     r"route=(?P<route>\S+) status=(?P<status>\d{3}) duration_ms=(?P<ms>\d+\.\d)$"
 )
 
@@ -32,6 +33,33 @@ def test_one_line_per_request_with_id_method_route_status_and_duration(
     assert found["method"] == "GET"
     assert found["route"] == "/test/items/{item_id}"
     assert found["status"] == "200"
+
+
+@pytest.mark.parametrize("method", ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"])
+def test_a_standard_method_is_logged_as_sent(
+    client: TestClient, caplog: pytest.LogCaptureFixture, method: str
+) -> None:
+    with caplog.at_level(logging.INFO):
+        client.request(method, "/test/items/abc")
+
+    [line] = access_lines(caplog)
+    found = ACCESS_LINE.match(line)
+    assert found
+    assert found["method"] == method
+
+
+@pytest.mark.parametrize("method", [METHOD_CANARY, "X" * 200_000, "PROPFIND"])
+def test_a_method_that_is_not_a_standard_one_is_logged_as_a_placeholder(
+    client: TestClient, caplog: pytest.LogCaptureFixture, method: str
+) -> None:
+    with caplog.at_level(logging.INFO):
+        client.request(method, "/test/items/abc")
+
+    [line] = access_lines(caplog)
+    found = ACCESS_LINE.match(line)
+    assert found
+    assert found["method"] == "-"
+    assert len(line) < 200
 
 
 def test_the_logged_id_is_the_one_the_user_sees(
@@ -62,7 +90,15 @@ def test_errors_are_logged_with_their_final_status(
 def test_a_request_leaves_no_query_string_ip_token_email_or_body_in_any_log(
     client: TestClient, token: str, caplog: pytest.LogCaptureFixture
 ) -> None:
-    secrets = [CANARY, CLIENT_IP, token, LEAKY_EMAIL, "someone", "example.com"]
+    secrets = [
+        CANARY,
+        METHOD_CANARY,
+        CLIENT_IP,
+        token,
+        LEAKY_EMAIL,
+        "someone",
+        "example.com",
+    ]
     with caplog.at_level(logging.DEBUG):
         client.get(f"/test/items/{CANARY}?email={LEAKY_EMAIL}&q={CANARY}")
         client.get(f"/nope/{CANARY}?{CANARY}=1", headers={"X-Forwarded-For": CLIENT_IP})
@@ -76,6 +112,7 @@ def test_a_request_leaves_no_query_string_ip_token_email_or_body_in_any_log(
         )
         client.get("/test/whoami", headers={"Authorization": f"Bearer {token}x"})
         client.get("/test/boom", headers={"Authorization": f"Bearer {token}"})
+        client.request(METHOD_CANARY, "/test/items/abc")
 
     # httpx2 is the test client's own logger and prints the URLs the test sent
     server = [r for r in caplog.records if not r.name.startswith("httpx2")]
