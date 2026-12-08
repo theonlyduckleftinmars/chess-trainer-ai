@@ -26,7 +26,6 @@ class StackUnavailableError(Exception):
 class Reply:
     status: int
     body: dict[str, Any]
-    headers: dict[str, str]
 
     def has_session(self) -> bool:
         return "access_token" in self.body or "refresh_token" in self.body
@@ -78,9 +77,7 @@ class Stack:
             pytest.fail(
                 f"{method} {path} could not reach the stack: {error}", pytrace=False
             )
-        return Reply(
-            response.status_code, _json_object(response), dict(response.headers)
-        )
+        return Reply(response.status_code, _json_object(response))
 
     def sign_up(self, email: str, password: str) -> Reply:
         return self.request(
