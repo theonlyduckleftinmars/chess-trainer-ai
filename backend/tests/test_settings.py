@@ -253,6 +253,7 @@ def test_only_known_names_are_read() -> None:
         "web_origin",
         "redis_url",
         "trusted_proxies",
+        "import_user_agent",
     }
 
 
@@ -288,4 +289,33 @@ def test_a_publishable_key_that_could_split_a_header_or_is_the_secret_key_is_ref
     message = refusal({**PRODUCTION, "SUPABASE_PUBLISHABLE_KEY": key})
 
     assert "SUPABASE_PUBLISHABLE_KEY: " in message
+    assert CANARY not in message
+
+
+def test_the_import_user_agent_has_a_generic_default() -> None:
+    assert load_settings(PRODUCTION).import_user_agent == "chess-coach-import/1.0"
+
+
+def test_the_import_user_agent_can_name_the_app_and_a_contact() -> None:
+    value = "chess-coach/1.0 (+https://app.example.com)"
+
+    settings = load_settings({**PRODUCTION, "IMPORT_USER_AGENT": value})
+
+    assert settings.import_user_agent == value
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        f"{CANARY}\r\nX-Injected: 1",
+        f"{CANARY}\nx",
+        f"{CANARY}\x00",
+        f"{CANARY}\u00e9",
+        CANARY * 20,
+    ],
+)
+def test_an_import_user_agent_that_could_split_a_header_is_refused(value: str) -> None:
+    message = refusal({**PRODUCTION, "IMPORT_USER_AGENT": value})
+
+    assert "IMPORT_USER_AGENT: " in message
     assert CANARY not in message

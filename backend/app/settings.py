@@ -21,6 +21,7 @@ from app.db import DRIVER, LOCAL_HOSTS
 
 IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 PUBLISHABLE_KEY = re.compile(r"[A-Za-z0-9._-]{1,512}")
+USER_AGENT = re.compile(r"[\x20-\x7e]{1,200}")
 SECRET_KEY_PREFIX = "sb_secret_"  # noqa: S105 - the prefix that is refused, not a key
 
 
@@ -64,6 +65,7 @@ class Settings(BaseModel):
     web_origin: str
     redis_url: SecretStr
     trusted_proxies: tuple[IPNetwork, ...] = ()
+    import_user_agent: str = "chess-coach-import/1.0"
 
     @property
     def development(self) -> bool:
@@ -104,6 +106,13 @@ class Settings(BaseModel):
             raise ValueError(
                 "must be the project's publishable key, not the secret key"
             )
+        return value
+
+    @field_validator("import_user_agent")
+    @classmethod
+    def _user_agent(cls, value: str) -> str:
+        if not USER_AGENT.fullmatch(value):
+            raise ValueError("must be 1 to 200 printable ASCII characters")
         return value
 
     @field_validator("web_origin")
