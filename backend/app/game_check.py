@@ -1,6 +1,6 @@
 import io
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 import chess
 import chess.pgn
@@ -114,3 +114,12 @@ def result_for(color: Color, winner: Color | None) -> GameResult:
     if winner is None:
         return "draw"
     return "win" if winner == color else "loss"
+
+
+def timestamp(value: object, per_second: int = 1) -> datetime | None:
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        return None
+    try:
+        return datetime.fromtimestamp(value / per_second, UTC)
+    except (OverflowError, OSError, ValueError):
+        return None

@@ -1,6 +1,7 @@
 import dataclasses
 import logging
 import time
+from datetime import UTC, datetime
 
 import pytest
 
@@ -9,6 +10,7 @@ from app.game_check import (
     rating,
     result_for,
     standard_game,
+    timestamp,
     uci_from_san,
     uci_moves,
 )
@@ -323,3 +325,17 @@ def test_an_imported_game_holds_only_what_the_design_lists() -> None:
         "opponent_rating",
         "moves",
     }
+
+
+def test_seconds_and_milliseconds_become_utc_times() -> None:
+    assert timestamp(1_700_000_000) == datetime(2023, 11, 14, 22, 13, 20, tzinfo=UTC)
+    assert timestamp(1_700_000_000_500, 1000) == datetime(
+        2023, 11, 14, 22, 13, 20, 500_000, tzinfo=UTC
+    )
+
+
+@pytest.mark.parametrize(
+    "value", [0, -1, True, 1.5, "1700000000", None, [1], 10**30, -(10**30)]
+)
+def test_other_times_are_refused(value: object) -> None:
+    assert timestamp(value) is None
