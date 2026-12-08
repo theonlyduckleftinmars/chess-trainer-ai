@@ -1,6 +1,13 @@
+import { GoTrueClient } from "@supabase/auth-js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { createAppRouter } from "@/router";
 
@@ -179,4 +186,138 @@ test("opening the reset page with an ordinary session says the link expired", as
   expect(
     screen.getByRole("link", { name: "Send a new link" }).getAttribute("href"),
   ).toBe("/forgot-password");
+});
+
+function storeSession(id: string, email: string, accessToken: string) {
+  localStorage.setItem(
+    mainKey,
+    JSON.stringify({
+      ...sessionFor(id, email, accessToken),
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+    }),
+  );
+}
+
+function otherTab() {
+  return new GoTrueClient({
+    url: "http://localhost:54321/auth/v1",
+    headers: { apikey: "test-publishable-key" },
+    detectSessionInUrl: false,
+    flowType: "pkce",
+  });
+}
+
+const savedUser = () =>
+  json(200, {
+    id: "user-2",
+    email: "them@example.com",
+    aud: "authenticated",
+    app_metadata: {},
+    user_metadata: {},
+  });
+
+function saves(fetchMock: ReturnType<typeof serverAnswers>) {
+  return (fetchMock.mock.calls as unknown as [string, RequestInit][])
+    .filter(([, init]) => init.method === "PUT")
+    .map(([, init]) => new Headers(init.headers).get("authorization"));
+}
+
+function typePassword(value: string) {
+  fireEvent.change(screen.getByLabelText("New password"), {
+    target: { value },
+  });
+}
+
+test("the reset page follows another tab that signs in as someone else", async () => {
+  storeSession("user-1", "me@example.com", "my-access");
+  const fetchMock = serverAnswers({
+    "POST /auth/v1/verify": () =>
+      json(200, sessionFor("user-2", "them@example.com", "their-access")),
+    "PUT /auth/v1/user": savedUser,
+  });
+  await open("/reset-password");
+  expect(screen.getByText("me@example.com")).toBeDefined();
+  typePassword("typed for the first account");
+
+  await otherTab().verifyOtp({ type: "recovery", token_hash: "placeholder" });
+
+  await screen.findByText("them@example.com");
+  expect(screen.queryByText("me@example.com")).toBeNull();
+  expect(
+    (screen.getByLabelText("New password") as HTMLInputElement).value,
+  ).toBe("");
+  typePassword("correct horse battery");
+  fireEvent.click(screen.getByRole("button", { name: "Save new password" }));
+  await screen.findByText("Password changed");
+  expect(saves(fetchMock)).toEqual(["Bearer their-access"]);
+});
+
+test("the reset page does not save for an account it no longer shows", async () => {
+  storeSession("user-1", "me@example.com", "my-access");
+  const fetchMock = serverAnswers({ "PUT /auth/v1/user": savedUser });
+  await open("/reset-password");
+  typePassword("typed for the first account");
+  storeSession("user-2", "them@example.com", "their-access");
+
+  fireEvent.click(screen.getByRole("button", { name: "Save new password" }));
+
+  await screen.findByText("them@example.com");
+  expect(screen.queryByText("me@example.com")).toBeNull();
+  expect(saves(fetchMock)).toEqual([]);
+  expect(
+    (screen.getByLabelText("New password") as HTMLInputElement).value,
+  ).toBe("");
+});
+
+test("the reset page sends a visitor who signed out in another tab to forgot-password", async () => {
+  storeSession("user-1", "me@example.com", "my-access");
+  const fetchMock = serverAnswers({
+    "POST /auth/v1/logout": () => new Response(null, { status: 204 }),
+  });
+  await open("/reset-password");
+  typePassword("typed for the first account");
+
+  await otherTab().signOut({ scope: "local" });
+
+  await screen.findByRole("heading", { name: "Forgot your password?" });
+  expect(window.location.pathname).toBe("/forgot-password");
+  expect(saves(fetchMock)).toEqual([]);
+});
+
+test("the reset page keeps what was typed when the same user's session is refreshed", async () => {
+  storeSession("user-1", "me@example.com", "my-access");
+  serverAnswers({
+    "POST /auth/v1/token": () =>
+      json(200, sessionFor("user-1", "me@example.com", "refreshed-access")),
+  });
+  await open("/reset-password");
+  typePassword("still typing");
+
+  await otherTab().refreshSession();
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+
+  expect(
+    (screen.getByLabelText("New password") as HTMLInputElement).value,
+  ).toBe("still typing");
+  expect(screen.getByText("me@example.com")).toBeDefined();
+});
+
+test("signing out from the top bar of the reset page ends on the landing page", async () => {
+  storeSession("user-1", "me@example.com", "my-access");
+  serverAnswers({
+    "POST /auth/v1/logout": () => new Response(null, { status: 204 }),
+  });
+  await open("/reset-password");
+
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+  await screen.findByRole("heading", {
+    name: "Review your games against your own goal",
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  });
+  expect(window.location.pathname).toBe("/");
 });

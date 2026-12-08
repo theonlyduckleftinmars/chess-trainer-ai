@@ -1,6 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { useState } from "react";
+import {
+  Link,
+  useNavigate,
+  useRouteContext,
+  useRouter,
+} from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { PageHeading } from "@/components/PageHeading";
@@ -16,8 +21,24 @@ const schema = z.object({ password: passwordRule });
 
 type Values = z.infer<typeof schema>;
 
+type Account = { id: string; email: string };
+
 export function ResetPasswordPage() {
-  const { email } = useRouteContext({ from: "/reset-password" });
+  const { user } = useRouteContext({ from: "/reset-password" });
+  const router = useRouter();
+
+  useEffect(() => {
+    const { data } = auth.onAuthStateChange((_event, session) => {
+      if (session?.user.id !== user.id) void router.invalidate();
+    });
+    return () => data.subscription.unsubscribe();
+  }, [router, user.id]);
+
+  return <NewPasswordForm key={user.id} user={user} />;
+}
+
+function NewPasswordForm({ user }: { user: Account }) {
+  const router = useRouter();
   const navigate = useNavigate();
   const [shown, setShown] = useState(false);
   const [expiredCode, setExpiredCode] = useState<string>();
@@ -31,6 +52,11 @@ export function ResetPasswordPage() {
 
   async function onSubmit({ password }: Values) {
     setFormError(undefined);
+    const { data, error } = await auth.getSession();
+    if (!error && data.session?.user.id !== user.id) {
+      await router.invalidate();
+      return;
+    }
     const code = await errorCodeOf(auth.updateUser({ password }));
     if (code === null) {
       await navigate({ to: "/games", state: { passwordChanged: true } });
@@ -65,8 +91,8 @@ export function ResetPasswordPage() {
     <>
       <PageHeading>Choose a new password</PageHeading>
       <p className="mb-4">
-        Changing the password for <strong>{email}</strong>. If that isn't your
-        email address, sign out.
+        Changing the password for <strong>{user.email}</strong>. If that isn't
+        your email address, sign out.
       </p>
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-4">
         <TextField

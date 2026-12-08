@@ -82,9 +82,9 @@ const resetPasswordRoute = createRoute({
   path: "/reset-password",
   beforeLoad: async () => {
     const { data } = await auth.getSession();
-    const email = data.session?.user.email;
-    if (!email) throw redirect({ to: "/forgot-password" });
-    return { email };
+    const user = data.session?.user;
+    if (!user?.email) throw redirect({ to: "/forgot-password" });
+    return { user: { id: user.id, email: user.email } };
   },
   component: ResetPasswordPage,
 });

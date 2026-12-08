@@ -25,6 +25,19 @@ async function freshPage(
   return page;
 }
 
+async function twoTabs(
+  browser: Browser,
+  baseURL: string | undefined,
+  violations: string[],
+) {
+  const context = await browser.newContext({ baseURL });
+  const first = await context.newPage();
+  const second = await context.newPage();
+  await watchForViolations(first, violations);
+  await watchForViolations(second, violations);
+  return { first, second };
+}
+
 function heading(page: Page, name: string) {
   return page.getByRole("heading", { level: 1, name });
 }
@@ -94,6 +107,20 @@ async function chooseNewPassword(
   await page.reload();
   await expect(heading(page, "Your games")).toBeVisible();
   await expect(page.getByText("Password changed")).toHaveCount(0);
+}
+
+async function openResetPage(page: Page, account: Account) {
+  const mail = await waitForEmail(account.email, RESET_EMAIL);
+  await openLink(page, linkIn(mail, "recovery"), "Reset your password");
+  await page.getByRole("button", { name: "Choose a new password" }).click();
+  await expect(heading(page, "Choose a new password")).toBeVisible();
+  await expect(page.getByText(account.email)).toBeVisible();
+}
+
+async function readyToReset(page: Page, account: Account) {
+  await signUp(page, account);
+  await confirmEmail(page, account);
+  await requestReset(page, account);
 }
 
 async function refusedSignIn(page: Page, account: Account) {
@@ -285,4 +312,61 @@ test("a reset link opened a second time offers a new one", async ({
   await page.getByRole("link", { name: "Send a new link" }).click();
   await expect(heading(page, "Forgot your password?")).toBeVisible();
   await expectNoViolations(page, violations);
+});
+
+test("a reset page follows another tab that opens a different account's reset link", async ({
+  browser,
+  baseURL,
+}) => {
+  const violations: string[] = [];
+  const { first: tabOne, second: tabTwo } = await twoTabs(
+    browser,
+    baseURL,
+    violations,
+  );
+  const one = newAccount();
+  const two = newAccount();
+  await readyToReset(tabOne, one);
+  await readyToReset(tabOne, two);
+  await openResetPage(tabOne, one);
+  await tabOne.getByLabel("New password").fill(`typed-for-${one.email}`);
+
+  await openResetPage(tabTwo, two);
+
+  await expect(tabOne.getByText(two.email)).toBeVisible();
+  await expect(tabOne.getByText(one.email)).toHaveCount(0);
+  await expect(tabOne.getByLabel("New password")).toHaveValue("");
+  const newPassword = `pw-${crypto.randomUUID()}`;
+  await tabOne.getByLabel("New password").fill(newPassword);
+  await tabOne.getByRole("button", { name: "Save new password" }).click();
+  await expect(heading(tabOne, "Your games")).toBeVisible();
+  const afterwards = await freshPage(browser, baseURL, violations);
+  await signIn(afterwards, { ...two, password: newPassword });
+  const untouched = await freshPage(browser, baseURL, violations);
+  await signIn(untouched, one);
+  await expectNoViolations(tabOne, violations);
+});
+
+test("a reset page sends a visitor who signed out in another tab to forgot-password", async ({
+  browser,
+  baseURL,
+}) => {
+  const violations: string[] = [];
+  const { first: tabOne, second: tabTwo } = await twoTabs(
+    browser,
+    baseURL,
+    violations,
+  );
+  const account = newAccount();
+  await readyToReset(tabOne, account);
+  await openResetPage(tabOne, account);
+  await tabOne.getByLabel("New password").fill(`pw-${crypto.randomUUID()}`);
+  await tabTwo.goto("/games");
+  await expect(heading(tabTwo, "Your games")).toBeVisible();
+
+  await tabTwo.getByRole("button", { name: "Sign out" }).click();
+
+  await expect(heading(tabOne, "Forgot your password?")).toBeVisible();
+  expect(await storedSession(tabOne)).toBeNull();
+  await expectNoViolations(tabOne, violations);
 });

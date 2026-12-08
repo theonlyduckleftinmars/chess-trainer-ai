@@ -4,7 +4,9 @@ import { afterEach, vi } from "vitest";
 vi.mock("@/auth/client", () => ({
   auth: {
     getSession: vi.fn(),
-    onAuthStateChange: vi.fn(),
+    onAuthStateChange: vi.fn(() => ({
+      data: { subscription: { unsubscribe: vi.fn() } },
+    })),
     signUp: vi.fn(),
     signInWithPassword: vi.fn(),
     resend: vi.fn(),
