@@ -121,6 +121,14 @@ class Stack:
                 pytrace=False,
             )
 
+    def email_count(self, email: str) -> int:
+        mailbox = httpx2.get(
+            f"{self.mail_url}/api/v1/search",
+            params={"query": f"to:{email}"},
+            timeout=TIMEOUT_SECONDS,
+        ).json()
+        return int(mailbox["messages_count"])
+
     def _find_confirmation_link(self, email: str) -> str | None:
         mailbox = httpx2.get(
             f"{self.mail_url}/api/v1/search",
