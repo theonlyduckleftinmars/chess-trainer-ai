@@ -199,3 +199,32 @@ def test_a_declared_length_over_the_limit_is_refused_without_reading_any_body() 
 
     assert reads == 0
     assert sent[0]["status"] == 413
+
+
+@pytest.mark.parametrize("length", [b"\xb2", b"\xb3", b"\xb9", b"1\xb2"])
+def test_a_content_length_of_non_ascii_digits_is_ignored_instead_of_raising(
+    length: bytes,
+) -> None:
+    sent: list[Message] = []
+
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    import asyncio
+
+    scope: dict[str, Any] = {
+        "type": "http",
+        "method": "POST",
+        "path": "/x",
+        "headers": [(b"content-length", length)],
+    }
+    asyncio.run(BodyLimit(RequestContext(app))(scope, receive, send))
+
+    assert sent[0]["status"] == 200
