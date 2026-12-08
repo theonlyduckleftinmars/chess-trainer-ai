@@ -60,12 +60,24 @@ uv run python scripts/fetch_sample_games.py erik --max-games 20
 
 ## Supabase
 
-Auth settings live in `supabase/config.jsonc`. To start the local stack (needs Docker):
+Auth settings live in `supabase/config.jsonc`. To run the local stack (needs Docker), from the repo root:
 
 ```sh
-npx supabase@3.5.0 start
+npx supabase@3.5.0 start   # add --exclude studio,postgres-meta,logflare,vector,imgproxy,supavisor for a lighter stack, as CI does
+npx supabase@3.5.0 stop --no-backup   # stops it and deletes its data
 ```
+
+Confirmation emails go to a local mail server at http://127.0.0.1:54324.
+
+Tests that check those settings against the running stack live in `backend/stack_tests/`. They are not part of `uv run pytest`, which needs no Docker. With the stack running:
+
+```sh
+cd backend
+uv run pytest stack_tests   # stops with an error if the stack is not running
+```
+
+They read the URLs and keys from `supabase status`, so nothing is stored in the repo. The local email limits apply (60 seconds per address), so each run signs up one new `@example.com` address.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every pull request: the web checks, the backend checks, and a Gitleaks scan of the full git history.
+`.github/workflows/ci.yml` runs on every pull request: the web checks, the backend checks, the Supabase stack tests, and a Gitleaks scan of the full git history.
