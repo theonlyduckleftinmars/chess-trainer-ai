@@ -6,7 +6,7 @@ import pytest
 from redis import Redis
 
 from stack_tests.api import UVICORN_FLAGS, ApiProcess
-from stack_tests.conftest import api_env
+from stack_tests.conftest import WEB_ORIGIN, api_env
 from stack_tests.stack import Stack
 
 pytestmark = pytest.mark.usefixtures("clean_limits")
@@ -132,3 +132,35 @@ def test_bad_settings_stop_the_process_with_a_message_and_no_secret(
     assert "REDIS_URL" in str(stopped.value)
     assert "WEB_ORIGIN" in str(stopped.value)
     assert CANARY not in str(stopped.value)
+
+
+def test_the_real_server_adds_cors_and_security_headers_and_skips_preflights(
+    env: dict[str, str], redis_client: Redis
+) -> None:
+    origin = {"Origin": WEB_ORIGIN}
+    with ApiProcess(env) as api:
+        preflight = httpx2.options(
+            f"{api.url}/test/write",
+            headers={**origin, "Access-Control-Request-Method": "POST"},
+        )
+        refused = httpx2.options(
+            f"{api.url}/test/write",
+            headers={
+                "Origin": "https://evil.example.com",
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+        error = httpx2.get(f"{api.url}/nope", headers=origin)
+
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-allow-origin"] == WEB_ORIGIN
+    assert refused.status_code == 400
+    assert "access-control-allow-origin" not in refused.headers
+    assert error.status_code == 404
+    assert error.headers["access-control-allow-origin"] == WEB_ORIGIN
+    for response in (preflight, refused, error):
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["content-security-policy"] == (
+            "default-src 'none'; frame-ancestors 'none'"
+        )
+    assert counted_ips(redis_client) == {"127.0.0.1"}
