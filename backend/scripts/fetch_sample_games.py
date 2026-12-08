@@ -19,6 +19,7 @@ MAX_PGN_CHARS = 100_000
 MAX_ARCHIVES = 3
 DEFAULT_GAMES = 20
 MAX_GAMES_LIMIT = 100
+RESULTS = frozenset({"1-0", "0-1", "1/2-1/2", "*"})
 USERNAME_PATTERN = re.compile(r"[A-Za-z0-9_-]{3,25}")
 OUTPUT_DIR = Path(__file__).resolve().parents[2] / "data" / "chesscom"
 
@@ -84,8 +85,14 @@ def get_json(url: str) -> object:
         )
     try:
         return json.loads(body)
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise FetchError("chess.com returned invalid JSON") from error
+
+
+def _is_plain_mainline(game: chess.pgn.Game) -> bool:
+    return len(game.variations) <= 1 and all(
+        bool(node.move) and len(node.variations) <= 1 for node in game.mainline()
+    )
 
 
 def parse_standard_game(entry: object) -> str | None:
@@ -95,12 +102,15 @@ def parse_standard_game(entry: object) -> str | None:
     if not isinstance(pgn, str) or len(pgn) > MAX_PGN_CHARS:
         return None
     try:
+        pgn.encode("utf-8")
         game = chess.pgn.read_game(io.StringIO(pgn))
     except ValueError:
         return None
     if game is None or game.errors or "FEN" in game.headers or game.next() is None:
         return None
-    if game.board().uci_variant != "chess":
+    if game.board().uci_variant != "chess" or game.headers["Result"] not in RESULTS:
+        return None
+    if not _is_plain_mainline(game):
         return None
     return str(game)
 
@@ -120,7 +130,7 @@ def fetch_games(
         archives = _list_field(fetch_json(f"{player_url}archives"), "archives")
     except NotFoundError as error:
         raise FetchError(f"chess.com has no user named '{username}'") from error
-    month_url = re.compile(re.escape(player_url) + r"\d{4}/\d{2}")
+    month_url = re.compile(re.escape(player_url) + "[0-9]{4}/[0-9]{2}")
     games: list[str] = []
     for url in reversed(archives[-MAX_ARCHIVES:]):
         if not isinstance(url, str) or not month_url.fullmatch(url):

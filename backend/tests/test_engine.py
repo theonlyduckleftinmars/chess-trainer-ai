@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import chess.engine
 import pytest
 
@@ -46,10 +48,15 @@ def test_reports_a_missing_engine(monkeypatch: pytest.MonkeyPatch) -> None:
         find_stockfish()
 
 
-def test_falls_back_to_stockfish_on_path(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_falls_back_to_stockfish_on_path(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = tmp_path / "stockfish"
+    fake.touch(mode=0o700)
     monkeypatch.delenv("STOCKFISH_PATH", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path))
 
-    assert find_stockfish().endswith("stockfish")
+    assert find_stockfish() == str(fake)
 
 
 def test_closes_the_engine_after_evaluating(monkeypatch: pytest.MonkeyPatch) -> None:
