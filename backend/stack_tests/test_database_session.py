@@ -19,6 +19,7 @@ IDENTITY = text(
     "select current_user, session_user, auth.uid()::text, "
     "current_setting('request.jwt.claims', true), pg_backend_pid()"
 )
+WHO_AND_ROLE = text("select auth.uid()::text, auth.role(), pg_backend_pid()")
 RAW_IDENTITY = text(
     "select current_user, session_user, "
     "current_setting('request.jwt.claims', true), pg_backend_pid()"
@@ -95,6 +96,32 @@ def test_the_next_transaction_on_the_same_connection_has_no_role_and_no_user(
         pid = session.execute(IDENTITY).one()[4]
 
     assert_no_role_and_no_user(fresh_database, pid)
+
+
+def test_a_transaction_ignores_user_settings_left_on_the_pooled_connection(
+    fresh_database: Database, world: World
+) -> None:
+    left_behind = json.dumps({"sub": str(world.a.user_id), "role": "authenticated"})
+    with raw_connection(fresh_database) as connection, connection.begin():
+        connection.execute(
+            text(
+                "select set_config('request.jwt.claim.sub', :sub, false), "
+                "set_config('request.jwt.claim.role', 'authenticated', false), "
+                "set_config('request.jwt.claims', :claims, false)"
+            ),
+            {"sub": str(world.a.user_id), "claims": left_behind},
+        )
+        connection.execute(text("set role authenticated"))
+        stale = connection.execute(WHO_AND_ROLE).one()
+    assert stale[0] == str(world.a.user_id), "The left-behind user was not in effect"
+
+    with fresh_database.transaction(world.b.user_id) as session:
+        user, role, pid = session.execute(WHO_AND_ROLE).one()
+        game_owners = set(session.scalars(select(table("games").c.user_id)))
+
+    assert pid == stale[2], "A different connection was used, so nothing was proven"
+    assert (user, role) == (str(world.b.user_id), "authenticated")
+    assert game_owners == {world.b.user_id}
 
 
 def test_the_next_transaction_is_clean_after_a_python_error(
