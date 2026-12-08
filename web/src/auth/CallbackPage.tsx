@@ -29,7 +29,7 @@ async function confirmEmail(tokenHash: string) {
       confirmationAuth.verifyOtp({ type: "signup", token_hash: tokenHash }),
     );
   } finally {
-    await confirmationAuth.signOut({ scope: "local" });
+    await errorCodeOf(confirmationAuth.signOut({ scope: "local" }));
   }
 }
 

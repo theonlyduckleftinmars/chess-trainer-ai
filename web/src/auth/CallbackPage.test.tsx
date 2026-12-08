@@ -394,3 +394,16 @@ test("a reset link that cannot be checked keeps its button", async () => {
     screen.getByRole("button", { name: "Choose a new password" }),
   ).toBeDefined();
 });
+
+test("the email is confirmed even when ending the session throws", async () => {
+  vi.mocked(confirmationAuth.verifyOtp).mockResolvedValue(refusedWith(null));
+  vi.mocked(confirmationAuth.signOut).mockRejectedValue(
+    new TypeError("Failed to fetch"),
+  );
+  await renderAt(signUpLink);
+
+  click("Confirm my email");
+
+  await screen.findByText(emailConfirmed);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
