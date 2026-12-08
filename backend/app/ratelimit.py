@@ -3,8 +3,6 @@ from typing import Protocol
 from uuid import UUID
 
 from redis.asyncio import BlockingConnectionPool, Redis
-from redis.asyncio.retry import Retry
-from redis.backoff import NoBackoff
 from redis.exceptions import RedisError
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -23,7 +21,6 @@ READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 HEALTH_PATH = "/health"
 IPV6_PREFIX = 64
 REDIS_TIMEOUT_SECONDS = 1.0
-REDIS_RETRIES = 1
 REDIS_POOL_SIZE = 50
 
 COUNT_AND_EXPIRE = """
@@ -53,7 +50,6 @@ def connect_redis(url: str) -> Redis:
         timeout=REDIS_TIMEOUT_SECONDS,
         socket_timeout=REDIS_TIMEOUT_SECONDS,
         socket_connect_timeout=REDIS_TIMEOUT_SECONDS,
-        retry=Retry(NoBackoff(), REDIS_RETRIES),
     )
     return Redis.from_pool(pool)
 
