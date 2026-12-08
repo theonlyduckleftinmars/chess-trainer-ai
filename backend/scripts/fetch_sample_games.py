@@ -19,6 +19,7 @@ MAX_PGN_CHARS = 100_000
 MAX_ARCHIVES = 3
 DEFAULT_GAMES = 20
 MAX_GAMES_LIMIT = 100
+RESULTS = frozenset({"1-0", "0-1", "1/2-1/2", "*"})
 USERNAME_PATTERN = re.compile(r"[A-Za-z0-9_-]{3,25}")
 OUTPUT_DIR = Path(__file__).resolve().parents[2] / "data" / "chesscom"
 
@@ -107,7 +108,9 @@ def parse_standard_game(entry: object) -> str | None:
         return None
     if game is None or game.errors or "FEN" in game.headers or game.next() is None:
         return None
-    if game.board().uci_variant != "chess" or not _is_plain_mainline(game):
+    if game.board().uci_variant != "chess" or game.headers["Result"] not in RESULTS:
+        return None
+    if not _is_plain_mainline(game):
         return None
     return str(game)
 
