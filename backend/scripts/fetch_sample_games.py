@@ -88,6 +88,12 @@ def get_json(url: str) -> object:
         raise FetchError("chess.com returned invalid JSON") from error
 
 
+def _is_plain_mainline(game: chess.pgn.Game) -> bool:
+    return len(game.variations) <= 1 and all(
+        bool(node.move) and len(node.variations) <= 1 for node in game.mainline()
+    )
+
+
 def parse_standard_game(entry: object) -> str | None:
     if not isinstance(entry, dict) or entry.get("rules") != "chess":
         return None
@@ -100,7 +106,7 @@ def parse_standard_game(entry: object) -> str | None:
         return None
     if game is None or game.errors or "FEN" in game.headers or game.next() is None:
         return None
-    if game.board().uci_variant != "chess":
+    if game.board().uci_variant != "chess" or not _is_plain_mainline(game):
         return None
     return str(game)
 

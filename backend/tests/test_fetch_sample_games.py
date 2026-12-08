@@ -17,6 +17,12 @@ FOOLS_MATE = (
 ILLEGAL_MOVE = '[Event "Live Chess"]\n[Result "1-0"]\n\n1. e5 e6 1-0\n'
 ILLEGAL_LATE_MOVE = '[Event "Live Chess"]\n[Result "1-0"]\n\n1. e4 e5 2. Ke3 1-0\n'
 CRAZYHOUSE = '[Event "Live Chess"]\n[Variant "Crazyhouse"]\n\n1. e4 e5 *\n'
+NULL_MOVE = '[Event "Live Chess"]\n\n1. e4 -- 2. d4 *\n'
+NULL_MOVE_WHILE_IN_CHECK = (
+    '[Event "Live Chess"]\n\n1. e4 e5 2. Qh5 Nc6 3. Qxf7+ -- 4. Qxe8 *\n'
+)
+NULL_MOVE_IN_VARIATION = '[Event "Live Chess"]\n\n1. e4 e5 (1... -- 2. d4) 2. Nf3 *\n'
+LEGAL_VARIATION = '[Event "Live Chess"]\n\n1. e4 e5 (1... c5 2. Nf3) 2. Nf3 *\n'
 CHESS960 = (
     '[Event "Live Chess"]\n[Variant "Chess960"]\n'
     '[FEN "bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1"]\n\n1. e4 e5 *\n'
@@ -164,6 +170,13 @@ def test_parse_keeps_a_legal_standard_game() -> None:
     [
         game(ILLEGAL_MOVE),
         game(ILLEGAL_LATE_MOVE),
+        game(NULL_MOVE),
+        game(NULL_MOVE_WHILE_IN_CHECK),
+        game(NULL_MOVE_IN_VARIATION),
+        game(LEGAL_VARIATION),
+        game(NULL_MOVE.replace("--", "Z0")),
+        game(NULL_MOVE.replace("--", "0000")),
+        game(NULL_MOVE.replace("--", "@@@@")),
         game(CHESS960),
         game(CRAZYHOUSE),
         game(rules="chess960"),
