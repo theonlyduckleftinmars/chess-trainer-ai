@@ -94,6 +94,7 @@ test.each([
   "/\\evil.example",
   "https://evil.example",
   "/%2Fevil.example",
+  "/\t/[",
   "/nowhere",
 ])(
   "sign-in drops the return address %s and goes to /games",

@@ -10,6 +10,8 @@ test.each([
   "https://evil.example",
   "https://evil.example/games",
   "/\t/evil.example",
+  "/\t/[",
+  "/\n/[",
   "/%2Fevil.example",
   "/%5Cevil.example",
   "/games/../evil",
