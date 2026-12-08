@@ -79,7 +79,13 @@ def test_a_missing_or_blank_required_setting_stops_the_app(name: str) -> None:
         ("WEB_ORIGIN", "http://app.example.com"),
         ("WEB_ORIGIN", "http://localhost:5173"),
         ("WEB_ORIGIN", "https://app.example.com/app"),
+        ("WEB_ORIGIN", "https://user:pw@app.example.com"),
+        ("WEB_ORIGIN", "https://user@app.example.com"),
         ("REDIS_URL", "redis://:pw@redis.example.com:6379/0"),
+        ("REDIS_URL", "redis://default:pw@redis.example.com:6379/0"),
+        ("REDIS_URL", "rediss://default@redis.example.com:6380/0"),
+        ("REDIS_URL", "rediss://default:pw@redis.example.com:6380/0?x=1"),
+        ("REDIS_URL", "rediss://default:pw@redis.example.com:6380/0#x"),
         ("REDIS_URL", "redis://:pw@127.0.0.1:6379/0"),
         ("REDIS_URL", "rediss://redis.example.com:6380/0"),
         ("REDIS_URL", "rediss://:pw@redis.example.com:6380/0?ssl_cert_reqs=none"),
@@ -142,6 +148,55 @@ def test_secrets_stay_out_of_the_settings_repr() -> None:
 
     assert "pw@" not in repr(settings)
     assert "pw@" not in str(settings)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "rediss://:pw@redis.example.com:6380/0",
+        "rediss://default:pw@redis.example.com:6380",
+        "rediss://default:pw@redis.example.com:6380/0",
+    ],
+)
+def test_redis_in_production_accepts_a_password_with_or_without_a_username(
+    url: str,
+) -> None:
+    settings = load_settings({**PRODUCTION, "REDIS_URL": url})
+
+    assert settings.redis_url.get_secret_value() == url
+
+
+def test_redis_in_development_accepts_a_username() -> None:
+    url = "redis://default:pw@127.0.0.1:6379/0"
+
+    settings = load_settings({**DEVELOPMENT, "REDIS_URL": url})
+
+    assert settings.redis_url.get_secret_value() == url
+
+
+def test_redis_in_production_refuses_a_username_without_a_password() -> None:
+    env = {**PRODUCTION, "REDIS_URL": "rediss://default@redis.example.com:6380/0"}
+
+    assert "REDIS_URL: must include a password" in refusal(env)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("REDIS_URL", f"rediss://{CANARY}@redis.example.com:6380/0"),
+        ("REDIS_URL", f"redis://{CANARY}:{CANARY}@redis.example.com:6379/0"),
+        ("REDIS_URL", f"rediss://{CANARY}:{CANARY}@redis.example.com:6380/0?x=1"),
+        ("WEB_ORIGIN", f"https://{CANARY}:{CANARY}@app.example.com"),
+        ("SUPABASE_URL", f"https://{CANARY}:{CANARY}@abc.supabase.co"),
+    ],
+)
+def test_a_refused_username_or_password_is_never_repeated(
+    name: str, value: str
+) -> None:
+    message = refusal({**PRODUCTION, name: value})
+
+    assert f"{name}: " in message
+    assert CANARY not in message
 
 
 def test_redis_in_production_needs_a_password() -> None:

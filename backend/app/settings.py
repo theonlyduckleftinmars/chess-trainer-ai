@@ -25,7 +25,9 @@ class SettingsError(Exception):
     pass
 
 
-def _parts(value: str, schemes: tuple[str, ...], what: str) -> Any:
+def _parts(
+    value: str, schemes: tuple[str, ...], what: str, allow_username: bool = False
+) -> Any:
     try:
         parts = urlsplit(value)
         parts.port  # noqa: B018 - raises on an invalid port
@@ -33,7 +35,7 @@ def _parts(value: str, schemes: tuple[str, ...], what: str) -> Any:
         raise ValueError(f"must be {what}") from None
     if parts.scheme not in schemes or not parts.hostname:
         raise ValueError(f"must be {what}")
-    if parts.query or parts.fragment or parts.username:
+    if parts.query or parts.fragment or (parts.username and not allow_username):
         raise ValueError(f"must be {what}")
     return parts
 
@@ -103,7 +105,7 @@ class Settings(BaseModel):
     @classmethod
     def _safe_redis(cls, value: SecretStr, info: ValidationInfo) -> SecretStr:
         what = "a redis:// or rediss:// URL with no query parameters"
-        parts = _parts(value.get_secret_value(), ("redis", "rediss"), what)
+        parts = _parts(value.get_secret_value(), ("redis", "rediss"), what, True)
         development = info.data.get("environment") == "development"
         if parts.scheme == "redis" and not (
             development and parts.hostname in LOCAL_HOSTS
