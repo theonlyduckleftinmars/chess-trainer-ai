@@ -1,0 +1,251 @@
+from pathlib import Path
+
+import pytest
+
+from app.settings import Settings, SettingsError, load_settings
+
+CANARY = "canary-7f3a9"
+
+PRODUCTION = {
+    "DATABASE_URL": "postgresql+pg8000://app_api:pw@db.example.com:5432/postgres",
+    "SUPABASE_URL": "https://abc.supabase.co",
+    "WEB_ORIGIN": "https://app.example.com",
+    "REDIS_URL": "rediss://:pw@redis.example.com:6380/0",
+}
+DEVELOPMENT = {
+    "ENVIRONMENT": "development",
+    "DATABASE_URL": "postgresql+pg8000://app_api:pw@127.0.0.1:54322/postgres",
+    "SUPABASE_URL": "http://127.0.0.1:54321",
+    "WEB_ORIGIN": "http://localhost:5173",
+    "REDIS_URL": "redis://127.0.0.1:6379/0",
+}
+
+
+def refusal(env: dict[str, str]) -> str:
+    with pytest.raises(SettingsError) as caught:
+        load_settings(env)
+    return str(caught.value)
+
+
+def test_production_settings_load_with_safe_defaults() -> None:
+    settings = load_settings(PRODUCTION)
+
+    assert settings.environment == "production"
+    assert settings.development is False
+    assert settings.trusted_proxies == ()
+    assert settings.database_ca_file is None
+    assert settings.supabase_url == "https://abc.supabase.co"
+    assert settings.web_origin == "https://app.example.com"
+
+
+def test_development_opts_in_to_local_http() -> None:
+    settings = load_settings(DEVELOPMENT)
+
+    assert settings.development is True
+    assert settings.supabase_url == "http://127.0.0.1:54321"
+    assert settings.web_origin == "http://localhost:5173"
+
+
+def test_origins_are_normalised() -> None:
+    env = {**PRODUCTION, "WEB_ORIGIN": "HTTPS://App.Example.com/"}
+
+    assert load_settings(env).web_origin == "https://app.example.com"
+
+
+@pytest.mark.parametrize("name", sorted(PRODUCTION))
+def test_a_missing_or_blank_required_setting_stops_the_app(name: str) -> None:
+    for value in (None, "", "   "):
+        env = {k: v for k, v in PRODUCTION.items() if k != name}
+        if value is not None:
+            env[name] = value
+
+        assert f"{name}: " in refusal(env)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("ENVIRONMENT", "staging"),
+        ("ENVIRONMENT", "Development"),
+        ("SUPABASE_URL", "http://abc.supabase.co"),
+        ("SUPABASE_URL", "http://127.0.0.1:54321"),
+        ("SUPABASE_URL", "https://abc.supabase.co/auth/v1"),
+        ("SUPABASE_URL", "https://user:pw@abc.supabase.co"),
+        ("SUPABASE_URL", "https://abc.supabase.co?x=1"),
+        ("SUPABASE_URL", "ftp://abc.supabase.co"),
+        ("SUPABASE_URL", "not a url"),
+        ("SUPABASE_URL", "https://abc.supabase.co:notaport"),
+        ("WEB_ORIGIN", "*"),
+        ("WEB_ORIGIN", "http://app.example.com"),
+        ("WEB_ORIGIN", "http://localhost:5173"),
+        ("WEB_ORIGIN", "https://app.example.com/app"),
+        ("WEB_ORIGIN", "https://user:pw@app.example.com"),
+        ("WEB_ORIGIN", "https://user@app.example.com"),
+        ("REDIS_URL", "redis://:pw@redis.example.com:6379/0"),
+        ("REDIS_URL", "redis://default:pw@redis.example.com:6379/0"),
+        ("REDIS_URL", "rediss://default@redis.example.com:6380/0"),
+        ("REDIS_URL", "rediss://default:pw@redis.example.com:6380/0?x=1"),
+        ("REDIS_URL", "rediss://default:pw@redis.example.com:6380/0#x"),
+        ("REDIS_URL", "redis://:pw@127.0.0.1:6379/0"),
+        ("REDIS_URL", "rediss://redis.example.com:6380/0"),
+        ("REDIS_URL", "rediss://:pw@redis.example.com:6380/0?ssl_cert_reqs=none"),
+        ("REDIS_URL", "http://:pw@redis.example.com:6380/0"),
+        ("DATABASE_CA_FILE", "/does/not/exist.pem"),
+        ("TRUSTED_PROXIES", "not-an-ip"),
+        ("TRUSTED_PROXIES", "10.0.0.1, bogus"),
+        ("TRUSTED_PROXIES", "0.0.0.0/0"),
+        ("TRUSTED_PROXIES", "::/0"),
+    ],
+)
+def test_unsafe_production_values_stop_the_app(name: str, value: str) -> None:
+    assert f"{name}: " in refusal({**PRODUCTION, name: value})
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("SUPABASE_URL", "http://abc.supabase.co"),
+        ("WEB_ORIGIN", "http://app.example.com"),
+        ("REDIS_URL", "redis://redis.example.com:6379/0"),
+    ],
+)
+def test_development_still_refuses_plain_http_off_the_local_machine(
+    name: str, value: str
+) -> None:
+    assert f"{name}: " in refusal({**DEVELOPMENT, name: value})
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["DATABASE_URL", "REDIS_URL", "SUPABASE_URL", "WEB_ORIGIN", "TRUSTED_PROXIES"],
+)
+def test_the_refusal_never_prints_the_rejected_value(name: str) -> None:
+    for bad in (
+        f"{CANARY}",
+        f"http://{CANARY}:{CANARY}@{CANARY}.example.com/{CANARY}?{CANARY}=1",
+    ):
+        message = refusal({**PRODUCTION, name: bad})
+
+        assert CANARY not in message
+        assert f"{name}: " in message
+
+
+def test_every_problem_is_listed_at_once() -> None:
+    message = refusal({"ENVIRONMENT": "nope"})
+
+    for name in (
+        "ENVIRONMENT",
+        "DATABASE_URL",
+        "SUPABASE_URL",
+        "WEB_ORIGIN",
+        "REDIS_URL",
+    ):
+        assert name in message
+
+
+def test_secrets_stay_out_of_the_settings_repr() -> None:
+    settings = load_settings(PRODUCTION)
+
+    assert "pw@" not in repr(settings)
+    assert "pw@" not in str(settings)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "rediss://:pw@redis.example.com:6380/0",
+        "rediss://default:pw@redis.example.com:6380",
+        "rediss://default:pw@redis.example.com:6380/0",
+    ],
+)
+def test_redis_in_production_accepts_a_password_with_or_without_a_username(
+    url: str,
+) -> None:
+    settings = load_settings({**PRODUCTION, "REDIS_URL": url})
+
+    assert settings.redis_url.get_secret_value() == url
+
+
+def test_redis_in_development_accepts_a_username() -> None:
+    url = "redis://default:pw@127.0.0.1:6379/0"
+
+    settings = load_settings({**DEVELOPMENT, "REDIS_URL": url})
+
+    assert settings.redis_url.get_secret_value() == url
+
+
+def test_redis_in_production_refuses_a_username_without_a_password() -> None:
+    env = {**PRODUCTION, "REDIS_URL": "rediss://default@redis.example.com:6380/0"}
+
+    assert "REDIS_URL: must include a password" in refusal(env)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("REDIS_URL", f"rediss://{CANARY}@redis.example.com:6380/0"),
+        ("REDIS_URL", f"redis://{CANARY}:{CANARY}@redis.example.com:6379/0"),
+        ("REDIS_URL", f"rediss://{CANARY}:{CANARY}@redis.example.com:6380/0?x=1"),
+        ("WEB_ORIGIN", f"https://{CANARY}:{CANARY}@app.example.com"),
+        ("SUPABASE_URL", f"https://{CANARY}:{CANARY}@abc.supabase.co"),
+    ],
+)
+def test_a_refused_username_or_password_is_never_repeated(
+    name: str, value: str
+) -> None:
+    message = refusal({**PRODUCTION, name: value})
+
+    assert f"{name}: " in message
+    assert CANARY not in message
+
+
+def test_redis_in_production_needs_a_password() -> None:
+    env = {**PRODUCTION, "REDIS_URL": "rediss://redis.example.com:6380/0"}
+
+    assert "REDIS_URL: must include a password" in refusal(env)
+
+
+def test_redis_in_development_needs_no_password() -> None:
+    assert (
+        load_settings(DEVELOPMENT).redis_url.get_secret_value().startswith("redis://")
+    )
+
+
+def test_trusted_proxies_are_parsed_as_networks() -> None:
+    env = {**PRODUCTION, "TRUSTED_PROXIES": " 10.0.0.0/8 , 203.0.113.7,2001:db8::/32 "}
+
+    networks = load_settings(env).trusted_proxies
+
+    assert [str(n) for n in networks] == [
+        "10.0.0.0/8",
+        "203.0.113.7/32",
+        "2001:db8::/32",
+    ]
+
+
+def test_a_ca_file_that_exists_is_accepted(tmp_path: Path) -> None:
+    path = tmp_path / "ca.pem"
+    path.write_text("x")
+
+    settings = load_settings({**PRODUCTION, "DATABASE_CA_FILE": str(path)})
+
+    assert settings.database_ca_file == path
+
+
+def test_settings_are_frozen() -> None:
+    settings = load_settings(PRODUCTION)
+
+    with pytest.raises(ValueError, match="frozen"):
+        settings.environment = "development"
+
+
+def test_only_known_names_are_read() -> None:
+    assert set(Settings.model_fields) == {
+        "environment",
+        "database_url",
+        "database_ca_file",
+        "supabase_url",
+        "web_origin",
+        "redis_url",
+        "trusted_proxies",
+    }

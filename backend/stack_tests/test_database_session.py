@@ -1,14 +1,17 @@
 import json
+import logging
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
 import pytest
-from sqlalchemy import Connection, select, text
+from sqlalchemy import Connection, Engine, select, text
 from sqlalchemy.exc import DBAPIError, InvalidRequestError
 
 from app.db import Database
 from stack_tests.data import (
     INSUFFICIENT_PRIVILEGE,
+    QUERY_CANCELED,
     TABLES,
     World,
     pg_error,
@@ -101,12 +104,12 @@ def test_the_next_transaction_on_the_same_connection_has_no_role_and_no_user(
 def test_a_transaction_ignores_user_settings_left_on_the_pooled_connection(
     fresh_database: Database, world: World
 ) -> None:
-    left_behind = json.dumps({"sub": str(world.a.user_id), "role": "authenticated"})
+    left_behind = json.dumps({"sub": str(world.a.user_id), "role": "service_role"})
     with raw_connection(fresh_database) as connection, connection.begin():
         connection.execute(
             text(
                 "select set_config('request.jwt.claim.sub', :sub, false), "
-                "set_config('request.jwt.claim.role', 'authenticated', false), "
+                "set_config('request.jwt.claim.role', 'service_role', false), "
                 "set_config('request.jwt.claims', :claims, false)"
             ),
             {"sub": str(world.a.user_id), "claims": left_behind},
@@ -114,6 +117,7 @@ def test_a_transaction_ignores_user_settings_left_on_the_pooled_connection(
         connection.execute(text("set role authenticated"))
         stale = connection.execute(WHO_AND_ROLE).one()
     assert stale[0] == str(world.a.user_id), "The left-behind user was not in effect"
+    assert stale[1] == "service_role", "The left-behind role was not in effect"
 
     with fresh_database.transaction(world.b.user_id) as session:
         user, role, pid = session.execute(WHO_AND_ROLE).one()
@@ -178,3 +182,78 @@ def test_a_user_transaction_cannot_switch_to_another_role(
         session.execute(text(f"set local role {role}"))
 
     assert pg_error(caught.value)["C"] == INSUFFICIENT_PRIVILEGE
+
+
+def test_each_transaction_has_a_statement_timeout_that_ends_with_it(
+    fresh_database: Database, world: World
+) -> None:
+    with raw_connection(fresh_database) as connection, connection.begin():
+        before = connection.execute(text("show statement_timeout")).scalar_one()
+        pid = connection.execute(text("select pg_backend_pid()")).scalar_one()
+
+    with fresh_database.transaction(world.a.user_id) as session:
+        inside = session.execute(text("show statement_timeout")).scalar_one()
+    with raw_connection(fresh_database) as connection, connection.begin():
+        after = connection.execute(text("show statement_timeout")).scalar_one()
+        same_connection = connection.execute(
+            text("select pg_backend_pid()")
+        ).scalar_one()
+
+    assert same_connection == pid, (
+        "A different connection was used, so nothing was proven"
+    )
+    assert inside == "10s"
+    assert after == before
+
+
+def test_a_statement_that_runs_too_long_is_cancelled(
+    fresh_database: Database, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.db.STATEMENT_TIMEOUT_MS", 300)
+    started = time.monotonic()
+
+    with (
+        pytest.raises(DBAPIError) as caught,
+        fresh_database.transaction(world.a.user_id) as session,
+    ):
+        session.execute(text("select pg_sleep(5)"))
+
+    assert pg_error(caught.value)["C"] == QUERY_CANCELED
+    assert time.monotonic() - started < 3
+
+
+def test_a_connection_the_server_closed_is_replaced_instead_of_failing_a_request(
+    fresh_database: Database, world: World, admin_engine: Engine
+) -> None:
+    with fresh_database.transaction(world.a.user_id) as session:
+        old_pid = session.execute(text("select pg_backend_pid()")).scalar_one()
+    with admin_engine.begin() as admin:
+        admin.execute(text("select pg_terminate_backend(:pid)"), {"pid": old_pid})
+
+    with fresh_database.transaction(world.a.user_id) as session:
+        new_pid = session.execute(text("select pg_backend_pid()")).scalar_one()
+        owners = set(session.scalars(select(table("games").c.user_id)))
+
+    assert new_pid != old_pid
+    assert owners == {world.a.user_id}
+
+
+def test_sqlalchemy_logs_no_parameter_values_even_when_its_logging_is_on(
+    fresh_database: Database, world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    canary = "canary-0d47b"
+    engine_logger = logging.getLogger("sqlalchemy.engine")
+    previous = engine_logger.level
+    engine_logger.setLevel(logging.INFO)
+    try:
+        with caplog.at_level(logging.INFO, logger="sqlalchemy.engine"):
+            with fresh_database.transaction(world.a.user_id) as session:
+                session.execute(text("select cast(:value as text)"), {"value": canary})
+    finally:
+        engine_logger.setLevel(previous)
+
+    assert "select cast(" in caplog.text, (
+        "SQLAlchemy logged nothing, so nothing was proven"
+    )
+    assert canary not in caplog.text
+    assert str(world.a.user_id) not in caplog.text

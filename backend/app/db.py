@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 DRIVER = "postgresql+pg8000"
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
 TIMEOUT_SECONDS = 30
+STATEMENT_TIMEOUT_MS = 10_000
 
 
 class DatabaseConfigError(ValueError):
@@ -52,6 +53,7 @@ class Database:
             parsed,
             connect_args=connect_args(parsed, ca_file),
             hide_parameters=True,
+            pool_pre_ping=True,
         )
 
     @contextmanager
@@ -64,9 +66,10 @@ class Database:
                 text(
                     "select set_config('request.jwt.claims', :claims, true), "
                     "set_config('request.jwt.claim.sub', '', true), "
-                    "set_config('request.jwt.claim.role', '', true)"
+                    "set_config('request.jwt.claim.role', '', true), "
+                    "set_config('statement_timeout', :timeout, true)"
                 ),
-                {"claims": claims},
+                {"claims": claims, "timeout": str(STATEMENT_TIMEOUT_MS)},
             )
             yield session
 

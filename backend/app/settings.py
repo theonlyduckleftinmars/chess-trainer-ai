@@ -1,0 +1,163 @@
+import ipaddress
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any, Literal
+from urllib.parse import urlsplit
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    SecretStr,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+)
+from pydantic_core import ErrorDetails
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
+
+from app.db import DRIVER, LOCAL_HOSTS
+
+IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
+
+
+class SettingsError(Exception):
+    pass
+
+
+def _parts(
+    value: str, schemes: tuple[str, ...], what: str, allow_username: bool = False
+) -> Any:
+    try:
+        parts = urlsplit(value)
+        parts.port  # noqa: B018 - raises on an invalid port
+    except ValueError:
+        raise ValueError(f"must be {what}") from None
+    if parts.scheme not in schemes or not parts.hostname:
+        raise ValueError(f"must be {what}")
+    if parts.query or parts.fragment or (parts.username and not allow_username):
+        raise ValueError(f"must be {what}")
+    return parts
+
+
+def _origin(value: str, development: bool, example: str) -> str:
+    what = f"an origin with no path, such as {example}"
+    parts = _parts(value, ("http", "https"), what)
+    if parts.path not in ("", "/"):
+        raise ValueError(f"must be {what}")
+    if parts.scheme == "http" and not (development and parts.hostname in LOCAL_HOSTS):
+        raise ValueError("must use https, except on localhost in development")
+    return f"{parts.scheme}://{parts.netloc.lower()}"
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    environment: Literal["production", "development"] = "production"
+    database_url: SecretStr
+    database_ca_file: Path | None = None
+    supabase_url: str
+    web_origin: str
+    redis_url: SecretStr
+    trusted_proxies: tuple[IPNetwork, ...] = ()
+
+    @property
+    def development(self) -> bool:
+        return self.environment == "development"
+
+    @field_validator("database_url")
+    @classmethod
+    def _database_url(cls, value: SecretStr) -> SecretStr:
+        try:
+            driver = make_url(value.get_secret_value()).drivername
+        except ArgumentError:
+            driver = ""
+        if driver != DRIVER:
+            raise ValueError(f"must be a {DRIVER}:// URL")
+        return value
+
+    @field_validator("database_ca_file")
+    @classmethod
+    def _readable_file(cls, value: Path | None) -> Path | None:
+        if value is not None and not value.is_file():
+            raise ValueError("must be a file that exists")
+        return value
+
+    @field_validator("supabase_url")
+    @classmethod
+    def _supabase_origin(cls, value: str, info: ValidationInfo) -> str:
+        return _origin(
+            value,
+            info.data.get("environment") == "development",
+            "https://abc.supabase.co",
+        )
+
+    @field_validator("web_origin")
+    @classmethod
+    def _web_origin(cls, value: str, info: ValidationInfo) -> str:
+        return _origin(
+            value,
+            info.data.get("environment") == "development",
+            "https://app.example.com",
+        )
+
+    @field_validator("redis_url")
+    @classmethod
+    def _safe_redis(cls, value: SecretStr, info: ValidationInfo) -> SecretStr:
+        what = "a redis:// or rediss:// URL with no query parameters"
+        parts = _parts(value.get_secret_value(), ("redis", "rediss"), what, True)
+        development = info.data.get("environment") == "development"
+        if parts.scheme == "redis" and not (
+            development and parts.hostname in LOCAL_HOSTS
+        ):
+            raise ValueError("must use rediss://, except on localhost in development")
+        if not development and not parts.password:
+            raise ValueError("must include a password")
+        return value
+
+    @field_validator("trusted_proxies", mode="before")
+    @classmethod
+    def _split_proxies(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        networks = []
+        for item in value.split(","):
+            if not item.strip():
+                continue
+            try:
+                network = ipaddress.ip_network(item.strip(), strict=False)
+            except ValueError:
+                raise ValueError(
+                    "must be a comma-separated list of IPs or CIDRs"
+                ) from None
+            if network.prefixlen == 0:
+                raise ValueError("must not trust every address")
+            networks.append(network)
+        return tuple(networks)
+
+
+def _describe(error: ErrorDetails) -> str:
+    where = ".".join(str(part) for part in error["loc"]).upper() or "settings"
+    if error["type"] == "missing":
+        return f"  {where}: is not set"
+    return f"  {where}: {error['msg'].removeprefix('Value error, ')}"
+
+
+def load_settings(env: Mapping[str, str]) -> Settings:
+    values = {
+        name: value.strip()
+        for name in Settings.model_fields
+        if (value := env.get(name.upper(), "")).strip()
+    }
+    lines: list[str]
+    try:
+        return Settings.model_validate(values)
+    except ValidationError as error:
+        # include_input=False keeps a rejected secret out of the message
+        lines = [
+            _describe(e)
+            for e in error.errors(
+                include_input=False, include_url=False, include_context=False
+            )
+        ]
+    raise SettingsError("Invalid settings:\n" + "\n".join(lines))
