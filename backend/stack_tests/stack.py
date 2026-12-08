@@ -16,6 +16,7 @@ import pytest
 STATUS_COMMAND = ("--yes", "supabase@3.5.0", "status", "-o", "json")
 TIMEOUT_SECONDS = 10.0
 MAIL_WAIT_SECONDS = 20.0
+TOKEN_FIELDS = frozenset({"access_token", "refresh_token"})
 CONFIRM_LINK = re.compile(r"https?://\S+/auth/v1/verify\S+")
 
 
@@ -28,6 +29,16 @@ class Reply:
     status: int
     body: dict[str, Any]
     headers: dict[str, str]
+
+    def has_session(self) -> bool:
+        return "access_token" in self.body or "refresh_token" in self.body
+
+    def __repr__(self) -> str:
+        # Failure messages print replies, so keep tokens out of test logs.
+        shown = {
+            k: "<hidden>" if k in TOKEN_FIELDS else v for k, v in self.body.items()
+        }
+        return f"Reply(status={self.status}, body={shown})"
 
 
 @dataclass(frozen=True)

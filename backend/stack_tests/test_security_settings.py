@@ -10,16 +10,19 @@ TOKEN_LIFETIME_SECONDS = 900
 GRAPHQL_PING = {"query": "{ __typename }"}
 
 
+def test_a_password_of_12_lowercase_letters_is_accepted(sign_up: SignUp) -> None:
+    assert len(sign_up.password) == 12
+    assert sign_up.response.status == 200, f"Sign-up was refused: {sign_up.response}"
+
+
 def test_signing_up_gives_no_session_until_the_email_is_confirmed(
     sign_up: SignUp,
 ) -> None:
-    reply = sign_up.response
-    assert reply.status == 200, f"Sign-up was not accepted: {reply}"
-    assert "access_token" not in reply.body, (
-        f"Sign-up returned a session: {sorted(reply.body)}"
+    assert sign_up.response.status == 200, (
+        f"Sign-up was not accepted: {sign_up.response}"
     )
-    assert "refresh_token" not in reply.body, (
-        f"Sign-up returned a session: {sorted(reply.body)}"
+    assert not sign_up.response.has_session(), (
+        f"Sign-up returned a session: {sign_up.response}"
     )
 
 
@@ -27,7 +30,7 @@ def test_signing_in_before_confirming_the_email_is_refused(sign_up: SignUp) -> N
     reply = sign_up.sign_in_before_confirming
     assert reply.status == 400, f"Expected a refusal, got {reply}"
     assert reply.body.get("error_code") == "email_not_confirmed", reply
-    assert "access_token" not in reply.body
+    assert not reply.has_session(), reply
 
 
 def test_a_password_of_11_characters_is_refused(stack: Stack) -> None:
@@ -40,7 +43,7 @@ def test_anonymous_sign_in_is_refused(stack: Stack) -> None:
     reply = stack.request("POST", "/auth/v1/signup", body={"data": {}})
     assert reply.status == 422, f"Expected a refusal, got {reply}"
     assert reply.body.get("error_code") == "anonymous_provider_disabled", reply
-    assert "access_token" not in reply.body
+    assert not reply.has_session(), reply
 
 
 def test_access_token_is_signed_with_es256_by_a_published_key(

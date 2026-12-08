@@ -57,11 +57,15 @@ def sign_up(stack: Stack) -> SignUp:
 @pytest.fixture(scope="session")
 def session(stack: Stack, sign_up: SignUp) -> Reply:
     """The sign-in answer for a user who confirmed through the local mail server."""
+    if sign_up.response.status != 200:
+        pytest.fail(
+            f"Cannot confirm: sign-up failed: {sign_up.response}", pytrace=False
+        )
     stack.confirm_email(sign_up.email)
     reply = stack.sign_in(sign_up.email, sign_up.password)
     if reply.status != 200 or "access_token" not in reply.body:
         pytest.fail(
-            f"Sign-in after confirming failed: {reply.status} {reply.body}",
+            f"Sign-in after confirming failed: {reply}",
             pytrace=False,
         )
     return reply
