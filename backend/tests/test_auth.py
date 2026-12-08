@@ -63,7 +63,7 @@ def claims_forge(**kwargs: Any) -> Forge:
 
 
 def expired() -> Forge:
-    return claims_forge(exp=int(time.time()) - 10, iat=int(time.time()) - 910)
+    return claims_forge(exp=int(time.time()) - 60, iat=int(time.time()) - 960)
 
 
 REJECTED: dict[str, Forge] = {
@@ -92,6 +92,9 @@ REJECTED: dict[str, Forge] = {
     "anonymous user": claims_forge(is_anonymous=True),
     "anonymous user as text": claims_forge(is_anonymous="true"),
     "not before in the future": claims_forge(nbf=int(time.time()) + 600),
+    "issued 60 seconds ahead": lambda signer, issuer: signer.token(
+        issuer, iat=int(time.time()) + 60
+    ),
     "garbage": lambda signer, issuer: "not.a.token",
     "empty segments": lambda signer, issuer: "..",
 }
@@ -151,6 +154,17 @@ def test_a_missing_or_malformed_authorization_header_gets_401(
     headers = {} if header is None else {"Authorization": header}
 
     assert_plain_401(client.get("/test/whoami", headers=headers))
+
+
+def test_a_clock_difference_of_a_few_seconds_is_tolerated(
+    client: TestClient, signer: Signer, jwks: JwksServer
+) -> None:
+    now = int(time.time())
+    ahead = signer.token(jwks.url, iat=now + 5)
+    just_expired = signer.token(jwks.url, iat=now - 905, exp=now - 5)
+
+    assert get(client, ahead).status_code == 200
+    assert get(client, just_expired).status_code == 200
 
 
 def test_the_bearer_scheme_is_case_insensitive(client: TestClient, token: str) -> None:

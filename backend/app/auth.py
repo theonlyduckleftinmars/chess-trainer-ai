@@ -12,6 +12,7 @@ AUDIENCE = "authenticated"
 REQUIRED_CLAIMS = ["exp", "iss", "aud", "sub"]
 JWKS_TIMEOUT_SECONDS = 5
 JWKS_LIFESPAN_SECONDS = 600
+LEEWAY_SECONDS = 10
 
 
 class InvalidToken(Exception):
@@ -47,6 +48,7 @@ class TokenVerifier:
                 algorithms=ALGORITHMS,
                 audience=AUDIENCE,
                 issuer=self._issuer,
+                leeway=LEEWAY_SECONDS,
                 options={"require": REQUIRED_CLAIMS},
             )
             if claims.get("role") != AUDIENCE:
