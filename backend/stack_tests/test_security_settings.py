@@ -1,0 +1,80 @@
+"""D10 section 8 checks that need only the local stack (no tables or backend yet)."""
+
+from typing import Any
+
+import pytest
+
+from stack_tests.stack import Reply, SignUp, Stack, decode_jwt, new_email
+
+TOKEN_LIFETIME_SECONDS = 900
+GRAPHQL_PING = {"query": "{ __typename }"}
+
+
+def test_signing_up_gives_no_session_until_the_email_is_confirmed(
+    sign_up: SignUp,
+) -> None:
+    reply = sign_up.response
+    assert reply.status == 200, f"Sign-up was not accepted: {reply}"
+    assert "access_token" not in reply.body, (
+        f"Sign-up returned a session: {sorted(reply.body)}"
+    )
+    assert "refresh_token" not in reply.body, (
+        f"Sign-up returned a session: {sorted(reply.body)}"
+    )
+
+
+def test_signing_in_before_confirming_the_email_is_refused(sign_up: SignUp) -> None:
+    reply = sign_up.sign_in_before_confirming
+    assert reply.status == 400, f"Expected a refusal, got {reply}"
+    assert reply.body.get("error_code") == "email_not_confirmed", reply
+    assert "access_token" not in reply.body
+
+
+def test_a_password_of_11_characters_is_refused(stack: Stack) -> None:
+    reply = stack.sign_up(new_email(), "a" * 11)
+    assert reply.status == 422, f"Expected a refusal, got {reply}"
+    assert reply.body.get("error_code") == "weak_password", reply
+
+
+def test_anonymous_sign_in_is_refused(stack: Stack) -> None:
+    reply = stack.request("POST", "/auth/v1/signup", body={"data": {}})
+    assert reply.status == 422, f"Expected a refusal, got {reply}"
+    assert reply.body.get("error_code") == "anonymous_provider_disabled", reply
+    assert "access_token" not in reply.body
+
+
+def test_access_token_is_signed_with_es256_by_a_published_key(
+    stack: Stack, session: Reply
+) -> None:
+    header, _claims = decode_jwt(session.body["access_token"])
+    assert header["alg"] == "ES256"
+    published = stack.request("GET", "/auth/v1/.well-known/jwks.json").body["keys"]
+    assert any(
+        key["kid"] == header["kid"] and key["alg"] == "ES256" for key in published
+    ), f"Token key {header['kid']} is not an ES256 key in the JWKS: {published}"
+
+
+def test_access_token_lasts_900_seconds(session: Reply) -> None:
+    _header, claims = decode_jwt(session.body["access_token"])
+    assert session.body["expires_in"] == TOKEN_LIFETIME_SECONDS
+    assert claims["exp"] - claims["iat"] == TOKEN_LIFETIME_SECONDS
+
+
+def test_access_token_has_the_expected_issuer_and_audience(
+    stack: Stack, session: Reply
+) -> None:
+    _header, claims = decode_jwt(session.body["access_token"])
+    assert claims["iss"] == f"{stack.api_url}/auth/v1"
+    assert claims["aud"] == "authenticated"
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [("GET", "/rest/v1/", None), ("POST", "/graphql/v1", GRAPHQL_PING)],
+)
+def test_the_data_api_returns_no_data_to_a_signed_in_user(
+    stack: Stack, session: Reply, method: str, path: str, body: dict[str, Any] | None
+) -> None:
+    reply = stack.request(method, path, body=body, token=session.body["access_token"])
+    assert reply.status >= 400, f"{method} {path} answered {reply.status}: {reply.body}"
+    assert "data" not in reply.body, f"{method} {path} returned data: {reply.body}"
