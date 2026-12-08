@@ -18,6 +18,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 UVICORN_FLAGS = ("--host", "127.0.0.1", "--no-access-log", "--no-proxy-headers")
 READY_SECONDS = 30.0
 LOCALHOST = "127.0.0.1"
+ACCEPT_POLL_SECONDS = 0.05
 
 
 def free_port() -> int:
@@ -104,49 +105,81 @@ class TcpProxy:
         self.target = (target_host, target_port)
         self.port = free_port()
         self._listener: socket.socket | None = None
+        self._acceptor: threading.Thread | None = None
+        self._stopping = threading.Event()
         self._open: list[socket.socket] = []
+        self._pipes: list[threading.Thread] = []
         self._lock = threading.Lock()
         self._silent = False
 
     def start(self, *, silent: bool = False) -> None:
+        if self._listener is not None:
+            raise RuntimeError("The proxy is already running")
         self._silent = silent
+        self._stopping = threading.Event()
         listener = socket.socket()
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         listener.bind((LOCALHOST, self.port))
         listener.listen()
+        # Closing a listener does not wake a thread blocked in accept() on Linux,
+        # so the loop wakes up on its own to look at the stop flag
+        listener.settimeout(ACCEPT_POLL_SECONDS)
         self._listener = listener
-        threading.Thread(target=self._accept, args=(listener,), daemon=True).start()
+        self._acceptor = threading.Thread(
+            target=self._accept,
+            args=(listener, self._stopping),
+            name="proxy-accept",
+            daemon=True,
+        )
+        self._acceptor.start()
 
     def stop(self) -> None:
-        if self._listener is not None:
-            self._listener.close()
-            self._listener = None
+        if self._listener is None or self._acceptor is None:
+            return
+        self._stopping.set()
+        self._acceptor.join()
+        self._listener.close()
+        self._listener = None
+        self._acceptor = None
         with self._lock:
-            for connection in self._open:
-                try:
-                    connection.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
-                connection.close()
-            self._open.clear()
+            connections, self._open = self._open, []
+            pipes, self._pipes = self._pipes, []
+        for connection in connections:
+            try:
+                connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            connection.close()
+        for pipe in pipes:
+            pipe.join()
 
-    def _accept(self, listener: socket.socket) -> None:
-        while True:
+    def _accept(self, listener: socket.socket, stopping: threading.Event) -> None:
+        while not stopping.is_set():
             try:
                 client, _ = listener.accept()
-                if self._silent:
-                    with self._lock:
-                        self._open.append(client)
-                    continue
-                upstream = socket.create_connection(self.target)
+            except TimeoutError:
+                continue
             except OSError:
                 return
+            client.settimeout(None)
+            if self._silent:
+                with self._lock:
+                    self._open.append(client)
+                continue
+            try:
+                upstream = socket.create_connection(self.target)
+            except OSError:
+                client.close()
+                continue
+            pipes = [
+                threading.Thread(target=self._pipe, args=ends, daemon=True)
+                for ends in ((client, upstream), (upstream, client))
+            ]
             with self._lock:
                 self._open.extend((client, upstream))
-            for source, sink in ((client, upstream), (upstream, client)):
-                threading.Thread(
-                    target=self._pipe, args=(source, sink), daemon=True
-                ).start()
+                self._pipes.extend(pipes)
+            for pipe in pipes:
+                pipe.start()
 
     @staticmethod
     def _pipe(source: socket.socket, sink: socket.socket) -> None:
