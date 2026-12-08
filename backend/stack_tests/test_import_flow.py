@@ -18,6 +18,7 @@ from app.jobs import RqSyncQueue, sync_queue
 from stack_tests.api import ApiProcess, WorkerProcess
 from stack_tests.data import table
 from stack_tests.people import Person, call, count, wipe
+from stack_tests.saved_answers import BUSY_USER
 from stack_tests.sync_helpers import (
     add_sync,
     begin,
@@ -385,6 +386,21 @@ def test_while_a_site_rests_a_sync_for_it_fails_at_once_and_the_rest_is_not_exte
     assert resting["imported_count"] == 0
     assert 0 < redis_client.ttl("rl:site:chesscom:busy") <= 40
     assert lichess["status"] == "done"
+
+
+def test_a_site_that_says_too_many_requests_fails_the_sync_and_rests_for_a_minute(
+    api: ApiProcess, redis_client: Redis, person_a: Person
+) -> None:
+    link(api, person_a, "chesscom", BUSY_USER)
+
+    first = sync_through(api, person_a, "chesscom")
+    rest = redis_client.pttl("rl:site:chesscom:busy")
+    second = sync_through(api, person_a, "chesscom")
+
+    assert (first["status"], first["error_code"]) == ("failed", "site_busy")
+    assert 50_000 < rest <= 60_000
+    assert (second["status"], second["error_code"]) == ("failed", "site_busy")
+    assert 0 < redis_client.pttl("rl:site:chesscom:busy") < rest
 
 
 def test_user_b_sees_nothing_of_user_as_import(

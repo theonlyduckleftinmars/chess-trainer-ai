@@ -8,9 +8,10 @@ import pytest
 from rq.worker import Worker
 
 from app import sync_job
-from app.site_http import NotFound, UserNotFound
+from app.site_http import NotFound, SiteBusy, UserNotFound
 from stack_tests import saved_answers
 from stack_tests.saved_answers import (
+    BUSY_USER,
     SAVED,
     SavedChessCom,
     SavedLichess,
@@ -87,6 +88,23 @@ def test_only_the_saved_chess_com_paths_are_served(url: str) -> None:
 def test_only_the_saved_lichess_path_is_served(url: str) -> None:
     with pytest.raises(NotFound):
         SavedLichess(AGENT).download(url)
+
+
+@pytest.mark.parametrize(
+    ("client", "url"),
+    [
+        (
+            SavedChessCom,
+            f"https://api.chess.com/pub/player/{BUSY_USER}/games/archives",
+        ),
+        (SavedLichess, f"https://lichess.org/api/games/user/{BUSY_USER}?max=1"),
+    ],
+)
+def test_the_busy_username_is_answered_as_too_many_requests(
+    client: type[SavedChessCom | SavedLichess], url: str
+) -> None:
+    with pytest.raises(SiteBusy):
+        client(AGENT).download(url)
 
 
 def test_every_name_in_the_saved_files_is_invented() -> None:

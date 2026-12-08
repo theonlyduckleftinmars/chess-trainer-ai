@@ -12,12 +12,13 @@ from rq.worker import SpawnWorker, Worker
 from app import sync_job
 from app.chesscom import ChessCom
 from app.lichess import Lichess
-from app.site_http import NotFound
+from app.site_http import NotFound, SiteBusy
 from app.sync_job import SiteClient
 from app.vocab import Site
 
 SAVED = Path(__file__).resolve().parent / "saved"
 GATE_ENV = "SAVED_ANSWERS_GATE"
+BUSY_USER = "busy_saved"
 GATE_POLL_SECONDS = 0.05
 GATE_MAX_SECONDS = 30.0
 CHESSCOM_ARCHIVES = re.compile(
@@ -36,8 +37,10 @@ def wait_at_gate() -> None:
         time.sleep(GATE_POLL_SECONDS)
 
 
-def read_saved(path: Path) -> bytes:
+def read_saved(path: Path, username: str) -> bytes:
     wait_at_gate()
+    if username == BUSY_USER:
+        raise SiteBusy
     if not path.is_file():
         raise NotFound
     return path.read_bytes()
@@ -46,10 +49,10 @@ def read_saved(path: Path) -> bytes:
 class SavedChessCom(ChessCom):
     def download(self, url: str) -> bytes:
         if found := CHESSCOM_ARCHIVES.fullmatch(url):
-            return read_saved(SAVED / "chesscom" / found[1] / "archives.json")
+            return read_saved(SAVED / "chesscom" / found[1] / "archives.json", found[1])
         if found := CHESSCOM_MONTH.fullmatch(url):
             name = f"{found[2]}-{found[3]}.json"
-            return read_saved(SAVED / "chesscom" / found[1] / name)
+            return read_saved(SAVED / "chesscom" / found[1] / name, found[1])
         raise NotFound
 
 
@@ -58,7 +61,7 @@ class SavedLichess(Lichess):
         found = LICHESS_GAMES.fullmatch(url)
         if found is None:
             raise NotFound
-        return read_saved(SAVED / "lichess" / f"{found[1]}.ndjson")
+        return read_saved(SAVED / "lichess" / f"{found[1]}.ndjson", found[1])
 
 
 def saved_clients(user_agent: str) -> Mapping[Site, SiteClient]:
