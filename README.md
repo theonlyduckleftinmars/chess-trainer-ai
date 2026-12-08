@@ -46,7 +46,7 @@ The flows that open the links in the sign-up and reset emails need the local Sup
 npm run test:e2e:stack   # builds with the stack's URL and key from `supabase status`, serves the build on http://localhost:5173 (the Site URL the emails link to), and drives Google Chrome through sign-up, confirmation, reset and expired links
 ```
 
-Each flow also fails on a Content Security Policy violation. They sign up new `@example.com` addresses and leave them in the stack, and they need port 5173 free, so stop `npm run dev` first.
+Each flow also fails on a Content Security Policy violation. They sign up new `@example.com` addresses and leave them in the stack, and they need port 5173 free, so stop `npm run dev` first. One flow signs the same address up twice, so it needs `psql` on your PATH to move the first email's sent time back in the stack's database, past Supabase's 60 second limit.
 
 ## Backend
 

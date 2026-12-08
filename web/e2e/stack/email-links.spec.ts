@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoViolations, watchForViolations } from "../policy";
-import { linkIn, waitForEmail } from "./mail";
+import { backdateSignUpEmail } from "./database";
+import { linkIn, waitForEmail, waitForEmails, type Mail } from "./mail";
 
 const SIGN_UP_EMAIL = /^Confirm your email for Chess Coach$/;
 const RESET_EMAIL = /^Choose a new password for Chess Coach$/;
@@ -46,7 +47,15 @@ async function signUp(page: Page, account: Account) {
   await page.goto("/sign-up");
   await page.getByLabel("Email").fill(account.email);
   await page.getByLabel("Password").fill(account.password);
-  await page.getByRole("button", { name: "Create account" }).click();
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (candidate) =>
+        candidate.request().method() === "POST" &&
+        new URL(candidate.url()).pathname === "/auth/v1/signup",
+    ),
+    page.getByRole("button", { name: "Create account" }).click(),
+  ]);
+  expect(response.status()).toBe(200);
   await expect(heading(page, "Check your email")).toBeVisible();
 }
 
@@ -68,13 +77,25 @@ async function openLink(page: Page, link: string, title: string) {
   expect(page.url()).toBe("http://localhost:5173/auth/callback");
 }
 
-async function confirmEmail(page: Page, account: Account) {
-  const mail = await waitForEmail(account.email, SIGN_UP_EMAIL);
-  await openLink(page, linkIn(mail, "signup"), "Confirm your email");
+async function confirmWithLink(page: Page, link: string) {
+  await openLink(page, link, "Confirm your email");
   await page.getByRole("button", { name: "Confirm my email" }).click();
   await expect(
     page.getByText("Your email is confirmed. Sign in to continue."),
   ).toBeVisible();
+}
+
+async function confirmEmail(page: Page, account: Account) {
+  const mail = await waitForEmail(account.email, SIGN_UP_EMAIL);
+  await confirmWithLink(page, linkIn(mail, "signup"));
+}
+
+function linkOtherThan(mails: Mail[], known: string) {
+  const link = mails
+    .map((mail) => linkIn(mail, "signup"))
+    .find((candidate) => candidate !== known);
+  if (link === undefined) throw new Error("No sign-up email holds a new link");
+  return link;
 }
 
 async function requestReset(page: Page, account: Account) {
@@ -220,9 +241,18 @@ test("an address signed up twice keeps the first password until a reset", async 
   const firstPerson = newAccount();
   const secondPerson = { ...newAccount(), email: firstPerson.email };
   await signUp(first, firstPerson);
+  const firstLink = linkIn(
+    await waitForEmail(firstPerson.email, SIGN_UP_EMAIL),
+    "signup",
+  );
+  backdateSignUpEmail(firstPerson.email);
   await signUp(second, secondPerson);
+  const secondLink = linkOtherThan(
+    await waitForEmails(firstPerson.email, SIGN_UP_EMAIL, 2),
+    firstLink,
+  );
 
-  await confirmEmail(second, secondPerson);
+  await confirmWithLink(second, secondLink);
 
   await refusedSignIn(second, secondPerson);
   await requestReset(second, secondPerson);

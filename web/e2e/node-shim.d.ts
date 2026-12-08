@@ -6,9 +6,10 @@ declare module "node:child_process" {
     file: string,
     args: string[],
     options: {
-      cwd: string;
+      cwd?: string;
       encoding: "utf8";
-      stdio: ["ignore", "pipe", "inherit"];
+      input?: string;
+      stdio?: ["ignore", "pipe", "inherit"];
     },
   ): string;
 }

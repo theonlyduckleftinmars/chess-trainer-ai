@@ -9,9 +9,15 @@ const status = JSON.parse(
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
   }),
-) as { API_URL: string; PUBLISHABLE_KEY: string; MAILPIT_URL: string };
+) as {
+  API_URL: string;
+  PUBLISHABLE_KEY: string;
+  MAILPIT_URL: string;
+  DB_URL: string;
+};
 
 process.env.MAILPIT_URL = status.MAILPIT_URL;
+process.env.DB_URL = status.DB_URL;
 process.env.SUPABASE_API_URL = status.API_URL;
 
 export default defineConfig({

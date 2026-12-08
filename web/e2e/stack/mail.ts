@@ -25,20 +25,29 @@ async function mailsTo(address: string): Promise<Mail[]> {
   );
 }
 
-export async function waitForEmail(address: string, subject: RegExp) {
+export async function waitForEmails(
+  address: string,
+  subject: RegExp,
+  count: number,
+) {
   const deadline = Date.now() + MAIL_WAIT_MS;
   for (;;) {
-    const found = (await mailsTo(address)).find((mail) =>
+    const found = (await mailsTo(address)).filter((mail) =>
       subject.test(mail.subject),
     );
-    if (found) return found;
+    if (found.length >= count) return found;
     if (Date.now() > deadline) {
       throw new Error(
-        `No email to ${address} with a subject matching ${subject} arrived within ${MAIL_WAIT_MS / 1000}s`,
+        `Expected ${count} emails to ${address} with a subject matching ${subject} within ${MAIL_WAIT_MS / 1000}s, found ${found.length}`,
       );
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
+}
+
+export async function waitForEmail(address: string, subject: RegExp) {
+  const [first] = await waitForEmails(address, subject, 1);
+  return first;
 }
 
 export function linkIn(mail: Mail, type: "signup" | "recovery") {
