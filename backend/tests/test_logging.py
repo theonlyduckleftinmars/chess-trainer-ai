@@ -122,16 +122,15 @@ def test_uvicorns_access_log_is_switched_off_even_without_the_flag(
     assert CLIENT_IP not in caplog.text
 
 
-def test_sqlalchemy_does_not_log_statements_even_if_the_root_is_in_debug(
-    client: TestClient, caplog: pytest.LogCaptureFixture
+def test_sqlalchemy_logging_is_pinned_to_warning_even_if_something_turned_it_up(
+    jwks: JwksServer, counter: FakeCounter, caplog: pytest.LogCaptureFixture
 ) -> None:
-    with caplog.at_level(logging.DEBUG):
-        for name in ("sqlalchemy.engine.Engine", "sqlalchemy.pool.impl.QueuePool"):
-            logging.getLogger(name).info(
-                "select * from games where username = %s", CANARY
-            )
-            logging.getLogger(name).debug("%s", CANARY)
+    logging.getLogger("sqlalchemy").setLevel(logging.DEBUG)
 
+    build_app(settings_for(jwks.url), counter)
+
+    with caplog.at_level(logging.DEBUG):
+        logging.getLogger("sqlalchemy.engine.Engine").info("select %s", CANARY)
     assert CANARY not in caplog.text
 
 

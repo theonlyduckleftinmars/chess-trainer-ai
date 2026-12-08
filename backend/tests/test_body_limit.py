@@ -170,3 +170,32 @@ def test_the_limit_applies_to_every_method(client: TestClient, method: str) -> N
     response = client.request(method, "/test/open", content=b"x" * (LIMIT + 1))
 
     assert response.status_code == 413
+
+
+def test_a_declared_length_over_the_limit_is_refused_without_reading_any_body() -> None:
+    reads = 0
+    sent: list[Message] = []
+
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        raise AssertionError("the app must not run")
+
+    async def receive() -> Message:
+        nonlocal reads
+        reads += 1
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    import asyncio
+
+    scope: dict[str, Any] = {
+        "type": "http",
+        "method": "POST",
+        "path": "/x",
+        "headers": [(b"content-length", str(LIMIT + 1).encode())],
+    }
+    asyncio.run(BodyLimit(RequestContext(app))(scope, receive, send))
+
+    assert reads == 0
+    assert sent[0]["status"] == 413
