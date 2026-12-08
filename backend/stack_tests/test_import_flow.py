@@ -15,6 +15,7 @@ from redis import Redis
 from sqlalchemy import Engine, text
 
 from app.jobs import RqSyncQueue, sync_queue
+from app.sync_job import sync_games
 from stack_tests.api import ApiProcess, WorkerProcess
 from stack_tests.data import table
 from stack_tests.people import Person, call, count, wipe
@@ -282,6 +283,36 @@ def test_two_syncs_started_at_once_run_one(
     assert done["status"] == "done"
     assert count(admin_engine, "sync_jobs", person_a.user_id) == 1
     assert len(games_of(admin_engine, person_a.user_id)) == 100
+
+
+def test_a_second_copy_of_a_job_changes_nothing(
+    api: ApiProcess,
+    admin_engine: Engine,
+    redis_client: Redis,
+    gate: Path,
+    person_a: Person,
+) -> None:
+    link(api, person_a, "chesscom", CHESSCOM_USER)
+    gate.touch()
+    started = begin(api, person_a, "chesscom").json()["data"]["id"]
+    wait_for_status(api, person_a, started, ("running",))
+    copy = sync_queue(redis_client).enqueue(
+        sync_games,
+        started,
+        str(person_a.user_id),
+        job_id=f"copy-{started}",
+        result_ttl=0,
+    )
+    gate.unlink()
+
+    done = wait_for_status(api, person_a, started, ("done", "failed"))
+    wait_until(lambda: redis_client.exists(f"rq:job:{copy.id}") == 0)
+
+    assert done["status"] == "done"
+    assert read_sync(api, person_a, started) == done
+    assert done["imported_count"] == 100
+    assert len(games_of(admin_engine, person_a.user_id)) == 100
+    assert redis_client.zscore("rq:failed:sync", copy.id) is None
 
 
 def test_a_dead_row_does_not_stop_a_new_sync_and_is_marked_failed(
