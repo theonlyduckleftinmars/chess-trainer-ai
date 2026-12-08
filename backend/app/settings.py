@@ -1,4 +1,5 @@
 import ipaddress
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal
@@ -19,6 +20,8 @@ from sqlalchemy.exc import ArgumentError
 from app.db import DRIVER, LOCAL_HOSTS
 
 IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
+PUBLISHABLE_KEY = re.compile(r"[A-Za-z0-9._-]{1,512}")
+SECRET_KEY_PREFIX = "sb_secret_"  # noqa: S105 - the prefix that is refused, not a key
 
 
 class SettingsError(Exception):
@@ -57,6 +60,7 @@ class Settings(BaseModel):
     database_url: SecretStr
     database_ca_file: Path | None = None
     supabase_url: str
+    supabase_publishable_key: SecretStr
     web_origin: str
     redis_url: SecretStr
     trusted_proxies: tuple[IPNetwork, ...] = ()
@@ -91,6 +95,16 @@ class Settings(BaseModel):
             info.data.get("environment") == "development",
             "https://abc.supabase.co",
         )
+
+    @field_validator("supabase_publishable_key")
+    @classmethod
+    def _publishable_key(cls, value: SecretStr) -> SecretStr:
+        key = value.get_secret_value()
+        if not PUBLISHABLE_KEY.fullmatch(key) or key.startswith(SECRET_KEY_PREFIX):
+            raise ValueError(
+                "must be the project's publishable key, not the secret key"
+            )
+        return value
 
     @field_validator("web_origin")
     @classmethod

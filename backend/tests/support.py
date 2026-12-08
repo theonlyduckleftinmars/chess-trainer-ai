@@ -22,6 +22,7 @@ from app.settings import Settings, load_settings
 
 WEB_ORIGIN = "http://localhost:5173"
 LEAKY_EMAIL = "someone@example.com"
+PUBLISHABLE_KEY = "not-a-real-key"
 DATABASE_URL = "postgresql+pg8000://app_api:test-pw@127.0.0.1:1/postgres"
 
 
@@ -63,16 +64,26 @@ class Signer:
         )
 
 
+USER_PATH = "/auth/v1/user"
+
+
 class JwksServer:
     def __init__(self) -> None:
         self.keys: list[dict[str, Any]] = []
         self.requests = 0
         self.delay = 0.0
         self.status = 200
+        self.user_calls: list[dict[str, str]] = []
+        self.user_status = 200
+        self.user_location: str | None = None
+        self.user_script: Callable[[BaseHTTPRequestHandler], None] | None = None
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:  # noqa: N802
+                if self.path == USER_PATH:
+                    self.answer_user()
+                    return
                 outer.requests += 1
                 time.sleep(outer.delay)
                 body = json.dumps({"keys": outer.keys}).encode()
@@ -82,6 +93,20 @@ class JwksServer:
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
                     self.wfile.write(body)
+                except OSError:
+                    pass
+
+            def answer_user(self) -> None:
+                outer.user_calls.append({k.lower(): v for k, v in self.headers.items()})
+                try:
+                    if outer.user_script is not None:
+                        outer.user_script(self)
+                        return
+                    self.send_response(outer.user_status)
+                    if outer.user_location is not None:
+                        self.send_header("Location", outer.user_location)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
                 except OSError:
                     pass
 
@@ -130,6 +155,7 @@ def settings_for(supabase_url: str, **overrides: str) -> Settings:
         "ENVIRONMENT": "development",
         "DATABASE_URL": DATABASE_URL,
         "SUPABASE_URL": supabase_url,
+        "SUPABASE_PUBLISHABLE_KEY": PUBLISHABLE_KEY,
         "WEB_ORIGIN": WEB_ORIGIN,
         "REDIS_URL": "redis://127.0.0.1:1/0",
         **overrides,
