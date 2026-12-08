@@ -7,6 +7,8 @@ from app.logs import PROBLEMS
 
 TOTAL_SECONDS = 5
 LIVE = 200
+TOO_MANY_REQUESTS = 429
+SERVER_ERRORS = range(500, 600)
 MAX_CHECKS_AT_ONCE = 8
 
 _CHECKS = ThreadPoolExecutor(
@@ -42,13 +44,17 @@ class SessionCheck:
     def is_live(self, token: str) -> bool:
         check = _CHECKS.submit(self._status, token)
         try:
-            return check.result(timeout=TOTAL_SECONDS) == LIVE
+            status = check.result(timeout=TOTAL_SECONDS)
         except (OSError, http.client.HTTPException) as error:
             check.cancel()
             PROBLEMS.warning(
                 "live session check unavailable error=%s", type(error).__name__
             )
             raise SessionCheckUnavailable from None
+        if status == TOO_MANY_REQUESTS or status in SERVER_ERRORS:
+            PROBLEMS.warning("live session check unavailable status=%s", status)
+            raise SessionCheckUnavailable
+        return status == LIVE
 
     def _status(self, token: str) -> int:
         request = urllib.request.Request(  # noqa: S310 - the URL comes from our settings

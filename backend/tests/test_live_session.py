@@ -65,13 +65,23 @@ def test_a_200_means_the_session_is_live_and_sends_the_token_and_key(
     assert call["apikey"] == PUBLISHABLE_KEY
 
 
-@pytest.mark.parametrize("status", [201, 204, 206, 401, 403, 404, 429, 500, 503])
+@pytest.mark.parametrize("status", [201, 204, 206, 400, 401, 403, 404])
 def test_any_other_answer_means_the_session_is_not_live(
     check: SessionCheck, auth: JwksServer, status: int
 ) -> None:
     auth.user_status = status
 
     assert check.is_live(TOKEN) is False
+
+
+@pytest.mark.parametrize("status", [429, 500, 502, 503])
+def test_a_429_or_a_server_error_says_nothing_about_the_session(
+    check: SessionCheck, auth: JwksServer, status: int
+) -> None:
+    auth.user_status = status
+
+    with pytest.raises(SessionCheckUnavailable):
+        check.is_live(TOKEN)
 
 
 def test_a_redirect_is_not_followed_and_is_not_a_live_session(

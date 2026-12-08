@@ -113,7 +113,7 @@ def test_a_live_session_reaches_the_database_as_that_user(
 
 
 @pytest.mark.parametrize("request_", BOTH)
-@pytest.mark.parametrize("status", [401, 403, 404, 500, 302, 204])
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 302, 204])
 def test_any_answer_but_200_from_the_auth_server_is_a_plain_401(
     client: TestClient,
     jwks: JwksServer,
@@ -128,6 +128,25 @@ def test_any_answer_but_200_from_the_auth_server_is_a_plain_401(
 
     assert_refused(response, 401, "unauthorized")
     assert response.headers["www-authenticate"] == "Bearer"
+    assert database.users == []
+
+
+@pytest.mark.parametrize("request_", BOTH)
+@pytest.mark.parametrize("status", [429, 500, 502, 503])
+def test_a_429_or_a_server_error_from_the_auth_server_is_a_503_not_a_401(
+    client: TestClient,
+    jwks: JwksServer,
+    token: str,
+    database: RecordingDatabase,
+    request_: tuple[str, str],
+    status: int,
+) -> None:
+    jwks.user_status = status
+
+    response = send(client, request_, token)
+
+    assert_refused(response, 503, "service_unavailable")
+    assert "www-authenticate" not in response.headers
     assert database.users == []
 
 
