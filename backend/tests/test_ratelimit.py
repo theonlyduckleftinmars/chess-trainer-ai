@@ -19,9 +19,9 @@ from app.ratelimit import (
     USER_READ_LIMIT,
     USER_WRITE_LIMIT,
     WINDOW_SECONDS,
-    IPNetwork,
     client_key,
 )
+from app.settings import IPNetwork
 from tests.support import (
     FakeCounter,
     JwksServer,

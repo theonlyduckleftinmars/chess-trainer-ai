@@ -9,9 +9,9 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.envelope import ApiError, error_response
 from app.logs import PROBLEMS
+from app.settings import IPNetwork
 
 IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
-IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 
 WINDOW_SECONDS = 60
 IP_LIMIT = 300
