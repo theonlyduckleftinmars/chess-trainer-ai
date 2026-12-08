@@ -1,0 +1,74 @@
+import json
+import ssl
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.orm import Session
+
+DRIVER = "postgresql+pg8000"
+LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
+TIMEOUT_SECONDS = 30
+
+
+class DatabaseConfigError(ValueError):
+    pass
+
+
+def require_verifying(context: ssl.SSLContext) -> ssl.SSLContext:
+    if context.verify_mode != ssl.CERT_REQUIRED or not context.check_hostname:
+        raise DatabaseConfigError(
+            "The TLS context must verify the server certificate and hostname"
+        )
+    return context
+
+
+def connect_args(url: URL, ca_file: Path | None = None) -> dict[str, Any]:
+    if url.drivername != DRIVER:
+        raise DatabaseConfigError(f"The database URL must use the {DRIVER} driver")
+    if url.query:
+        raise DatabaseConfigError("The database URL must not have query parameters")
+    tls: ssl.SSLContext | bool
+    if ca_file is not None:
+        tls = require_verifying(ssl.create_default_context(cafile=str(ca_file)))
+    elif url.host in LOCAL_HOSTS:
+        tls = False
+    else:
+        raise DatabaseConfigError(
+            "A CA certificate file is required unless the database is on "
+            "127.0.0.1 or localhost"
+        )
+    return {"ssl_context": tls, "timeout": TIMEOUT_SECONDS}
+
+
+class Database:
+    def __init__(self, url: str, ca_file: Path | None = None) -> None:
+        parsed = make_url(url)
+        self._engine = create_engine(
+            parsed,
+            connect_args=connect_args(parsed, ca_file),
+            hide_parameters=True,
+        )
+
+    @contextmanager
+    def transaction(self, user_id: UUID) -> Iterator[Session]:
+        claims = json.dumps({"sub": str(user_id), "role": "authenticated"})
+        with Session(self._engine) as session, session.begin():
+            session.execute(text("set local role authenticated"))
+            # auth.uid() and auth.role() read these older settings before the claims
+            session.execute(
+                text(
+                    "select set_config('request.jwt.claims', :claims, true), "
+                    "set_config('request.jwt.claim.sub', '', true), "
+                    "set_config('request.jwt.claim.role', '', true)"
+                ),
+                {"claims": claims},
+            )
+            yield session
+
+    def dispose(self) -> None:
+        self._engine.dispose()

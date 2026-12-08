@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 import pytest
@@ -5,6 +6,8 @@ import pytest
 from stack_tests.stack import Reply, SignUp, Stack, decode_jwt, new_email
 
 TOKEN_LIFETIME_SECONDS = 900
+EMAIL_WAIT_SECONDS = 60
+SECONDS_TO_WAIT = re.compile(r"after (\d+) seconds")
 GRAPHQL_PING = {"query": "{ __typename }"}
 
 
@@ -29,6 +32,17 @@ def test_signing_in_before_confirming_the_email_is_refused(sign_up: SignUp) -> N
     assert reply.status == 400, f"Expected a refusal, got {reply}"
     assert reply.body.get("error_code") == "email_not_confirmed", reply
     assert not reply.has_session(), reply
+
+
+def test_a_second_email_to_the_same_address_is_told_to_wait_about_60_seconds(
+    sign_up: SignUp,
+) -> None:
+    reply = sign_up.resend_right_away
+    assert reply.status == 429, f"The second email was not refused: {reply}"
+    assert reply.body.get("error_code") == "over_email_send_rate_limit", reply
+    found = SECONDS_TO_WAIT.search(str(reply.body.get("msg")))
+    assert found, f"The refusal does not say how long to wait: {reply}"
+    assert EMAIL_WAIT_SECONDS - 10 <= int(found.group(1)) <= EMAIL_WAIT_SECONDS, reply
 
 
 def test_a_password_of_11_characters_is_refused(stack: Stack) -> None:

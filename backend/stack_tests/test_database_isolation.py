@@ -1,0 +1,231 @@
+from collections.abc import Callable
+from typing import Any
+from uuid import UUID
+
+import pytest
+from sqlalchemy import delete, insert, select, update
+from sqlalchemy.exc import DBAPIError
+
+from app.db import Database
+from stack_tests.data import (
+    DELETABLE,
+    FIRST_SITE,
+    FOREIGN_KEY_VIOLATION,
+    INSUFFICIENT_PRIVILEGE,
+    SECOND_SITE,
+    SOME_DAY,
+    TABLES,
+    UPDATABLE_COLUMNS,
+    World,
+    key_column,
+    pg_error,
+    seed,
+    table,
+    valid_values,
+)
+
+CHANGES: dict[str, dict[str, Any]] = {
+    "chess_accounts": {"last_synced_at": SOME_DAY},
+    "rating_goals": {"goal_rating": 2000},
+    "games": {"analysis_status": "failed", "analysis_error": "engine_error"},
+    "sync_jobs": {"imported_count": 7},
+}
+NEW_ROW_FOR_A: dict[str, dict[str, Any]] = {
+    "chess_accounts": {"site": SECOND_SITE},
+    "rating_goals": {"time_class": "rapid"},
+    "games": {},
+    "analyses": {},
+    "sync_jobs": {},
+}
+UPDATABLE = [name for name in TABLES if UPDATABLE_COLUMNS[name]]
+NOT_UPDATABLE = [name for name in TABLES if not UPDATABLE_COLUMNS[name]]
+NOT_DELETABLE = [name for name in TABLES if name not in DELETABLE]
+
+
+def rows_as(database: Database, user_id: UUID, name: str) -> list[tuple[Any, ...]]:
+    with database.transaction(user_id) as session:
+        found = session.execute(select(table(name))).all()
+    return sorted((tuple(row) for row in found), key=repr)
+
+
+@pytest.mark.parametrize("name", TABLES)
+def test_user_b_reads_only_their_own_rows(
+    database: Database, world: World, name: str
+) -> None:
+    owner = table(name).c.user_id
+    with database.transaction(world.b.user_id) as session:
+        seen_by_b = set(session.execute(select(owner)).scalars())
+        a_rows_seen_by_b = session.execute(
+            select(table(name)).where(owner == world.a.user_id)
+        ).all()
+    with database.transaction(world.a.user_id) as session:
+        seen_by_a = set(session.execute(select(owner)).scalars())
+
+    assert seen_by_a == {world.a.user_id}, "User A should see their own rows"
+    assert seen_by_b == {world.b.user_id}
+    assert a_rows_seen_by_b == []
+
+
+@pytest.mark.parametrize("name", TABLES)
+def test_user_b_cannot_insert_a_row_for_user_a(
+    database: Database, world: World, name: str
+) -> None:
+    extra = {**NEW_ROW_FOR_A[name]}
+    if name == "analyses":
+        extra["game_id"] = world.a.spare_game_id
+    before = rows_as(database, world.a.user_id, name)
+
+    with (
+        pytest.raises(DBAPIError) as caught,
+        database.transaction(world.b.user_id) as session,
+    ):
+        session.execute(
+            insert(table(name)).values(**valid_values(name, world.a.user_id, **extra))
+        )
+
+    error = pg_error(caught.value)
+    assert error["C"] == INSUFFICIENT_PRIVILEGE
+    assert "row-level security" in error["M"]
+    assert rows_as(database, world.a.user_id, name) == before
+
+
+@pytest.mark.parametrize("name", UPDATABLE)
+def test_user_b_cannot_change_user_a_rows(
+    database: Database, world: World, name: str
+) -> None:
+    before = rows_as(database, world.a.user_id, name)
+
+    with database.transaction(world.b.user_id) as session:
+        changed = [
+            len(
+                session.execute(
+                    update(table(name))
+                    .where(condition)
+                    .values(**CHANGES[name])
+                    .returning(key_column(name))
+                ).all()
+            )
+            for condition in (
+                key_column(name) == world.a.ids()[name],
+                table(name).c.user_id == world.a.user_id,
+            )
+        ]
+
+    assert changed == [0, 0]
+    assert rows_as(database, world.a.user_id, name) == before
+
+
+@pytest.mark.parametrize("name", NOT_UPDATABLE)
+def test_nobody_can_change_rows_of_a_table_with_no_update_grant(
+    database: Database, world: World, name: str
+) -> None:
+    before = rows_as(database, world.a.user_id, name)
+
+    with (
+        pytest.raises(DBAPIError) as caught,
+        database.transaction(world.a.user_id) as session,
+    ):
+        session.execute(update(table(name)).values(engine="Other 1"))
+
+    assert pg_error(caught.value)["C"] == INSUFFICIENT_PRIVILEGE
+    assert rows_as(database, world.a.user_id, name) == before
+
+
+@pytest.mark.parametrize("name", sorted(DELETABLE))
+def test_user_b_cannot_delete_user_a_rows(
+    database: Database, world: World, name: str
+) -> None:
+    before = rows_as(database, world.a.user_id, name)
+
+    with database.transaction(world.b.user_id) as session:
+        deleted = [
+            len(
+                session.execute(
+                    delete(table(name)).where(condition).returning(key_column(name))
+                ).all()
+            )
+            for condition in (
+                key_column(name) == world.a.ids()[name],
+                table(name).c.user_id == world.a.user_id,
+            )
+        ]
+
+    assert deleted == [0, 0]
+    assert rows_as(database, world.a.user_id, name) == before
+
+
+@pytest.mark.parametrize("name", sorted(DELETABLE))
+def test_a_user_can_delete_their_own_rows(
+    database: Database, new_user: Callable[[], UUID], name: str
+) -> None:
+    seeded = seed(database, new_user())
+
+    with database.transaction(seeded.user_id) as session:
+        deleted = session.execute(
+            delete(table(name))
+            .where(key_column(name) == seeded.ids()[name])
+            .returning(key_column(name))
+        ).all()
+
+    assert len(deleted) == 1
+
+
+@pytest.mark.parametrize("name", NOT_DELETABLE)
+def test_nobody_can_delete_rows_of_a_table_with_no_delete_grant(
+    database: Database, world: World, name: str
+) -> None:
+    before = rows_as(database, world.a.user_id, name)
+
+    with (
+        pytest.raises(DBAPIError) as caught,
+        database.transaction(world.a.user_id) as session,
+    ):
+        session.execute(delete(table(name)))
+
+    assert pg_error(caught.value)["C"] == INSUFFICIENT_PRIVILEGE
+    assert rows_as(database, world.a.user_id, name) == before
+
+
+def test_user_b_cannot_attach_an_analysis_to_user_a_game(
+    database: Database, world: World
+) -> None:
+    before = rows_as(database, world.a.user_id, "analyses")
+
+    with (
+        pytest.raises(DBAPIError) as caught,
+        database.transaction(world.b.user_id) as session,
+    ):
+        session.execute(
+            insert(table("analyses")).values(
+                **valid_values(
+                    "analyses", world.b.user_id, game_id=world.a.spare_game_id
+                )
+            )
+        )
+
+    error = pg_error(caught.value)
+    assert error["C"] == FOREIGN_KEY_VIOLATION
+    assert error["n"] == "analyses_game_id_user_id_fkey"
+    assert rows_as(database, world.a.user_id, "analyses") == before
+
+
+def test_user_b_cannot_attach_a_game_to_user_a_chess_account(
+    database: Database, world: World
+) -> None:
+    assert (world.a.site, world.b.site) == (FIRST_SITE, SECOND_SITE)
+    before = rows_as(database, world.a.user_id, "games")
+
+    with (
+        pytest.raises(DBAPIError) as caught,
+        database.transaction(world.b.user_id) as session,
+    ):
+        session.execute(
+            insert(table("games")).values(
+                **valid_values("games", world.b.user_id, site=world.a.site)
+            )
+        )
+
+    error = pg_error(caught.value)
+    assert error["C"] == FOREIGN_KEY_VIOLATION
+    assert error["n"] == "games_user_id_site_fkey"
+    assert rows_as(database, world.a.user_id, "games") == before
