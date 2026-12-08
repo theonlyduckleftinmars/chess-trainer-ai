@@ -135,12 +135,7 @@ class Stack:
             )
 
     def email_count(self, email: str) -> int:
-        mailbox = httpx2.get(
-            f"{self.mail_url}/api/v1/search",
-            params={"query": f"to:{email}"},
-            timeout=TIMEOUT_SECONDS,
-        ).json()
-        return int(mailbox["messages_count"])
+        return len(self.emails_to(email))
 
     def wait_for_our_templates(self) -> None:
         """Auth loads the email templates from Kong, which may start after Auth is
