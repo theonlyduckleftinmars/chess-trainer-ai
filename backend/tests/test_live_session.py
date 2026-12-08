@@ -1,6 +1,5 @@
 import threading
 import time
-import urllib.request
 from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler
 
@@ -8,7 +7,12 @@ import pytest
 
 from app import live_session
 from app.live_session import SessionCheck, SessionCheckUnavailable
-from tests.support import PUBLISHABLE_KEY, JwksServer, jwks_server
+from tests.support import (
+    PUBLISHABLE_KEY,
+    JwksServer,
+    jwks_server,
+    run_with_proxy_variables,
+)
 
 TOKEN = "a.b.c"  # noqa: S105 - a placeholder
 SLOW_SECONDS = 3.0
@@ -149,18 +153,16 @@ def test_a_refused_connection_is_unavailable() -> None:
         check.is_live(TOKEN)
 
 
-def test_a_system_proxy_setting_cannot_divert_the_request(
-    auth: JwksServer, check: SessionCheck, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_system_proxy_setting_cannot_divert_the_request(auth: JwksServer) -> None:
+    code = (
+        "import sys, urllib.request\n"
+        "from app.live_session import SessionCheck\n"
+        "assert SessionCheck(sys.argv[1], 'a-key').is_live('a.b.c')\n"
+        "url = sys.argv[1] + '/other'\n"
+        "urllib.request.build_opener().open(url, timeout=2).close()\n"
+    )
     with jwks_server() as proxy:
-        monkeypatch.setenv("http_proxy", proxy.url)
-        monkeypatch.setenv("HTTP_PROXY", proxy.url)
-        monkeypatch.setenv("no_proxy", "")
-        monkeypatch.setenv("NO_PROXY", "")
+        run_with_proxy_variables(code, proxy.url, auth.url)
 
-        assert check.is_live(TOKEN) is True
-
-        assert proxy.requests == 0
         assert len(auth.user_calls) == 1
-        urllib.request.build_opener().open(f"{auth.url}/other", timeout=2).close()
         assert proxy.requests == 1

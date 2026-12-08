@@ -1,9 +1,13 @@
 import json
+import os
+import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -25,6 +29,7 @@ WEB_ORIGIN = "http://localhost:5173"
 LEAKY_EMAIL = "someone@example.com"
 PUBLISHABLE_KEY = "not-a-real-key"
 DATABASE_URL = "postgresql+pg8000://app_api:test-pw@127.0.0.1:1/postgres"
+BACKEND = Path(__file__).resolve().parents[1]
 
 
 class Signer:
@@ -245,3 +250,19 @@ def jwks_server(*signers: Signer) -> Iterator[JwksServer]:
 
 def user_of(token: str) -> UUID:
     return UUID(jwt.decode(token, options={"verify_signature": False})["sub"])
+
+
+def run_with_proxy_variables(code: str, proxy_url: str, *args: str) -> None:
+    """Runs `code` in a new process that has the proxy variables from its first
+    line, so the app's openers are built with them set."""
+    proxy = {name: proxy_url for name in ("http_proxy", "HTTP_PROXY")}
+    env = {**os.environ, **proxy, "no_proxy": "", "NO_PROXY": ""}
+    done = subprocess.run(  # noqa: S603 - fixed arguments
+        [sys.executable, "-c", code, *args],
+        cwd=BACKEND,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert done.returncode == 0, done.stderr

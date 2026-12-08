@@ -1,6 +1,4 @@
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler
 
@@ -28,6 +26,7 @@ from tests.site_server import (
     silent,
     site_server,
 )
+from tests.support import run_with_proxy_variables
 
 AGENT = "test-agent/1.0"
 
@@ -99,20 +98,24 @@ def test_a_redirect_is_refused_and_never_followed(server: SiteServer) -> None:
 
 
 def test_a_system_proxy_setting_cannot_divert_the_request(
-    server: SiteServer, monkeypatch: pytest.MonkeyPatch
+    server: SiteServer,
 ) -> None:
     server.routes["/pub/x"] = reply(body=b"direct")
+    code = (
+        "import sys, urllib.error, urllib.request\n"
+        "from app.site_http import download\n"
+        "base = sys.argv[1]\n"
+        "got = download(base + '/pub/x', base + '/pub/', 'text/plain', 'a')\n"
+        "assert got == b'direct'\n"
+        "try:\n"
+        "    urllib.request.build_opener().open(base + '/pub/x', timeout=2)\n"
+        "except urllib.error.HTTPError:\n"
+        "    pass\n"
+    )
     with site_server() as proxy:
-        for name in ("http_proxy", "HTTP_PROXY"):
-            monkeypatch.setenv(name, proxy.url)
-        for name in ("no_proxy", "NO_PROXY"):
-            monkeypatch.setenv(name, "")
+        run_with_proxy_variables(code, proxy.url, server.url)
 
-        assert get(server) == b"direct"
-
-        assert proxy.requests == []
-        with pytest.raises(urllib.error.HTTPError):
-            urllib.request.build_opener().open(f"{server.url}/pub/x", timeout=2)
+        assert len(server.requests) == 1
         assert len(proxy.requests) == 1
 
 
