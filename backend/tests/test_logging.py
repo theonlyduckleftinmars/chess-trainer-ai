@@ -4,7 +4,9 @@ import re
 import chess.pgn
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import DBAPIError
 
+from app.db import Database
 from app.logs import configure_logging, describe_error
 from tests.support import LEAKY_EMAIL, FakeCounter, JwksServer, build_app, settings_for
 
@@ -131,7 +133,7 @@ def test_an_unhandled_error_logs_its_type_and_place_but_not_its_message(
     [problem] = [r for r in caplog.records if r.name == "app.problems"]
     message = problem.getMessage()
     assert "RuntimeError at" in message
-    assert "support.py" in message
+    assert "middleware.py" in message
     assert LEAKY_EMAIL not in message
     assert problem.exc_info is None
     assert "Traceback" not in caplog.text
@@ -145,6 +147,76 @@ def test_describe_error_keeps_the_type_and_frames_only() -> None:
 
     assert text.startswith("ValueError at test_logging.py:")
     assert CANARY not in text
+
+
+def test_describe_error_shows_our_innermost_code_and_not_the_libraries_below_it() -> (
+    None
+):
+    try:
+        Database("not a url")
+    except Exception as error:
+        text = describe_error(error)
+
+    assert text.startswith("ArgumentError at db.py:")
+    assert text.endswith(":__init__")
+    assert "url.py" not in text
+
+
+def database_error(fields: object) -> DBAPIError:
+    return DBAPIError("select 1", None, Exception(fields))
+
+
+def test_describe_error_adds_the_sqlstate_of_a_database_error_and_nothing_else() -> (
+    None
+):
+    fields = {
+        "S": "ERROR",
+        "C": "23505",
+        "M": f"duplicate key value violates unique constraint {CANARY}",
+        "D": f"Key (external_id)=({CANARY}) already exists.",
+    }
+
+    text = describe_error(database_error(fields))
+
+    assert text.startswith("DBAPIError sqlstate=23505 at ")
+    assert CANARY not in text
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "2350",
+        "235050",
+        "2350a",
+        "23 05",
+        "23505\n",
+        "２３５０５",
+        "²³505",
+        "",
+        None,
+        23505,
+        ["23505"],
+        f"{CANARY}",
+    ],
+)
+def test_a_sqlstate_that_is_not_five_capital_letters_or_digits_is_left_out(
+    code: object,
+) -> None:
+    text = describe_error(database_error({"C": code, "M": CANARY}))
+
+    assert text.startswith("DBAPIError at ")
+    assert "sqlstate" not in text
+    assert CANARY not in text
+
+
+@pytest.mark.parametrize("fields", ["23505", ("C", "23505"), {"c": "23505"}, {}, None])
+def test_an_error_without_a_field_dictionary_has_no_sqlstate(fields: object) -> None:
+    assert "sqlstate" not in describe_error(database_error(fields))
+
+
+def test_only_database_errors_can_add_a_sqlstate() -> None:
+    assert "sqlstate" not in describe_error(Exception({"C": "23505"}))
+    assert "sqlstate" not in describe_error(ValueError({"C": "23505"}))
 
 
 def test_uvicorns_access_log_is_switched_off_even_without_the_flag(

@@ -1,6 +1,10 @@
 import logging
+import os
+import re
 import sys
 import traceback
+
+from sqlalchemy.exc import DBAPIError
 
 ACCESS = logging.getLogger("app.access")
 PROBLEMS = logging.getLogger("app.problems")
@@ -11,6 +15,8 @@ SILENCED = {
     "chess": logging.CRITICAL,
 }
 FRAMES_SHOWN = 3
+APP_DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
+SQLSTATE = re.compile(r"[A-Z0-9]{5}")
 _MARK = "_chess_coach_handler"
 
 
@@ -32,10 +38,23 @@ def configure_logging() -> None:
             logger.setLevel(level)
 
 
+def _sqlstate(error: BaseException) -> str | None:
+    if not isinstance(error, DBAPIError) or error.orig is None or not error.orig.args:
+        return None
+    fields = error.orig.args[0]
+    code = fields.get("C") if isinstance(fields, dict) else None
+    return code if isinstance(code, str) and SQLSTATE.fullmatch(code) else None
+
+
 def describe_error(error: BaseException) -> str:
-    # A message can hold request data, so only the type and code locations are kept
-    frames = traceback.extract_tb(error.__traceback__)[-FRAMES_SHOWN:]
+    # A message can hold request data, so only the type, a checked SQLSTATE and
+    # code locations are kept
+    frames = traceback.extract_tb(error.__traceback__)
+    ours = [f for f in frames if f.filename.startswith(APP_DIR)]
     where = " > ".join(
-        f"{f.filename.rsplit('/', 1)[-1]}:{f.lineno}:{f.name}" for f in frames
+        f"{f.filename.rsplit('/', 1)[-1]}:{f.lineno}:{f.name}"
+        for f in (ours or frames)[-FRAMES_SHOWN:]
     )
-    return f"{type(error).__qualname__} at {where or 'unknown'}"
+    state = _sqlstate(error)
+    kind = type(error).__qualname__ + (f" sqlstate={state}" if state else "")
+    return f"{kind} at {where or 'unknown'}"

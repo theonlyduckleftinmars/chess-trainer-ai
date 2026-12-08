@@ -87,6 +87,23 @@ def app_for_tests() -> FastAPI:
 
         return StreamingResponse(body())
 
+    @app.post("/test/db-error/unique")
+    def db_unique(value: str, session: UserSession, user_id: UserId) -> Envelope[str]:
+        for _ in range(2):
+            session.add(ChessAccount(user_id=user_id, site="lichess", username=value))
+        return ok("unreachable")
+
+    @app.get("/test/db-error/input")
+    def db_input(value: str, session: UserSession) -> Envelope[int]:
+        found = session.execute(text("select cast(:v as integer)"), {"v": value})
+        return ok(found.scalar_one())
+
+    @app.get("/test/db-error/timeout")
+    def db_timeout(session: UserSession) -> Envelope[None]:
+        session.execute(text("set local statement_timeout = 100"))
+        session.execute(text("select pg_sleep(2)"))
+        return ok(None)
+
     @app.get("/test/boom")
     def boom() -> Envelope[None]:
         raise RuntimeError(f"failed for {LEAKY_EMAIL}")
