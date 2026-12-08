@@ -1,5 +1,7 @@
+import secrets
 from pathlib import Path
 
+import jwt
 import pytest
 
 from app.settings import Settings, SettingsError, load_settings
@@ -290,6 +292,39 @@ def test_a_publishable_key_that_could_split_a_header_or_is_the_secret_key_is_ref
 
     assert "SUPABASE_PUBLISHABLE_KEY: " in message
     assert CANARY not in message
+
+
+def a_jwt(**claims: str) -> str:
+    return jwt.encode(claims, secrets.token_hex(32), algorithm="HS256")
+
+
+def test_the_publishable_key_may_be_a_jwt_for_the_anon_role() -> None:
+    key = a_jwt(role="anon")
+
+    settings = load_settings({**PRODUCTION, "SUPABASE_PUBLISHABLE_KEY": key})
+
+    assert settings.supabase_publishable_key.get_secret_value() == key
+
+
+@pytest.mark.parametrize(
+    "claims",
+    [
+        {"role": "service_role"},
+        {"role": "authenticated"},
+        {"role": "ANON"},
+        {"role": ""},
+        {"sub": "someone"},
+    ],
+)
+def test_a_publishable_key_that_is_a_jwt_for_another_role_is_refused(
+    claims: dict[str, str],
+) -> None:
+    key = a_jwt(**claims)
+
+    message = refusal({**PRODUCTION, "SUPABASE_PUBLISHABLE_KEY": key})
+
+    assert "SUPABASE_PUBLISHABLE_KEY: " in message
+    assert all(part not in message for part in key.split("."))
 
 
 def test_the_import_user_agent_has_a_generic_default() -> None:

@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
+import jwt
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -27,6 +28,14 @@ SECRET_KEY_PREFIX = "sb_secret_"  # noqa: S105 - the prefix that is refused, not
 
 class SettingsError(Exception):
     pass
+
+
+def _is_privileged_jwt(key: str) -> bool:
+    try:
+        claims = jwt.decode(key, options={"verify_signature": False})
+    except jwt.PyJWTError:
+        return False
+    return bool(claims.get("role") != "anon")
 
 
 def _parts(
@@ -102,7 +111,11 @@ class Settings(BaseModel):
     @classmethod
     def _publishable_key(cls, value: SecretStr) -> SecretStr:
         key = value.get_secret_value()
-        if not PUBLISHABLE_KEY.fullmatch(key) or key.startswith(SECRET_KEY_PREFIX):
+        if (
+            not PUBLISHABLE_KEY.fullmatch(key)
+            or key.startswith(SECRET_KEY_PREFIX)
+            or _is_privileged_jwt(key)
+        ):
             raise ValueError(
                 "must be the project's publishable key, not the secret key"
             )
