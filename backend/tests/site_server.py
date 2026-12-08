@@ -1,6 +1,6 @@
 import json
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -34,7 +34,7 @@ def json_reply(payload: object, status: int = 200) -> Script:
     return reply(status, json.dumps(payload).encode())
 
 
-def lines_reply(entries: list[object]) -> Script:
+def lines_reply(entries: Sequence[object]) -> Script:
     return reply(200, b"".join(json.dumps(e).encode() + b"\n" for e in entries))
 
 
