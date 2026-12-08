@@ -4,7 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, Request
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.auth import InvalidToken, KeysUnavailable, TokenVerifier, bearer_token
@@ -83,10 +83,11 @@ UserSession = Annotated[Session, Depends(open_session, scope="function")]
 @contextmanager
 def user_must_exist() -> Iterator[None]:
     # The only foreign key these writes have is the user, so a violation means the
-    # account was deleted while its token was still valid
+    # account was deleted while its token was still valid. pg8000 reports it as a
+    # ProgrammingError, so the SQLSTATE is checked, not the class
     try:
         yield
-    except IntegrityError as error:
+    except DBAPIError as error:
         if sqlstate(error) == FOREIGN_KEY_VIOLATION:
             raise ApiError(401, headers=UNAUTHORIZED) from None
         raise

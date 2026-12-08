@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 
 from tests.support import FakeCounter, user_of
 
@@ -173,12 +173,11 @@ def test_a_missing_token_is_a_401_before_the_body_is_looked_at(
     assert_untouched(session)
 
 
+@pytest.mark.parametrize("kind", [IntegrityError, ProgrammingError, DBAPIError])
 def test_a_deleted_users_token_cannot_set_a_goal(
-    client: TestClient, token: str, session: MagicMock
+    client: TestClient, token: str, session: MagicMock, kind: type[DBAPIError]
 ) -> None:
-    session.execute.side_effect = IntegrityError(
-        "insert", None, Exception({"C": "23503"})
-    )
+    session.execute.side_effect = kind("insert", None, Exception({"C": "23503"}))
 
     response = client.put("/goals/lichess/rapid", json=OK_BODY, headers=auth(token))
 
