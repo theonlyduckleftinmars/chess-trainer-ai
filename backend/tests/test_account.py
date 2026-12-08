@@ -24,7 +24,7 @@ from tests.support import (
     user_of,
 )
 
-CANARY_KEY = "canary-5d2e8"
+CANARY_KEY = "canary-5d5d5"
 EXPORT = ("GET", "/account/export")
 DELETE = ("DELETE", "/account")
 BOTH = [EXPORT, DELETE]
