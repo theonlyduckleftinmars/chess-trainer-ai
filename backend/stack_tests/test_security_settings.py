@@ -1,5 +1,3 @@
-"""D10 section 8 checks that need only the local stack (no tables or backend yet)."""
-
 from typing import Any
 
 import pytest

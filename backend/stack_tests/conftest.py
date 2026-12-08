@@ -1,11 +1,5 @@
-"""Fixtures for the tests that run against the real local Supabase stack.
-
-These are not part of the default `pytest` run (`testpaths` lists only `tests/`).
-Run them with `uv run pytest stack_tests` once the stack is up. If it is not,
-the run stops with an error that says so. It never skips.
-
-The whole suite signs up one user and sends one email, so the local email rate
-limits cannot get in the way. Every address is new, so reruns work too.
+"""The whole suite signs up one user and sends one email, to stay inside the local
+email rate limits. Keep it that way when adding tests.
 """
 
 import secrets
@@ -56,7 +50,6 @@ def sign_up(stack: Stack) -> SignUp:
 
 @pytest.fixture(scope="session")
 def session(stack: Stack, sign_up: SignUp) -> Reply:
-    """The sign-in answer for a user who confirmed through the local mail server."""
     if sign_up.response.status != 200:
         pytest.fail(
             f"Cannot confirm: sign-up failed: {sign_up.response}", pytrace=False

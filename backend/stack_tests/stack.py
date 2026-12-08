@@ -1,5 +1,3 @@
-"""Helpers for talking to the real local Supabase stack. Nothing here is mocked."""
-
 import base64
 import json
 import re
@@ -21,7 +19,7 @@ CONFIRM_LINK = re.compile(r"https?://\S+/auth/v1/verify\S+")
 
 
 class StackUnavailableError(Exception):
-    """The local Supabase stack is missing, unreachable or half started."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -98,7 +96,6 @@ class Stack:
         )
 
     def confirm_email(self, email: str) -> None:
-        """Follow the confirmation link from the local mail server."""
         deadline = time.monotonic() + MAIL_WAIT_SECONDS
         link = None
         while link is None:
@@ -138,7 +135,6 @@ class Stack:
 
 
 def read_stack() -> Stack:
-    """Ask the Supabase CLI where the running stack is. Raises if it is not usable."""
     npx = shutil.which("npx")
     if npx is None:
         raise StackUnavailableError("`npx` was not found on PATH.")
@@ -192,7 +188,7 @@ def new_email() -> str:
 
 
 def decode_jwt(token: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Return the header and claims. The signature is not checked here."""
+    """The signature is not checked here."""
     header, claims, _signature = token.split(".")
     return _decode_part(header), _decode_part(claims)
 
