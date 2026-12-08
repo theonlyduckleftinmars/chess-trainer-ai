@@ -1,5 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
 
+const expectedHeaders = {
+  "content-security-policy": [
+    "default-src 'self'",
+    "connect-src 'self' http://localhost:54399",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+  ].join("; "),
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+};
+
 type Reporter = { reportViolation(violation: string): void };
 
 async function watchForViolations(page: Page) {
@@ -25,9 +38,7 @@ async function expectNoViolations(page: Page, violations: string[]) {
 
 async function visit(page: Page, path: string, heading: string) {
   const response = await page.goto(path);
-  expect(response?.headers()["content-security-policy"]).toContain(
-    "default-src 'self'",
-  );
+  expect(response?.headers()).toMatchObject(expectedHeaders);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
 }
 
