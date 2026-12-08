@@ -1,4 +1,5 @@
 import json
+import logging
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -235,3 +236,24 @@ def test_a_connection_the_server_closed_is_replaced_instead_of_failing_a_request
 
     assert new_pid != old_pid
     assert owners == {world.a.user_id}
+
+
+def test_sqlalchemy_logs_no_parameter_values_even_when_its_logging_is_on(
+    fresh_database: Database, world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    canary = "canary-0d47b"
+    engine_logger = logging.getLogger("sqlalchemy.engine")
+    previous = engine_logger.level
+    engine_logger.setLevel(logging.INFO)
+    try:
+        with caplog.at_level(logging.INFO, logger="sqlalchemy.engine"):
+            with fresh_database.transaction(world.a.user_id) as session:
+                session.execute(text("select cast(:value as text)"), {"value": canary})
+    finally:
+        engine_logger.setLevel(previous)
+
+    assert "select cast(" in caplog.text, (
+        "SQLAlchemy logged nothing, so nothing was proven"
+    )
+    assert canary not in caplog.text
+    assert str(world.a.user_id) not in caplog.text
