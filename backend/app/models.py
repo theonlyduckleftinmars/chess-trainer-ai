@@ -1,0 +1,92 @@
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import DateTime, ForeignKeyConstraint, Text, func, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+NEW_UUID = text("gen_random_uuid()")
+
+
+class Base(DeclarativeBase):
+    type_annotation_map = {str: Text, datetime: DateTime(timezone=True)}
+
+
+class ChessAccount(Base):
+    __tablename__ = "chess_accounts"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=NEW_UUID)
+    user_id: Mapped[UUID]
+    site: Mapped[str]
+    username: Mapped[str]
+    last_synced_at: Mapped[datetime | None]
+
+
+class RatingGoal(Base):
+    __tablename__ = "rating_goals"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=NEW_UUID)
+    user_id: Mapped[UUID]
+    site: Mapped[str]
+    time_class: Mapped[str]
+    current_rating: Mapped[int]
+    goal_rating: Mapped[int]
+
+
+class Game(Base):
+    __tablename__ = "games"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "site"],
+            ["chess_accounts.user_id", "chess_accounts.site"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=NEW_UUID)
+    user_id: Mapped[UUID]
+    site: Mapped[str]
+    external_id: Mapped[str]
+    played_at: Mapped[datetime]
+    time_class: Mapped[str]
+    user_color: Mapped[str]
+    result: Mapped[str]
+    user_rating: Mapped[int]
+    opponent_rating: Mapped[int]
+    moves: Mapped[str]
+    analysis_status: Mapped[str] = mapped_column(server_default="none")
+    analysis_started_at: Mapped[datetime | None]
+    analysis_error: Mapped[str | None]
+
+
+class Analysis(Base):
+    __tablename__ = "analyses"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["game_id", "user_id"],
+            ["games.id", "games.user_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    game_id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID]
+    engine: Mapped[str]
+    node_limit: Mapped[int]
+    evals: Mapped[list[Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class SyncJob(Base):
+    __tablename__ = "sync_jobs"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=NEW_UUID)
+    user_id: Mapped[UUID]
+    site: Mapped[str]
+    status: Mapped[str]
+    imported_count: Mapped[int] = mapped_column(server_default="0")
+    skipped_count: Mapped[int] = mapped_column(server_default="0")
+    error_code: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
