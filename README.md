@@ -48,7 +48,7 @@ Checks (the same ones CI runs):
 uv run ruff check .
 uv run ruff format --check .   # uv run ruff format . fixes formatting
 uv run mypy .
-uv run pytest
+uv run pytest --cov            # fails below 80% coverage
 uv audit --locked --preview-features audit-command
 ```
 
