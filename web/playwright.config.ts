@@ -12,7 +12,7 @@ export default defineConfig({
     url: baseURL,
     env: {
       VITE_SUPABASE_URL: "http://localhost:54399",
-      VITE_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
+      VITE_SUPABASE_PUBLISHABLE_KEY: "placeholder",
     },
   },
 });
