@@ -159,3 +159,14 @@ def test_an_error_after_the_response_started_does_not_escape(
             body = str(error)
 
     assert LEAKY_EMAIL not in body
+
+
+def test_503_when_the_database_cannot_be_reached(
+    client: TestClient, token: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    response = client.get("/test/db", headers={"Authorization": f"Bearer {token}"})
+
+    error = assert_error(response, 503, "service_unavailable")
+    assert "InterfaceError" in caplog.text
+    assert "127.0.0.1" not in response.text
+    assert error["request_id"] in caplog.text

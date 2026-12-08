@@ -4,9 +4,13 @@ from typing import Any, cast
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel
+from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 from starlette.types import Scope
+
+from app.logs import PROBLEMS
 
 UNKNOWN_REQUEST_ID = "unknown"
 
@@ -110,7 +114,18 @@ async def _invalid_request(request: Request, exc: Exception) -> JSONResponse:
     return error_response(request.scope, 422)
 
 
+async def _database_unavailable(request: Request, exc: Exception) -> JSONResponse:
+    PROBLEMS.error(
+        "request_id=%s database unavailable %s",
+        request_id_of(request.scope),
+        type(exc).__name__,
+    )
+    return error_response(request.scope, 503)
+
+
 def install_error_handlers(app: FastAPI) -> None:
+    for unavailable in (InterfaceError, OperationalError, PoolTimeoutError):
+        app.add_exception_handler(unavailable, _database_unavailable)
     app.add_exception_handler(ApiError, _api_error)
     app.add_exception_handler(HTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _invalid_request)

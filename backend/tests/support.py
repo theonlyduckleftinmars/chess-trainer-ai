@@ -12,8 +12,9 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import FastAPI
 from jwt.algorithms import ECAlgorithm
 from pydantic import BaseModel
+from sqlalchemy import text
 
-from app.deps import UserId
+from app.deps import UserId, UserSession
 from app.envelope import Envelope, ok
 from app.main import create_app
 from app.ratelimit import Counter
@@ -158,6 +159,10 @@ def build_app(settings: Settings, counter: Counter) -> FastAPI:
     @app.put("/test/open")
     def open_write() -> Envelope[None]:
         return ok(None)
+
+    @app.get("/test/db")
+    def db(session: UserSession) -> Envelope[int]:
+        return ok(session.execute(text("select 1")).scalar_one())
 
     @app.get("/test/boom")
     def boom() -> Envelope[None]:
