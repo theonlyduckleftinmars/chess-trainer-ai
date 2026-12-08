@@ -1,10 +1,13 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { AuthApiError, AuthRetryableFetchError } from "@supabase/auth-js";
-import type { Session } from "@supabase/auth-js";
+import type { AuthChangeEvent, Session } from "@supabase/auth-js";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act } from "react";
 import { vi } from "vitest";
 import { auth } from "@/auth/client";
+import { watchSession } from "@/auth/session";
+import { createQueryClient } from "@/lib/queryClient";
 import { createAppRouter } from "@/router";
 
 export const session: Session = {
@@ -22,6 +25,12 @@ export const session: Session = {
   },
 };
 
+export const otherSession: Session = {
+  ...session,
+  access_token: "other-access",
+  user: { ...session.user, id: "user-2", email: "other@example.com" },
+};
+
 export function refusal(code: string, status = 400) {
   return new AuthApiError("Supabase says something", status, code);
 }
@@ -30,18 +39,35 @@ export function networkFailure() {
   return new AuthRetryableFetchError("Failed to fetch", 0);
 }
 
+type Listener = (event: AuthChangeEvent, session: Session | null) => void;
+
+const listeners = new Set<Listener>();
+let latest: Session | null = null;
+let client = createQueryClient();
+
+export function getQueryClient() {
+  return client;
+}
+
+export function emitAuth(event: AuthChangeEvent, current: Session | null) {
+  latest = current;
+  act(() => {
+    for (const listener of listeners) listener(event, current);
+  });
+}
+
 export function withSession(current: Session | null) {
-  vi.mocked(auth.getSession).mockResolvedValue(
-    current
-      ? { data: { session: current }, error: null }
-      : { data: { session: null }, error: null },
-  );
+  vi.mocked(auth.getSession).mockResolvedValue({
+    data: { session: current },
+    error: null,
+  } as never);
+  emitAuth(current ? "SIGNED_IN" : "SIGNED_OUT", current);
 }
 
 export function mountRouter() {
   const router = createAppRouter();
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -49,7 +75,23 @@ export function mountRouter() {
 }
 
 export async function renderAt(path: string, current: Session | null = null) {
-  withSession(current);
+  listeners.clear();
+  latest = current;
+  vi.mocked(auth.onAuthStateChange).mockImplementation((callback) => {
+    listeners.add(callback as Listener);
+    void callback("INITIAL_SESSION", latest);
+    return { data: { subscription: { unsubscribe: vi.fn() } } } as never;
+  });
+  vi.mocked(auth.getSession).mockResolvedValue({
+    data: { session: current },
+    error: null,
+  } as never);
+  vi.mocked(auth.refreshSession).mockResolvedValue({
+    data: { user: null, session: null },
+    error: refusal("refresh_token_not_found"),
+  });
+  client = createQueryClient();
+  await watchSession(client);
   window.history.pushState(null, "", path);
   const router = mountRouter();
   await waitFor(() => {

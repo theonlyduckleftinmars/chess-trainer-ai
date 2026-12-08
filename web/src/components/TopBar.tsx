@@ -1,9 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { auth } from "@/auth/client";
-import { errorCodeOf } from "@/auth/errorCode";
 import { generalMessage } from "@/auth/messages";
-import { isSignedIn } from "@/auth/session";
+import { signOutHere, useUserId } from "@/auth/session";
 import { Button } from "@/components/ui/button";
 import { textLink } from "@/lib/utils";
 
@@ -13,11 +11,10 @@ function SignOutButton() {
 
   async function signOut() {
     setFailed(false);
-    await errorCodeOf(auth.signOut({ scope: "local" }));
-    if (await isSignedIn()) {
-      setFailed(true);
-    } else {
+    if (await signOutHere()) {
       await navigate({ to: "/" });
+    } else {
+      setFailed(true);
     }
   }
 
@@ -35,7 +32,9 @@ function SignOutButton() {
   );
 }
 
-export function TopBar({ signedIn }: { signedIn: boolean }) {
+export function TopBar() {
+  const signedIn = useUserId() !== null;
+
   return (
     <header className="border-b">
       <nav
@@ -50,6 +49,9 @@ export function TopBar({ signedIn }: { signedIn: boolean }) {
             <>
               <Link to="/games" className={textLink}>
                 Games
+              </Link>
+              <Link to="/settings" className={textLink}>
+                Settings
               </Link>
               <SignOutButton />
             </>

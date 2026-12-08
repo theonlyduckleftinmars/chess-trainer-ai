@@ -1,5 +1,5 @@
 import { GoTrueClient } from "@supabase/auth-js";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import {
   act,
@@ -10,6 +10,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { auth } from "@/auth/client";
+import { watchSession } from "@/auth/session";
+import { createQueryClient } from "@/lib/queryClient";
 import { createAppRouter } from "@/router";
 
 vi.unmock("@/auth/client");
@@ -62,9 +64,11 @@ function sent(fetchMock: ReturnType<typeof serverAnswers>) {
 }
 
 async function open(path: string) {
+  const queryClient = createQueryClient();
+  await watchSession(queryClient);
   window.history.pushState(null, "", path);
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <RouterProvider router={createAppRouter()} />
     </QueryClientProvider>,
   );

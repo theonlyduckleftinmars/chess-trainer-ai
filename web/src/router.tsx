@@ -15,15 +15,17 @@ import { isSignedIn } from "@/auth/session";
 import { SignInPage } from "@/auth/SignInPage";
 import { SignUpPage } from "@/auth/SignUpPage";
 import { ErrorPage, NotFoundPage } from "@/components/StatusPages";
+import { SignedInOnly } from "@/components/SignedInOnly";
 import { TopBar } from "@/components/TopBar";
 import { GamesPage } from "@/games/GamesPage";
 import { LandingPage } from "@/landing/LandingPage";
+import { WelcomePage } from "@/onboarding/WelcomePage";
+import { SettingsPage } from "@/settings/SettingsPage";
 
 function RootLayout() {
-  const { signedIn } = rootRoute.useRouteContext();
   return (
     <>
-      <TopBar signedIn={signedIn} />
+      <TopBar />
       <main className="mx-auto max-w-2xl p-6">
         <Outlet />
       </main>
@@ -31,14 +33,22 @@ function RootLayout() {
   );
 }
 
-const rootRoute = createRootRoute({
-  beforeLoad: async () => ({ signedIn: await isSignedIn() }),
-  component: RootLayout,
-});
+const rootRoute = createRootRoute({ component: RootLayout });
 
-function sendSignedInToGames({ context }: { context: { signedIn: boolean } }) {
-  if (context.signedIn) throw redirect({ to: "/games" });
+function sendSignedInToGames() {
+  if (isSignedIn()) throw redirect({ to: "/games" });
 }
+
+const signedInRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: "signed-in",
+  beforeLoad: ({ location }) => {
+    if (!isSignedIn()) {
+      throw redirect({ to: "/sign-in", search: { redirect: location.href } });
+    }
+  },
+  component: SignedInOnly,
+});
 
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -90,14 +100,27 @@ const resetPasswordRoute = createRoute({
 });
 
 const gamesRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => signedInRoute,
   path: "/games",
-  beforeLoad: ({ context, location }) => {
-    if (!context.signedIn) {
-      throw redirect({ to: "/sign-in", search: { redirect: location.href } });
-    }
-  },
   component: GamesPage,
+});
+
+const welcomeRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/welcome",
+  component: WelcomePage,
+});
+
+const settingsRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/settings",
+  beforeLoad: async () => {
+    const { data } = await auth.getSession();
+    const email = data.session?.user.email;
+    if (!email) throw redirect({ to: "/forgot-password" });
+    return { email };
+  },
+  component: SettingsPage,
 });
 
 const routeTree = rootRoute.addChildren([
@@ -107,7 +130,7 @@ const routeTree = rootRoute.addChildren([
   forgotPasswordRoute,
   callbackRoute,
   resetPasswordRoute,
-  gamesRoute,
+  signedInRoute.addChildren([gamesRoute, welcomeRoute, settingsRoute]),
 ]);
 
 export function createAppRouter() {
@@ -121,6 +144,7 @@ export function createAppRouter() {
 declare module "@tanstack/history" {
   interface HistoryState {
     passwordChanged?: boolean;
+    accountDeleted?: boolean;
   }
 }
 

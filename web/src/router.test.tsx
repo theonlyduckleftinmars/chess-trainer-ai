@@ -78,7 +78,9 @@ test.each(["/", "/sign-up", "/sign-in"])(
       screen.getByRole("heading", { level: 1, name: "Your games" }),
     ).toBeDefined();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeDefined();
-    expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Settings" }).getAttribute("href"),
+    ).toBe("/settings");
   },
 );
 
@@ -194,15 +196,12 @@ test("a sign-out that leaves the session stored says so and keeps the user on th
 
 test("an unexpected failure shows a plain message, not the exception", async () => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const router = await renderAt("/games", session);
   vi.mocked(auth.getSession).mockRejectedValue(
     new Error("secret internal detail"),
   );
-  window.history.pushState(null, "", "/");
-  const { createAppRouter } = await import("@/router");
-  const { RouterProvider } = await import("@tanstack/react-router");
-  const { render } = await import("@testing-library/react");
 
-  render(<RouterProvider router={createAppRouter()} />);
+  await router.navigate({ to: "/settings" });
 
   await screen.findByRole("heading", { name: "Something went wrong" });
   expect(document.body.textContent).not.toContain("secret internal detail");
