@@ -1,6 +1,7 @@
 import base64
 import json
 import re
+import secrets
 import shutil
 import subprocess
 import time
@@ -14,6 +15,8 @@ import pytest
 STATUS_COMMAND = ("--yes", "supabase@3.5.0", "status", "-o", "json")
 TIMEOUT_SECONDS = 10.0
 MAIL_WAIT_SECONDS = 20.0
+TEMPLATE_WAIT_SECONDS = 60.0
+TEMPLATE_RETRY_SECONDS = 3.0
 TOKEN_FIELDS = frozenset({"access_token", "refresh_token"})
 CONFIRM_LINK = re.compile(r"/auth/callback#type=signup&token_hash=([0-9a-f]+)")
 
@@ -139,12 +142,46 @@ class Stack:
         ).json()
         return int(mailbox["messages_count"])
 
+    def wait_for_our_templates(self) -> None:
+        """Auth loads the email templates from Kong, which may start after Auth is
+        healthy. Until its next reload (every 10 seconds) it sends the defaults.
+        """
+        deadline = time.monotonic() + TEMPLATE_WAIT_SECONDS
+        while True:
+            probe = new_email()
+            self.sign_up(probe, secrets.token_hex(8))
+            mail = self.wait_for_email(probe, re.compile(r".*"))
+            if CONFIRM_LINK.search(mail.text):
+                return
+            if time.monotonic() > deadline:
+                pytest.exit(
+                    "The stack sends Supabase's default emails, not the ones in "
+                    "supabase/templates. Restart it with `npx supabase@3.5.0 stop` "
+                    "and `start`.",
+                    returncode=1,
+                )
+            time.sleep(TEMPLATE_RETRY_SECONDS)
+
     def _find_token_hash(self, email: str) -> str | None:
         for mail in self.emails_to(email):
             found = CONFIRM_LINK.search(mail.text)
             if found:
                 return found.group(1)
         return None
+
+    def wait_for_email(self, email: str, subject: re.Pattern[str]) -> Mail:
+        deadline = time.monotonic() + MAIL_WAIT_SECONDS
+        while True:
+            for mail in self.emails_to(email):
+                if subject.fullmatch(mail.subject):
+                    return mail
+            if time.monotonic() > deadline:
+                pytest.fail(
+                    f"No email to {email} with a subject matching {subject.pattern!r} "
+                    f"reached {self.mail_url} within {MAIL_WAIT_SECONDS:.0f}s",
+                    pytrace=False,
+                )
+            time.sleep(0.5)
 
     def emails_to(self, email: str) -> list[Mail]:
         mailbox = httpx2.get(

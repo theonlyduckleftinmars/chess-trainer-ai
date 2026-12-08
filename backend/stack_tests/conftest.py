@@ -1,5 +1,7 @@
-"""The whole suite signs up one user and sends one email, to stay inside the local
-email rate limits. Keep it that way when adding tests.
+"""The whole suite signs up one user to test with, plus one probe address that checks
+the stack's email templates. Each kind of email is sent to that user once, to stay
+inside the local per-address limit of one email a minute for each kind. Keep it that
+way when adding tests.
 """
 
 import os
@@ -34,7 +36,7 @@ PASSWORD_LENGTH = 12
 @pytest.fixture(scope="session")
 def stack() -> Stack:
     try:
-        return read_stack()
+        stack = read_stack()
     except StackUnavailableError as error:
         pytest.exit(
             f"The local Supabase stack is not usable: {error}\n"
@@ -42,6 +44,8 @@ def stack() -> Stack:
             "or see the Supabase section of the README.",
             returncode=1,
         )
+    stack.wait_for_our_templates()
+    return stack
 
 
 @pytest.fixture(scope="session")

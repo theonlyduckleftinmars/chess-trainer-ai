@@ -11,6 +11,8 @@ EMAIL_WAIT_SECONDS = 60
 SECONDS_TO_WAIT = re.compile(r"after (\d+) seconds")
 GRAPHQL_PING = {"query": "{ __typename }"}
 MAIL_SETTLE_SECONDS = 3
+EMAIL_CODE_LENGTH = 10
+VERIFICATION_CODE_SUBJECT = re.compile(r"(\d+) is your verification code")
 
 
 def test_a_password_of_12_lowercase_letters_is_accepted(sign_up: SignUp) -> None:
@@ -61,6 +63,35 @@ def test_signing_up_again_with_a_confirmed_address_looks_like_a_new_sign_up(
     assert not reply.has_session(), reply
     time.sleep(MAIL_SETTLE_SECONDS)
     assert stack.email_count(sign_up.email) == emails_before
+
+
+def test_a_session_from_a_password_sign_in_cannot_change_the_password(
+    stack: Stack, session: Reply
+) -> None:
+    reply = stack.request(
+        "PUT",
+        "/auth/v1/user",
+        body={"password": "a-different-password"},
+        token=session.body["access_token"],
+    )
+
+    assert reply.status == 400, f"The password change was not refused: {reply}"
+    assert reply.body.get("error_code") == "current_password_required", reply
+
+
+def test_the_code_in_an_email_has_10_digits(
+    stack: Stack, sign_up: SignUp, session: Reply
+) -> None:
+    reply = stack.request(
+        "GET", "/auth/v1/reauthenticate", token=session.body["access_token"]
+    )
+    assert reply.status == 200, f"The code was not sent: {reply}"
+
+    mail = stack.wait_for_email(sign_up.email, VERIFICATION_CODE_SUBJECT)
+
+    found = VERIFICATION_CODE_SUBJECT.fullmatch(mail.subject)
+    assert found is not None
+    assert len(found.group(1)) == EMAIL_CODE_LENGTH, mail.subject
 
 
 def test_a_password_of_11_characters_is_refused(stack: Stack) -> None:
