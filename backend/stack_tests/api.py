@@ -98,7 +98,7 @@ class ApiProcess:
 
 
 class TcpProxy:
-    """Stands in for the network path to Redis, so a test can cut and restore it."""
+    """The network path to Redis, which a test can cut, hang and restore."""
 
     def __init__(self, target_host: str, target_port: int) -> None:
         self.target = (target_host, target_port)
@@ -106,8 +106,10 @@ class TcpProxy:
         self._listener: socket.socket | None = None
         self._open: list[socket.socket] = []
         self._lock = threading.Lock()
+        self._silent = False
 
-    def start(self) -> None:
+    def start(self, *, silent: bool = False) -> None:
+        self._silent = silent
         listener = socket.socket()
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         listener.bind((LOCALHOST, self.port))
@@ -132,6 +134,10 @@ class TcpProxy:
         while True:
             try:
                 client, _ = listener.accept()
+                if self._silent:
+                    with self._lock:
+                        self._open.append(client)
+                    continue
                 upstream = socket.create_connection(self.target)
             except OSError:
                 return

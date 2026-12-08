@@ -1,14 +1,16 @@
+from collections.abc import Iterator
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import FastAPI, HTTPException
-from sqlalchemy import select, text
+from fastapi import FastAPI, HTTPException, Request
+from sqlalchemy import func, select, text
 from starlette.responses import StreamingResponse
 
 from app.deps import UserId, UserSession
 from app.envelope import Envelope, ok
 from app.main import app_from_env
 from app.models import ChessAccount, Game
+from stack_tests.data import valid_values
 
 LEAKY_EMAIL = "someone@example.com"
 
@@ -66,6 +68,24 @@ def app_for_tests() -> FastAPI:
     @app.get("/test/accounts")
     def accounts(session: UserSession) -> Envelope[list[str]]:
         return ok(list(session.scalars(select(ChessAccount.username))))
+
+    @app.post("/test/commit-order")
+    def commit_order(
+        request: Request, session: UserSession, user_id: UserId
+    ) -> StreamingResponse:
+        marker = uuid4().hex
+        session.add(Game(**valid_values("games", user_id, external_id=marker)))
+
+        def body() -> Iterator[bytes]:
+            with request.app.state.database.transaction(user_id) as other:
+                seen = other.scalar(
+                    select(func.count())
+                    .select_from(Game)
+                    .where(Game.external_id == marker)
+                )
+            yield b"visible" if seen else b"invisible"
+
+        return StreamingResponse(body())
 
     @app.get("/test/boom")
     def boom() -> Envelope[None]:

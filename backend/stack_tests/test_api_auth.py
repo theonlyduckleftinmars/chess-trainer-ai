@@ -83,6 +83,15 @@ def test_the_transaction_commits_before_the_answer_and_rolls_back_on_an_error(
     assert "gone" not in names
 
 
+def test_the_transaction_is_committed_before_the_response_starts(
+    api: ApiProcess, access_token: str, own_rows: Seeded
+) -> None:
+    response = call(api, "POST", "/test/commit-order", access_token)
+
+    assert response.status_code == 200
+    assert response.text == "visible"
+
+
 def test_without_a_token_it_is_a_401(api: ApiProcess) -> None:
     response = call(api, "GET", "/test/games")
 

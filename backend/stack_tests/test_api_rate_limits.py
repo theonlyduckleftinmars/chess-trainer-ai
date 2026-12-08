@@ -105,7 +105,7 @@ def test_redis_stopped_mid_run_then_started_again(
     elapsed = time.monotonic() - started
     assert down_write.status_code == 503
     assert down_write.json()["error"]["code"] == "service_unavailable"
-    assert elapsed < 3
+    assert elapsed < 1
     assert send("PUT", "/test/write").status_code == 503
     for _ in range(IP_LIMIT + 5):
         assert send("GET", "/test/read").status_code == 200
@@ -115,3 +115,39 @@ def test_redis_stopped_mid_run_then_started_again(
     proxy.start()
     assert send("POST", "/test/write").status_code == 200
     assert send("GET", "/test/read").status_code == 200
+
+
+def test_redis_restarted_while_the_app_was_idle_does_not_fail_the_first_write(
+    through_a_proxy: tuple[ApiProcess, TcpProxy], access_token: str
+) -> None:
+    api, proxy = through_a_proxy
+
+    def write() -> int:
+        headers = {"Authorization": f"Bearer {access_token}"}
+        return httpx2.post(
+            f"{api.url}/test/write", headers=headers, timeout=10
+        ).status_code
+
+    assert write() == 200
+    proxy.stop()
+    proxy.start()
+
+    assert write() == 200
+
+
+def test_a_redis_that_stops_answering_costs_a_write_about_a_second_not_ten(
+    through_a_proxy: tuple[ApiProcess, TcpProxy], access_token: str
+) -> None:
+    api, proxy = through_a_proxy
+    headers = {"Authorization": f"Bearer {access_token}"}
+    assert httpx2.post(f"{api.url}/test/write", headers=headers).status_code == 200
+
+    proxy.stop()
+    proxy.start(silent=True)
+    started = time.monotonic()
+    hung = httpx2.post(f"{api.url}/test/write", headers=headers, timeout=30)
+    elapsed = time.monotonic() - started
+
+    assert hung.status_code == 503
+    assert 0.5 < elapsed < 2.5
+    assert httpx2.get(f"{api.url}/health", timeout=10).status_code == 200
