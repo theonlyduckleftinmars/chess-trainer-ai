@@ -1,0 +1,156 @@
+import os
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from typing import Protocol
+from uuid import UUID
+
+from redis import Redis
+from rq.timeouts import JobTimeoutException
+
+from app.chesscom import ChessCom
+from app.db import Database
+from app.game_check import ImportedGame
+from app.lichess import Lichess
+from app.limits import MAX_GAMES_PER_SYNC
+from app.logs import PROBLEMS, configure_logging, describe_error
+from app.settings import load_settings
+from app.site_http import SiteBusy, SiteError, UserNotFound
+from app.sync_state import TIMED_OUT
+from app.sync_store import AccountGone, SyncGone, SyncStore
+from app.vocab import Site
+
+BUSY_SECONDS = 60
+BUSY_KEY = "rl:site:{site}:busy"
+INTERNAL_ERROR = "internal_error"
+ACCOUNT_NOT_LINKED = "account_not_linked"
+
+
+class SiteClient(Protocol):
+    def valid_username(self, username: str) -> bool: ...
+
+    def pages(self, username: str) -> Iterator[list[object]]: ...
+
+    def to_game(self, entry: object, username: str) -> ImportedGame | None: ...
+
+
+class Store(Protocol):
+    def claim(self, user_id: UUID, sync_id: UUID) -> Site | None: ...
+
+    def username(self, user_id: UUID, site: Site) -> str | None: ...
+
+    def save(
+        self,
+        user_id: UUID,
+        sync_id: UUID,
+        site: Site,
+        games: Sequence[ImportedGame],
+        skipped: int,
+    ) -> None: ...
+
+    def finish(self, user_id: UUID, sync_id: UUID, site: Site) -> None: ...
+
+    def fail(self, user_id: UUID, sync_id: UUID, code: str) -> None: ...
+
+
+class Backoff(Protocol):
+    def active(self, site: Site) -> bool: ...
+
+    def start(self, site: Site) -> None: ...
+
+
+class RedisBackoff:
+    def __init__(self, redis: Redis) -> None:
+        self._redis = redis
+
+    def active(self, site: Site) -> bool:
+        return bool(self._redis.exists(BUSY_KEY.format(site=site)))
+
+    def start(self, site: Site) -> None:
+        self._redis.set(BUSY_KEY.format(site=site), 1, ex=BUSY_SECONDS)
+
+
+def real_clients(user_agent: str) -> Mapping[Site, SiteClient]:
+    return {"chesscom": ChessCom(user_agent), "lichess": Lichess(user_agent)}
+
+
+SITE_CLIENTS: Callable[[str], Mapping[Site, SiteClient]] = real_clients
+
+
+def _import(
+    store: Store,
+    client: SiteClient,
+    user_id: UUID,
+    sync_id: UUID,
+    site: Site,
+) -> None:
+    username = store.username(user_id, site)
+    if username is None:
+        raise AccountGone
+    if not client.valid_username(username):
+        raise UserNotFound
+    seen = 0
+    for page in client.pages(username):
+        games: list[ImportedGame] = []
+        skipped = 0
+        for entry in page:
+            if seen + len(games) == MAX_GAMES_PER_SYNC:
+                break
+            game = client.to_game(entry, username)
+            if game is None:
+                skipped += 1
+            else:
+                games.append(game)
+        seen += len(games)
+        store.save(user_id, sync_id, site, games, skipped)
+        if seen == MAX_GAMES_PER_SYNC:
+            break
+    store.finish(user_id, sync_id, site)
+
+
+def run(
+    sync_id: UUID,
+    user_id: UUID,
+    store: Store,
+    clients: Mapping[Site, SiteClient],
+    backoff: Backoff,
+) -> None:
+    site = store.claim(user_id, sync_id)
+    if site is None:
+        return
+    try:
+        if backoff.active(site):
+            store.fail(user_id, sync_id, SiteBusy.code)
+            return
+        _import(store, clients[site], user_id, sync_id, site)
+    except SyncGone:
+        return
+    except AccountGone:
+        store.fail(user_id, sync_id, ACCOUNT_NOT_LINKED)
+    except SiteError as error:
+        if isinstance(error, SiteBusy):
+            backoff.start(site)
+        store.fail(user_id, sync_id, error.code)
+    except JobTimeoutException:
+        store.fail(user_id, sync_id, TIMED_OUT)
+    except Exception as error:
+        PROBLEMS.error("sync failed %s", describe_error(error))
+        store.fail(user_id, sync_id, INTERNAL_ERROR)
+
+
+def sync_games(sync_id: str, user_id: str) -> None:
+    configure_logging()
+    settings = load_settings(os.environ)
+    database = Database(
+        settings.database_url.get_secret_value(), settings.database_ca_file
+    )
+    redis = Redis.from_url(settings.redis_url.get_secret_value())
+    try:
+        run(
+            UUID(sync_id),
+            UUID(user_id),
+            SyncStore(database),
+            SITE_CLIENTS(settings.import_user_agent),
+            RedisBackoff(redis),
+        )
+    finally:
+        database.dispose()
+        redis.close()
