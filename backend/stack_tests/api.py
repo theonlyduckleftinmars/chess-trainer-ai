@@ -30,7 +30,7 @@ def free_port() -> int:
 
 @dataclass
 class ApiProcess:
-    env: Mapping[str, str]
+    env: Mapping[str, str] = field(repr=False)
     flags: tuple[str, ...] = UVICORN_FLAGS
     port: int = field(default_factory=free_port)
     _process: subprocess.Popen[bytes] | None = None
@@ -100,7 +100,7 @@ class ApiProcess:
 
 @dataclass
 class WorkerProcess:
-    env: Mapping[str, str]
+    env: Mapping[str, str] = field(repr=False)
     module: str = "app.worker"
     _process: subprocess.Popen[bytes] | None = None
     _log: IO[bytes] | None = None
