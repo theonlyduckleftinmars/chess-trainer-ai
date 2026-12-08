@@ -10,7 +10,7 @@ from redis.asyncio import Redis
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 
-from app import account, chess_accounts
+from app import account, chess_accounts, goals
 from app.auth import TokenVerifier
 from app.db import Database, DatabaseConfigError
 from app.envelope import Envelope, install_error_handlers, ok
@@ -100,6 +100,7 @@ def create_app(settings: Settings, counter: Counter | None = None) -> FastAPI:
     app.add_api_route("/health", health, response_model=Envelope[Health])
     app.include_router(account.router)
     app.include_router(chess_accounts.router)
+    app.include_router(goals.router)
     return app
 
 
