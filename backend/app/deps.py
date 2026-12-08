@@ -1,16 +1,20 @@
 from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, Request
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth import InvalidToken, KeysUnavailable, TokenVerifier, bearer_token
 from app.envelope import ApiError
 from app.live_session import SessionCheck, SessionCheckUnavailable
+from app.logs import sqlstate
 from app.ratelimit import READ_METHODS
 
 UNAUTHORIZED = {"WWW-Authenticate": "Bearer"}
+FOREIGN_KEY_VIOLATION = "23503"
 
 
 def bearer(request: Request) -> str:
@@ -74,3 +78,15 @@ def open_session(request: Request, user_id: UserId) -> Iterator[Session]:
 
 
 UserSession = Annotated[Session, Depends(open_session, scope="function")]
+
+
+@contextmanager
+def user_must_exist() -> Iterator[None]:
+    # The only foreign key these writes have is the user, so a violation means the
+    # account was deleted while its token was still valid
+    try:
+        yield
+    except IntegrityError as error:
+        if sqlstate(error) == FOREIGN_KEY_VIOLATION:
+            raise ApiError(401, headers=UNAUTHORIZED) from None
+        raise

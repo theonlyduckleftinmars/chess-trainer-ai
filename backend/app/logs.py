@@ -38,7 +38,7 @@ def configure_logging() -> None:
             logger.setLevel(level)
 
 
-def _sqlstate(error: BaseException) -> str | None:
+def sqlstate(error: BaseException) -> str | None:
     if not isinstance(error, DBAPIError) or error.orig is None or not error.orig.args:
         return None
     fields = error.orig.args[0]
@@ -61,6 +61,6 @@ def describe_error(error: BaseException) -> str:
     where = " > ".join(
         f"{f.filename.rsplit('/', 1)[-1]}:{f.lineno}:{f.name}" for f in frames
     )
-    state = _sqlstate(error)
+    state = sqlstate(error)
     kind = type(error).__qualname__ + (f" sqlstate={state}" if state else "")
     return f"{kind} at {where or 'unknown'}"
