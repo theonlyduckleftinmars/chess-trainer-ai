@@ -126,7 +126,7 @@ def fetch_games(
         archives = _list_field(fetch_json(f"{player_url}archives"), "archives")
     except NotFoundError as error:
         raise FetchError(f"chess.com has no user named '{username}'") from error
-    month_url = re.compile(re.escape(player_url) + r"\d{4}/\d{2}")
+    month_url = re.compile(re.escape(player_url) + "[0-9]{4}/[0-9]{2}")
     games: list[str] = []
     for url in reversed(archives[-MAX_ARCHIVES:]):
         if not isinstance(url, str) or not month_url.fullmatch(url):

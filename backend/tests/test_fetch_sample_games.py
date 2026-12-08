@@ -240,6 +240,7 @@ def test_fetch_games_reads_at_most_the_latest_archives() -> None:
         "https://api.chess.com/pub/player/other/games/2026/11",
         f"{BASE}/2026/11?x=1",
         f"{BASE}/2026/11/../../archives",
+        f"{BASE}/\u0662\u0660\u0662\u0666/\u0661\u0661",
         42,
     ],
 )
