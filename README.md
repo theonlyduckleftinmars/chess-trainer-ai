@@ -39,8 +39,33 @@ npm audit
 ```sh
 cd backend
 uv sync
-uv run uvicorn app.main:app --reload   # http://127.0.0.1:8000/health
 ```
+
+### Run the API
+
+The API needs a running Supabase stack (see below), a Redis, and the settings in `.env.example`. Start Redis on the loopback address only, with the same image CI uses:
+
+```sh
+docker run -d --name chess-coach-redis -p 127.0.0.1:6379:6379 \
+  redis:8.2.12-alpine@sha256:5e9ef054b1f251c142f0a53df4e3dba564aa7add60039bade65cf7e53cb8faa0
+docker stop chess-coach-redis && docker rm chess-coach-redis   # when you are done
+```
+
+Then, with the values from `.env.example` in the git-ignored `.env` in the repo root, run the API:
+
+```sh
+cd backend
+uv run --env-file ../.env uvicorn app.main:app_from_env --factory --host 127.0.0.1 --no-access-log --no-proxy-headers
+```
+
+It listens on http://127.0.0.1:8000 and answers `GET /health` without a token. Every flag matters:
+
+- `--factory` makes Uvicorn call `app_from_env`, which reads and checks the settings. A missing or unsafe value stops the app with a message that names the setting and never prints its value.
+- `--no-access-log` turns off Uvicorn's own request log, which records the client IP and the full path with its query string. The app logs one line per request itself: a request ID, the method, the route template, the status and the duration.
+- `--no-proxy-headers` keeps Uvicorn from replacing the client address with `X-Forwarded-For` on its own. The app takes the address from that header only when the direct peer is in `TRUSTED_PROXIES`, which is empty by default.
+- `--reload` is for development only. The rate limits live in Redis, so more than one process is safe.
+
+Settings are read from environment variables (`.env.example` lists them). The defaults are the production ones: `ENVIRONMENT=development` is what allows `http://` for Supabase and the web origin and `redis://` without TLS (all on localhost only), and it turns the API docs pages (`/docs`, `/redoc`, `/openapi.json`) on. In production the Redis URL must use `rediss://` with a password, and the Supabase URL and web origin must be `https://`. The Content Security Policy the API sends is `default-src 'none'`, so the Swagger page at `/docs` does not render under it. Use `/openapi.json` instead.
 
 Checks (the same ones CI runs):
 
@@ -93,6 +118,8 @@ uv run --env-file ../.env pytest stack_tests   # stops with an error if the stac
 
 They read the URLs and keys from `supabase status`, so nothing is stored in the repo, and they create their own test users in the local database. The local email limits apply (60 seconds per address), so each run signs up one new `@example.com` address.
 
+The API tests also need a running Redis and `REDIS_URL` in `.env` (see "Run the API"). They start the API themselves with the Uvicorn flags above, as a separate process on a free port, and only remove their own `rl:*` rate-limit keys from Redis.
+
 ## CI
 
-`.github/workflows/ci.yml` runs on every pull request: the web checks, the backend checks, the Supabase stack tests (with `supabase db lint` failing on warnings), and a Gitleaks scan of the full git history.
+`.github/workflows/ci.yml` runs on every pull request: the web checks, the backend checks, the Supabase stack tests (with `supabase db lint` failing on warnings, and a Redis service container pinned by digest), and a Gitleaks scan of the full git history.
