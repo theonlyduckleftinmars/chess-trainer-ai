@@ -31,6 +31,8 @@ jobs:
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      STOCKFISH_PATH: /usr/games/stockfish
     defaults:
       run:
         working-directory: backend
@@ -42,6 +44,9 @@ jobs:
         with:
           version: 0.13.13
           enable-cache: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends stockfish
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .

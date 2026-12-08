@@ -1,6 +1,6 @@
 # Chess Coach
 
-A free chess trainer that adapts to each player. It reviews your chess.com and Lichess games against your own rating goal, using Stockfish, a move-prediction model and plain-language explanations. The project is in Phase 0 (setup), so only the scaffolding exists so far.
+A free chess trainer that adapts to each player. It reviews your chess.com and Lichess games against your own rating goal, using Stockfish, a move-prediction model and plain-language explanations. The project is in Phase 0 (setup), so only setup code exists so far.
 
 ## Layout
 
@@ -12,6 +12,7 @@ A free chess trainer that adapts to each player. It reviews your chess.com and L
 
 - Node.js 26 LTS (24 LTS also works) and npm
 - [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you)
+- [Stockfish](https://stockfishchess.org/) (`brew install stockfish` or `apt install stockfish`), for the backend engine tests. If it is not on your `PATH`, set `STOCKFISH_PATH` to the binary (see `.env.example`; nothing loads `.env` files, so export the variable in your shell)
 - Docker, only to run the local Supabase stack
 
 ## Web
@@ -49,6 +50,12 @@ uv run ruff format --check .   # uv run ruff format . fixes formatting
 uv run mypy .
 uv run pytest
 uv audit --locked --preview-features audit-command
+```
+
+Fetch a small sample of a player's public chess.com games into `data/chesscom/` (ignored by git):
+
+```sh
+uv run python scripts/fetch_sample_games.py erik --max-games 20
 ```
 
 ## Supabase
