@@ -1,8 +1,12 @@
 from collections.abc import Iterator
+from typing import cast
+from unittest.mock import MagicMock
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.deps import open_session
 from tests.support import (
     FakeCounter,
     JwksServer,
@@ -41,3 +45,16 @@ def client(jwks: JwksServer, counter: FakeCounter) -> Iterator[TestClient]:
 @pytest.fixture
 def token(signer: Signer, jwks: JwksServer) -> str:
     return signer.token(jwks.url)
+
+
+@pytest.fixture
+def session(client: TestClient) -> Iterator[MagicMock]:
+    stand_in = MagicMock()
+
+    def open_stand_in() -> Iterator[MagicMock]:
+        yield stand_in
+
+    app = cast(FastAPI, client.app)
+    app.dependency_overrides[open_session] = open_stand_in
+    yield stand_in
+    app.dependency_overrides.clear()

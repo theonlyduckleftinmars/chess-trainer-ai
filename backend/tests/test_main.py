@@ -11,6 +11,7 @@ ENV = {
     "ENVIRONMENT": "development",
     "DATABASE_URL": DATABASE_URL,
     "SUPABASE_URL": "http://127.0.0.1:54321",
+    "SUPABASE_PUBLISHABLE_KEY": "not-a-real-key",
     "WEB_ORIGIN": "http://localhost:5173",
     "REDIS_URL": "redis://127.0.0.1:1/0",
 }
