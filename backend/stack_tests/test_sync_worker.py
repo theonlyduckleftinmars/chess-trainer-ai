@@ -117,6 +117,8 @@ def test_the_real_sync_job_reaches_its_database_step_through_a_real_worker(
     failure = job.latest_result()
     assert failure is not None
     assert failure.exc_string is not None
+    assert "in sync_games" in failure.exc_string
+    assert "sqlalchemy.exc.InterfaceError" in failure.exc_string
     assert "canary-pw-4e7a" not in failure.exc_string
     assert "canary-pw-4e7a" not in worker.output()
     assert 0 < connection.ttl(f"rq:job:{sync_id}") <= DAY_SECONDS
