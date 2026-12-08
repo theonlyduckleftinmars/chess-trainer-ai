@@ -39,8 +39,12 @@ def user(new_user: Callable[[], UUID], admin_engine: Engine) -> UUID:
     return user_id
 
 
-def new_games(count: int, first: datetime = START) -> list[ImportedGame]:
-    return [imported_game(n, first + timedelta(minutes=n)) for n in range(count)]
+def new_games(
+    count: int, first: datetime = START, number: int = 0
+) -> list[ImportedGame]:
+    return [
+        imported_game(number + n, first + timedelta(minutes=n)) for n in range(count)
+    ]
 
 
 def test_a_queued_sync_is_claimed_once_and_only_by_its_owner(
@@ -84,7 +88,7 @@ def test_saving_stores_the_games_and_adds_to_the_counts(
     before = sync_row(admin_engine, sync_id)
 
     store.save(user, sync_id, SITE, new_games(3), 2)
-    store.save(user, sync_id, SITE, new_games(5, START + timedelta(days=1)), 1)
+    store.save(user, sync_id, SITE, new_games(5, START + timedelta(days=1), 3), 1)
 
     after = sync_row(admin_engine, sync_id)
     assert (after["imported_count"], after["skipped_count"]) == (8, 3)
