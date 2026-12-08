@@ -1,6 +1,11 @@
-export function securityHeaders(supabaseUrl: string | undefined) {
+export function securityHeaders(
+  supabaseUrl: string | undefined,
+  apiUrl: string | undefined,
+) {
   const connectSrc = ["'self'"];
-  if (supabaseUrl) connectSrc.push(new URL(supabaseUrl).origin);
+  for (const url of [supabaseUrl, apiUrl]) {
+    if (url) connectSrc.push(new URL(url).origin);
+  }
 
   return {
     "Content-Security-Policy": [

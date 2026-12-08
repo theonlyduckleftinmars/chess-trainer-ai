@@ -14,6 +14,7 @@ export default defineConfig({
     env: {
       VITE_SUPABASE_URL: "http://localhost:54399",
       VITE_SUPABASE_PUBLISHABLE_KEY: "placeholder",
+      VITE_API_URL: "http://localhost:54398",
     },
   },
 });

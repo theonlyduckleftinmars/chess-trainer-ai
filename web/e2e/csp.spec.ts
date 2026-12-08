@@ -4,7 +4,7 @@ import { expectNoViolations, watchForViolations } from "./policy";
 const expectedHeaders = {
   "content-security-policy": [
     "default-src 'self'",
-    "connect-src 'self' http://localhost:54399",
+    "connect-src 'self' http://localhost:54399 http://localhost:54398",
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'none'",

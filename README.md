@@ -24,7 +24,7 @@ npm ci
 npm run dev            # dev server on http://localhost:5173
 ```
 
-`web/.env` is git-ignored. It holds `VITE_SUPABASE_URL` (the local stack is `http://127.0.0.1:54321`) and `VITE_SUPABASE_PUBLISHABLE_KEY`, which the app checks when it starts. Both values end up in the browser, so never put a secret key there.
+`web/.env` is git-ignored. It holds `VITE_SUPABASE_URL` (the local stack is `http://127.0.0.1:54321`), `VITE_SUPABASE_PUBLISHABLE_KEY` and `VITE_API_URL` (the API's origin, `http://127.0.0.1:8000` locally), which the app checks when it starts. The Content Security Policy lets the page connect only to those two origins. All three values end up in the browser, so never put a secret key there.
 
 `npm run preview` serves the production build from `dist/` on http://localhost:4173 with the Content Security Policy and the other security headers from `web/security-headers.ts`. Run `npm run build` first.
 
