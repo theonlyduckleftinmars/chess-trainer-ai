@@ -73,7 +73,7 @@ test.each([
     await waitFor(() =>
       expect(field.getAttribute("aria-invalid")).toBe("true"),
     );
-    expect(screen.getByText(/at most 72 bytes/)).toBeDefined();
+    expect(screen.getByText(/at most 72 characters/)).toBeDefined();
     expect(auth.signUp).not.toHaveBeenCalled();
   }
 });
