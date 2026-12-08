@@ -19,9 +19,14 @@ A free chess trainer that adapts to each player. It reviews your chess.com and L
 
 ```sh
 cd web
+cp .env.example .env   # then set VITE_SUPABASE_PUBLISHABLE_KEY from `npx supabase@3.5.0 status` in the repo root
 npm ci
 npm run dev            # dev server on http://localhost:5173
 ```
+
+`web/.env` is git-ignored. It holds `VITE_SUPABASE_URL` (the local stack is `http://127.0.0.1:54321`) and `VITE_SUPABASE_PUBLISHABLE_KEY`, which the app checks when it starts. Both values end up in the browser, so never put a secret key there.
+
+`npm run preview` serves the production build from `dist/` on http://localhost:4173 with the Content Security Policy and the other security headers from `web/security-headers.ts`. Run `npm run build` first.
 
 Checks (the same ones CI runs):
 
@@ -31,6 +36,7 @@ npm run format:check   # npm run format fixes formatting
 npm run typecheck
 npm run test:coverage  # fails below 80% coverage; npm test skips coverage
 npm run build
+npm run test:e2e       # builds, serves it with `vite preview`, and fails on any Content Security Policy violation; needs Google Chrome and no Supabase stack
 npm audit
 ```
 
