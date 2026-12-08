@@ -84,7 +84,7 @@ def get_json(url: str) -> object:
         )
     try:
         return json.loads(body)
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise FetchError("chess.com returned invalid JSON") from error
 
 

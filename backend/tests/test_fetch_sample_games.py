@@ -140,8 +140,11 @@ def test_get_json_rejects_oversized_responses(monkeypatch: pytest.MonkeyPatch) -
         fetch.get_json(f"{BASE}/archives")
 
 
-def test_get_json_rejects_invalid_json(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(fetch, "_OPENER", FakeOpener(b"<html>"))
+@pytest.mark.parametrize("body", [b"<html>", b"[" * 200_000, b'{"a":' * 200_000])
+def test_get_json_rejects_invalid_json(
+    body: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(fetch, "_OPENER", FakeOpener(body))
 
     with pytest.raises(FetchError, match="invalid JSON"):
         fetch.get_json(f"{BASE}/archives")
