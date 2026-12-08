@@ -6,6 +6,7 @@ from redis import Redis
 from rq.worker import SpawnWorker, Worker
 
 from app import worker
+from app.engine import EngineUnavailable
 
 CANARY = "canary-5d27c"
 ENV = {
@@ -67,7 +68,7 @@ def test_the_worker_listens_to_the_sync_queue_with_json_and_the_env_redis(
 
     monkeypatch.setattr(Redis, "from_url", classmethod(from_url))
 
-    worker.start(FakeWorker)  # type: ignore[arg-type]
+    worker.start(FakeWorker, "sync")  # type: ignore[arg-type]
 
     [started] = FakeWorker.started
     assert seen == ["redis://127.0.0.1:6390/3"]
@@ -81,17 +82,31 @@ def test_main_starts_the_class_for_this_platform(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     set_env(monkeypatch)
-    classes: list[type] = []
+    started: list[tuple[type, str]] = []
 
-    def record(cls: type) -> None:
-        classes.append(cls)
+    def record(cls: type, queue: str) -> None:
+        started.append((cls, queue))
 
     monkeypatch.setattr(worker, "worker_class", lambda: FakeWorker)
     monkeypatch.setattr(worker, "start", record)
+    monkeypatch.setattr(sys, "argv", ["worker", "analysis"])
 
     worker.main()
 
-    assert classes == [FakeWorker]
+    assert started == [(FakeWorker, "analysis")]
+
+
+@pytest.mark.parametrize("argv", [[], ["other"], ["sync", "analysis"], ["--url", "x"]])
+def test_the_worker_needs_exactly_one_known_queue_name(
+    monkeypatch: pytest.MonkeyPatch, argv: list[str]
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["worker", *argv])
+    monkeypatch.setattr(worker, "start", lambda cls, queue: pytest.fail("started"))
+
+    with pytest.raises(SystemExit) as stopped:
+        worker.main()
+
+    assert stopped.value.code == 2
 
 
 def test_a_missing_or_unsafe_setting_stops_the_worker_without_printing_values(
@@ -105,7 +120,7 @@ def test_a_missing_or_unsafe_setting_stops_the_worker_without_printing_values(
     monkeypatch.delenv("SUPABASE_URL")
 
     with pytest.raises(SystemExit) as stopped:
-        worker.start(FakeWorker)  # type: ignore[arg-type]
+        worker.start(FakeWorker, "sync")  # type: ignore[arg-type]
 
     message = str(stopped.value)
     assert message.startswith("Cannot start: Invalid settings:")
@@ -128,7 +143,52 @@ def test_a_database_without_a_checked_certificate_stops_the_worker(
     )
 
     with pytest.raises(SystemExit) as stopped:
-        worker.start(FakeWorker)  # type: ignore[arg-type]
+        worker.start(FakeWorker, "sync")  # type: ignore[arg-type]
 
     assert "CA certificate" in str(stopped.value)
     assert FakeWorker.started == []
+
+
+def test_the_analysis_worker_listens_to_the_analysis_queue_after_checking_the_engine(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_env(monkeypatch)
+    checks: list[str] = []
+    monkeypatch.setattr(worker, "check_engine", lambda: checks.append("checked"))
+
+    worker.start(FakeWorker, "analysis")  # type: ignore[arg-type]
+
+    [started] = FakeWorker.started
+    assert checks == ["checked"]
+    assert [queue.name for queue in started.queues] == ["analysis"]
+    assert started.options["serializer"] == "json"
+
+
+def test_the_analysis_worker_refuses_to_start_on_the_wrong_engine(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_env(monkeypatch)
+
+    def wrong() -> None:
+        raise EngineUnavailable("Need Stockfish 19, but the engine is 'Stockfish 18'.")
+
+    monkeypatch.setattr(worker, "check_engine", wrong)
+
+    with pytest.raises(SystemExit) as stopped:
+        worker.start(FakeWorker, "analysis")  # type: ignore[arg-type]
+
+    assert str(stopped.value) == (
+        "Cannot start: Need Stockfish 19, but the engine is 'Stockfish 18'."
+    )
+    assert FakeWorker.started == []
+
+
+def test_the_sync_worker_does_not_need_the_engine(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_env(monkeypatch)
+    monkeypatch.setattr(worker, "check_engine", lambda: pytest.fail("checked"))
+
+    worker.start(FakeWorker, "sync")  # type: ignore[arg-type]
+
+    assert len(FakeWorker.started) == 1
