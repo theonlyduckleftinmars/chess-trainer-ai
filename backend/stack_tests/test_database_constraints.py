@@ -1,0 +1,319 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+import pytest
+from sqlalchemy import insert, update
+from sqlalchemy.exc import DBAPIError
+
+from app.db import Database
+from stack_tests.data import (
+    CHECK_VIOLATION,
+    FIRST_SITE,
+    SECOND_SITE,
+    UNIQUE_VIOLATION,
+    pg_error,
+    seed,
+    table,
+    valid_values,
+)
+
+SITES = ("chesscom", "lichess")
+TIME_CLASSES = ("bullet", "blitz", "rapid", "classical", "correspondence")
+ANALYSIS_STATUSES = ("none", "queued", "running", "done", "failed")
+SYNC_STATUSES = ("queued", "running", "done", "failed")
+ONE_MOVE = "e2e4"
+MAX_HALF_MOVES = 600
+RATING_LIMITS = ((100, 1500, 3500), (-5, 0, 99, 3501))
+ONE_ACTIVE_SYNC = "sync_jobs_one_active_per_user_idx"
+
+
+@dataclass(frozen=True)
+class Context:
+    user_id: UUID
+    game_id: UUID
+
+
+@pytest.fixture
+def context(database: Database, new_user: Callable[[], UUID]) -> Context:
+    user_id = new_user()
+    first = seed(database, user_id, FIRST_SITE)
+    seed(database, user_id, SECOND_SITE)
+    return Context(user_id, first.spare_game_id)
+
+
+@pytest.fixture
+def bare_user(new_user: Callable[[], UUID]) -> Context:
+    return Context(new_user(), UUID(int=0))
+
+
+def row(name: str, context: Context, **overrides: Any) -> dict[str, Any]:
+    if name == "analyses":
+        overrides = {"game_id": context.game_id, **overrides}
+    return valid_values(name, context.user_id, **overrides)
+
+
+def insert_row(
+    database: Database, user_id: UUID, name: str, values: dict[str, Any]
+) -> None:
+    with database.transaction(user_id) as session:
+        session.execute(insert(table(name)).values(**values))
+
+
+def set_sync_status(database: Database, user_id: UUID, current: str, new: str) -> None:
+    sync = table("sync_jobs")
+    with database.transaction(user_id) as session:
+        session.execute(update(sync).where(sync.c.status == current).values(status=new))
+
+
+def assert_rejected(
+    database: Database,
+    user_id: UUID,
+    name: str,
+    values: dict[str, Any],
+    code: str,
+    constraint: str,
+) -> None:
+    with pytest.raises(DBAPIError) as caught:
+        insert_row(database, user_id, name, values)
+
+    error = pg_error(caught.value)
+    assert (error["C"], error["n"]) == (code, constraint)
+
+
+def cases(
+    name: str, column: str, accepted: tuple[Any, ...], rejected: tuple[Any, ...]
+) -> list[Any]:
+    return [
+        pytest.param(name, column, value, ok, id=f"{name}.{column}={value!r:.30}")
+        for ok, values in ((True, accepted), (False, rejected))
+        for value in values
+    ]
+
+
+def listed(name: str, column: str, allowed: tuple[str, ...]) -> list[Any]:
+    return cases(name, column, allowed, ("", allowed[0].upper(), "other"))
+
+
+def ranged(name: str, column: str) -> list[Any]:
+    return cases(name, column, *RATING_LIMITS)
+
+
+MANY_EVALS = [{"cp": 1}] * 601
+CASES = [
+    *listed("chess_accounts", "site", SITES),
+    *listed("rating_goals", "site", SITES),
+    *listed("rating_goals", "time_class", TIME_CLASSES),
+    *listed("games", "site", SITES),
+    *listed("games", "time_class", TIME_CLASSES),
+    *listed("games", "user_color", ("white", "black")),
+    *listed("games", "result", ("win", "loss", "draw")),
+    *listed("games", "analysis_status", ANALYSIS_STATUSES),
+    *listed("sync_jobs", "site", SITES),
+    *listed("sync_jobs", "status", SYNC_STATUSES),
+    *ranged("rating_goals", "current_rating"),
+    *ranged("rating_goals", "goal_rating"),
+    *ranged("games", "user_rating"),
+    *ranged("games", "opponent_rating"),
+    *cases("sync_jobs", "imported_count", (0, 100), (-1,)),
+    *cases("sync_jobs", "skipped_count", (0, 100), (-1,)),
+    *cases("analyses", "node_limit", (1, 250000), (0, -1)),
+    *cases(
+        "chess_accounts",
+        "username",
+        ("ab", "a_b-1", "a" * 25, "9lives"),
+        ("", "a", "a" * 26, "Alice", "ali ce", "ali.ce", "ali\n"),
+    ),
+    *cases(
+        "games",
+        "external_id",
+        ("a", "AbC_-9", "x" * 64),
+        ("", "a b", "x" * 65, "a/b"),
+    ),
+    *cases(
+        "games",
+        "analysis_error",
+        (None, "engine_timeout", "e1"),
+        ("", "Timeout", "a b", "x" * 65),
+    ),
+    *cases(
+        "sync_jobs",
+        "error_code",
+        (None, "rate_limited"),
+        ("", "Rate limited", "x" * 65),
+    ),
+    *cases("analyses", "engine", ("Stockfish 19", "x" * 64), ("", "x" * 65)),
+    *cases(
+        "analyses",
+        "evals",
+        ([{"cp": 1}], MANY_EVALS),
+        ([], {}, {"cp": 1}, "text", 5, None, [{"cp": 1}] * 602),
+    ),
+    *cases(
+        "games",
+        "moves",
+        (
+            ONE_MOVE,
+            "e2e4 e7e5",
+            "e7e8q a7a8n",
+            " ".join([ONE_MOVE] * MAX_HALF_MOVES),
+        ),
+        (
+            "",
+            " ",
+            "e2e4 ",
+            " e2e4",
+            "e2e4  e7e5",
+            "E2E4",
+            "e2e9",
+            "i2e4",
+            "e7e8k",
+            "e2e4\ne7e5",
+            "e2e4 e7e5",
+            "e2e4,e7e5",
+            "0000",
+            " ".join([ONE_MOVE] * (MAX_HALF_MOVES + 1)),
+        ),
+    ),
+]
+
+
+def violated_constraint(name: str, column: str, value: Any) -> str:
+    if column == "moves":
+        too_long = value.count(" ") >= MAX_HALF_MOVES
+        return "games_moves_count" if too_long else "games_moves_format"
+    return f"{name}_{column}_check"
+
+
+@pytest.mark.parametrize(("name", "column", "value", "accepted"), CASES)
+def test_the_check_constraints(
+    request: pytest.FixtureRequest,
+    database: Database,
+    name: str,
+    column: str,
+    value: Any,
+    accepted: bool,
+) -> None:
+    needs_games = name in ("games", "analyses")
+    context: Context = request.getfixturevalue(
+        "context" if needs_games else "bare_user"
+    )
+    values = row(name, context, **{column: value})
+    if accepted:
+        insert_row(database, context.user_id, name, values)
+    else:
+        assert_rejected(
+            database,
+            context.user_id,
+            name,
+            values,
+            CHECK_VIOLATION,
+            violated_constraint(name, column, value),
+        )
+
+
+def test_only_one_sync_may_be_queued_or_running_per_user(
+    database: Database, context: Context, new_user: Callable[[], UUID]
+) -> None:
+    insert_row(
+        database,
+        context.user_id,
+        "sync_jobs",
+        row("sync_jobs", context, status="queued"),
+    )
+
+    for status in ("queued", "running"):
+        assert_rejected(
+            database,
+            context.user_id,
+            "sync_jobs",
+            row("sync_jobs", context, status=status),
+            UNIQUE_VIOLATION,
+            ONE_ACTIVE_SYNC,
+        )
+    set_sync_status(database, context.user_id, "queued", "running")
+    assert_rejected(
+        database,
+        context.user_id,
+        "sync_jobs",
+        row("sync_jobs", context, status="queued"),
+        UNIQUE_VIOLATION,
+        ONE_ACTIVE_SYNC,
+    )
+
+    other = new_user()
+    insert_row(
+        database, other, "sync_jobs", valid_values("sync_jobs", other, status="queued")
+    )
+
+    set_sync_status(database, context.user_id, "running", "done")
+    insert_row(
+        database,
+        context.user_id,
+        "sync_jobs",
+        row("sync_jobs", context, status="queued"),
+    )
+    set_sync_status(database, context.user_id, "queued", "failed")
+    for status in ("done", "failed", "done"):
+        insert_row(
+            database,
+            context.user_id,
+            "sync_jobs",
+            row("sync_jobs", context, status=status),
+        )
+
+
+def test_a_game_cannot_be_imported_twice(
+    database: Database, context: Context, new_user: Callable[[], UUID]
+) -> None:
+    game = row("games", context, external_id="same_game")
+    insert_row(database, context.user_id, "games", game)
+
+    assert_rejected(
+        database,
+        context.user_id,
+        "games",
+        {**game, "moves": "d2d4"},
+        UNIQUE_VIOLATION,
+        "games_user_id_site_external_id_key",
+    )
+    insert_row(database, context.user_id, "games", {**game, "site": SECOND_SITE})
+    other = new_user()
+    seed(database, other)
+    insert_row(
+        database, other, "games", valid_values("games", other, external_id="same_game")
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "constraint"),
+    [
+        ("chess_accounts", "chess_accounts_user_id_site_key"),
+        ("rating_goals", "rating_goals_user_id_site_time_class_key"),
+    ],
+)
+def test_one_chess_account_per_site_and_one_goal_per_time_control(
+    database: Database, context: Context, name: str, constraint: str
+) -> None:
+    assert_rejected(
+        database,
+        context.user_id,
+        name,
+        row(name, context),
+        UNIQUE_VIOLATION,
+        constraint,
+    )
+
+
+def test_a_game_has_at_most_one_analysis(database: Database, context: Context) -> None:
+    insert_row(database, context.user_id, "analyses", row("analyses", context))
+
+    assert_rejected(
+        database,
+        context.user_id,
+        "analyses",
+        row("analyses", context, engine="Other 1"),
+        UNIQUE_VIOLATION,
+        "analyses_pkey",
+    )
