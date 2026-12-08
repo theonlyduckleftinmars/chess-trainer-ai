@@ -10,6 +10,12 @@ vi.mock("@/auth/client", () => ({
     resend: vi.fn(),
     resetPasswordForEmail: vi.fn(),
     signOut: vi.fn(),
+    verifyOtp: vi.fn(),
+    updateUser: vi.fn(),
+  },
+  confirmationAuth: {
+    verifyOtp: vi.fn(),
+    signOut: vi.fn(),
   },
 }));
 

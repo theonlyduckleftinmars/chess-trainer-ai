@@ -18,11 +18,12 @@ export const session: Session = {
     app_metadata: {},
     user_metadata: {},
     created_at: "2026-12-08T00:00:00Z",
+    email: "owner@example.com",
   },
 };
 
-export function refusal(code: string) {
-  return new AuthApiError("Supabase says something", 400, code);
+export function refusal(code: string, status = 400) {
+  return new AuthApiError("Supabase says something", status, code);
 }
 
 export function networkFailure() {
