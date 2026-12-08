@@ -85,6 +85,7 @@ test("shows the rate limit as sent", async () => {
   expect(screen.getByRole("status").textContent).toBe(
     "We sent it again. Check your email.",
   );
+  expect(button().disabled).toBe(true);
 });
 
 test("shows our own message for a refusal", async () => {
@@ -97,6 +98,7 @@ test("shows our own message for a refusal", async () => {
     messageFor("over_request_rate_limit"),
   );
   expect(document.body.textContent).not.toContain("Supabase says");
+  expect(button().disabled).toBe(false);
 });
 
 test.each([
@@ -112,4 +114,44 @@ test.each([
   await press();
 
   expect(screen.getByRole("status").textContent).toBe(generalMessage);
+  expect(button().disabled).toBe(false);
+  expect(screen.queryByText(/You can send it again/)).toBeNull();
+});
+
+test("can be tried again at once after a failed send", async () => {
+  vi.mocked(auth.resend).mockRejectedValueOnce(new TypeError("offline"));
+  resendReturns(null);
+  render(<ResendButton email="a@example.com" lockedAtStart={false} />);
+
+  await press();
+  await press();
+
+  expect(auth.resend).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("status").textContent).toBe(
+    "We sent it again. Check your email.",
+  );
+  expect(button().disabled).toBe(true);
+});
+
+test("is disabled while the request runs, so it cannot be pressed twice", async () => {
+  let finish: (value: never) => void = () => undefined;
+  vi.mocked(auth.resend).mockReturnValue(
+    new Promise<never>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  render(<ResendButton email="a@example.com" lockedAtStart={false} />);
+
+  await press();
+  expect(button().disabled).toBe(true);
+  fireEvent.click(button());
+  expect(auth.resend).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    finish({
+      data: { user: null, session: null },
+      error: networkFailure(),
+    } as never);
+  });
+  expect(button().disabled).toBe(false);
 });
