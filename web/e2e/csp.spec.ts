@@ -125,6 +125,7 @@ test("every page loads under the content security policy when signed in", async 
   await visit(page, "/", "Your games");
   await visit(page, "/sign-in", "Your games");
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await visit(page, "/forgot-password", "Forgot your password?");
   await visit(page, "/reset-password", "Choose a new password");
   await expect(page.getByText("someone@example.com")).toBeVisible();
   await page.getByLabel("New password").fill("a long enough password");

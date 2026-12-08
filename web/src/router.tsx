@@ -67,7 +67,6 @@ const signInRoute = createRoute({
 const forgotPasswordRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/forgot-password",
-  beforeLoad: sendSignedInToGames,
   component: ForgotPasswordPage,
 });
 

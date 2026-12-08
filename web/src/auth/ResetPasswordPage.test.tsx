@@ -22,9 +22,10 @@ function updateReturns(error: Error | null) {
 }
 
 async function submit(value = password) {
-  await renderAt("/reset-password", session);
+  const router = await renderAt("/reset-password", session);
   type("New password", value);
   click("Save new password");
+  return router;
 }
 
 test("a signed-out visitor is sent to forgot-password", async () => {
@@ -130,6 +131,17 @@ test.each([
     screen.getByRole("link", { name: "Send a new link" }).getAttribute("href"),
   ).toBe("/forgot-password");
   expect(document.body.textContent).not.toContain("Supabase says");
+});
+
+test("a signed-in user can open the form to ask for a new link", async () => {
+  updateReturns(refusal("current_password_required"));
+  const router = await submit();
+
+  fireEvent.click(await screen.findByRole("link", { name: "Send a new link" }));
+
+  await screen.findByRole("heading", { name: "Forgot your password?" });
+  expect(router.state.location.pathname).toBe("/forgot-password");
+  expect(screen.getByRole("button", { name: "Sign out" })).toBeDefined();
 });
 
 test.each([

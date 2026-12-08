@@ -333,6 +333,18 @@ test("a reset link that was already used offers sign-in and a new link", async (
   expect(screen.queryByLabelText("Email")).toBeNull();
 });
 
+test("a signed-in visitor with a used reset link can open the form to ask for a new one", async () => {
+  recoveryReturns(refusal("otp_expired"));
+  const router = await renderAt(recoveryLink, session);
+  click("Choose a new password");
+
+  fireEvent.click(await screen.findByRole("link", { name: "Send a new link" }));
+
+  await screen.findByRole("heading", { name: "Forgot your password?" });
+  expect(router.state.location.pathname).toBe("/forgot-password");
+  expect(screen.getByRole("button", { name: "Sign out" })).toBeDefined();
+});
+
 test.each([
   [
     "no answer from Supabase",
