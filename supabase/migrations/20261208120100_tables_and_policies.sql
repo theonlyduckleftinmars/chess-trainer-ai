@@ -2,7 +2,7 @@ create table public.chess_accounts (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
   site text not null check (site in ('chesscom', 'lichess')),
-  username text not null check (username ~ '^[a-z0-9_-]{2,25}$'),
+  username text not null check (username ~ '^[a-z0-9_-]{2,30}$'),
   last_synced_at timestamptz,
   unique (user_id, site)
 );

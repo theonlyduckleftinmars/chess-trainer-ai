@@ -122,8 +122,8 @@ CASES = [
     *cases(
         "chess_accounts",
         "username",
-        ("ab", "a_b-1", "a" * 25, "9lives"),
-        ("", "a", "a" * 26, "Alice", "ali ce", "ali.ce", "ali\n"),
+        ("ab", "a_b-1", "a" * 30, "9lives"),
+        ("", "a", "a" * 31, "Alice", "ali ce", "ali.ce", "ali\n"),
     ),
     *cases(
         "games",
