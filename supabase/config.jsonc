@@ -261,11 +261,11 @@
       "secure_password_change": true,
       // If enabled, users will need to provide their current password to change their password, unless
       // they signed in with a one-time password, magic link, or recovery link.
-      // "require_current_password": true,
+      "require_current_password": true,
       // Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
       "max_frequency": "60s",
-      // Number of characters used in the email OTP.
-      "otp_length": 6,
+      // Number of characters used in the email OTP. The one-time token hash is the SHA-224 of the address and this code, so 6 digits would leave a million possible hashes. D10 section 7.
+      "otp_length": 10,
       // Number of seconds before the email OTP expires (defaults to 1 hour).
       "otp_expiry": 3600,
 
@@ -280,13 +280,25 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // The sign-up and reset links carry a one-time token hash after "#", which browsers never send to the web host (D36). The other two templates hold no link and no code.
+      "template": {
+        "confirmation": {
+          "subject": "Confirm your email for Chess Coach",
+          "content_path": "./supabase/templates/confirmation.html"
+        },
+        "recovery": {
+          "subject": "Choose a new password for Chess Coach",
+          "content_path": "./supabase/templates/recovery.html"
+        },
+        "magic_link": {
+          "subject": "Chess Coach doesn't sign in by email",
+          "content_path": "./supabase/templates/magic_link.html"
+        },
+        "email_change": {
+          "subject": "Chess Coach doesn't change email addresses by email",
+          "content_path": "./supabase/templates/email_change.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {
