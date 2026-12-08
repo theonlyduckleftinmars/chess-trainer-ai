@@ -103,6 +103,9 @@ test.each([
   "/%2Fevil.example",
   "/\t/[",
   "/nowhere",
+  "/auth/callback",
+  "/auth/callback#type=recovery&token_hash=placeholder",
+  "/auth/./callback",
 ])(
   "sign-in drops the return address %s and goes to /games",
   async (redirect) => {
