@@ -6,7 +6,11 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import { z } from "zod";
+import { auth } from "@/auth/client";
+import { CallbackPage } from "@/auth/CallbackPage";
+import { takeEmailLink } from "@/auth/emailLink";
 import { ForgotPasswordPage } from "@/auth/ForgotPasswordPage";
+import { ResetPasswordPage } from "@/auth/ResetPasswordPage";
 import { isSignedIn } from "@/auth/session";
 import { SignInPage } from "@/auth/SignInPage";
 import { SignUpPage } from "@/auth/SignUpPage";
@@ -63,8 +67,26 @@ const signInRoute = createRoute({
 const forgotPasswordRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/forgot-password",
-  beforeLoad: sendSignedInToGames,
   component: ForgotPasswordPage,
+});
+
+const callbackRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/auth/callback",
+  loader: ({ location }) => takeEmailLink(location.hash),
+  component: CallbackPage,
+});
+
+const resetPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/reset-password",
+  beforeLoad: async () => {
+    const { data } = await auth.getSession();
+    const user = data.session?.user;
+    if (!user?.email) throw redirect({ to: "/forgot-password" });
+    return { user: { id: user.id, email: user.email } };
+  },
+  component: ResetPasswordPage,
 });
 
 const gamesRoute = createRoute({
@@ -83,6 +105,8 @@ const routeTree = rootRoute.addChildren([
   signUpRoute,
   signInRoute,
   forgotPasswordRoute,
+  callbackRoute,
+  resetPasswordRoute,
   gamesRoute,
 ]);
 
@@ -92,6 +116,12 @@ export function createAppRouter() {
     defaultNotFoundComponent: NotFoundPage,
     defaultErrorComponent: ErrorPage,
   });
+}
+
+declare module "@tanstack/history" {
+  interface HistoryState {
+    passwordChanged?: boolean;
+  }
 }
 
 declare module "@tanstack/react-router" {

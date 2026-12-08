@@ -1,4 +1,5 @@
 const BASE = "http://return.invalid";
+const CALLBACK_PATH = "/auth/callback";
 
 function parse(value: string) {
   try {
@@ -15,7 +16,12 @@ export function safeReturnAddress(
   if (value === undefined || !/^\/(?![/\\])/.test(value)) return undefined;
   if (value.includes("\\")) return undefined;
   const url = parse(value);
-  if (!url || url.origin !== BASE || !routePaths.includes(url.pathname)) {
+  if (
+    !url ||
+    url.origin !== BASE ||
+    url.pathname === CALLBACK_PATH ||
+    !routePaths.includes(url.pathname)
+  ) {
     return undefined;
   }
   return url.pathname + url.search + url.hash;

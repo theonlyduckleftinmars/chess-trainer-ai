@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { expectNoViolations, watchForViolations } from "./policy";
 
 const expectedHeaders = {
   "content-security-policy": [
@@ -13,33 +14,16 @@ const expectedHeaders = {
   "referrer-policy": "no-referrer",
 };
 
-type Reporter = { reportViolation(violation: string): void };
-
-async function watchForViolations(page: Page) {
-  const violations: string[] = [];
-  await page.exposeFunction("reportViolation", (violation: string) =>
-    violations.push(violation),
-  );
-  await page.addInitScript(() => {
-    document.addEventListener("securitypolicyviolation", (event) => {
-      (window as unknown as Reporter).reportViolation(
-        `${event.violatedDirective}: ${event.blockedURI}`,
-      );
-    });
-  });
-  return violations;
-}
-
-async function expectNoViolations(page: Page, violations: string[]) {
-  // Chrome reports a blocked request's violation after the request has already failed
-  await page.waitForTimeout(500);
-  expect(violations).toEqual([]);
-}
-
 async function visit(page: Page, path: string, heading: string) {
   const response = await page.goto(path);
   expect(response?.headers()).toMatchObject(expectedHeaders);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+}
+
+async function followLink(page: Page, fragment: string, heading: string) {
+  await page.goto(`/auth/callback#${fragment}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+  await expect(page).toHaveURL("http://localhost:4173/auth/callback");
 }
 
 test("every page loads under the content security policy when signed out", async ({
@@ -52,6 +36,33 @@ test("every page loads under the content security policy when signed out", async
   await visit(page, "/sign-in", "Sign in");
   await visit(page, "/forgot-password", "Forgot your password?");
   await visit(page, "/nowhere", "Page not found");
+  await visit(page, "/reset-password", "Forgot your password?");
+  expect(new URL(page.url()).pathname).toBe("/forgot-password");
+  await visit(page, "/auth/callback", "Open the link again");
+  await followLink(
+    page,
+    "type=magiclink&token_hash=placeholder",
+    "Open the link again",
+  );
+  await followLink(
+    page,
+    "type=signup&token_hash=placeholder",
+    "Confirm your email",
+  );
+  await page.getByRole("button", { name: "Confirm my email" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "We couldn't reach the sign-in service.",
+  );
+  await followLink(
+    page,
+    "type=recovery&token_hash=placeholder",
+    "Reset your password",
+  );
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("button", { name: "Choose a new password" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "We couldn't reach the sign-in service.",
+  );
   await visit(page, "/games", "Sign in");
   expect(new URL(page.url()).searchParams.get("redirect")).toBe("/games");
 
@@ -81,6 +92,7 @@ test("every page loads under the content security policy when signed in", async 
       app_metadata: {},
       user_metadata: {},
       created_at: "2026-12-08T00:00:00Z",
+      email: "someone@example.com",
     },
   };
   await page.addInitScript(
@@ -92,6 +104,23 @@ test("every page loads under the content security policy when signed in", async 
   await visit(page, "/games", "Your games");
   await visit(page, "/", "Your games");
   await visit(page, "/sign-in", "Your games");
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await visit(page, "/forgot-password", "Forgot your password?");
+  await visit(page, "/reset-password", "Choose a new password");
+  await expect(page.getByText("someone@example.com")).toBeVisible();
+  await page.getByLabel("New password").fill("a long enough password");
+  await page.getByRole("button", { name: "Show password" }).click();
+  await expect(page.getByLabel("New password")).toHaveAttribute("type", "text");
+  await visit(
+    page,
+    "/auth/callback#type=signup&token_hash=placeholder",
+    "Confirm your email",
+  );
+  expect(page.url()).toBe("http://localhost:4173/auth/callback");
+  await page.getByRole("button", { name: "Confirm my email" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "We couldn't reach the sign-in service.",
+  );
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 
   await expectNoViolations(page, violations);

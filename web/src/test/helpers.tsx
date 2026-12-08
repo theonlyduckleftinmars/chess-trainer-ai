@@ -18,11 +18,12 @@ export const session: Session = {
     app_metadata: {},
     user_metadata: {},
     created_at: "2026-12-08T00:00:00Z",
+    email: "owner@example.com",
   },
 };
 
-export function refusal(code: string) {
-  return new AuthApiError("Supabase says something", 400, code);
+export function refusal(code: string, status = 400) {
+  return new AuthApiError("Supabase says something", status, code);
 }
 
 export function networkFailure() {
@@ -37,15 +38,20 @@ export function withSession(current: Session | null) {
   );
 }
 
-export async function renderAt(path: string, current: Session | null = null) {
-  withSession(current);
-  window.history.pushState(null, "", path);
+export function mountRouter() {
   const router = createAppRouter();
   render(
     <QueryClientProvider client={new QueryClient()}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return router;
+}
+
+export async function renderAt(path: string, current: Session | null = null) {
+  withSession(current);
+  window.history.pushState(null, "", path);
+  const router = mountRouter();
   await waitFor(() => {
     if (screen.queryAllByRole("heading", { level: 1 }).length === 0) {
       throw new Error("page has not rendered");

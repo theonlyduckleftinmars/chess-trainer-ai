@@ -68,7 +68,7 @@ test("focus moves to the heading and the title changes with the page", async () 
   expect(document.title).toBe("Create your account | Chess Coach");
 });
 
-test.each(["/", "/sign-up", "/sign-in", "/forgot-password"])(
+test.each(["/", "/sign-up", "/sign-in"])(
   "a signed-in visitor to %s goes to /games",
   async (path) => {
     const router = await renderAt(path, session);
@@ -81,6 +81,16 @@ test.each(["/", "/sign-up", "/sign-in", "/forgot-password"])(
     expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
   },
 );
+
+test("a signed-in visitor can use /forgot-password", async () => {
+  const router = await renderAt("/forgot-password", session);
+
+  expect(router.state.location.pathname).toBe("/forgot-password");
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Forgot your password?" }),
+  ).toBeDefined();
+  expect(screen.getByRole("button", { name: "Sign out" })).toBeDefined();
+});
 
 test("sign-in returns to the page the visitor came from", async () => {
   const router = await signInFromRedirect("/games?tab=1");
@@ -103,6 +113,9 @@ test.each([
   "/%2Fevil.example",
   "/\t/[",
   "/nowhere",
+  "/auth/callback",
+  "/auth/callback#type=recovery&token_hash=placeholder",
+  "/auth/./callback",
 ])(
   "sign-in drops the return address %s and goes to /games",
   async (redirect) => {
@@ -132,12 +145,6 @@ test("an unknown address shows Page not found with a link home", async () => {
       .getByRole("link", { name: "Go to the home page" })
       .getAttribute("href"),
   ).toBe("/");
-});
-
-test("/auth/callback is not a page yet", async () => {
-  await renderAt("/auth/callback?code=abc");
-
-  expect(screen.getByRole("heading", { name: "Page not found" })).toBeDefined();
 });
 
 test("signing out ends the session on this device and returns to the landing page", async () => {

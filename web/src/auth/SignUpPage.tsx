@@ -9,21 +9,13 @@ import { textLink } from "@/lib/utils";
 import { auth } from "./client";
 import { emailSent, errorCodeOf } from "./errorCode";
 import { messageFor, signUpSent } from "./messages";
+import { passwordRule } from "./passwordRule";
 import { ResendButton } from "./ResendButton";
 import { TextField } from "./TextField";
 
-const MAX_PASSWORD_BYTES = 72;
-const utf8 = new TextEncoder();
-
 const schema = z.object({
   email: z.email("Enter a valid email address."),
-  password: z
-    .string()
-    .min(12, "Use at least 12 characters.")
-    .refine(
-      (value) => utf8.encode(value).length <= MAX_PASSWORD_BYTES,
-      `Use at most ${MAX_PASSWORD_BYTES} bytes. Accented letters and emoji count for more than one.`,
-    ),
+  password: passwordRule,
 });
 
 type Values = z.infer<typeof schema>;

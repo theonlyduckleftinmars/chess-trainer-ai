@@ -1,6 +1,7 @@
 import base64
 import json
 import re
+import secrets
 import shutil
 import subprocess
 import time
@@ -14,8 +15,10 @@ import pytest
 STATUS_COMMAND = ("--yes", "supabase@3.5.0", "status", "-o", "json")
 TIMEOUT_SECONDS = 10.0
 MAIL_WAIT_SECONDS = 20.0
+TEMPLATE_WAIT_SECONDS = 60.0
+TEMPLATE_RETRY_SECONDS = 3.0
 TOKEN_FIELDS = frozenset({"access_token", "refresh_token"})
-CONFIRM_LINK = re.compile(r"https?://\S+/auth/v1/verify\S+")
+CONFIRM_LINK = re.compile(r"/auth/callback#type=signup&token_hash=([0-9a-f]+)")
 
 
 class StackUnavailableError(Exception):
@@ -36,6 +39,13 @@ class Reply:
             k: "<hidden>" if k in TOKEN_FIELDS else v for k, v in self.body.items()
         }
         return f"Reply(status={self.status}, body={shown})"
+
+
+@dataclass(frozen=True)
+class Mail:
+    subject: str
+    text: str
+    html: str
 
 
 @dataclass(frozen=True)
@@ -120,10 +130,10 @@ class Stack:
 
     def confirm_email(self, email: str) -> None:
         deadline = time.monotonic() + MAIL_WAIT_SECONDS
-        link = None
-        while link is None:
-            link = self._find_confirmation_link(email)
-            if link is None:
+        token_hash = None
+        while token_hash is None:
+            token_hash = self._find_token_hash(email)
+            if token_hash is None:
                 if time.monotonic() > deadline:
                     pytest.fail(
                         f"No confirmation email for {email} reached {self.mail_url} "
@@ -131,30 +141,76 @@ class Stack:
                         pytrace=False,
                     )
                 time.sleep(0.5)
-        # Not followed: the redirect points at the web app, which is not running here.
-        response = httpx2.get(link, timeout=TIMEOUT_SECONDS)
-        if response.status_code != 303:
+        reply = self.request(
+            "POST",
+            "/auth/v1/verify",
+            body={"type": "signup", "token_hash": token_hash},
+        )
+        if reply.status != 200:
             pytest.fail(
-                f"Confirmation link answered {response.status_code}, expected 303: "
-                f"{response.text[:200]}",
+                f"Verifying the confirmation link answered {reply.status}, "
+                f"expected 200: {reply}",
                 pytrace=False,
             )
 
-    def _find_confirmation_link(self, email: str) -> str | None:
+    def email_count(self, email: str) -> int:
+        return len(self.emails_to(email))
+
+    def wait_for_our_templates(self) -> None:
+        """Auth loads the email templates from Kong, which may start after Auth is
+        healthy. Until its next reload (every 10 seconds) it sends the defaults.
+        """
+        deadline = time.monotonic() + TEMPLATE_WAIT_SECONDS
+        while True:
+            probe = new_email()
+            self.sign_up(probe, secrets.token_hex(8))
+            mail = self.wait_for_email(probe, re.compile(r".*"))
+            if CONFIRM_LINK.search(mail.text):
+                return
+            if time.monotonic() > deadline:
+                pytest.exit(
+                    "The stack sends Supabase's default emails, not the ones in "
+                    "supabase/templates. Restart it with `npx supabase@3.5.0 stop` "
+                    "and `start`.",
+                    returncode=1,
+                )
+            time.sleep(TEMPLATE_RETRY_SECONDS)
+
+    def _find_token_hash(self, email: str) -> str | None:
+        for mail in self.emails_to(email):
+            found = CONFIRM_LINK.search(mail.text)
+            if found:
+                return found.group(1)
+        return None
+
+    def wait_for_email(self, email: str, subject: re.Pattern[str]) -> Mail:
+        deadline = time.monotonic() + MAIL_WAIT_SECONDS
+        while True:
+            for mail in self.emails_to(email):
+                if subject.fullmatch(mail.subject):
+                    return mail
+            if time.monotonic() > deadline:
+                pytest.fail(
+                    f"No email to {email} with a subject matching {subject.pattern!r} "
+                    f"reached {self.mail_url} within {MAIL_WAIT_SECONDS:.0f}s",
+                    pytrace=False,
+                )
+            time.sleep(0.5)
+
+    def emails_to(self, email: str) -> list[Mail]:
         mailbox = httpx2.get(
             f"{self.mail_url}/api/v1/search",
             params={"query": f"to:{email}"},
             timeout=TIMEOUT_SECONDS,
         ).json()
+        mails = []
         for message in mailbox["messages"]:
             detail = httpx2.get(
                 f"{self.mail_url}/api/v1/message/{message['ID']}",
                 timeout=TIMEOUT_SECONDS,
             ).json()
-            found = CONFIRM_LINK.search(detail["Text"])
-            if found:
-                return found.group(0)
-        return None
+            mails.append(Mail(detail["Subject"], detail["Text"], detail["HTML"]))
+        return mails
 
 
 def read_stack() -> Stack:

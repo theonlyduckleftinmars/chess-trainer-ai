@@ -40,6 +40,14 @@ npm run test:e2e       # builds, serves it with `vite preview`, and fails on any
 npm audit
 ```
 
+The flows that open the links in the sign-up and reset emails need the local Supabase stack and its mail server, so `npm run test:e2e:stack` is a separate command (CI runs it in the `supabase` job). Start the stack from this repo's settings (see "Supabase"), then:
+
+```sh
+npm run test:e2e:stack   # builds with the stack's URL and key from `supabase status`, serves the build on http://localhost:5173 (the Site URL the emails link to), and drives Google Chrome through sign-up, confirmation, reset and expired links
+```
+
+Each flow also fails on a Content Security Policy violation. They sign up new `@example.com` addresses and leave them in the stack, and they need port 5173 free, so stop `npm run dev` first. One flow signs the same address up twice, so it needs `psql` on your PATH to move the first email's sent time back in the stack's database, past Supabase's 60 second limit.
+
 ## Backend
 
 ```sh
@@ -100,7 +108,7 @@ npx supabase@3.5.0 db lint --fail-on warning
 npx supabase@3.5.0 stop --no-backup   # stops it and deletes its data
 ```
 
-Confirmation emails go to a local mail server at http://127.0.0.1:54324.
+Emails go to a local mail server at http://127.0.0.1:54324. The sign-up and reset emails come from the templates in `supabase/templates/`, which `supabase/config.jsonc` sets; the magic-link and email-change emails hold no link and no code. After changing a template or a setting, run `stop` and `start` again. Auth loads the templates from the stack's gateway, which can come up after Auth does, so for up to 10 seconds after `start` it may still send Supabase's default emails.
 
 ### The app_api login
 
@@ -122,10 +130,10 @@ cd backend
 uv run --env-file ../.env pytest stack_tests   # stops with an error if the stack or DATABASE_URL is missing
 ```
 
-They read the URLs and keys from `supabase status`, so nothing is stored in the repo, and they create their own test users in the local database: one through sign-up, which sends one email, and the rest through the Auth admin API with the local secret key from `supabase status`, which sends none. The local email limits apply (60 seconds per address), so each run signs up one new `@example.com` address. A run also makes about 13 password sign-ins, and Auth allows 30 every 5 minutes per IP address, so wait a few minutes before a third run in a row.
+They read the URLs and keys from `supabase status`, so nothing is stored in the repo, and they create their own test users in the local database: one through sign-up, and the rest through the Auth admin API with the local secret key from `supabase status`, which sends no email. The local email limits apply (60 seconds per address and kind of email), so each run signs up one new `@example.com` address to test with and sends each kind of email to it once. Before the first test, the suite signs up one more address as a probe and waits until the stack sends the emails in `supabase/templates/`, and stops with a message if it never does. A run also makes about 13 password sign-ins and 2 sign-ups, which Auth counts together: it allows 30 every 5 minutes per IP address, so wait a few minutes before a third run in a row.
 
 The API tests also need a running Redis and `REDIS_URL` in `.env` (see "Run the API"). They start the API themselves with the Uvicorn flags above, as a separate process on a free port, and only remove their own `rl:*` rate-limit keys from Redis.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every pull request: the web checks, the backend checks, the Supabase stack tests (with `supabase db lint` failing on warnings, and a Redis service container pinned by digest), and a Gitleaks scan of the full git history.
+`.github/workflows/ci.yml` runs on every pull request: the web checks, the backend checks, the Supabase stack tests and the email link flows (with `supabase db lint` failing on warnings, and a Redis service container pinned by digest), and a Gitleaks scan of the full git history.

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { safeReturnAddress } from "./urls";
 
-const routes = ["/", "/sign-in", "/games"];
+const routes = ["/", "/sign-in", "/games", "/auth/callback"];
 
 test.each([
   "//evil.example",
@@ -16,6 +16,10 @@ test.each([
   "/%5Cevil.example",
   "/games/../evil",
   "/nowhere",
+  "/auth/callback",
+  "/auth/callback#type=recovery&token_hash=placeholder",
+  "/auth/./callback",
+  "/auth/callback?next=/games",
   "games",
   "",
 ])("drops the return address %j", (value) => {
