@@ -98,6 +98,64 @@ class ApiProcess:
         raise RuntimeError(f"The API did not start in time:\n{self.output()}")
 
 
+@dataclass
+class WorkerProcess:
+    env: Mapping[str, str]
+    module: str = "app.worker"
+    _process: subprocess.Popen[bytes] | None = None
+    _log: IO[bytes] | None = None
+
+    @property
+    def pid(self) -> int:
+        assert self._process is not None
+        return self._process.pid
+
+    def __enter__(self) -> "WorkerProcess":
+        self._log = tempfile.TemporaryFile()  # noqa: SIM115
+        self._process = subprocess.Popen(  # noqa: S603 - fixed arguments
+            [sys.executable, "-m", self.module],
+            cwd=BACKEND,
+            env={**os.environ, **self.env},
+            stdin=subprocess.DEVNULL,
+            stdout=self._log,
+            stderr=subprocess.STDOUT,
+        )
+        self._wait_until_listening()
+        return self
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        trace: TracebackType | None,
+    ) -> None:
+        if self._process is not None:
+            self._process.terminate()
+            try:
+                self._process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                self._process.kill()
+        if self._log is not None:
+            self._log.close()
+
+    def output(self) -> str:
+        assert self._log is not None
+        self._log.flush()
+        self._log.seek(0)
+        return self._log.read().decode(errors="replace")
+
+    def _wait_until_listening(self) -> None:
+        assert self._process is not None
+        deadline = time.monotonic() + READY_SECONDS
+        while time.monotonic() < deadline:
+            if self._process.poll() is not None:
+                raise RuntimeError(f"The worker exited early:\n{self.output()}")
+            if "Listening on" in self.output():
+                return
+            time.sleep(0.1)
+        raise RuntimeError(f"The worker did not start in time:\n{self.output()}")
+
+
 class TcpProxy:
     """The network path to Redis, which a test can cut, hang and restore."""
 
