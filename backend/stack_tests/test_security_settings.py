@@ -1,4 +1,5 @@
 import re
+import secrets
 import time
 from typing import Any
 
@@ -50,19 +51,25 @@ def test_a_second_email_to_the_same_address_is_told_to_wait_about_60_seconds(
 
 
 @pytest.mark.usefixtures("session")
-def test_signing_up_again_with_a_confirmed_address_looks_like_a_new_sign_up(
+def test_signing_up_again_with_a_confirmed_address_answers_200_and_changes_nothing(
     stack: Stack, sign_up: SignUp
 ) -> None:
+    other_password = secrets.token_hex(8)
     emails_before = stack.email_count(sign_up.email)
     assert emails_before >= 1, "The confirmation email is not in the mailbox"
 
-    reply = stack.sign_up(sign_up.email, "another-password")
+    reply = stack.sign_up(sign_up.email, other_password)
 
     assert reply.status == 200, f"Expected a normal answer, got {reply}"
     assert reply.body.get("error_code") != "user_already_exists", reply
     assert not reply.has_session(), reply
     time.sleep(MAIL_SETTLE_SECONDS)
     assert stack.email_count(sign_up.email) == emails_before
+    kept = stack.sign_in(sign_up.email, sign_up.password)
+    assert kept.status == 200, f"The existing password stopped working: {kept}"
+    replaced = stack.sign_in(sign_up.email, other_password)
+    assert replaced.status == 400, f"The second password was accepted: {replaced}"
+    assert replaced.body.get("error_code") == "invalid_credentials", replaced
 
 
 def test_a_session_from_a_password_sign_in_cannot_change_the_password(
