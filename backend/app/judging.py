@@ -1,0 +1,94 @@
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+from app.evals import Position
+from app.vocab import Color, Site
+
+Severity = Literal["inaccuracy", "mistake", "blunder"]
+
+SCORE_CAP = 1000
+SLOPE = 0.00368208
+DRAW_CHANCE = 50.0
+
+
+@dataclass(frozen=True)
+class Cutoffs:
+    inaccuracy: float | None
+    mistake: float
+    blunder: float
+
+
+LOW = Cutoffs(None, 15, 25)
+MIDDLE = Cutoffs(None, 10, 20)
+HIGH = Cutoffs(5, 10, 15)
+# The goal rating where the middle row starts, then the one where the high row starts
+GOAL_BANDS: dict[Site, tuple[int, int]] = {
+    "chesscom": (1000, 1600),
+    "lichess": (1400, 1800),
+}
+
+
+@dataclass(frozen=True)
+class Flag:
+    half_move: int
+    severity: Severity
+    chance_before: float
+    chance_after: float
+
+
+def win_chance(centipawns: int) -> float:
+    score = max(-SCORE_CAP, min(SCORE_CAP, centipawns))
+    return 50 + 50 * (2 / (1 + math.exp(-SLOPE * score)) - 1)
+
+
+def _white_chance(position: Position, white_to_move: bool) -> float:
+    if position.end == "draw":
+        return DRAW_CHANCE
+    if position.end == "checkmate":
+        return win_chance(-SCORE_CAP if white_to_move else SCORE_CAP)
+    if position.mate is not None:
+        return win_chance(SCORE_CAP if position.mate > 0 else -SCORE_CAP)
+    return win_chance(position.cp or 0)
+
+
+def chances(evals: Sequence[Position], color: Color) -> list[float]:
+    """The player's chance of winning in every position, starting position first."""
+    whites = [
+        _white_chance(position, white_to_move=index % 2 == 0)
+        for index, position in enumerate(evals)
+    ]
+    return whites if color == "white" else [100 - chance for chance in whites]
+
+
+def cutoffs_for(site: Site, goal_rating: int | None) -> Cutoffs:
+    if goal_rating is None:
+        return MIDDLE
+    middle_from, high_from = GOAL_BANDS[site]
+    if goal_rating < middle_from:
+        return LOW
+    return MIDDLE if goal_rating < high_from else HIGH
+
+
+def severity(drop: float, cutoffs: Cutoffs) -> Severity | None:
+    if drop >= cutoffs.blunder:
+        return "blunder"
+    if drop >= cutoffs.mistake:
+        return "mistake"
+    if cutoffs.inaccuracy is not None and drop >= cutoffs.inaccuracy:
+        return "inaccuracy"
+    return None
+
+
+def judge(chances: Sequence[float], color: Color, cutoffs: Cutoffs) -> list[Flag]:
+    """The player's moves that cost enough winning chance. `half_move` counts from 1,
+    so the move leads from position `half_move - 1` to position `half_move`.
+    """
+    first = 0 if color == "white" else 1
+    flags = []
+    for before in range(first, len(chances) - 1, 2):
+        found = severity(chances[before] - chances[before + 1], cutoffs)
+        if found is not None:
+            flags.append(Flag(before + 1, found, chances[before], chances[before + 1]))
+    return flags
