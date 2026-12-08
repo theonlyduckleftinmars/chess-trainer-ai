@@ -2,7 +2,9 @@ import ipaddress
 from typing import Protocol
 from uuid import UUID
 
-from redis.asyncio import Redis
+from redis.asyncio import BlockingConnectionPool, Redis
+from redis.asyncio.retry import Retry
+from redis.backoff import NoBackoff
 from redis.exceptions import RedisError
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -20,6 +22,9 @@ USER_WRITE_LIMIT = 10
 READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 HEALTH_PATH = "/health"
 IPV6_PREFIX = 64
+REDIS_TIMEOUT_SECONDS = 1.0
+REDIS_RETRIES = 1
+REDIS_POOL_SIZE = 50
 
 COUNT_AND_EXPIRE = """
 local count = redis.call('INCR', KEYS[1])
@@ -38,6 +43,19 @@ class RateLimited(ApiError):
 class LimiterUnavailable(ApiError):
     def __init__(self) -> None:
         super().__init__(503)
+
+
+def connect_redis(url: str) -> Redis:
+    # The default pool raises when full, which would look like an outage
+    pool = BlockingConnectionPool.from_url(
+        url,
+        max_connections=REDIS_POOL_SIZE,
+        timeout=REDIS_TIMEOUT_SECONDS,
+        socket_timeout=REDIS_TIMEOUT_SECONDS,
+        socket_connect_timeout=REDIS_TIMEOUT_SECONDS,
+        retry=Retry(NoBackoff(), REDIS_RETRIES),
+    )
+    return Redis.from_pool(pool)
 
 
 class Counter(Protocol):

@@ -7,8 +7,6 @@ from typing import Literal
 from fastapi import FastAPI
 from pydantic import BaseModel
 from redis.asyncio import Redis
-from redis.asyncio.retry import Retry
-from redis.backoff import NoBackoff
 from starlette.middleware import Middleware
 
 from app.auth import TokenVerifier
@@ -22,10 +20,14 @@ from app.middleware import (
     RequestContext,
     SecurityHeaders,
 )
-from app.ratelimit import Counter, IpRateLimit, RateLimiter, RedisCounter
+from app.ratelimit import (
+    Counter,
+    IpRateLimit,
+    RateLimiter,
+    RedisCounter,
+    connect_redis,
+)
 from app.settings import Settings, SettingsError, load_settings
-
-REDIS_TIMEOUT_SECONDS = 1.0
 
 
 class Health(BaseModel):
@@ -43,12 +45,7 @@ def create_app(settings: Settings, counter: Counter | None = None) -> FastAPI:
     )
     redis_client: Redis | None = None
     if counter is None:
-        redis_client = Redis.from_url(
-            settings.redis_url.get_secret_value(),
-            socket_timeout=REDIS_TIMEOUT_SECONDS,
-            socket_connect_timeout=REDIS_TIMEOUT_SECONDS,
-            retry=Retry(NoBackoff(), 0),
-        )
+        redis_client = connect_redis(settings.redis_url.get_secret_value())
         counter = RedisCounter(redis_client)
     limiter = RateLimiter(counter)
 
