@@ -122,7 +122,7 @@ cd backend
 uv run --env-file ../.env pytest stack_tests   # stops with an error if the stack or DATABASE_URL is missing
 ```
 
-They read the URLs and keys from `supabase status`, so nothing is stored in the repo, and they create their own test users in the local database. The local email limits apply (60 seconds per address), so each run signs up one new `@example.com` address.
+They read the URLs and keys from `supabase status`, so nothing is stored in the repo, and they create their own test users in the local database: one through sign-up, which sends one email, and the rest through the Auth admin API with the local secret key from `supabase status`, which sends none. The local email limits apply (60 seconds per address), so each run signs up one new `@example.com` address. A run also makes about 13 password sign-ins, and Auth allows 30 every 5 minutes per IP address, so wait a few minutes before a third run in a row.
 
 The API tests also need a running Redis and `REDIS_URL` in `.env` (see "Run the API"). They start the API themselves with the Uvicorn flags above, as a separate process on a free port, and only remove their own `rl:*` rate-limit keys from Redis.
 
