@@ -148,7 +148,9 @@ def test_get_json_rejects_invalid_json(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_redirects_are_not_followed() -> None:
-    request = urllib.request.Request(f"{BASE}/archives")
+    request = urllib.request.Request(
+        "https://api.chess.com/pub/player/erik/games/archives"
+    )
 
     result = fetch.NoRedirect().redirect_request(
         request, io.BytesIO(), 301, "Moved", HTTPMessage(), "https://evil.example/"
