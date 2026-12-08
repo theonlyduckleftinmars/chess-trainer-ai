@@ -46,14 +46,20 @@ def _sqlstate(error: BaseException) -> str | None:
     return code if isinstance(code, str) and SQLSTATE.fullmatch(code) else None
 
 
+def _locations(frames: list[traceback.FrameSummary]) -> list[traceback.FrameSummary]:
+    ours = [f for f in frames if f.filename.startswith(APP_DIR)]
+    if not ours:
+        return frames[-FRAMES_SHOWN:]
+    raised = frames[-1:] if frames[-1] is not ours[-1] else []
+    return [*ours[-FRAMES_SHOWN:], *raised]
+
+
 def describe_error(error: BaseException) -> str:
     # A message can hold request data, so only the type, a checked SQLSTATE and
     # code locations are kept
-    frames = traceback.extract_tb(error.__traceback__)
-    ours = [f for f in frames if f.filename.startswith(APP_DIR)]
+    frames = _locations(traceback.extract_tb(error.__traceback__))
     where = " > ".join(
-        f"{f.filename.rsplit('/', 1)[-1]}:{f.lineno}:{f.name}"
-        for f in (ours or frames)[-FRAMES_SHOWN:]
+        f"{f.filename.rsplit('/', 1)[-1]}:{f.lineno}:{f.name}" for f in frames
     )
     state = _sqlstate(error)
     kind = type(error).__qualname__ + (f" sqlstate={state}" if state else "")

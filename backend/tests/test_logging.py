@@ -1,5 +1,6 @@
 import logging
 import re
+import traceback
 
 import chess.pgn
 import pytest
@@ -8,6 +9,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.db import Database
 from app.logs import configure_logging, describe_error
+from app.settings import SettingsError, load_settings
 from tests.support import LEAKY_EMAIL, FakeCounter, JwksServer, build_app, settings_for
 
 CANARY = "canary-91d2c"
@@ -133,7 +135,8 @@ def test_an_unhandled_error_logs_its_type_and_place_but_not_its_message(
     [problem] = [r for r in caplog.records if r.name == "app.problems"]
     message = problem.getMessage()
     assert "RuntimeError at" in message
-    assert "middleware.py" in message
+    assert message.endswith(":boom")
+    assert "support.py" in message
     assert LEAKY_EMAIL not in message
     assert problem.exc_info is None
     assert "Traceback" not in caplog.text
@@ -149,17 +152,26 @@ def test_describe_error_keeps_the_type_and_frames_only() -> None:
     assert CANARY not in text
 
 
-def test_describe_error_shows_our_innermost_code_and_not_the_libraries_below_it() -> (
-    None
-):
+def test_a_library_error_shows_our_code_that_led_to_it_and_where_it_broke() -> None:
     try:
         Database("not a url")
     except Exception as error:
         text = describe_error(error)
+        raised = traceback.extract_tb(error.__traceback__)[-1]
 
     assert text.startswith("ArgumentError at db.py:")
-    assert text.endswith(":__init__")
-    assert "url.py" not in text
+    [ours, library] = text.split(" at ", 1)[1].split(" > ")
+    assert ours.endswith(":__init__")
+    assert library == f"url.py:{raised.lineno}:{raised.name}"
+
+
+def test_an_error_raised_in_our_code_shows_no_extra_location() -> None:
+    try:
+        load_settings({})
+    except SettingsError as error:
+        text = describe_error(error)
+
+    assert re.fullmatch(r"SettingsError at settings\.py:\d+:load_settings", text)
 
 
 def database_error(fields: object) -> DBAPIError:

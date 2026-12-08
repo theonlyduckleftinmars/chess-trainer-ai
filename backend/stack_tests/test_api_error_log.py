@@ -1,3 +1,5 @@
+import re
+
 import httpx2
 import pytest
 
@@ -5,7 +7,6 @@ from stack_tests.api import ApiProcess
 
 pytestmark = pytest.mark.usefixtures("clean_limits")
 ROW_CANARY = "canary-5d1e8"
-DRIVER_FILES = ("legacy.py", "default.py", "base.py", "session.py", "core.py")
 
 
 def problem_line(api: ApiProcess, request_id: str) -> str:
@@ -49,8 +50,7 @@ def test_a_database_error_logs_its_sqlstate_and_our_code_but_no_data(
 
     assert f"unhandled {error} sqlstate={sqlstate} at " in line
     assert ROW_CANARY not in api.output()
-    for name in DRIVER_FILES:
-        assert name not in line
+    assert re.search(r" > legacy\.py:\d+:execute$", line)
 
 
 def test_a_unique_violation_names_the_place_in_our_code_that_ran_the_commit(
@@ -58,5 +58,4 @@ def test_a_unique_violation_names_the_place_in_our_code_that_ran_the_commit(
 ) -> None:
     line = failing_call(api, "POST", "/test/db-error/unique", access_token)
 
-    assert line.endswith(":transaction")
-    assert " > deps.py:" in line
+    assert re.search(r" > deps\.py:\d+:open_session > db\.py:\d+:transaction > ", line)
