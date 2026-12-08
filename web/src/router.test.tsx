@@ -1,7 +1,14 @@
 import { screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { auth } from "@/auth/client";
-import { click, renderAt, session, type, withSession } from "@/test/helpers";
+import {
+  click,
+  networkFailure,
+  renderAt,
+  session,
+  type,
+  withSession,
+} from "@/test/helpers";
 
 function signInWillSucceed() {
   vi.mocked(auth.signInWithPassword).mockImplementation(async () => {
@@ -150,7 +157,23 @@ test("signing out ends the session on this device and returns to the landing pag
   expect(screen.getByRole("link", { name: "Sign in" })).toBeDefined();
 });
 
-test("a failed sign-out says so and keeps the user on the page", async () => {
+test("signing out still leaves the page when the server cannot be reached", async () => {
+  vi.mocked(auth.signOut).mockImplementation(async () => {
+    withSession(null);
+    return { error: networkFailure() };
+  });
+  const router = await renderAt("/games", session);
+
+  click("Sign out");
+
+  await screen.findByRole("heading", {
+    name: "Review your games against your own goal",
+  });
+  expect(router.state.location.pathname).toBe("/");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a sign-out that leaves the session stored says so and keeps the user on the page", async () => {
   vi.mocked(auth.signOut).mockRejectedValue(new TypeError("Failed to fetch"));
   const router = await renderAt("/games", session);
 

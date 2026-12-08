@@ -3,6 +3,7 @@ import { useState } from "react";
 import { auth } from "@/auth/client";
 import { errorCodeOf } from "@/auth/errorCode";
 import { generalMessage } from "@/auth/messages";
+import { isSignedIn } from "@/auth/session";
 import { Button } from "@/components/ui/button";
 import { textLink } from "@/lib/utils";
 
@@ -12,11 +13,11 @@ function SignOutButton() {
 
   async function signOut() {
     setFailed(false);
-    const code = await errorCodeOf(auth.signOut({ scope: "local" }));
-    if (code === null) {
-      await navigate({ to: "/" });
-    } else {
+    await errorCodeOf(auth.signOut({ scope: "local" }));
+    if (await isSignedIn()) {
       setFailed(true);
+    } else {
+      await navigate({ to: "/" });
     }
   }
 

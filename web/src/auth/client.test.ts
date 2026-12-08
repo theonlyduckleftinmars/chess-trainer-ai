@@ -58,6 +58,32 @@ test("does not exchange a code found in the address", async () => {
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
+test("a local sign-out removes the stored session even when the server is unreachable", async () => {
+  localStorage.setItem(
+    "supabase.auth.token",
+    JSON.stringify({
+      access_token: "access",
+      refresh_token: "refresh",
+      token_type: "bearer",
+      expires_in: 3600,
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { id: "user-1", aud: "authenticated" },
+    }),
+  );
+  const fetchMock = vi.fn(async () => {
+    throw new TypeError("Failed to fetch");
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const { auth } = await import("./client");
+  expect((await auth.getSession()).data.session).not.toBeNull();
+
+  const { error } = await auth.signOut({ scope: "local" });
+
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(error).not.toBeNull();
+  expect((await auth.getSession()).data.session).toBeNull();
+});
+
 test("refuses to start without a valid Supabase address", async () => {
   vi.stubEnv("VITE_SUPABASE_URL", "javascript:alert(1)");
 
