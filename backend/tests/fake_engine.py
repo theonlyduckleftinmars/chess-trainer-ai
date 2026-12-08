@@ -42,6 +42,8 @@ def search() -> None:
     global searches
     searches += 1
     time.sleep(config["go_seconds"])
+    while config["gate"] and Path(config["gate"]).exists():
+        time.sleep(0.05)
     if searches == config["die_on_search"]:
         os._exit(3)
     best = next(iter(board.legal_moves)).uci()

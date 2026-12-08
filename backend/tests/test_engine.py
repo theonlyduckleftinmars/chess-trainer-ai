@@ -1,4 +1,3 @@
-import json
 import logging
 import os
 import shutil
@@ -6,7 +5,6 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +23,7 @@ from app.engine import (
     find_stockfish,
 )
 from app.evals import Position
+from tests.fake_install import Installed, install_fake
 
 FOOLS_MATE = "f2f3 e7e5 g2g4 d8h4"
 STALEMATE = (
@@ -32,21 +31,8 @@ STALEMATE = (
     "d3h7 b8c8 f7g6 c8e6"
 )
 OPENING = "e2e4 e7e5 g1f3 b8c6"
-FAKE = Path(__file__).with_name("fake_engine.py")
 GONE_SECONDS = 5.0
 CANARY = "canary-6a1d4"
-
-
-@dataclass(frozen=True)
-class Installed:
-    directory: Path
-
-    def lines(self, name: str) -> list[str]:
-        path = self.directory / f"{name}.log"
-        return path.read_text().splitlines() if path.exists() else []
-
-    def pids(self) -> list[int]:
-        return [int(line) for line in self.lines("pids")]
 
 
 Install = Callable[..., Installed]
@@ -66,25 +52,9 @@ def is_gone(pid: int) -> bool:
 @pytest.fixture
 def install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Install:
     def make(**changes: Any) -> Installed:
-        names = ("pids", "env", "commands")
-        config = {
-            "name": "Stockfish 19",
-            "score": "cp 30",
-            "options": True,
-            "go_seconds": 0,
-            "die_on_search": 0,
-            **{name: str(tmp_path / f"{name}.log") for name in names},
-            **changes,
-        }
-        (tmp_path / "config.json").write_text(json.dumps(config))
-        wrapper = tmp_path / "stockfish"
-        config_path = tmp_path / "config.json"
-        wrapper.write_text(
-            f'#!/bin/sh\nexec "{sys.executable}" "{FAKE}" "{config_path}"\n'
-        )
-        wrapper.chmod(0o700)
-        monkeypatch.setenv("STOCKFISH_PATH", str(wrapper))
-        return Installed(tmp_path)
+        installed = install_fake(tmp_path, **changes)
+        monkeypatch.setenv("STOCKFISH_PATH", str(installed.path))
+        return installed
 
     return make
 
