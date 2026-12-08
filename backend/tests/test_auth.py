@@ -167,6 +167,16 @@ def test_a_clock_difference_of_a_few_seconds_is_tolerated(
     assert get(client, just_expired).status_code == 200
 
 
+def test_the_clock_leeway_is_at_most_ten_seconds(
+    client: TestClient, signer: Signer, jwks: JwksServer
+) -> None:
+    now = int(time.time())
+    expired_long_ago = signer.token(jwks.url, iat=now - 930, exp=now - 15)
+
+    assert auth.LEEWAY_SECONDS <= 10
+    assert_plain_401(get(client, expired_long_ago))
+
+
 def test_the_bearer_scheme_is_case_insensitive(client: TestClient, token: str) -> None:
     assert get(client, token, scheme="bearer").status_code == 200
 
