@@ -29,7 +29,7 @@ Checks (the same ones CI runs):
 npm run lint
 npm run format:check   # npm run format fixes formatting
 npm run typecheck
-npm test
+npm run test:coverage  # fails below 80% coverage; npm test skips coverage
 npm run build
 npm audit
 ```
@@ -48,7 +48,7 @@ Checks (the same ones CI runs):
 uv run ruff check .
 uv run ruff format --check .   # uv run ruff format . fixes formatting
 uv run mypy .
-uv run pytest
+uv run pytest --cov            # fails below 80% coverage
 uv audit --locked --preview-features audit-command
 ```
 
