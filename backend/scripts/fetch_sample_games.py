@@ -11,6 +11,8 @@ from pathlib import Path
 
 import chess.pgn
 
+from app.outbound import NoRedirect
+
 API_PREFIX = "https://api.chess.com/pub/"
 USER_AGENT = "python-sample-script/1.0"
 TIMEOUT_SECONDS = 10
@@ -32,19 +34,6 @@ class FetchError(Exception):
 
 class NotFoundError(FetchError):
     pass
-
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        fp: object,
-        code: int,
-        msg: str,
-        headers: http.client.HTTPMessage,
-        newurl: str,
-    ) -> urllib.request.Request | None:
-        return None
 
 
 _OPENER = urllib.request.build_opener(NoRedirect)

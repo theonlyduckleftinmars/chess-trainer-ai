@@ -153,18 +153,6 @@ def test_get_json_rejects_invalid_json(
         fetch.get_json(f"{BASE}/archives")
 
 
-def test_redirects_are_not_followed() -> None:
-    request = urllib.request.Request(
-        "https://api.chess.com/pub/player/erik/games/archives"
-    )
-
-    result = fetch.NoRedirect().redirect_request(
-        request, io.BytesIO(), 301, "Moved", HTTPMessage(), "https://evil.example/"
-    )
-
-    assert result is None
-
-
 def test_parse_keeps_a_legal_standard_game() -> None:
     parsed = fetch.parse_standard_game(game())
 
