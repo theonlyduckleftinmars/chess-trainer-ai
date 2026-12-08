@@ -1,0 +1,18 @@
+import { cleanup } from "@testing-library/react";
+import { afterEach, vi } from "vitest";
+
+vi.mock("@/auth/client", () => ({
+  auth: {
+    getSession: vi.fn(),
+    onAuthStateChange: vi.fn(),
+    signUp: vi.fn(),
+    signInWithPassword: vi.fn(),
+    resend: vi.fn(),
+    resetPasswordForEmail: vi.fn(),
+    signOut: vi.fn(),
+  },
+}));
+
+window.scrollTo = () => undefined;
+
+afterEach(cleanup);
