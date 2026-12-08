@@ -9,10 +9,13 @@ export async function errorCodeOf(
   }
 }
 
-const RATE_LIMITED = "over_email_send_rate_limit";
+const COUNTS_AS_SENT = [
+  "over_email_send_rate_limit",
+  "user_already_exists",
+] as const;
 
 export function emailSent(
   code: string | null,
-): code is null | typeof RATE_LIMITED {
-  return code === null || code === RATE_LIMITED;
+): code is null | (typeof COUNTS_AS_SENT)[number] {
+  return code === null || (COUNTS_AS_SENT as readonly string[]).includes(code);
 }

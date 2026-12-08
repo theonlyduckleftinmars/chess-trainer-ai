@@ -14,9 +14,10 @@ test.each(["", "unexpected_failure", "constructor", "__proto__", "toString"])(
   },
 );
 
-test("only success and the email rate limit count as sent", () => {
+test("only success, the email rate limit and an existing account count as sent", () => {
   expect(emailSent(null)).toBe(true);
   expect(emailSent("over_email_send_rate_limit")).toBe(true);
+  expect(emailSent("user_already_exists")).toBe(true);
   expect(emailSent("")).toBe(false);
   expect(emailSent("over_request_rate_limit")).toBe(false);
 });

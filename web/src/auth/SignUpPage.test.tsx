@@ -63,11 +63,11 @@ test("sends the email and password only, and says to check email", async () => {
   expect(main.getByRole("link", { name: "reset your password" })).toBeDefined();
 });
 
-test("a new, a known and a rate-limited address all see the same page", async () => {
+test("a new, an existing and a rate-limited address all see the same page", async () => {
   const pages: (string | null)[] = [];
   for (const result of [
     sent,
-    sent,
+    refusedWith(refusal("user_already_exists")),
     refusedWith(refusal("over_email_send_rate_limit")),
   ]) {
     vi.mocked(auth.signUp).mockResolvedValue(result);
