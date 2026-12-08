@@ -407,3 +407,151 @@ test("the email is confirmed even when ending the session throws", async () => {
   await screen.findByText(emailConfirmed);
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+const newerRecoveryFragment = "type=recovery&token_hash=newer";
+
+async function newerLinkArrives(fragment = newerRecoveryFragment) {
+  await act(async () => {
+    window.location.hash = fragment;
+  });
+}
+
+function buttonNamed(name: string) {
+  return screen.getByRole("button", { name }) as HTMLButtonElement;
+}
+
+async function expectNewestLinkReadyAndNothingSent() {
+  await screen.findByRole("heading", { level: 1, name: "Reset your password" });
+  expect(window.location.href).toBe("http://localhost:3000/auth/callback");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(buttonNamed("Choose a new password").disabled).toBe(false);
+  expect(auth.verifyOtp).not.toHaveBeenCalled();
+  expect(confirmationAuth.verifyOtp).not.toHaveBeenCalled();
+}
+
+async function pressNewestRecoveryLink() {
+  recoveryReturns(null);
+  click("Choose a new password");
+  await waitFor(() =>
+    expect(auth.verifyOtp).toHaveBeenCalledWith({
+      type: "recovery",
+      token_hash: "newer",
+    }),
+  );
+}
+
+test("a link opened on the page after one without values replaces it", async () => {
+  await renderAt("/auth/callback");
+  expect(screen.getByText(openLinkAgain)).toBeDefined();
+
+  await newerLinkArrives();
+
+  await expectNewestLinkReadyAndNothingSent();
+  expect(screen.queryByText(openLinkAgain)).toBeNull();
+  await pressNewestRecoveryLink();
+});
+
+test("a link opened on the page replaces one that was not pressed", async () => {
+  await renderAt(signUpLink);
+
+  await newerLinkArrives();
+
+  await expectNewestLinkReadyAndNothingSent();
+  expect(screen.queryByRole("button", { name: "Confirm my email" })).toBeNull();
+  await pressNewestRecoveryLink();
+  expect(confirmationAuth.verifyOtp).not.toHaveBeenCalled();
+});
+
+test("a link opened on the page replaces an expired one", async () => {
+  confirmationReturns(refusal("otp_expired"));
+  await renderAt(signUpLink);
+  click("Confirm my email");
+  await screen.findByRole("heading", { name: "Link expired" });
+  vi.mocked(confirmationAuth.verifyOtp).mockClear();
+
+  await newerLinkArrives();
+
+  await expectNewestLinkReadyAndNothingSent();
+  expect(screen.queryByText(messageFor("otp_expired"))).toBeNull();
+  await pressNewestRecoveryLink();
+});
+
+test("a link opened on the page replaces a confirmed one", async () => {
+  confirmationReturns(null);
+  await renderAt(signUpLink);
+  click("Confirm my email");
+  await screen.findByText(emailConfirmed);
+  vi.mocked(confirmationAuth.verifyOtp).mockClear();
+
+  await newerLinkArrives();
+
+  await expectNewestLinkReadyAndNothingSent();
+  expect(screen.queryByText(emailConfirmed)).toBeNull();
+  await pressNewestRecoveryLink();
+});
+
+test("a link opened while a sign-up request runs starts over and ignores its answer", async () => {
+  let finish: () => void = () => undefined;
+  vi.mocked(confirmationAuth.verifyOtp).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve(refusedWith(null));
+      }),
+  );
+  vi.mocked(confirmationAuth.signOut).mockResolvedValue({ error: null });
+  await renderAt(signUpLink);
+  click("Confirm my email");
+
+  await newerLinkArrives();
+
+  await screen.findByRole("heading", { level: 1, name: "Reset your password" });
+  expect(buttonNamed("Choose a new password").disabled).toBe(false);
+  expect(auth.verifyOtp).not.toHaveBeenCalled();
+  await act(async () => finish());
+  expect(screen.queryByText(emailConfirmed)).toBeNull();
+  expect(buttonNamed("Choose a new password").disabled).toBe(false);
+  expect(window.location.hash).toBe("");
+});
+
+test("a link opened while a reset request runs does not follow its answer", async () => {
+  let finish: () => void = () => undefined;
+  vi.mocked(auth.verifyOtp).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve(refusedWith(null));
+      }),
+  );
+  const router = await renderAt(recoveryLink);
+  click("Choose a new password");
+
+  await newerLinkArrives("type=signup&token_hash=newer");
+
+  await screen.findByRole("heading", { level: 1, name: "Confirm your email" });
+  expect(buttonNamed("Confirm my email").disabled).toBe(false);
+  expect(confirmationAuth.verifyOtp).not.toHaveBeenCalled();
+  await act(async () => finish());
+  expect(router.state.location.pathname).toBe("/auth/callback");
+  expect(buttonNamed("Confirm my email").disabled).toBe(false);
+  expect(window.location.hash).toBe("");
+});
+
+test("a fragment with nothing usable in it replaces a pending link and is cleared", async () => {
+  await renderAt(signUpLink);
+
+  await newerLinkArrives("type=magiclink&token_hash=newer");
+
+  await screen.findByText(openLinkAgain);
+  expect(window.location.href).toBe("http://localhost:3000/auth/callback");
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("links opened one after another keep only the newest", async () => {
+  await renderAt(signUpLink);
+
+  await newerLinkArrives("type=recovery&token_hash=middle");
+  await newerLinkArrives();
+
+  await expectNewestLinkReadyAndNothingSent();
+  await pressNewestRecoveryLink();
+  expect(auth.verifyOtp).toHaveBeenCalledTimes(1);
+});

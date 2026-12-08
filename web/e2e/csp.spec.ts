@@ -20,6 +20,12 @@ async function visit(page: Page, path: string, heading: string) {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
 }
 
+async function followLink(page: Page, fragment: string, heading: string) {
+  await page.goto(`/auth/callback#${fragment}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+  await expect(page).toHaveURL("http://localhost:4173/auth/callback");
+}
+
 test("every page loads under the content security policy when signed out", async ({
   page,
 }) => {
@@ -33,30 +39,26 @@ test("every page loads under the content security policy when signed out", async
   await visit(page, "/reset-password", "Forgot your password?");
   expect(new URL(page.url()).pathname).toBe("/forgot-password");
   await visit(page, "/auth/callback", "Open the link again");
-  await visit(page, "/forgot-password", "Forgot your password?");
-  await visit(
+  await followLink(
     page,
-    "/auth/callback#type=magiclink&token_hash=placeholder",
+    "type=magiclink&token_hash=placeholder",
     "Open the link again",
   );
-  await visit(page, "/forgot-password", "Forgot your password?");
-  await visit(
+  await followLink(
     page,
-    "/auth/callback#type=signup&token_hash=placeholder",
+    "type=signup&token_hash=placeholder",
     "Confirm your email",
   );
-  expect(page.url()).toBe("http://localhost:4173/auth/callback");
   await page.getByRole("button", { name: "Confirm my email" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "We couldn't reach the sign-in service.",
   );
-  await visit(page, "/sign-up", "Create your account");
-  await visit(
+  await followLink(
     page,
-    "/auth/callback#type=recovery&token_hash=placeholder",
+    "type=recovery&token_hash=placeholder",
     "Reset your password",
   );
-  expect(page.url()).toBe("http://localhost:4173/auth/callback");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "Choose a new password" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "We couldn't reach the sign-in service.",

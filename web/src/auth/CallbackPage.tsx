@@ -1,10 +1,15 @@
-import { Link, useLoaderData, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import {
+  Link,
+  useLoaderData,
+  useLocation,
+  useNavigate,
+} from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
 import { PageHeading } from "@/components/PageHeading";
 import { Button } from "@/components/ui/button";
 import { textLink } from "@/lib/utils";
 import { auth, confirmationAuth } from "./client";
-import type { EmailLink } from "./emailLink";
+import { takeEmailLink, type EmailLink } from "./emailLink";
 import { errorCodeOf } from "./errorCode";
 import {
   emailConfirmed,
@@ -39,6 +44,14 @@ function PendingLink({ link }: { link: EmailLink }) {
   const [confirmed, setConfirmed] = useState(false);
   const [code, setCode] = useState<string>();
   const signUp = link.type === "signup";
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   async function press() {
     setPending(true);
@@ -52,7 +65,7 @@ function PendingLink({ link }: { link: EmailLink }) {
       setCode(failure);
     } else if (signUp) {
       setConfirmed(true);
-    } else {
+    } else if (mounted.current) {
       await navigate({ to: "/reset-password" });
     }
     setPending(false);
@@ -110,9 +123,17 @@ function PendingLink({ link }: { link: EmailLink }) {
 }
 
 export function CallbackPage() {
-  const link = useLoaderData({ from: "/auth/callback" });
+  const first = useLoaderData({ from: "/auth/callback" });
+  const hash = useLocation({ select: (location) => location.hash });
+  const [taken, setTaken] = useState({ link: first, count: 0 });
 
-  if (link === null) {
+  useEffect(() => {
+    if (hash === "") return;
+    const link = takeEmailLink(hash);
+    setTaken((previous) => ({ link, count: previous.count + 1 }));
+  }, [hash]);
+
+  if (taken.link === null) {
     return (
       <>
         <PageHeading>Open the link again</PageHeading>
@@ -122,5 +143,5 @@ export function CallbackPage() {
     );
   }
 
-  return <PendingLink link={link} />;
+  return <PendingLink key={taken.count} link={taken.link} />;
 }
