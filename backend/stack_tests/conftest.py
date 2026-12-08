@@ -2,11 +2,18 @@
 email rate limits. Keep it that way when adding tests.
 """
 
+import os
 import secrets
 import string
+from collections.abc import Callable, Iterator
+from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.engine import make_url
 
+from app.db import DRIVER, Database, connect_args
+from stack_tests.data import FIRST_SITE, SECOND_SITE, World, seed
 from stack_tests.stack import (
     Reply,
     SignUp,
@@ -45,6 +52,7 @@ def sign_up(stack: Stack) -> SignUp:
         password=password,
         response=stack.sign_up(email, password),
         sign_in_before_confirming=stack.sign_in(email, password),
+        resend_right_away=stack.resend_confirmation(email),
     )
 
 
@@ -62,3 +70,63 @@ def session(stack: Stack, sign_up: SignUp) -> Reply:
             pytrace=False,
         )
     return reply
+
+
+@pytest.fixture(scope="session")
+def admin_engine(stack: Stack) -> Iterator[Engine]:
+    url = make_url(stack.db_url).set(drivername=DRIVER)
+    engine = create_engine(url, connect_args=connect_args(url), hide_parameters=True)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def database_url(stack: Stack) -> str:
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        pytest.exit(
+            "DATABASE_URL is not set. Give the app_api role a password and run the "
+            "tests with the env file, as the Supabase section of the README says.",
+            returncode=1,
+        )
+    return url
+
+
+@pytest.fixture(scope="session")
+def database(database_url: str) -> Iterator[Database]:
+    database = Database(database_url)
+    yield database
+    database.dispose()
+
+
+@pytest.fixture(scope="session")
+def new_user(admin_engine: Engine) -> Iterator[Callable[[], UUID]]:
+    created: list[UUID] = []
+
+    def create() -> UUID:
+        user_id = uuid4()
+        with admin_engine.begin() as connection:
+            connection.execute(
+                text(
+                    "insert into auth.users (id, aud, role, email) "
+                    "values (:id, 'authenticated', 'authenticated', :email)"
+                ),
+                {"id": user_id, "email": f"{user_id.hex}@example.com"},
+            )
+        created.append(user_id)
+        return user_id
+
+    yield create
+    with admin_engine.begin() as connection:
+        for user_id in created:
+            connection.execute(
+                text("delete from auth.users where id = :id"), {"id": user_id}
+            )
+
+
+@pytest.fixture(scope="session")
+def world(database: Database, new_user: Callable[[], UUID]) -> World:
+    return World(
+        a=seed(database, new_user(), FIRST_SITE),
+        b=seed(database, new_user(), SECOND_SITE),
+    )

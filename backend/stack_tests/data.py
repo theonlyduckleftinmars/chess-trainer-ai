@@ -1,0 +1,120 @@
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import Column, Table
+from sqlalchemy.exc import DBAPIError
+
+from app.db import Database
+from app.models import Analysis, Base, ChessAccount, Game, RatingGoal, SyncJob
+
+TABLES = ("chess_accounts", "rating_goals", "games", "analyses", "sync_jobs")
+DELETABLE = frozenset({"chess_accounts", "rating_goals", "games", "analyses"})
+UPDATABLE_COLUMNS = {
+    "chess_accounts": frozenset({"last_synced_at"}),
+    "rating_goals": frozenset({"current_rating", "goal_rating"}),
+    "games": frozenset({"analysis_status", "analysis_started_at", "analysis_error"}),
+    "analyses": frozenset[str](),
+    "sync_jobs": frozenset(
+        {"status", "imported_count", "skipped_count", "error_code", "updated_at"}
+    ),
+}
+FIRST_SITE = "chesscom"
+SECOND_SITE = "lichess"
+SOME_MOVES = "e2e4 e7e5 g1f3"
+SOME_DAY = datetime(2024, 1, 1, tzinfo=UTC)
+
+INSUFFICIENT_PRIVILEGE = "42501"
+FOREIGN_KEY_VIOLATION = "23503"
+UNIQUE_VIOLATION = "23505"
+CHECK_VIOLATION = "23514"
+
+
+def table(name: str) -> Table:
+    return Base.metadata.tables[name]
+
+
+def key_column(name: str) -> Column[UUID]:
+    return table(name).c["game_id" if name == "analyses" else "id"]
+
+
+def pg_error(error: DBAPIError) -> dict[str, str]:
+    fields = error.orig.args[0] if error.orig is not None else None
+    assert isinstance(fields, dict), f"Not a database error: {error!r}"
+    return fields
+
+
+def valid_values(table: str, user_id: UUID, **overrides: Any) -> dict[str, Any]:
+    token = uuid.uuid4().hex[:12]
+    values: dict[str, dict[str, Any]] = {
+        "chess_accounts": {"site": FIRST_SITE, "username": f"user_{token}"},
+        "rating_goals": {
+            "site": FIRST_SITE,
+            "time_class": "blitz",
+            "current_rating": 1000,
+            "goal_rating": 1500,
+        },
+        "games": {
+            "site": FIRST_SITE,
+            "external_id": token,
+            "played_at": SOME_DAY,
+            "time_class": "blitz",
+            "user_color": "white",
+            "result": "win",
+            "user_rating": 1000,
+            "opponent_rating": 1100,
+            "moves": SOME_MOVES,
+        },
+        "analyses": {
+            "engine": "Stockfish 19",
+            "node_limit": 250000,
+            "evals": [{"cp": 20, "best": "e2e4"}],
+        },
+        "sync_jobs": {"site": FIRST_SITE, "status": "done"},
+    }
+    return {"user_id": user_id, **values[table], **overrides}
+
+
+@dataclass(frozen=True)
+class Seeded:
+    user_id: UUID
+    site: str
+    account_id: UUID
+    goal_id: UUID
+    game_id: UUID
+    spare_game_id: UUID
+    sync_id: UUID
+
+    def ids(self) -> dict[str, UUID]:
+        return {
+            "chess_accounts": self.account_id,
+            "rating_goals": self.goal_id,
+            "games": self.game_id,
+            "analyses": self.game_id,
+            "sync_jobs": self.sync_id,
+        }
+
+
+@dataclass(frozen=True)
+class World:
+    a: Seeded
+    b: Seeded
+
+
+def seed(database: Database, user_id: UUID, site: str = FIRST_SITE) -> Seeded:
+    with database.transaction(user_id) as session:
+        account = ChessAccount(**valid_values("chess_accounts", user_id, site=site))
+        goal = RatingGoal(**valid_values("rating_goals", user_id, site=site))
+        game = Game(**valid_values("games", user_id, site=site))
+        spare_game = Game(**valid_values("games", user_id, site=site))
+        sync = SyncJob(**valid_values("sync_jobs", user_id, site=site))
+        session.add_all([account, goal, game, spare_game, sync])
+        session.flush()
+        analysis = Analysis(**valid_values("analyses", user_id, game_id=game.id))
+        session.add(analysis)
+        session.flush()
+        return Seeded(
+            user_id, site, account.id, goal.id, game.id, spare_game.id, sync.id
+        )

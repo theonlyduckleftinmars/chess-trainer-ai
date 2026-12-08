@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx2
@@ -44,6 +44,7 @@ class SignUp:
     password: str
     response: Reply
     sign_in_before_confirming: Reply
+    resend_right_away: Reply
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,7 @@ class Stack:
     api_url: str
     publishable_key: str
     mail_url: str
+    db_url: str = field(repr=False)
 
     def request(
         self,
@@ -90,6 +92,11 @@ class Stack:
             "/auth/v1/token",
             params={"grant_type": "password"},
             body={"email": email, "password": password},
+        )
+
+    def resend_confirmation(self, email: str) -> Reply:
+        return self.request(
+            "POST", "/auth/v1/resend", body={"type": "signup", "email": email}
         )
 
     def confirm_email(self, email: str) -> None:
@@ -155,7 +162,10 @@ def read_stack() -> Stack:
     try:
         values = json.loads(result.stdout)
         stack = Stack(
-            values["API_URL"], values["PUBLISHABLE_KEY"], values["MAILPIT_URL"]
+            values["API_URL"],
+            values["PUBLISHABLE_KEY"],
+            values["MAILPIT_URL"],
+            values["DB_URL"],
         )
     except (ValueError, KeyError) as error:
         raise StackUnavailableError(
