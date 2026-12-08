@@ -12,9 +12,18 @@ import { messageFor, signUpSent } from "./messages";
 import { ResendButton } from "./ResendButton";
 import { TextField } from "./TextField";
 
+const MAX_PASSWORD_BYTES = 72;
+const utf8 = new TextEncoder();
+
 const schema = z.object({
   email: z.email("Enter a valid email address."),
-  password: z.string().min(12, "Use at least 12 characters."),
+  password: z
+    .string()
+    .min(12, "Use at least 12 characters.")
+    .refine(
+      (value) => utf8.encode(value).length <= MAX_PASSWORD_BYTES,
+      `Use at most ${MAX_PASSWORD_BYTES} bytes. Accented letters and emoji count for more than one.`,
+    ),
 });
 
 type Values = z.infer<typeof schema>;

@@ -10,10 +10,13 @@ function refusedWith(error: Error & { code?: string }) {
   return { data: { user: null, session: null }, error } as never;
 }
 
-async function fillAndSubmit(email = "new@example.com") {
+async function fillAndSubmit(
+  email = "new@example.com",
+  password = "correct horse battery",
+) {
   await renderAt("/sign-up");
   type("Email", email);
-  type("Password", "correct horse battery");
+  type("Password", password);
   click("Create account");
 }
 
@@ -45,6 +48,34 @@ test("shows field errors tied to their fields and sends nothing", async () => {
   );
   expect(screen.getByText("Use at least 12 characters.")).toBeDefined();
   expect(auth.signUp).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["72 ASCII characters", "a".repeat(72), true],
+  ["73 ASCII characters", "a".repeat(73), false],
+  ["36 two-byte characters, 72 bytes", "\u00e9".repeat(36), true],
+  ["37 two-byte characters, 74 bytes", "\u00e9".repeat(37), false],
+  ["18 four-byte characters, 72 bytes", "\u{1F600}".repeat(18), true],
+  ["19 four-byte characters, 76 bytes", "\u{1F600}".repeat(19), false],
+])("a password of %s", async (_name, password, accepted) => {
+  vi.mocked(auth.signUp).mockResolvedValue(sent);
+
+  await fillAndSubmit("new@example.com", password);
+
+  if (accepted) {
+    await screen.findByRole("heading", { name: "Check your email" });
+    expect(auth.signUp).toHaveBeenCalledWith({
+      email: "new@example.com",
+      password,
+    });
+  } else {
+    const field = screen.getByLabelText("Password");
+    await waitFor(() =>
+      expect(field.getAttribute("aria-invalid")).toBe("true"),
+    );
+    expect(screen.getByText(/at most 72 bytes/)).toBeDefined();
+    expect(auth.signUp).not.toHaveBeenCalled();
+  }
 });
 
 test("sends the email and password only, and says to check email", async () => {
