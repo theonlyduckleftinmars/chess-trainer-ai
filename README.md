@@ -94,7 +94,7 @@ uv audit --locked --preview-features audit-command
 Fetch a small sample of a player's public chess.com games into `data/chesscom/` (ignored by git):
 
 ```sh
-uv run python scripts/fetch_sample_games.py erik --max-games 20
+uv run python -m scripts.fetch_sample_games erik --max-games 20
 ```
 
 ## Supabase
