@@ -7,6 +7,8 @@ import {
 } from "@tanstack/react-router";
 import { z } from "zod";
 import { auth } from "@/auth/client";
+import { CallbackPage } from "@/auth/CallbackPage";
+import { takeEmailLink } from "@/auth/emailLink";
 import { ForgotPasswordPage } from "@/auth/ForgotPasswordPage";
 import { ResetPasswordPage } from "@/auth/ResetPasswordPage";
 import { isSignedIn } from "@/auth/session";
@@ -69,6 +71,13 @@ const forgotPasswordRoute = createRoute({
   component: ForgotPasswordPage,
 });
 
+const callbackRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/auth/callback",
+  loader: ({ location }) => takeEmailLink(location.hash),
+  component: CallbackPage,
+});
+
 const resetPasswordRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/reset-password",
@@ -97,6 +106,7 @@ const routeTree = rootRoute.addChildren([
   signUpRoute,
   signInRoute,
   forgotPasswordRoute,
+  callbackRoute,
   resetPasswordRoute,
   gamesRoute,
 ]);

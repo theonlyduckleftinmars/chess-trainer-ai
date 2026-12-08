@@ -134,12 +134,6 @@ test("an unknown address shows Page not found with a link home", async () => {
   ).toBe("/");
 });
 
-test("/auth/callback is not a page yet", async () => {
-  await renderAt("/auth/callback?code=abc");
-
-  expect(screen.getByRole("heading", { name: "Page not found" })).toBeDefined();
-});
-
 test("signing out ends the session on this device and returns to the landing page", async () => {
   vi.mocked(auth.signOut).mockImplementation(async () => {
     withSession(null);
