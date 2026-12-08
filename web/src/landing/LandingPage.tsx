@@ -1,13 +1,22 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { PageHeading } from "@/components/PageHeading";
 import { Button } from "@/components/ui/button";
 
+const accountDeleted = "Your account and data were deleted.";
+
 export function LandingPage() {
+  const deleted = useLocation({ select: (l) => l.state.accountDeleted });
+
   return (
     <>
       <PageHeading title="Chess Coach">
         Review your games against your own goal
       </PageHeading>
+      {deleted && (
+        <p role="status" className="mb-4">
+          {accountDeleted}
+        </p>
+      )}
       <p className="mb-6">
         Import your chess.com or Lichess games and see the mistakes that matter
         at the rating you&apos;re aiming for.

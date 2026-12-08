@@ -1,0 +1,95 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { FailureNotice } from "@/components/FailureNotice";
+import { GoalForm } from "@/components/GoalForm";
+import { Button } from "@/components/ui/button";
+import { goalsQuery, removeGoal, saveGoal, type Goal } from "@/lib/endpoints";
+import { siteNames, timeClassNames } from "@/lib/vocab";
+
+const blank = { site: "chesscom", time_class: "rapid" } as const;
+
+function name(goal: Goal) {
+  return `${siteNames[goal.site]} ${timeClassNames[goal.time_class]}`;
+}
+
+export function GoalsSection() {
+  const queryClient = useQueryClient();
+  const goals = useQuery(goalsQuery);
+  const [editing, setEditing] = useState<Goal>();
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: goalsQuery.queryKey });
+
+  const save = useMutation({ mutationFn: saveGoal, onSettled: refresh });
+  const remove = useMutation({
+    mutationFn: (goal: Goal) => removeGoal(goal.site, goal.time_class),
+    onSettled: refresh,
+  });
+
+  let content;
+  if (goals.isPending) {
+    content = <p role="status">Loading...</p>;
+  } else if (goals.isError) {
+    content = (
+      <FailureNotice error={goals.error} onRetry={() => void goals.refetch()} />
+    );
+  } else if (goals.data.length === 0) {
+    content = <p>No goals yet. Add one below.</p>;
+  } else {
+    content = (
+      <ul className="grid gap-2">
+        {goals.data.map((goal) => (
+          <li
+            key={`${goal.site}-${goal.time_class}`}
+            className="flex items-center justify-between gap-4"
+          >
+            <p>
+              {name(goal)}: {goal.current_rating} to {goal.goal_rating}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Change ${name(goal)} goal`}
+                onClick={() => setEditing(goal)}
+              >
+                Change
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Remove ${name(goal)} goal`}
+                disabled={remove.isPending}
+                onClick={() => remove.mutate(goal)}
+              >
+                Remove
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  return (
+    <section aria-labelledby="goals-heading">
+      <h2 id="goals-heading" className="mb-4 text-lg font-semibold">
+        Goals
+      </h2>
+      {content}
+      {remove.error && <FailureNotice error={remove.error} />}
+      <h3 className="mt-6 mb-4 font-medium">
+        {editing ? `Change the ${name(editing)} goal` : "Add a goal"}
+      </h3>
+      <GoalForm
+        key={editing ? name(editing) : "new"}
+        defaults={editing ?? blank}
+        submitLabel="Save goal"
+        pendingLabel="Saving..."
+        pending={save.isPending}
+        error={save.error}
+        autoFocus={editing !== undefined}
+        onSave={(goal) => save.mutate(goal)}
+      />
+    </section>
+  );
+}
