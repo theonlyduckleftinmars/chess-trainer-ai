@@ -1,0 +1,48 @@
+from typing import Protocol
+from uuid import UUID
+
+from redis import Redis
+from rq import Queue
+
+from app.sync_job import sync_games
+from app.sync_state import SYNC_DEAD_AFTER
+
+SYNC_QUEUE = "sync"
+SERIALIZER = "json"
+SYNC_TIMEOUT_SECONDS = 600
+SYNC_QUEUE_TTL_SECONDS = int(SYNC_DEAD_AFTER.total_seconds())
+FAILURE_TTL_SECONDS = 86_400
+REDIS_TIMEOUT_SECONDS = 1.0
+
+
+class SyncQueue(Protocol):
+    def enqueue(self, sync_id: UUID, user_id: UUID) -> None: ...
+
+
+def api_connection(url: str) -> Redis:
+    return Redis.from_url(
+        url,
+        socket_timeout=REDIS_TIMEOUT_SECONDS,
+        socket_connect_timeout=REDIS_TIMEOUT_SECONDS,
+    )
+
+
+def sync_queue(connection: Redis) -> Queue:
+    return Queue(SYNC_QUEUE, connection=connection, serializer=SERIALIZER)
+
+
+class RqSyncQueue:
+    def __init__(self, queue: Queue) -> None:
+        self._queue = queue
+
+    def enqueue(self, sync_id: UUID, user_id: UUID) -> None:
+        self._queue.enqueue(
+            sync_games,
+            str(sync_id),
+            str(user_id),
+            job_id=str(sync_id),
+            job_timeout=SYNC_TIMEOUT_SECONDS,
+            result_ttl=0,
+            failure_ttl=FAILURE_TTL_SECONDS,
+            ttl=SYNC_QUEUE_TTL_SECONDS,
+        )
