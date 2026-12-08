@@ -371,8 +371,11 @@ def test_the_queue_entry_builds_everything_from_the_environment_and_cleans_up(
     monkeypatch.setattr(sync_job, "SyncStore", lambda db: store)
     monkeypatch.setattr(sync_job, "SITE_CLIENTS", clients)
 
+    logging.getLogger("chess").setLevel(logging.NOTSET)
+
     sync_job.sync_games(str(SYNC), str(USER))
 
+    assert logging.getLogger("chess").level == logging.CRITICAL
     assert agents == ["agent-for-the-test/1.0"]
     assert store.calls[0] == ("claim", USER, SYNC)
     assert store.kinds()[-1] == "finish"
