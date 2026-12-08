@@ -4,6 +4,7 @@ const baseURL = "http://localhost:4173";
 
 export default defineConfig({
   testDir: "e2e",
+  testIgnore: "stack/**",
   workers: 1,
   reporter: "list",
   use: { baseURL, channel: "chrome" },

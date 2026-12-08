@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { expectNoViolations, watchForViolations } from "./policy";
 
 const expectedHeaders = {
   "content-security-policy": [
@@ -12,29 +13,6 @@ const expectedHeaders = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
 };
-
-type Reporter = { reportViolation(violation: string): void };
-
-async function watchForViolations(page: Page) {
-  const violations: string[] = [];
-  await page.exposeFunction("reportViolation", (violation: string) =>
-    violations.push(violation),
-  );
-  await page.addInitScript(() => {
-    document.addEventListener("securitypolicyviolation", (event) => {
-      (window as unknown as Reporter).reportViolation(
-        `${event.violatedDirective}: ${event.blockedURI}`,
-      );
-    });
-  });
-  return violations;
-}
-
-async function expectNoViolations(page: Page, violations: string[]) {
-  // Chrome reports a blocked request's violation after the request has already failed
-  await page.waitForTimeout(500);
-  expect(violations).toEqual([]);
-}
 
 async function visit(page: Page, path: string, heading: string) {
   const response = await page.goto(path);

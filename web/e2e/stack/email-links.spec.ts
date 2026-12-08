@@ -1,0 +1,285 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expectNoViolations, watchForViolations } from "../policy";
+import { linkIn, waitForEmail } from "./mail";
+
+const SIGN_UP_EMAIL = /^Confirm your email for Chess Coach$/;
+const RESET_EMAIL = /^Choose a new password for Chess Coach$/;
+const SESSION_KEY = "supabase.auth.token";
+
+type Account = { email: string; password: string };
+
+function newAccount(): Account {
+  return {
+    email: `flow-${crypto.randomUUID()}@example.com`,
+    password: `pw-${crypto.randomUUID()}`,
+  };
+}
+
+async function freshPage(
+  browser: Browser,
+  baseURL: string | undefined,
+  violations: string[],
+) {
+  const page = await (await browser.newContext({ baseURL })).newPage();
+  await watchForViolations(page, violations);
+  return page;
+}
+
+function heading(page: Page, name: string) {
+  return page.getByRole("heading", { level: 1, name });
+}
+
+async function signUp(page: Page, account: Account) {
+  await page.goto("/sign-up");
+  await page.getByLabel("Email").fill(account.email);
+  await page.getByLabel("Password").fill(account.password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(heading(page, "Check your email")).toBeVisible();
+}
+
+async function submitSignIn(page: Page, account: Account) {
+  await page.getByLabel("Email").fill(account.email);
+  await page.getByLabel("Password").fill(account.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+async function signIn(page: Page, account: Account) {
+  await page.goto("/sign-in");
+  await submitSignIn(page, account);
+  await expect(heading(page, "Your games")).toBeVisible();
+}
+
+async function openLink(page: Page, link: string, title: string) {
+  await page.goto(link);
+  await expect(heading(page, title)).toBeVisible();
+  expect(page.url()).toBe("http://localhost:5173/auth/callback");
+}
+
+async function confirmEmail(page: Page, account: Account) {
+  const mail = await waitForEmail(account.email, SIGN_UP_EMAIL);
+  await openLink(page, linkIn(mail, "signup"), "Confirm your email");
+  await page.getByRole("button", { name: "Confirm my email" }).click();
+  await expect(
+    page.getByText("Your email is confirmed. Sign in to continue."),
+  ).toBeVisible();
+}
+
+async function requestReset(page: Page, account: Account) {
+  await page.goto("/forgot-password");
+  await page.getByLabel("Email").fill(account.email);
+  await page.getByRole("button", { name: "Email me a link" }).click();
+  await expect(
+    page.getByText("If that email has an account, we sent a link."),
+  ).toBeVisible();
+}
+
+async function chooseNewPassword(
+  page: Page,
+  account: Account,
+  password: string,
+) {
+  const mail = await waitForEmail(account.email, RESET_EMAIL);
+  expect(mail.text).toContain("one hour");
+  expect(mail.text).toContain("ignore this email");
+  await openLink(page, linkIn(mail, "recovery"), "Reset your password");
+  await page.getByRole("button", { name: "Choose a new password" }).click();
+  await expect(heading(page, "Choose a new password")).toBeVisible();
+  await expect(page.getByText(account.email)).toBeVisible();
+  await page.getByLabel("New password").fill(password);
+  await page.getByRole("button", { name: "Show password" }).click();
+  await expect(page.getByLabel("New password")).toHaveValue(password);
+  await page.getByRole("button", { name: "Save new password" }).click();
+  await expect(heading(page, "Your games")).toBeVisible();
+  await expect(page.getByText("Password changed")).toBeVisible();
+}
+
+async function refusedSignIn(page: Page, account: Account) {
+  await page.goto("/sign-in");
+  await submitSignIn(page, account);
+  await expect(page.getByRole("alert")).toHaveText("Wrong email or password.");
+}
+
+function storedSession(page: Page) {
+  return page.evaluate((key) => localStorage.getItem(key), SESSION_KEY);
+}
+
+async function signedInEmail(page: Page) {
+  const stored = await storedSession(page);
+  return (JSON.parse(stored ?? "null") as { user: { email: string } } | null)
+    ?.user.email;
+}
+
+test("sign up, confirm the email, then sign in", async ({
+  browser,
+  baseURL,
+}) => {
+  const violations: string[] = [];
+  const page = await freshPage(browser, baseURL, violations);
+  const account = newAccount();
+  await signUp(page, account);
+  const mail = await waitForEmail(account.email, SIGN_UP_EMAIL);
+  expect(mail.text).toContain("one hour");
+  expect(mail.text).toContain("ignore this email");
+
+  const response = await page.goto(linkIn(mail, "signup"));
+
+  expect(response?.headers()["content-security-policy"]).toContain(
+    `connect-src 'self' ${process.env.SUPABASE_API_URL}`,
+  );
+  await expect(heading(page, "Confirm your email")).toBeVisible();
+  expect(page.url()).toBe("http://localhost:5173/auth/callback");
+  await page.getByRole("button", { name: "Confirm my email" }).click();
+  await expect(
+    page.getByText("Your email is confirmed. Sign in to continue."),
+  ).toBeVisible();
+  expect(await storedSession(page)).toBeNull();
+  await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+
+  await page.getByRole("main").getByRole("link", { name: "Sign in" }).click();
+  await submitSignIn(page, account);
+  await expect(heading(page, "Your games")).toBeVisible();
+  await expectNoViolations(page, violations);
+});
+
+test("confirm in a fresh browser", async ({ browser, baseURL }) => {
+  const violations: string[] = [];
+  const first = await freshPage(browser, baseURL, violations);
+  const second = await freshPage(browser, baseURL, violations);
+  const account = newAccount();
+  await signUp(first, account);
+
+  await confirmEmail(second, account);
+  await signIn(second, account);
+
+  expect(await storedSession(first)).toBeNull();
+  await expectNoViolations(second, violations);
+});
+
+test("confirming another account's link while signed in keeps you signed in as yourself", async ({
+  browser,
+  baseURL,
+}) => {
+  const violations: string[] = [];
+  const mine = await freshPage(browser, baseURL, violations);
+  const theirs = await freshPage(browser, baseURL, violations);
+  const me = newAccount();
+  const them = newAccount();
+  await signUp(mine, me);
+  await confirmEmail(mine, me);
+  await signIn(mine, me);
+  await signUp(theirs, them);
+
+  await confirmEmail(mine, them);
+
+  expect(await signedInEmail(mine)).toBe(me.email);
+  await mine.goto("/games");
+  await expect(heading(mine, "Your games")).toBeVisible();
+  await expect(mine.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await signIn(theirs, them);
+  await expectNoViolations(mine, violations);
+});
+
+test("an address signed up twice keeps the first password until a reset", async ({
+  browser,
+  baseURL,
+}) => {
+  const violations: string[] = [];
+  const first = await freshPage(browser, baseURL, violations);
+  const second = await freshPage(browser, baseURL, violations);
+  const reset = await freshPage(browser, baseURL, violations);
+  const firstPerson = newAccount();
+  const secondPerson = { ...newAccount(), email: firstPerson.email };
+  await signUp(first, firstPerson);
+  await signUp(second, secondPerson);
+
+  await confirmEmail(second, secondPerson);
+
+  await refusedSignIn(second, secondPerson);
+  await requestReset(second, secondPerson);
+  const newPassword = `pw-${crypto.randomUUID()}`;
+  await chooseNewPassword(reset, secondPerson, newPassword);
+  await refusedSignIn(first, firstPerson);
+  await signIn(first, { ...secondPerson, password: newPassword });
+  await expectNoViolations(first, violations);
+});
+
+test("reset the password in a fresh browser, then sign in with the new one", async ({
+  browser,
+  baseURL,
+}) => {
+  const violations: string[] = [];
+  const asking = await freshPage(browser, baseURL, violations);
+  const opening = await freshPage(browser, baseURL, violations);
+  const account = newAccount();
+  await signUp(asking, account);
+  await confirmEmail(asking, account);
+  await requestReset(asking, account);
+  const newPassword = `pw-${crypto.randomUUID()}`;
+
+  await chooseNewPassword(opening, account, newPassword);
+
+  expect(await signedInEmail(opening)).toBe(account.email);
+  await opening.getByRole("button", { name: "Sign out" }).click();
+  await refusedSignIn(opening, account);
+  await signIn(opening, { ...account, password: newPassword });
+  await expectNoViolations(opening, violations);
+});
+
+test("a sign-up link opened a second time says it was already used", async ({
+  browser,
+  baseURL,
+}) => {
+  const violations: string[] = [];
+  const page = await freshPage(browser, baseURL, violations);
+  const again = await freshPage(browser, baseURL, violations);
+  const account = newAccount();
+  await signUp(page, account);
+  const link = linkIn(
+    await waitForEmail(account.email, SIGN_UP_EMAIL),
+    "signup",
+  );
+  await confirmEmail(page, account);
+
+  await openLink(again, link, "Confirm your email");
+  await again.getByRole("button", { name: "Confirm my email" }).click();
+
+  await expect(again.getByRole("alert")).toHaveText(
+    "This link has expired or was already used.",
+  );
+  await expect(
+    again.getByRole("main").getByRole("link", { name: "Sign in" }),
+  ).toBeVisible();
+  await again.getByLabel("Email").fill(account.email);
+  await again.getByRole("button", { name: "Send a new link" }).click();
+  await expect(
+    again.getByText("If that email needs confirming, we sent a link."),
+  ).toBeVisible();
+  await expectNoViolations(again, violations);
+});
+
+test("a reset link opened a second time offers a new one", async ({
+  browser,
+  baseURL,
+}) => {
+  const violations: string[] = [];
+  const page = await freshPage(browser, baseURL, violations);
+  const account = newAccount();
+  await signUp(page, account);
+  await confirmEmail(page, account);
+  await requestReset(page, account);
+  const link = linkIn(
+    await waitForEmail(account.email, RESET_EMAIL),
+    "recovery",
+  );
+  await chooseNewPassword(page, account, `pw-${crypto.randomUUID()}`);
+
+  await openLink(page, link, "Reset your password");
+  await page.getByRole("button", { name: "Choose a new password" }).click();
+
+  await expect(page.getByRole("alert")).toHaveText(
+    "This link has expired or was already used.",
+  );
+  await page.getByRole("link", { name: "Send a new link" }).click();
+  await expect(heading(page, "Forgot your password?")).toBeVisible();
+  await expectNoViolations(page, violations);
+});
