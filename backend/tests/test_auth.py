@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
 from fastapi.testclient import TestClient
 
 from app import auth
@@ -265,6 +266,22 @@ def test_an_unexpected_error_is_still_a_plain_401(
     assert_plain_401(get(client, token))
 
 
-def test_the_token_is_never_decoded_with_an_algorithm_from_its_own_header() -> None:
-    assert auth.ALGORITHMS == ["ES256"]
-    assert auth.REQUIRED_CLAIMS == ["exp", "iss", "aud", "sub"]
+OTHER_KEYS: dict[str, Callable[[], Any]] = {
+    "RS256": lambda: rsa.generate_private_key(public_exponent=65537, key_size=2048),
+    "EdDSA": ed25519.Ed25519PrivateKey.generate,
+    "ES384": lambda: ec.generate_private_key(ec.SECP384R1()),
+}
+
+
+@pytest.mark.parametrize("algorithm", OTHER_KEYS)
+def test_a_valid_token_signed_by_a_key_of_another_algorithm_is_refused(
+    client: TestClient, jwks: JwksServer, signer: Signer, token: str, algorithm: str
+) -> None:
+    key = OTHER_KEYS[algorithm]()
+    jwk = jwt.get_algorithm_by_name(algorithm).to_jwk(key.public_key(), as_dict=True)
+    jwks.keys = [signer.jwk(), {**jwk, "kid": "other", "alg": algorithm, "use": "sig"}]
+    claims = jwt.decode(token, options={"verify_signature": False})
+    other = jwt.encode(claims, key, algorithm=algorithm, headers={"kid": "other"})
+
+    assert get(client, token).status_code == 200
+    assert_plain_401(get(client, other))
