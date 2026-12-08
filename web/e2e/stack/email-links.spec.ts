@@ -26,6 +26,29 @@ async function freshPage(
   return page;
 }
 
+async function padBeforeSessionWrites(page: Page) {
+  await page.addInitScript((key) => {
+    const { setItem, removeItem } = Storage.prototype;
+    function pad(storage: Storage) {
+      for (let i = 0; i < 2; i++) {
+        setItem.call(
+          storage,
+          `padding-${i}`,
+          "x".repeat(200_000) + crypto.randomUUID(),
+        );
+      }
+    }
+    Storage.prototype.setItem = function (this: Storage, name, value) {
+      if (name === key) pad(this);
+      setItem.call(this, name, value);
+    };
+    Storage.prototype.removeItem = function (this: Storage, name) {
+      if (name === key) pad(this);
+      removeItem.call(this, name);
+    };
+  }, SESSION_KEY);
+}
+
 async function twoTabs(
   browser: Browser,
   baseURL: string | undefined,
@@ -36,6 +59,7 @@ async function twoTabs(
   const second = await context.newPage();
   await watchForViolations(first, violations);
   await watchForViolations(second, violations);
+  await padBeforeSessionWrites(second);
   return { first, second };
 }
 
