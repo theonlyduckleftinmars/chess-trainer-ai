@@ -1,0 +1,660 @@
+import logging
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from typing import Any, NamedTuple, cast
+from unittest.mock import MagicMock
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy.dialects import postgresql
+
+from app.games import decode_cursor, encode_cursor
+from app.reviews import day_key
+from tests.support import FakeCounter, FakeDatabase, user_of
+
+CANARY = "canary-4e8b1"
+GAME = uuid4()
+PLAYED = datetime(2026, 12, 7, 10, 30, 15, 123456, tzinfo=UTC)
+DIALECT = postgresql.dialect()  # type: ignore[no-untyped-call]
+FOOLS_MATE = "f2f3 e7e5 g2g4 d8h4"
+FOOLS_EVALS = [
+    {"cp": 20, "best": "e2e4"},
+    {"cp": -30, "best": "e7e5"},
+    {"cp": -90, "best": "e2e4"},
+    {"mate": -1, "best": "d8h4"},
+    {"end": "checkmate"},
+]
+DROP_OF_TWELVE = [{"cp": 0, "best": "e2e4"}, {"cp": -131, "best": "e7e5"}]
+
+
+def auth(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def sql(statement: Any) -> str:
+    return " ".join(str(statement.compile(dialect=DIALECT)).split())
+
+
+def params(statement: Any) -> list[Any]:
+    found: list[Any] = []
+    for value in statement.compile(dialect=DIALECT).params.values():
+        found.extend(value if isinstance(value, list) else [value])
+    return found
+
+
+class GameRow(NamedTuple):
+    id: UUID
+    site: str
+    external_id: str
+    played_at: datetime
+    time_class: str
+    user_color: str
+    result: str
+    user_rating: int
+    opponent_rating: int
+    analysis_status: str
+    analysis_error: str | None
+    moves: str
+    evals: Any
+
+
+def game_row(**changes: Any) -> GameRow:
+    row = GameRow(
+        id=GAME,
+        site="chesscom",
+        external_id="live-123",
+        played_at=PLAYED,
+        time_class="rapid",
+        user_color="white",
+        result="loss",
+        user_rating=900,
+        opponent_rating=950,
+        analysis_status="done",
+        analysis_error=None,
+        moves=FOOLS_MATE,
+        evals=FOOLS_EVALS,
+    )
+    return row._replace(**changes)
+
+
+def results(*pages: Any) -> list[MagicMock]:
+    made = []
+    for page in pages:
+        result = MagicMock()
+        result.all.return_value = page
+        result.one_or_none.return_value = page
+        made.append(result)
+    return made
+
+
+def goal_row(rating: int | None, site: str = "chesscom") -> SimpleNamespace | None:
+    if rating is None:
+        return None
+    return SimpleNamespace(
+        site=site, time_class="rapid", current_rating=rating - 100, goal_rating=rating
+    )
+
+
+@pytest.fixture
+def database(client: TestClient, session: MagicMock) -> FakeDatabase:
+    fake = FakeDatabase(session)
+    cast(FastAPI, client.app).state.database = fake
+    return fake
+
+
+def test_a_cursor_is_the_time_and_id_of_the_last_game_and_survives_a_round_trip() -> (
+    None
+):
+    cursor = encode_cursor(PLAYED, GAME)
+
+    assert cursor == f"2026-12-07T10:30:15.123456Z_{GAME}"
+    assert decode_cursor(cursor) == (PLAYED, GAME)
+
+
+@pytest.mark.parametrize(
+    "cursor",
+    [
+        "",
+        "x",
+        CANARY,
+        f"2026-12-07T10:30:15Z_{GAME}",
+        f"2026-12-07T10:30:15.123456_{GAME}",
+        f"2026-12-07T10:30:15.123456+00:00_{GAME}",
+        f"2026-13-07T10:30:15.123456Z_{GAME}",
+        f"2026-02-30T10:30:15.123456Z_{GAME}",
+        f"0000-12-07T10:30:15.123456Z_{GAME}",
+        f"2026-12-07T25:30:15.123456Z_{GAME}",
+        f"٢٠٢٦-12-07T10:30:15.123456Z_{GAME}",
+        f" 2026-12-07T10:30:15.123456Z_{GAME}",
+        f"2026-12-07T10:30:15.123456Z_{GAME}\n",
+        f"2026-12-07T10:30:15.123456Z_{GAME} ",
+        f"2026-12-07T10:30:15.123456Z_{str(GAME).upper()}",
+        f"2026-12-07T10:30:15.123456Z_{{{GAME}}}",
+        f"2026-12-07T10:30:15.123456Z_urn:uuid:{GAME}",
+        f"2026-12-07T10:30:15.123456Z_{GAME.hex}",
+        f"2026-12-07T10:30:15.123456Z_{GAME}_{GAME}",
+        f"2026-12-07T10:30:15.123456Z_{GAME}'; drop table games; --",
+        f"2026-12-07T10:30:15.123456Z_{str(GAME)[:-1]}",
+    ],
+)
+def test_a_cursor_that_is_not_exactly_a_time_and_an_id_is_refused(cursor: str) -> None:
+    with pytest.raises(Exception) as refused:  # noqa: B017, PT011
+        decode_cursor(cursor)
+
+    assert getattr(refused.value, "status_code", None) == 422
+    assert getattr(refused.value, "code", None) == "invalid_cursor"
+    assert CANARY not in str(getattr(refused.value, "message", ""))
+
+
+def test_the_list_is_newest_first_with_counts_and_no_goal_means_the_middle_row(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([game_row()], [])
+
+    response = client.get("/games", headers=auth(token))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["meta"] == {"limit": 20, "next_cursor": None}
+    assert body["data"] == [
+        {
+            "id": str(GAME),
+            "site": "chesscom",
+            "external_id": "live-123",
+            "played_at": "2026-12-07T10:30:15.123456Z",
+            "time_class": "rapid",
+            "user_color": "white",
+            "result": "loss",
+            "user_rating": 900,
+            "opponent_rating": 950,
+            "analysis_status": "done",
+            "analysis_error": None,
+            "counts": {"inaccuracy": 0, "mistake": 0, "blunder": 1},
+        }
+    ]
+    games = sql(session.execute.call_args_list[0].args[0])
+    assert "FROM games LEFT OUTER JOIN analyses ON analyses.game_id = games.id" in games
+    assert "ORDER BY games.played_at DESC, games.id DESC" in games
+    assert 21 in params(session.execute.call_args_list[0].args[0])
+    assert " LIMIT " in games
+
+
+def test_one_query_serves_every_game_on_the_page_and_one_more_the_goals(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    rows = [game_row(id=uuid4(), external_id=f"live-{n}") for n in range(20)]
+    session.execute.side_effect = results(rows, [])
+
+    response = client.get("/games", headers=auth(token))
+
+    assert len(response.json()["data"]) == 20
+    assert session.execute.call_count == 2
+
+
+def test_the_page_asks_for_one_game_more_to_know_whether_there_is_a_next_page(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    rows = [game_row(id=uuid4(), played_at=PLAYED.replace(second=s)) for s in (9, 8, 7)]
+    session.execute.side_effect = results(rows, [])
+
+    response = client.get("/games?limit=2", headers=auth(token))
+
+    body = response.json()
+    assert [g["id"] for g in body["data"]] == [str(rows[0].id), str(rows[1].id)]
+    assert body["meta"] == {
+        "limit": 2,
+        "next_cursor": encode_cursor(rows[1].played_at, rows[1].id),
+    }
+    statement = session.execute.call_args_list[0].args[0]
+    assert 3 in params(statement)
+
+
+def test_a_cursor_asks_only_for_games_older_than_the_one_it_names(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([], [])
+    cursor = encode_cursor(PLAYED, GAME)
+
+    response = client.get(f"/games?cursor={cursor}", headers=auth(token))
+
+    assert response.status_code == 200
+    statement = session.execute.call_args_list[0].args[0]
+    text = sql(statement)
+    assert "games.played_at < " in text
+    assert "games.played_at = " in text
+    assert "games.id < " in text
+    assert {PLAYED, GAME, user_of(token)} <= set(params(statement))
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["cursor=x", f"cursor={CANARY}", f"cursor={'a' * 500}", "cursor=%27%20or%201=1"],
+)
+def test_a_bad_cursor_is_a_422_with_its_own_code_and_no_query(
+    client: TestClient, token: str, session: MagicMock, query: str
+) -> None:
+    response = client.get(f"/games?{query}", headers=auth(token))
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] in {"invalid_cursor", "invalid_request"}
+    assert CANARY not in response.text
+    session.execute.assert_not_called()
+
+
+@pytest.mark.parametrize("limit", ["0", "-1", "51", "1000", "x", "1.5", ""])
+def test_a_limit_outside_one_to_fifty_is_a_422(
+    client: TestClient, token: str, session: MagicMock, limit: str
+) -> None:
+    response = client.get(f"/games?limit={limit}", headers=auth(token))
+
+    assert response.status_code == 422
+    session.execute.assert_not_called()
+
+
+@pytest.mark.parametrize("limit", [1, 50])
+def test_the_ends_of_the_limit_are_allowed(
+    client: TestClient, token: str, session: MagicMock, limit: int
+) -> None:
+    session.execute.side_effect = results([], [])
+
+    response = client.get(f"/games?limit={limit}", headers=auth(token))
+
+    assert response.status_code == 200
+    assert response.json()["meta"]["limit"] == limit
+
+
+def test_a_game_with_no_review_has_no_counts_and_a_dead_one_comes_back_failed(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    rows = [
+        game_row(analysis_status="none", evals=None),
+        game_row(
+            id=uuid4(),
+            analysis_status="failed",
+            analysis_error="analysis_timed_out",
+            evals=None,
+        ),
+    ]
+    session.execute.side_effect = results(rows, [])
+
+    body = client.get("/games", headers=auth(token)).json()
+
+    assert [g["counts"] for g in body["data"]] == [None, None]
+    assert body["data"][1]["analysis_status"] == "failed"
+    assert body["data"][1]["analysis_error"] == "analysis_timed_out"
+    text = sql(session.execute.call_args_list[0].args[0])
+    assert "games.analysis_started_at < now() - " in text
+
+
+def test_the_counts_follow_the_goal_of_each_game_site_and_time_class(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    rows = [
+        game_row(evals=DROP_OF_TWELVE, moves="f2f3"),
+        game_row(id=uuid4(), evals=DROP_OF_TWELVE, moves="f2f3", time_class="blitz"),
+        game_row(id=uuid4(), evals=DROP_OF_TWELVE, moves="f2f3", site="lichess"),
+    ]
+    goals = [
+        SimpleNamespace(site="chesscom", time_class="rapid", goal_rating=1700),
+        SimpleNamespace(site="chesscom", time_class="blitz", goal_rating=800),
+    ]
+    session.execute.side_effect = results(rows, goals)
+
+    body = client.get("/games", headers=auth(token)).json()
+
+    assert [g["counts"] for g in body["data"]] == [
+        {"inaccuracy": 0, "mistake": 1, "blunder": 0},
+        {"inaccuracy": 0, "mistake": 0, "blunder": 0},
+        {"inaccuracy": 0, "mistake": 1, "blunder": 0},
+    ]
+
+
+def test_the_detail_has_moves_chances_flagged_moves_and_the_goal_used(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results(game_row(), goal_row(1700))
+
+    response = client.get(f"/games/{GAME}", headers=auth(token))
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["moves"] == ["f2f3", "e7e5", "g2g4", "d8h4"]
+    assert data["goal"] == {
+        "site": "chesscom",
+        "time_class": "rapid",
+        "current_rating": 1600,
+        "goal_rating": 1700,
+    }
+    chances = data["win_chances"]
+    assert len(chances) == 5
+    assert chances[0] == pytest.approx(51.8, abs=0.1)
+    assert chances[4] == pytest.approx(2.5, abs=0.1)
+    assert all(0 <= c <= 100 for c in chances)
+    [flagged] = data["flagged"]
+    assert flagged["half_move"] == 3
+    assert flagged["move"] == "g2g4"
+    assert flagged["best_move"] == "e2e4"
+    assert flagged["severity"] == "blunder"
+    assert flagged["chance_before"] == pytest.approx(chances[2], abs=0.05)
+    assert flagged["chance_after"] == pytest.approx(chances[3], abs=0.05)
+    assert flagged["explanation"] == (
+        "This move lets your opponent give checkmate next move. Better was e4."
+    )
+    assert "evals" not in data
+    assert data["counts"] == {"inaccuracy": 0, "mistake": 0, "blunder": 1}
+
+
+def test_chances_are_from_the_players_side_for_black(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results(game_row(user_color="black"), None)
+
+    data = client.get(f"/games/{GAME}", headers=auth(token)).json()["data"]
+
+    assert data["win_chances"][0] == pytest.approx(48.2, abs=0.1)
+    assert data["win_chances"][4] == pytest.approx(97.5, abs=0.1)
+    assert data["flagged"] == []
+    assert data["goal"] is None
+
+
+def test_no_goal_is_said_plainly_and_the_middle_row_is_used(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results(
+        game_row(evals=DROP_OF_TWELVE, moves="f2f3"), None
+    )
+
+    data = client.get(f"/games/{GAME}", headers=auth(token)).json()["data"]
+
+    assert data["goal"] is None
+    assert [f["severity"] for f in data["flagged"]] == ["mistake"]
+
+
+@pytest.mark.parametrize(("goal", "severities"), [(800, []), (1700, ["mistake"])])
+def test_changing_the_goal_changes_what_an_old_review_flags(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    goal: int,
+    severities: list[str],
+) -> None:
+    session.execute.side_effect = results(
+        game_row(evals=DROP_OF_TWELVE, moves="f2f3"), goal_row(goal)
+    )
+
+    data = client.get(f"/games/{GAME}", headers=auth(token)).json()["data"]
+
+    assert [f["severity"] for f in data["flagged"]] == severities
+
+
+def test_a_game_with_no_review_has_empty_chances_and_no_flags(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results(
+        game_row(analysis_status="none", evals=None), None
+    )
+
+    data = client.get(f"/games/{GAME}", headers=auth(token)).json()["data"]
+
+    assert data["win_chances"] == []
+    assert data["flagged"] == []
+    assert data["counts"] is None
+    assert data["moves"] == ["f2f3", "e7e5", "g2g4", "d8h4"]
+
+
+def test_the_detail_query_is_for_this_user_and_this_game_only(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results(game_row(), None)
+
+    client.get(f"/games/{GAME}", headers=auth(token))
+
+    statement = session.execute.call_args_list[0].args[0]
+    assert "games.id = " in sql(statement)
+    assert {GAME, user_of(token)} <= set(params(statement))
+    goal = session.execute.call_args_list[1].args[0]
+    assert {user_of(token), "chesscom", "rapid"} <= set(params(goal))
+
+
+def test_another_users_or_unknown_game_is_a_404_and_no_goal_is_looked_up(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results(None)
+
+    response = client.get(f"/games/{GAME}", headers=auth(token))
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
+    assert session.execute.call_count == 1
+
+
+@pytest.mark.parametrize("path", ["x", CANARY, "123", str(GAME) + "x"])
+def test_a_game_id_that_is_not_a_uuid_is_a_422(
+    client: TestClient, token: str, session: MagicMock, path: str
+) -> None:
+    response = client.get(f"/games/{path}", headers=auth(token))
+
+    assert response.status_code == 422
+    assert CANARY not in response.text
+    session.execute.assert_not_called()
+
+
+def test_the_games_endpoints_need_a_token(client: TestClient) -> None:
+    assert client.get("/games").status_code == 401
+    assert client.get(f"/games/{GAME}").status_code == 401
+    assert client.post(f"/games/{GAME}/analysis").status_code == 401
+
+
+def start(session: MagicMock, status: tuple[str, bool] | None, reserved: bool) -> None:
+    found = MagicMock()
+    found.one_or_none.return_value = status
+    session.execute.return_value = found
+    session.scalar.return_value = GAME if reserved else None
+
+
+def post(client: TestClient, token: str, game: Any = GAME) -> Any:
+    return client.post(f"/games/{game}/analysis", headers=auth(token))
+
+
+def assert_error(response: Any, status: int, code: str) -> None:
+    assert response.status_code == status
+    assert response.json()["error"]["code"] == code
+    assert CANARY not in response.text
+
+
+@pytest.mark.parametrize(
+    "status", [("none", False), ("failed", False), ("done", False)]
+)
+def test_a_review_is_saved_as_queued_then_queued_and_answered_with_202(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    database: FakeDatabase,
+    status: tuple[str, bool],
+) -> None:
+    queue = cast(FastAPI, client.app).state.analysis_queue
+    start(session, status, reserved=True)
+
+    response = post(client, token)
+
+    assert response.status_code == 202
+    assert response.json()["data"] == {"id": str(GAME), "analysis_status": "queued"}
+    assert queue.queued == [(GAME, user_of(token))]
+    assert database.opened_for == [user_of(token)] * 2
+
+
+def test_a_game_that_is_not_there_or_not_the_users_is_a_404_and_costs_no_review(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    database: FakeDatabase,
+    counter: FakeCounter,
+) -> None:
+    start(session, None, reserved=False)
+
+    response = post(client, token)
+
+    assert_error(response, 404, "not_found")
+    assert not [key for key in counter.calls if ":reviews:" in key]
+    assert cast(FastAPI, client.app).state.analysis_queue.queued == []
+
+
+@pytest.mark.parametrize("status", ["queued", "running"])
+def test_a_review_that_is_waiting_or_running_is_a_409_and_costs_no_review(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    database: FakeDatabase,
+    counter: FakeCounter,
+    status: str,
+) -> None:
+    start(session, (status, False), reserved=False)
+
+    response = post(client, token)
+
+    assert_error(response, 409, "analysis_in_progress")
+    assert not [key for key in counter.calls if ":reviews:" in key]
+    assert cast(FastAPI, client.app).state.analysis_queue.queued == []
+
+
+def test_a_game_that_already_has_a_review_from_this_engine_is_a_409(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    database: FakeDatabase,
+    counter: FakeCounter,
+) -> None:
+    start(session, ("done", True), reserved=False)
+
+    response = post(client, token)
+
+    assert_error(response, 409, "already_reviewed")
+    assert not [key for key in counter.calls if ":reviews:" in key]
+
+
+def test_a_game_taken_by_someone_else_between_the_check_and_the_save_is_a_409(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    database: FakeDatabase,
+) -> None:
+    start(session, ("none", False), reserved=False)
+
+    response = post(client, token)
+
+    assert_error(response, 409, "analysis_in_progress")
+    assert cast(FastAPI, client.app).state.analysis_queue.queued == []
+
+
+def test_the_thirty_first_review_of_the_day_is_a_429_with_its_own_code_and_a_wait(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    database: FakeDatabase,
+    counter: FakeCounter,
+) -> None:
+    start(session, ("none", False), reserved=True)
+    key = day_key(user_of(token), datetime.now(UTC))
+    counter.cells[key] = (28, counter.now() + 3600)
+
+    results_ = [post(client, token) for _ in range(3)]
+
+    assert [r.status_code for r in results_] == [202, 202, 429]
+    assert_error(results_[2], 429, "daily_review_limit_reached")
+    assert 0 < int(results_[2].headers["retry-after"]) <= 3600
+    assert len(cast(FastAPI, client.app).state.analysis_queue.queued) == 2
+    assert counter.cells[key][0] == 31
+
+
+def test_the_review_limit_is_counted_by_utc_day(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    database: FakeDatabase,
+    counter: FakeCounter,
+) -> None:
+    start(session, ("none", False), reserved=True)
+
+    post(client, token)
+
+    [key] = [k for k in counter.cells if ":reviews:" in k]
+    assert key.rsplit(":", 1)[1] == datetime.now(UTC).strftime("%Y-%m-%d")
+    remaining = counter.cells[key][1] - counter.now()
+    assert 0 < remaining <= 86_400
+
+
+def test_when_the_limiter_is_down_a_review_is_a_503_and_nothing_is_saved(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    database: FakeDatabase,
+    counter: FakeCounter,
+) -> None:
+    start(session, ("none", False), reserved=True)
+    counter.failure = ConnectionError("redis is down")
+    counter.failing_prefix = f"rl:user:{user_of(token)}:reviews"
+
+    response = post(client, token)
+
+    assert_error(response, 503, "service_unavailable")
+    session.scalar.assert_not_called()
+    assert cast(FastAPI, client.app).state.analysis_queue.queued == []
+
+
+def test_when_queueing_fails_the_game_is_marked_failed_and_the_answer_is_a_503(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    database: FakeDatabase,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    queue = cast(FastAPI, client.app).state.analysis_queue
+    start(session, ("none", False), reserved=True)
+    queue.failure = ConnectionError(f"redis://{CANARY}@example.com is down")
+
+    with caplog.at_level(logging.DEBUG):
+        response = post(client, token)
+
+    assert_error(response, 503, "service_unavailable")
+    assert CANARY not in caplog.text
+    assert "review not queued ConnectionError" in caplog.text
+    mark = session.execute.call_args_list[-1].args[0]
+    assert {"failed", "queue_unavailable", GAME, user_of(token)} <= set(params(mark))
+    assert queue.queued == []
+
+
+@pytest.mark.parametrize("game", ["x", CANARY, "123"])
+def test_a_game_id_that_is_not_a_uuid_costs_no_review_and_touches_nothing(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    counter: FakeCounter,
+    game: str,
+) -> None:
+    response = post(client, token, game)
+
+    assert_error(response, 422, "invalid_request")
+    session.execute.assert_not_called()
+    assert not [key for key in counter.calls if ":reviews:" in key]
+
+
+def test_the_body_is_not_read_and_no_id_comes_from_the_client(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    database: FakeDatabase,
+) -> None:
+    start(session, ("none", False), reserved=True)
+
+    response = client.post(
+        f"/games/{GAME}/analysis",
+        json={"id": str(uuid4()), "user_id": str(uuid4()), "status": "done"},
+        headers=auth(token),
+    )
+
+    assert response.status_code == 202
+    assert cast(FastAPI, client.app).state.analysis_queue.queued == [
+        (GAME, user_of(token))
+    ]
