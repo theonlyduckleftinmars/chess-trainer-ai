@@ -1,0 +1,435 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { expect, test } from "vitest";
+import {
+  aSync,
+  chesscomAccount,
+  failure,
+  fakeServer,
+  reply,
+} from "@/test/fakeServer";
+import { click, renderAt, session, type } from "@/test/helpers";
+
+type Server = ReturnType<typeof fakeServer>;
+
+function emptyAccount(overrides: Parameters<typeof fakeServer>[0] = {}) {
+  return fakeServer({
+    "GET /chess-accounts": () => reply([]),
+    "GET /goals": () => reply([]),
+    ...overrides,
+  });
+}
+
+function linkedAccount(
+  sync: unknown,
+  overrides: Parameters<typeof fakeServer>[0] = {},
+) {
+  return fakeServer({
+    "GET /chess-accounts": () => reply([chesscomAccount]),
+    "GET /goals": () => reply([]),
+    "GET /syncs/latest": () => reply(sync),
+    ...overrides,
+  });
+}
+
+async function openWelcome() {
+  const router = await renderAt("/welcome", session);
+  await waitFor(() => expect(screen.queryByText("Loading...")).toBeNull());
+  return router;
+}
+
+function linkFrom(username: string) {
+  type("Username", username);
+  click("Link and import");
+}
+
+function bodyOf(server: Server, key: string) {
+  return server.calls.find((call) => call.key === key)?.body;
+}
+
+test("step 1 asks for a site and a username and can be skipped", async () => {
+  emptyAccount();
+  await openWelcome();
+
+  expect(document.title).toBe("Welcome | Chess Coach");
+  expect(
+    screen.getByRole("heading", {
+      level: 2,
+      name: "Step 1 of 2: Link your games",
+    }),
+  ).toBeDefined();
+  expect(
+    (screen.getByRole("radio", { name: "chess.com" }) as HTMLInputElement)
+      .checked,
+  ).toBe(true);
+  expect(screen.getByRole("radio", { name: "Lichess" })).toBeDefined();
+  expect(screen.getByLabelText("Username")).toBeDefined();
+  expect(screen.getByRole("button", { name: "Skip for now" })).toBeDefined();
+  expect(document.activeElement).toBe(
+    screen.getByRole("heading", { level: 1, name: "Welcome" }),
+  );
+});
+
+test("checks the username before sending anything", async () => {
+  const server = emptyAccount();
+  await openWelcome();
+
+  linkFrom("x");
+
+  await screen.findByText(
+    "Use 2 to 30 letters, numbers, hyphens or underscores.",
+  );
+  expect(screen.getByLabelText("Username").getAttribute("aria-invalid")).toBe(
+    "true",
+  );
+  expect(server.keys()).not.toContain("PUT /chess-accounts/chesscom");
+});
+
+test.each([
+  ["chesscom", "chess.com"],
+  ["lichess", "Lichess"],
+] as const)(
+  "links %s with the trimmed username, asks for a sync and moves to step 2",
+  async (site, name) => {
+    let linked: unknown[] = [];
+    const account = { site, username: "magnus" };
+    const server = fakeServer({
+      "GET /chess-accounts": () => reply(linked),
+      "GET /goals": () => reply([]),
+      "GET /syncs/latest": () => reply(aSync({ site })),
+      [`PUT /chess-accounts/${site}`]: () => {
+        linked = [account];
+        return reply(account);
+      },
+      "POST /syncs": () => reply(aSync({ site }), 202),
+    });
+    await openWelcome();
+    fireEvent.click(screen.getByRole("radio", { name }));
+
+    linkFrom("  Magnus  ");
+
+    await screen.findByText("Waiting to start.");
+    expect(bodyOf(server, `PUT /chess-accounts/${site}`)).toEqual({
+      username: "Magnus",
+    });
+    expect(bodyOf(server, "POST /syncs")).toEqual({ site });
+    expect(server.keys().filter((key) => key.startsWith("P"))).toEqual([
+      `PUT /chess-accounts/${site}`,
+      "POST /syncs",
+    ]);
+    expect((screen.getByLabelText("Site") as HTMLSelectElement).value).toBe(
+      site,
+    );
+    expect(
+      (screen.getByLabelText("Time control") as HTMLSelectElement).value,
+    ).toBe("rapid");
+    expect(
+      (screen.getByLabelText("Rating now") as HTMLInputElement).value,
+    ).toBe("");
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+      ),
+    );
+  },
+);
+
+test.each([
+  [409, "different_username_linked", "A different username is already linked"],
+  [422, "invalid_request", "Check what you entered and try again."],
+  [429, "rate_limited", "Too many requests. Wait a moment and try again."],
+  [503, "service_unavailable", "The service is unavailable."],
+  [401, "unauthorized", "Sign in again to continue."],
+])(
+  "a %i %s answer to linking stays on step 1 with its message and request ID",
+  async (status, code, text) => {
+    const server = emptyAccount({
+      "PUT /chess-accounts/chesscom": () => failure(status, code, "req-link"),
+    });
+    await openWelcome();
+
+    linkFrom("magnus");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(text);
+    expect(alert.textContent).toContain("Request ID: req-link");
+    expect(
+      screen.getByRole("heading", { name: "Step 1 of 2: Link your games" }),
+    ).toBeDefined();
+    expect(server.keys()).not.toContain("POST /syncs");
+    expect(document.body.textContent).not.toContain("The server says");
+  },
+);
+
+test("linking works but starting the import fails: step 2 says so and can try again", async () => {
+  let linked: unknown[] = [];
+  let starts = 0;
+  const server = fakeServer({
+    "GET /chess-accounts": () => reply(linked),
+    "GET /goals": () => reply([]),
+    "GET /syncs/latest": () => reply(null),
+    "PUT /chess-accounts/chesscom": () => {
+      linked = [chesscomAccount];
+      return reply(chesscomAccount);
+    },
+    "POST /syncs": () => {
+      starts += 1;
+      return starts === 1
+        ? failure(429, "sync_limit_reached", "req-sync")
+        : reply(aSync(), 202);
+    },
+  });
+  await openWelcome();
+
+  linkFrom("magnus");
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("hourly limit");
+  expect(alert.textContent).toContain("Request ID: req-sync");
+  expect(
+    screen.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+  ).toBeDefined();
+  server.calls.length = 0;
+  linked = [chesscomAccount];
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+  await screen.findByText("Waiting to start.");
+  expect(server.keys()).toContain("POST /syncs");
+  expect(server.keys()).not.toContain("PUT /chess-accounts/chesscom");
+});
+
+test("skipping goes to step 2 without an import line and with chess.com and Rapid", async () => {
+  const server = emptyAccount();
+  await openWelcome();
+
+  click("Skip for now");
+
+  await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
+  expect(server.keys()).not.toContain("GET /syncs/latest");
+  expect(screen.queryByText("Waiting to start.")).toBeNull();
+  expect((screen.getByLabelText("Site") as HTMLSelectElement).value).toBe(
+    "chesscom",
+  );
+  expect(
+    (screen.getByLabelText("Time control") as HTMLSelectElement).value,
+  ).toBe("rapid");
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+    ),
+  );
+});
+
+test.each([
+  [aSync({ status: "queued" }), "Waiting to start."],
+  [
+    aSync({ status: "running", imported_count: 34 }),
+    "Importing... 34 games so far.",
+  ],
+  [
+    aSync({ status: "running", imported_count: 1 }),
+    "Importing... 1 game so far.",
+  ],
+  [
+    aSync({ status: "done", imported_count: 40, skipped_count: 6 }),
+    "Imported 40 games. 6 skipped: no rating or not standard chess.",
+  ],
+  [aSync({ status: "done", imported_count: 12 }), "Imported 12 games."],
+  [aSync({ status: "done" }), "No rated standard games were found."],
+])("the import line for %j reads %s", async (sync, text) => {
+  linkedAccount(sync);
+  await openWelcome();
+
+  await screen.findByText(text);
+});
+
+test("an import line that has not started offers to start it", async () => {
+  const server = linkedAccount(null, {
+    "POST /syncs": () => reply(aSync(), 202),
+  });
+  await openWelcome();
+  await screen.findByText("The import hasn't started.");
+
+  click("Start the import");
+
+  await screen.findByText("Waiting to start.");
+  expect(bodyOf(server, "POST /syncs")).toEqual({ site: "chesscom" });
+});
+
+test("a sync of another site is not shown as this account's import", async () => {
+  linkedAccount(aSync({ site: "lichess", status: "done", imported_count: 9 }));
+  await openWelcome();
+
+  await screen.findByText("The import hasn't started.");
+});
+
+test("a failed import with no error code is treated as an internal error", async () => {
+  linkedAccount(aSync({ status: "failed", error_code: null }));
+  await openWelcome();
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Something went wrong on our side.");
+});
+
+test.each([
+  ["site_busy", "The site is busy right now. Try again in a minute."],
+  ["site_unavailable", "The site isn't answering. Try again later."],
+  ["site_bad_response", "The site sent something we couldn't read."],
+  ["sync_timed_out", "The import took too long. Try again."],
+  ["queue_unavailable", "We couldn't start the import."],
+  ["account_not_linked", "Link an account for this site first."],
+  ["internal_error", "Something went wrong on our side."],
+  ["something_new", "Something went wrong. Check your connection"],
+])(
+  "a failed import with %s says %s and offers to try again",
+  async (code, text) => {
+    const server = linkedAccount(
+      aSync({ status: "failed", error_code: code }),
+      {
+        "POST /syncs": () => reply(aSync(), 202),
+      },
+    );
+    await openWelcome();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(text);
+    expect(
+      screen.queryByRole("button", { name: "Change username" }),
+    ).toBeNull();
+    click("Try again");
+
+    await screen.findByText("Waiting to start.");
+    expect(server.keys()).toContain("POST /syncs");
+  },
+);
+
+test("an unknown username offers Change username, which unlinks and returns to step 1", async () => {
+  let linked = true;
+  const server = fakeServer({
+    "GET /chess-accounts": () => reply(linked ? [chesscomAccount] : []),
+    "GET /goals": () => reply([]),
+    "GET /syncs/latest": () =>
+      reply(aSync({ status: "failed", error_code: "unknown_username" })),
+    "DELETE /chess-accounts/chesscom": () => {
+      linked = false;
+      return reply(null);
+    },
+  });
+  await openWelcome();
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("We couldn't find that username.");
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+
+  click("Change username");
+
+  await screen.findByRole("heading", { name: "Step 1 of 2: Link your games" });
+  expect(server.keys()).toContain("DELETE /chess-accounts/chesscom");
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Step 1 of 2: Link your games" }),
+    ),
+  );
+});
+
+test("Change username refused during a sync shows why", async () => {
+  fakeServer({
+    "GET /chess-accounts": () => reply([chesscomAccount]),
+    "GET /goals": () => reply([]),
+    "GET /syncs/latest": () =>
+      reply(aSync({ status: "failed", error_code: "unknown_username" })),
+    "DELETE /chess-accounts/chesscom": () =>
+      failure(409, "sync_in_progress", "req-del"),
+  });
+  await openWelcome();
+  await screen.findByRole("button", { name: "Change username" });
+
+  click("Change username");
+
+  await screen.findByText(/An import is running for this site/);
+  expect(screen.getByText("Request ID: req-del")).toBeDefined();
+});
+
+test("a failed load of the accounts shows the message, the request ID and a way to retry", async () => {
+  let up = false;
+  fakeServer({
+    "GET /chess-accounts": () =>
+      up ? reply([]) : failure(500, "internal_error", "req-load"),
+    "GET /goals": () => reply([]),
+  });
+  await openWelcome();
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Something went wrong on our side.");
+  expect(alert.textContent).toContain("Request ID: req-load");
+  up = true;
+  click("Try again");
+
+  await screen.findByRole("heading", { name: "Step 1 of 2: Link your games" });
+});
+
+test("step 2 checks the ratings and saves the goal, then lists the games", async () => {
+  const server = emptyAccount({
+    "PUT /goals/chesscom/blitz": () =>
+      reply({
+        site: "chesscom",
+        time_class: "blitz",
+        current_rating: 850,
+        goal_rating: 1000,
+      }),
+  });
+  const router = await openWelcome();
+  click("Skip for now");
+  await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
+
+  click("Save and see my games");
+  expect(
+    await screen.findAllByText("Enter a rating from 100 to 3500."),
+  ).toHaveLength(2);
+  expect(server.keys()).not.toContain("PUT /goals/chesscom/blitz");
+  fireEvent.change(screen.getByLabelText("Time control"), {
+    target: { value: "blitz" },
+  });
+  type("Rating now", "50");
+  type("Goal rating", "3600");
+  click("Save and see my games");
+  expect(
+    await screen.findAllByText("Enter a rating from 100 to 3500."),
+  ).toHaveLength(2);
+  type("Rating now", "850");
+  type("Goal rating", "1000");
+  click("Save and see my games");
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/games"));
+  expect(bodyOf(server, "PUT /goals/chesscom/blitz")).toEqual({
+    current_rating: 850,
+    goal_rating: 1000,
+  });
+});
+
+test("a refused goal stays on step 2 with the message and request ID", async () => {
+  emptyAccount({
+    "PUT /goals/chesscom/rapid": () =>
+      failure(422, "invalid_request", "req-goal"),
+  });
+  const router = await openWelcome();
+  click("Skip for now");
+  await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
+  type("Rating now", "850");
+  type("Goal rating", "1000");
+
+  click("Save and see my games");
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Check what you entered and try again.");
+  expect(alert.textContent).toContain("Request ID: req-goal");
+  expect(router.state.location.pathname).toBe("/welcome");
+});
+
+test("leaving after step 1 for the games page keeps the import going", async () => {
+  linkedAccount(aSync({ status: "running", imported_count: 3 }));
+  const router = await openWelcome();
+  await screen.findByText("Importing... 3 games so far.");
+
+  screen.getByRole("link", { name: "Games" }).click();
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/games"));
+});

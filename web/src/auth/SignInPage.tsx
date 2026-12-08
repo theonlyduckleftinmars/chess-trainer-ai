@@ -1,10 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { PageHeading } from "@/components/PageHeading";
 import { Button } from "@/components/ui/button";
+import { firstPageFor } from "@/onboarding/firstPage";
 import { textLink } from "@/lib/utils";
 import { auth } from "./client";
 import { errorCodeOf } from "./errorCode";
@@ -23,6 +25,7 @@ type Values = z.infer<typeof schema>;
 export function SignInPage() {
   const { redirect } = useSearch({ from: "/sign-in" });
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [refusal, setRefusal] = useState<{ code: string; email: string }>();
   const {
     register,
@@ -37,7 +40,10 @@ export function SignInPage() {
     );
     if (code === null) {
       const routePaths = Object.keys(router.routesByPath);
-      router.history.push(safeReturnAddress(redirect, routePaths) ?? "/games");
+      router.history.push(
+        safeReturnAddress(redirect, routePaths) ??
+          (await firstPageFor(queryClient)),
+      );
     } else {
       setRefusal({ code, email });
     }
