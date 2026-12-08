@@ -26,7 +26,7 @@ test("shows a field error tied to the field and sends nothing", async () => {
   expect(auth.resetPasswordForEmail).not.toHaveBeenCalled();
 });
 
-test("asks for a link that returns to our callback address", async () => {
+test("sends only the email address and says to check email", async () => {
   vi.mocked(auth.resetPasswordForEmail).mockResolvedValue({
     data: {},
     error: null,
