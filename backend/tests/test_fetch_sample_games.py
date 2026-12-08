@@ -184,6 +184,7 @@ def test_parse_keeps_a_legal_standard_game() -> None:
         game(NULL_MOVE.replace("--", "@@@@")),
         game(CHESS960),
         game(CRAZYHOUSE),
+        game(FOOLS_MATE.replace("Live Chess", "\ud800")),
         game(rules="chess960"),
         game('[Event "Live Chess"]\n\n*\n'),
         game("not a pgn at all"),

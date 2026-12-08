@@ -101,6 +101,7 @@ def parse_standard_game(entry: object) -> str | None:
     if not isinstance(pgn, str) or len(pgn) > MAX_PGN_CHARS:
         return None
     try:
+        pgn.encode("utf-8")
         game = chess.pgn.read_game(io.StringIO(pgn))
     except ValueError:
         return None
