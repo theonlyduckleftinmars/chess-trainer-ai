@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { answerApi } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
 
 const expectedHeaders = {
@@ -123,5 +124,155 @@ test("every page loads under the content security policy when signed in", async 
   );
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 
+  await expectNoViolations(page, violations);
+});
+
+async function signInLocally(page: Page) {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "supabase.auth.token",
+      JSON.stringify({
+        access_token: "access",
+        refresh_token: "refresh",
+        token_type: "bearer",
+        expires_in: 3600,
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: {
+          id: "00000000-0000-4000-8000-000000000001",
+          aud: "authenticated",
+          app_metadata: {},
+          user_metadata: {},
+          created_at: "2026-12-08T00:00:00Z",
+          email: "someone@example.com",
+        },
+      }),
+    ),
+  );
+}
+
+const sync = {
+  id: "00000000-0000-4000-8000-0000000000aa",
+  site: "chesscom",
+  status: "running",
+  imported_count: 5,
+  skipped_count: 0,
+  error_code: null,
+};
+
+test("the welcome page links an account, shows the import and saves a goal under the content security policy", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await signInLocally(page);
+  let linked: unknown[] = [];
+  const calls = await answerApi(page, {
+    "GET /chess-accounts": () => ({ data: linked }),
+    "GET /goals": { data: [] },
+    "GET /syncs/latest": { data: sync },
+    "PUT /chess-accounts/chesscom": () => {
+      linked = [{ site: "chesscom", username: "magnus" }];
+      return { data: linked[0] };
+    },
+    "POST /syncs": { status: 202, data: sync },
+    "PUT /goals/chesscom/rapid": {
+      data: {
+        site: "chesscom",
+        time_class: "rapid",
+        current_rating: 850,
+        goal_rating: 1000,
+      },
+    },
+  });
+
+  await visit(page, "/welcome", "Welcome");
+  await expect(
+    page.getByRole("heading", { name: "Step 1 of 2: Link your games" }),
+  ).toBeVisible();
+  await page.getByLabel("Username").fill("Magnus");
+  await page.getByRole("button", { name: "Link and import" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+  ).toBeVisible();
+  await expect(page.getByText("Importing... 5 games so far.")).toBeVisible();
+  await page.getByLabel("Rating now").fill("850");
+  await page.getByLabel("Goal rating").fill("1000");
+  await page.getByRole("button", { name: "Save and see my games" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Your games",
+  );
+
+  expect(calls.map((call) => call.key)).toEqual(
+    expect.arrayContaining([
+      "PUT /chess-accounts/chesscom",
+      "POST /syncs",
+      "PUT /goals/chesscom/rapid",
+    ]),
+  );
+  expect(
+    calls.find((c) => c.key === "PUT /goals/chesscom/rapid")?.body,
+  ).toEqual({ current_rating: 850, goal_rating: 1000 });
+  await expectNoViolations(page, violations);
+});
+
+test("the settings page opens every dialog, downloads the data and deletes the account under the content security policy", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await signInLocally(page);
+  const calls = await answerApi(page, {
+    "GET /chess-accounts": { data: [{ site: "chesscom", username: "magnus" }] },
+    "GET /goals": {
+      data: [
+        {
+          site: "chesscom",
+          time_class: "rapid",
+          current_rating: 850,
+          goal_rating: 1000,
+        },
+      ],
+    },
+    "GET /account/export": { data: { goals: [{ goal_rating: 1000 }] } },
+    "DELETE /account": { data: null },
+  });
+
+  await visit(page, "/settings", "Settings");
+  await expect(page.getByText("chess.com Rapid: 850 to 1000")).toBeVisible();
+
+  await page.getByRole("button", { name: "Unlink chess.com" }).click();
+  const unlinkDialog = page.getByRole("dialog", { name: "Unlink chess.com?" });
+  await expect(unlinkDialog).toBeVisible();
+  await expect(
+    unlinkDialog.getByRole("button", { name: "Cancel" }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(unlinkDialog).toBeHidden();
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download my data" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(
+    /^chess-coach-export-\d{4}-\d{2}-\d{2}\.json$/,
+  );
+
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  const deleteDialog = page.getByRole("dialog", {
+    name: "Delete your account?",
+  });
+  await expect(deleteDialog).toBeVisible();
+  const confirm = deleteDialog.getByRole("button", {
+    name: "Delete my account",
+  });
+  await expect(confirm).toBeDisabled();
+  await deleteDialog.getByLabel("Type DELETE to confirm").fill("DELETE");
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Review your games against your own goal",
+  );
+  await expect(
+    page.getByText("Your account and data were deleted."),
+  ).toBeVisible();
+  expect(calls.map((call) => call.key)).toContain("DELETE /account");
   await expectNoViolations(page, violations);
 });
