@@ -12,7 +12,7 @@ A free chess trainer that adapts to each player. It reviews your chess.com and L
 
 - Node.js 26 LTS (24 LTS also works) and npm
 - [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you)
-- [Stockfish](https://stockfishchess.org/) (`brew install stockfish` or `apt install stockfish`), for the backend engine tests. If it is not on your `PATH`, set `STOCKFISH_PATH` to the binary (see `.env.example`; nothing loads `.env` files, so export the variable in your shell)
+- [Stockfish](https://stockfishchess.org/) (`brew install stockfish` or `apt install stockfish`), for the backend engine tests. If it is not on your `PATH`, set `STOCKFISH_PATH` to the binary (see `.env.example`; nothing loads `.env` files by itself, so export the variable in your shell or run commands with `uv run --env-file ../.env`)
 - Docker, only to run the local Supabase stack
 
 ## Web
@@ -60,24 +60,39 @@ uv run python scripts/fetch_sample_games.py erik --max-games 20
 
 ## Supabase
 
-Auth settings live in `supabase/config.jsonc`. To run the local stack (needs Docker), from the repo root:
+Auth settings live in `supabase/config.jsonc` and the database schema in `supabase/migrations/`. To run the local stack (needs Docker), from the repo root:
 
 ```sh
 npx supabase@3.5.0 start   # add --exclude studio,postgres-meta,logflare,vector,imgproxy,supavisor for a lighter stack, as CI does
+npx supabase@3.5.0 db reset   # rebuilds the database from the migrations
+npx supabase@3.5.0 db lint --fail-on warning
 npx supabase@3.5.0 stop --no-backup   # stops it and deletes its data
 ```
 
 Confirmation emails go to a local mail server at http://127.0.0.1:54324.
 
-Tests that check those settings against the running stack live in `backend/stack_tests/`. They are not part of `uv run pytest`, which needs no Docker. With the stack running:
+### The app_api login
+
+The backend connects to the database as the `app_api` role, which the migrations create without a password. After the first `start` and after every `db reset`, give it a random password and write the connection string to the git-ignored `.env` in the repo root:
 
 ```sh
 cd backend
-uv run pytest stack_tests   # stops with an error if the stack is not running
+uv run python -m scripts.set_app_api_password
 ```
 
-They read the URLs and keys from `supabase status`, so nothing is stored in the repo. The local email limits apply (60 seconds per address), so each run signs up one new `@example.com` address.
+The script refuses any database that is not on `127.0.0.1` or `localhost`, keeps the other lines in `.env`, and can be run again at any time: each run replaces the password. Nothing loads `.env` by itself, so run backend commands that need the database with `uv run --env-file ../.env`. `.env.example` shows the `DATABASE_URL` it writes.
+
+### Stack tests
+
+Tests that check the Supabase settings and the database against the running stack live in `backend/stack_tests/`. They are not part of `uv run pytest`, which needs no Docker. With the stack running and the `app_api` password set:
+
+```sh
+cd backend
+uv run --env-file ../.env pytest stack_tests   # stops with an error if the stack or DATABASE_URL is missing
+```
+
+They read the URLs and keys from `supabase status`, so nothing is stored in the repo, and they create their own test users in the local database. The local email limits apply (60 seconds per address), so each run signs up one new `@example.com` address.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every pull request: the web checks, the backend checks, the Supabase stack tests, and a Gitleaks scan of the full git history.
+`.github/workflows/ci.yml` runs on every pull request: the web checks, the backend checks, the Supabase stack tests (with `supabase db lint` failing on warnings), and a Gitleaks scan of the full git history.
