@@ -9,6 +9,7 @@ CANARY = "canary-7f3a9"
 PRODUCTION = {
     "DATABASE_URL": "postgresql+pg8000://app_api:pw@db.example.com:5432/postgres",
     "SUPABASE_URL": "https://abc.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "not-a-real-key",
     "WEB_ORIGIN": "https://app.example.com",
     "REDIS_URL": "rediss://:pw@redis.example.com:6380/0",
 }
@@ -16,6 +17,7 @@ DEVELOPMENT = {
     "ENVIRONMENT": "development",
     "DATABASE_URL": "postgresql+pg8000://app_api:pw@127.0.0.1:54322/postgres",
     "SUPABASE_URL": "http://127.0.0.1:54321",
+    "SUPABASE_PUBLISHABLE_KEY": "not-a-real-key",
     "WEB_ORIGIN": "http://localhost:5173",
     "REDIS_URL": "redis://127.0.0.1:6379/0",
 }
@@ -137,6 +139,7 @@ def test_every_problem_is_listed_at_once() -> None:
         "ENVIRONMENT",
         "DATABASE_URL",
         "SUPABASE_URL",
+        "SUPABASE_PUBLISHABLE_KEY",
         "WEB_ORIGIN",
         "REDIS_URL",
     ):
@@ -144,10 +147,11 @@ def test_every_problem_is_listed_at_once() -> None:
 
 
 def test_secrets_stay_out_of_the_settings_repr() -> None:
-    settings = load_settings(PRODUCTION)
+    settings = load_settings({**PRODUCTION, "SUPABASE_PUBLISHABLE_KEY": CANARY})
 
-    assert "pw@" not in repr(settings)
-    assert "pw@" not in str(settings)
+    for text in (repr(settings), str(settings)):
+        assert "pw@" not in text
+        assert CANARY not in text
 
 
 @pytest.mark.parametrize(
@@ -245,7 +249,43 @@ def test_only_known_names_are_read() -> None:
         "database_url",
         "database_ca_file",
         "supabase_url",
+        "supabase_publishable_key",
         "web_origin",
         "redis_url",
         "trusted_proxies",
     }
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "sb_publishable_AbC-123_xyz",
+        "aaaa.bbbb-cccc_dddd.eeee-ffff",
+        "k",
+        "k" * 512,
+    ],
+)
+def test_the_publishable_key_accepts_the_shapes_supabase_issues(key: str) -> None:
+    settings = load_settings({**PRODUCTION, "SUPABASE_PUBLISHABLE_KEY": key})
+
+    assert settings.supabase_publishable_key.get_secret_value() == key
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        f"{CANARY} {CANARY}",
+        f"{CANARY}\r\nX-Injected: 1",
+        f"{CANARY}\u00e9",
+        f"{CANARY}:{CANARY}",
+        "k" * 513,
+        f"sb_secret_{CANARY}",
+    ],
+)
+def test_a_publishable_key_that_could_split_a_header_or_is_the_secret_key_is_refused(
+    key: str,
+) -> None:
+    message = refusal({**PRODUCTION, "SUPABASE_PUBLISHABLE_KEY": key})
+
+    assert "SUPABASE_PUBLISHABLE_KEY: " in message
+    assert CANARY not in message

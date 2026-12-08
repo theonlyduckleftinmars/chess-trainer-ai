@@ -156,6 +156,7 @@ def api_env(stack: Stack, database_url: str, redis_url: str) -> dict[str, str]:
         "ENVIRONMENT": "development",
         "DATABASE_URL": database_url,
         "SUPABASE_URL": stack.api_url,
+        "SUPABASE_PUBLISHABLE_KEY": stack.publishable_key,
         "WEB_ORIGIN": WEB_ORIGIN,
         "REDIS_URL": redis_url,
     }

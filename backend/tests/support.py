@@ -22,6 +22,7 @@ from app.settings import Settings, load_settings
 
 WEB_ORIGIN = "http://localhost:5173"
 LEAKY_EMAIL = "someone@example.com"
+PUBLISHABLE_KEY = "not-a-real-key"
 DATABASE_URL = "postgresql+pg8000://app_api:test-pw@127.0.0.1:1/postgres"
 
 
@@ -130,6 +131,7 @@ def settings_for(supabase_url: str, **overrides: str) -> Settings:
         "ENVIRONMENT": "development",
         "DATABASE_URL": DATABASE_URL,
         "SUPABASE_URL": supabase_url,
+        "SUPABASE_PUBLISHABLE_KEY": PUBLISHABLE_KEY,
         "WEB_ORIGIN": WEB_ORIGIN,
         "REDIS_URL": "redis://127.0.0.1:1/0",
         **overrides,
