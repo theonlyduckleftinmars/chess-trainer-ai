@@ -38,7 +38,7 @@ class Health(BaseModel):
     status: Literal["ok"]
 
 
-def health() -> Envelope[Health]:
+async def health() -> Envelope[Health]:
     return ok(Health(status="ok"))
 
 
