@@ -91,6 +91,9 @@ async function chooseNewPassword(
   await page.getByRole("button", { name: "Save new password" }).click();
   await expect(heading(page, "Your games")).toBeVisible();
   await expect(page.getByText("Password changed")).toBeVisible();
+  await page.reload();
+  await expect(heading(page, "Your games")).toBeVisible();
+  await expect(page.getByText("Password changed")).toHaveCount(0);
 }
 
 async function refusedSignIn(page: Page, account: Account) {

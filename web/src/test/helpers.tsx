@@ -38,15 +38,20 @@ export function withSession(current: Session | null) {
   );
 }
 
-export async function renderAt(path: string, current: Session | null = null) {
-  withSession(current);
-  window.history.pushState(null, "", path);
+export function mountRouter() {
   const router = createAppRouter();
   render(
     <QueryClientProvider client={new QueryClient()}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return router;
+}
+
+export async function renderAt(path: string, current: Session | null = null) {
+  withSession(current);
+  window.history.pushState(null, "", path);
+  const router = mountRouter();
   await waitFor(() => {
     if (screen.queryAllByRole("heading", { level: 1 }).length === 0) {
       throw new Error("page has not rendered");

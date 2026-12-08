@@ -1,8 +1,9 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { AuthSessionMissingError } from "@supabase/auth-js";
 import { expect, test, vi } from "vitest";
 import {
   click,
+  mountRouter,
   networkFailure,
   refusal,
   renderAt,
@@ -75,6 +76,32 @@ test("saves the password, stays signed in and says so on /games", async () => {
   expect(screen.getByRole("button", { name: "Sign out" })).toBeDefined();
   expect(window.location.href).toBe("http://localhost:3000/games");
   expect(auth.signOut).not.toHaveBeenCalled();
+});
+
+test("says the password changed once, not again after a reload", async () => {
+  updateReturns(null);
+  await submit();
+  await screen.findByText(passwordChanged);
+  cleanup();
+
+  mountRouter();
+
+  await screen.findByRole("heading", { name: "Your games" });
+  expect(screen.queryByText(passwordChanged)).toBeNull();
+  expect(window.location.href).toBe("http://localhost:3000/games");
+});
+
+test("says the password changed once, not again after going Back to /games", async () => {
+  updateReturns(null);
+  const router = await submit();
+  await screen.findByText(passwordChanged);
+  await router.navigate({ to: "/forgot-password" });
+  await screen.findByRole("heading", { name: "Forgot your password?" });
+
+  window.history.back();
+
+  await screen.findByRole("heading", { name: "Your games" });
+  expect(screen.queryByText(passwordChanged)).toBeNull();
 });
 
 test("/games does not say the password changed when it was not", async () => {
