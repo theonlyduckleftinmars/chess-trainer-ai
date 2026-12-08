@@ -11,7 +11,7 @@ from app.game_check import ImportedGame
 from app.limits import MAX_GAMES_PER_USER
 from app.logs import FOREIGN_KEY_VIOLATION, sqlstate
 from app.models import ChessAccount, Game, SyncJob
-from app.sync_state import ACTIVE
+from app.sync_state import ACTIVE, DEAD
 from app.vocab import Site
 
 
@@ -76,6 +76,7 @@ class SyncStore:
                     SyncJob.id == sync_id,
                     SyncJob.user_id == user_id,
                     SyncJob.status == "queued",
+                    ~DEAD,
                 )
                 .values(status="running", updated_at=func.now())
                 .returning(SyncJob.site)

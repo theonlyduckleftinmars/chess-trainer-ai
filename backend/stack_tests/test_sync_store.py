@@ -73,6 +73,24 @@ def test_a_sync_that_is_not_queued_is_not_claimed(
     assert sync_row(admin_engine, sync_id)["status"] == status
 
 
+@pytest.mark.parametrize(("age_minutes", "claimed"), [(14, True), (16, False)])
+def test_a_queued_sync_that_has_waited_past_the_dead_line_is_not_claimed(
+    store: SyncStore,
+    user: UUID,
+    admin_engine: Engine,
+    age_minutes: int,
+    claimed: bool,
+) -> None:
+    sync_id = add_sync(admin_engine, user, SITE, "queued", age_minutes)
+    before = sync_row(admin_engine, sync_id)
+
+    assert store.claim(user, sync_id) == (SITE if claimed else None)
+
+    after = sync_row(admin_engine, sync_id)
+    assert after["status"] == ("running" if claimed else "queued")
+    assert claimed or after["updated_at"] == before["updated_at"]
+
+
 def test_the_username_is_the_users_own_link(
     store: SyncStore, user: UUID, new_user: Callable[[], UUID]
 ) -> None:

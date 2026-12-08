@@ -14,6 +14,7 @@ import pytest
 from redis import Redis
 from sqlalchemy import Engine, text
 
+from app.jobs import RqSyncQueue, sync_queue
 from stack_tests.api import ApiProcess, WorkerProcess
 from stack_tests.data import table
 from stack_tests.people import Person, call, count, wipe
@@ -294,6 +295,30 @@ def test_a_dead_row_does_not_stop_a_new_sync_and_is_marked_failed(
     assert done["status"] == "done"
     row = sync_row(admin_engine, dead)
     assert (row["status"], row["error_code"]) == ("failed", "sync_timed_out")
+
+
+def test_a_job_that_waited_in_the_queue_past_the_dead_line_does_not_revive_its_row(
+    api: ApiProcess,
+    admin_engine: Engine,
+    redis_client: Redis,
+    saved_worker: WorkerProcess,
+    person_a: Person,
+) -> None:
+    link(api, person_a, "lichess", LICHESS_USER)
+    dead = add_sync(admin_engine, person_a.user_id, "lichess", "queued", 16)
+    before = sync_row(admin_engine, dead)
+
+    RqSyncQueue(sync_queue(redis_client)).enqueue(dead, person_a.user_id)
+    wait_until(lambda: redis_client.exists(f"rq:job:{dead}") == 0)
+
+    after = sync_row(admin_engine, dead)
+    assert (after["status"], after["updated_at"]) == ("queued", before["updated_at"])
+    assert (after["imported_count"], after["skipped_count"]) == (0, 0)
+    assert games_of(admin_engine, person_a.user_id) == []
+    assert redis_client.zscore("rq:failed:sync", str(dead)) is None
+    shown = read_sync(api, person_a, str(dead))
+    assert (shown["status"], shown["error_code"]) == ("failed", "sync_timed_out")
+    assert "Traceback" not in saved_worker.output()
 
 
 def test_a_sync_failed_meanwhile_stops_without_storing_anything(

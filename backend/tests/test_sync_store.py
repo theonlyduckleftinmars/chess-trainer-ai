@@ -60,7 +60,7 @@ def test_every_step_runs_as_the_user(session: MagicMock) -> None:
     assert database.opened_for == [USER, USER, USER]
 
 
-def test_claiming_moves_only_a_queued_sync_of_this_user_to_running(
+def test_claiming_moves_only_a_live_queued_sync_of_this_user_to_running(
     store: SyncStore, session: MagicMock
 ) -> None:
     session.scalar.return_value = "chesscom"
@@ -72,8 +72,11 @@ def test_claiming_moves_only_a_queued_sync_of_this_user_to_running(
     text = sql(statement)
     assert text.startswith("UPDATE sync_jobs SET status=%(status)s")
     assert "sync_jobs.status = %(status_1)s" in text
+    assert "NOT (sync_jobs.status IN" in text
+    assert "sync_jobs.updated_at < now() - " in text
     assert "RETURNING sync_jobs.site" in text
-    assert {SYNC, USER, "queued", "running"} <= set(params(statement).values())
+    bound = list(params(statement).values())
+    assert all(v in bound for v in (SYNC, USER, "queued", "running"))
 
 
 def test_a_sync_that_is_not_queued_cannot_be_claimed(
