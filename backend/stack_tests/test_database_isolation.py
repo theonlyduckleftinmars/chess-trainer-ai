@@ -80,7 +80,9 @@ def test_user_b_cannot_insert_a_row_for_user_a(
         database.transaction(world.b.user_id) as session,
     ):
         session.execute(
-            insert(table(name)).values(**valid_values(name, world.a.user_id, **extra))
+            insert(table(name))
+            .values(**valid_values(name, world.a.user_id, **extra))
+            .inline()
         )
 
     error = pg_error(caught.value)
