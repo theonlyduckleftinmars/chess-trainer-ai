@@ -1,6 +1,6 @@
 # Chess Coach
 
-A free chess trainer that adapts to each player. It reviews your chess.com and Lichess games against your own rating goal, using Stockfish, a move-prediction model and plain-language explanations. The project is in Phase 0 (setup), so only setup code exists so far.
+A free chess trainer that adapts to each player. It reviews your chess.com and Lichess games against your own rating goal, using Stockfish, a move-prediction model and plain-language explanations. The project is in Phase 1 (game review) and isn't ready to use yet.
 
 ## Layout
 
