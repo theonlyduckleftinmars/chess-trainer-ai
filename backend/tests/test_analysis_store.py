@@ -1,0 +1,180 @@
+from typing import Any
+from unittest.mock import MagicMock
+from uuid import uuid4
+
+import pytest
+from sqlalchemy.dialects import postgresql
+
+from app.analysis_store import AnalysisStore, GameGone
+from app.evals import Position
+from tests.support import FakeDatabase
+
+USER = uuid4()
+GAME = uuid4()
+DIALECT = postgresql.dialect()  # type: ignore[no-untyped-call]
+POSITIONS = [Position(cp=20, best="e2e4"), Position(cp=-18, best="e7e5")]
+
+
+def sql(statement: Any) -> str:
+    return " ".join(str(statement.compile(dialect=DIALECT)).split())
+
+
+def params(statement: Any) -> list[Any]:
+    found: list[Any] = []
+    for value in statement.compile(dialect=DIALECT).params.values():
+        found.extend(value if isinstance(value, list) else [value])
+    return found
+
+
+@pytest.fixture
+def session() -> MagicMock:
+    return MagicMock()
+
+
+@pytest.fixture
+def store(session: MagicMock) -> AnalysisStore:
+    return AnalysisStore(FakeDatabase(session))  # type: ignore[arg-type]
+
+
+def test_every_step_runs_as_the_user(session: MagicMock) -> None:
+    database = FakeDatabase(session)
+    store = AnalysisStore(database)  # type: ignore[arg-type]
+    session.scalar.return_value = "e2e4"
+
+    store.claim(USER, GAME)
+    store.fail(USER, GAME, "x")
+    store.reserve(USER, GAME)
+    store.status(USER, GAME)
+    session.scalar.return_value = GAME
+    store.save(USER, GAME, POSITIONS)
+
+    assert database.opened_for == [USER] * 5
+
+
+def test_claiming_moves_only_a_live_queued_game_of_this_user_to_running(
+    store: AnalysisStore, session: MagicMock
+) -> None:
+    session.scalar.return_value = "e2e4 e7e5"
+
+    assert store.claim(USER, GAME) == "e2e4 e7e5"
+
+    [call] = session.scalar.call_args_list
+    statement = call.args[0]
+    text = sql(statement)
+    assert text.startswith("UPDATE games SET analysis_status=%(analysis_status)s")
+    assert "analysis_started_at=now()" in text
+    assert "games.analysis_status = %(analysis_status_1)s" in text
+    assert "NOT (games.analysis_status IN" in text
+    assert "games.analysis_started_at < now() - " in text
+    assert "RETURNING games.moves" in text
+    bound = params(statement)
+    assert all(v in bound for v in (GAME, USER, "queued", "running"))
+
+
+def test_a_game_that_is_not_queued_cannot_be_claimed(
+    store: AnalysisStore, session: MagicMock
+) -> None:
+    session.scalar.return_value = None
+
+    assert store.claim(USER, GAME) is None
+
+
+def test_saving_marks_the_game_done_then_replaces_any_older_review(
+    store: AnalysisStore, session: MagicMock
+) -> None:
+    session.scalar.return_value = GAME
+
+    store.save(USER, GAME, POSITIONS)
+
+    [done] = (call.args[0] for call in session.scalar.call_args_list)
+    delete, insert = (call.args[0] for call in session.execute.call_args_list)
+    done_text = sql(done)
+    assert done_text.startswith("UPDATE games SET analysis_status=")
+    assert "games.analysis_status = %(analysis_status_1)s" in done_text
+    assert {GAME, USER, "running", "done", None} <= set(params(done))
+    assert sql(delete).startswith("DELETE FROM analyses WHERE analyses.game_id")
+    assert sql(insert).startswith("INSERT INTO analyses")
+    values = dict(insert.compile(dialect=DIALECT).params)
+    assert values["user_id"] == USER
+    assert values["game_id"] == GAME
+    assert values["engine"] == "Stockfish 19"
+    assert values["node_limit"] == 250_000
+    assert values["evals"] == [
+        {"cp": 20, "best": "e2e4"},
+        {"cp": -18, "best": "e7e5"},
+    ]
+
+
+def test_a_game_that_is_gone_or_no_longer_running_stores_nothing(
+    store: AnalysisStore, session: MagicMock
+) -> None:
+    session.scalar.return_value = None
+
+    with pytest.raises(GameGone):
+        store.save(USER, GAME, POSITIONS)
+
+    session.execute.assert_not_called()
+
+
+def test_failing_only_touches_a_review_that_is_still_queued_or_running(
+    store: AnalysisStore, session: MagicMock
+) -> None:
+    store.fail(USER, GAME, "engine_failed")
+
+    [call] = session.execute.call_args_list
+    statement = call.args[0]
+    text = sql(statement)
+    assert text.startswith("UPDATE games SET analysis_status=")
+    assert "games.analysis_status IN" in text
+    assert {GAME, USER, "failed", "engine_failed"} <= set(params(statement))
+
+
+def test_reserving_queues_a_game_that_is_idle_failed_dead_or_has_an_old_review(
+    store: AnalysisStore, session: MagicMock
+) -> None:
+    session.scalar.return_value = GAME
+
+    assert store.reserve(USER, GAME) is True
+
+    statement = session.scalar.call_args.args[0]
+    text = sql(statement)
+    assert text.startswith("UPDATE games SET analysis_status=")
+    assert "analysis_started_at=now()" in text
+    assert "analysis_error=%(analysis_error)s" in text
+    assert "games.analysis_status NOT IN" in text
+    assert "games.analysis_started_at < now() - " in text
+    assert "NOT (EXISTS (SELECT * FROM analyses" in text
+    assert "analyses.engine = " in text
+    assert "analyses.node_limit = " in text
+    assert {GAME, USER, "queued", "Stockfish 19", 250_000} <= set(params(statement))
+
+
+def test_reserving_a_game_that_is_taken_or_not_the_users_changes_nothing(
+    store: AnalysisStore, session: MagicMock
+) -> None:
+    session.scalar.return_value = None
+
+    assert store.reserve(USER, GAME) is False
+
+
+def test_the_status_of_a_game_shows_a_dead_review_as_failed_and_counts_a_current_one(
+    store: AnalysisStore, session: MagicMock
+) -> None:
+    session.execute.return_value.one_or_none.return_value = ("failed", False)
+
+    assert store.status(USER, GAME) == ("failed", False)
+
+    statement = session.execute.call_args.args[0]
+    text = sql(statement)
+    assert "CASE WHEN" in text
+    assert "games.analysis_started_at < now() - " in text
+    assert "EXISTS (SELECT * FROM analyses" in text
+    assert {GAME, USER, "Stockfish 19", 250_000} <= set(params(statement))
+
+
+def test_the_status_of_a_game_that_is_not_there_is_none(
+    store: AnalysisStore, session: MagicMock
+) -> None:
+    session.execute.return_value.one_or_none.return_value = None
+
+    assert store.status(USER, GAME) is None
