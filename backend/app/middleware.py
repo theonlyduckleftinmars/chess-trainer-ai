@@ -2,10 +2,9 @@ import time
 from uuid import uuid4
 
 from starlette.datastructures import Headers, MutableHeaders
-from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.envelope import error_response, ok, request_id_of
+from app.envelope import error_response, request_id_of
 from app.logs import ACCESS, PROBLEMS, describe_error
 
 MAX_BODY_BYTES = 64 * 1024
@@ -15,9 +14,6 @@ SECURITY_HEADERS = {
     "referrer-policy": "no-referrer",
     "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
 }
-CORS_METHODS = ("GET", "POST", "PUT", "DELETE")
-CORS_HEADERS = ("authorization", "content-type")
-CORS_MAX_AGE_SECONDS = 600
 
 
 class RequestContext:
@@ -69,63 +65,6 @@ class SecurityHeaders:
             await send(message)
 
         await self.app(scope, receive, add)
-
-
-class Cors:
-    def __init__(self, app: ASGIApp, origin: str) -> None:
-        self.app = app
-        self.origin = origin
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":
-            await self.app(scope, receive, send)
-            return
-        headers = Headers(scope=scope)
-        allowed = headers.get("origin") == self.origin
-        if scope["method"] == "OPTIONS" and "access-control-request-method" in headers:
-            response = (
-                self._preflight()
-                if allowed and self._acceptable(headers)
-                else error_response(
-                    scope,
-                    403,
-                    code="origin_not_allowed",
-                    message="That origin is not allowed.",
-                )
-            )
-            await response(scope, receive, send)
-            return
-
-        async def add(message: Message) -> None:
-            if message["type"] == "http.response.start":
-                out = MutableHeaders(scope=message)
-                out.append("vary", "Origin")
-                if allowed:
-                    out["access-control-allow-origin"] = self.origin
-            await send(message)
-
-        await self.app(scope, receive, add)
-
-    def _acceptable(self, headers: Headers) -> bool:
-        asked = headers.get("access-control-request-method", "")
-        wanted = {
-            h.strip().lower()
-            for h in headers.get("access-control-request-headers", "").split(",")
-            if h.strip()
-        }
-        return asked in CORS_METHODS and wanted <= set(CORS_HEADERS)
-
-    def _preflight(self) -> JSONResponse:
-        return JSONResponse(
-            ok(None).model_dump(mode="json"),
-            headers={
-                "access-control-allow-origin": self.origin,
-                "access-control-allow-methods": ", ".join(CORS_METHODS),
-                "access-control-allow-headers": ", ".join(CORS_HEADERS),
-                "access-control-max-age": str(CORS_MAX_AGE_SECONDS),
-                "vary": "Origin",
-            },
-        )
 
 
 class CatchAll:

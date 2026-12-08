@@ -14,6 +14,13 @@ from tests.support import (
 
 ORIGIN = {"Origin": WEB_ORIGIN}
 EVIL = {"Origin": "https://evil.example.com"}
+LOOKALIKES = (
+    {"Origin": "null"},
+    {"Origin": WEB_ORIGIN + ".evil.com"},
+    {"Origin": WEB_ORIGIN + "/"},
+    {"Origin": WEB_ORIGIN.upper()},
+    {"Origin": WEB_ORIGIN.replace("http://", "https://")},
+)
 PRODUCTION = {
     "ENVIRONMENT": "production",
     "SUPABASE_URL": "https://abc.supabase.co",
@@ -79,11 +86,11 @@ def test_cors_headers_are_on_every_status_for_the_web_origin(
 
 
 def test_another_origin_gets_no_cors_headers(client: TestClient) -> None:
-    for origin in (EVIL, {"Origin": "null"}, {"Origin": WEB_ORIGIN + ".evil.com"}):
+    for origin in (EVIL, *LOOKALIKES):
         response = client.get("/health", headers=origin)
 
         assert "access-control-allow-origin" not in response.headers
-        assert "Origin" in response.headers["vary"]
+        assert "access-control-allow-credentials" not in response.headers
 
 
 def test_cors_never_answers_with_a_wildcard(client: TestClient) -> None:
@@ -107,43 +114,58 @@ def test_a_preflight_from_the_web_origin_is_allowed_without_a_token_or_a_count(
 
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == WEB_ORIGIN
-    assert "POST" in response.headers["access-control-allow-methods"]
-    assert "*" not in response.headers["access-control-allow-methods"]
-    assert (
-        response.headers["access-control-allow-headers"]
-        == "authorization, content-type"
-    )
+    assert response.headers["access-control-allow-methods"] == "GET, POST, PUT, DELETE"
+    allowed = response.headers["access-control-allow-headers"].lower()
+    assert "authorization" in allowed
+    assert "content-type" in allowed
+    assert "*" not in allowed
+    assert response.headers["access-control-max-age"] == "600"
     assert "access-control-allow-credentials" not in response.headers
-    assert response.json() == {
-        "success": True,
-        "data": None,
-        "error": None,
-        "meta": None,
-    }
     assert counter.calls == []
     assert_secure(response)
 
 
-@pytest.mark.parametrize(
-    "extra",
-    [
-        {"Origin": "https://evil.example.com", "Access-Control-Request-Method": "GET"},
-        {**ORIGIN, "Access-Control-Request-Method": "PATCH"},
-        {
+@pytest.mark.parametrize("origin", [EVIL, *LOOKALIKES])
+def test_a_preflight_from_any_other_origin_is_refused_with_no_allowed_origin(
+    client: TestClient, counter: FakeCounter, origin: dict[str, str]
+) -> None:
+    response = client.options(
+        "/test/write", headers={**origin, "Access-Control-Request-Method": "GET"}
+    )
+
+    assert response.status_code == 400
+    assert "access-control-allow-origin" not in response.headers
+    assert "access-control-allow-credentials" not in response.headers
+    assert counter.calls == []
+    assert_secure(response)
+
+
+@pytest.mark.parametrize("method", ["PATCH", "HEAD", "OPTIONS", "TRACE"])
+def test_a_preflight_for_a_method_we_do_not_allow_is_refused(
+    client: TestClient, method: str
+) -> None:
+    response = client.options(
+        "/test/write", headers={**ORIGIN, "Access-Control-Request-Method": method}
+    )
+
+    assert response.status_code == 400
+    assert_secure(response)
+
+
+@pytest.mark.parametrize("header", ["x-evil", "authorization, x-evil", "cookie"])
+def test_a_preflight_for_a_header_we_do_not_allow_is_refused(
+    client: TestClient, header: str
+) -> None:
+    response = client.options(
+        "/test/write",
+        headers={
             **ORIGIN,
             "Access-Control-Request-Method": "GET",
-            "Access-Control-Request-Headers": "x-evil",
+            "Access-Control-Request-Headers": header,
         },
-    ],
-)
-def test_a_preflight_that_is_not_acceptable_is_refused_in_the_response_shape(
-    client: TestClient, extra: dict[str, str]
-) -> None:
-    response = client.options("/test/write", headers=extra)
+    )
 
-    assert response.status_code == 403
-    assert response.json()["error"]["code"] == "origin_not_allowed"
-    assert "access-control-allow-origin" not in response.headers
+    assert response.status_code == 400
     assert_secure(response)
 
 

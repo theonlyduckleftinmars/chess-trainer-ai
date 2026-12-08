@@ -17,7 +17,6 @@ UNKNOWN_REQUEST_ID = "unknown"
 MESSAGES: dict[int, tuple[str, str]] = {
     400: ("bad_request", "The request could not be understood."),
     401: ("unauthorized", "Sign in again to continue."),
-    403: ("forbidden", "You are not allowed to do that."),
     404: ("not_found", "That was not found."),
     405: ("method_not_allowed", "That method is not allowed here."),
     409: ("conflict", "That conflicts with the current state."),

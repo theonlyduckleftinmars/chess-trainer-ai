@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 from redis.asyncio import Redis
 from starlette.middleware import Middleware
+from starlette.middleware.cors import CORSMiddleware
 
 from app.auth import TokenVerifier
 from app.db import Database, DatabaseConfigError
@@ -16,7 +17,6 @@ from app.logs import configure_logging
 from app.middleware import (
     BodyLimit,
     CatchAll,
-    Cors,
     RequestContext,
     SecurityHeaders,
 )
@@ -28,6 +28,10 @@ from app.ratelimit import (
     connect_redis,
 )
 from app.settings import Settings, SettingsError, load_settings
+
+CORS_METHODS = ("GET", "POST", "PUT", "DELETE")
+CORS_HEADERS = ("authorization", "content-type")
+CORS_MAX_AGE_SECONDS = 600
 
 
 class Health(BaseModel):
@@ -68,7 +72,14 @@ def create_app(settings: Settings, counter: Counter | None = None) -> FastAPI:
         middleware=[
             Middleware(RequestContext),
             Middleware(SecurityHeaders),
-            Middleware(Cors, origin=settings.web_origin),
+            Middleware(
+                CORSMiddleware,
+                allow_origins=[settings.web_origin],
+                allow_methods=CORS_METHODS,
+                allow_headers=CORS_HEADERS,
+                allow_credentials=False,
+                max_age=CORS_MAX_AGE_SECONDS,
+            ),
             Middleware(CatchAll),
             Middleware(BodyLimit),
             Middleware(
