@@ -59,7 +59,7 @@ class Counter(Protocol):
 
 
 class RedisCounter:
-    def __init__(self, client: "Redis") -> None:
+    def __init__(self, client: Redis) -> None:
         self._script = client.register_script(COUNT_AND_EXPIRE)
 
     async def hit(self, key: str, window_seconds: int) -> tuple[int, int]:
