@@ -6,14 +6,16 @@ from typing import Literal
 
 from fastapi import FastAPI
 from pydantic import BaseModel
+from redis import Redis as SyncRedis
 from redis.asyncio import Redis
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 
-from app import account, chess_accounts, goals
+from app import account, chess_accounts, goals, syncs
 from app.auth import TokenVerifier
 from app.db import Database, DatabaseConfigError
 from app.envelope import Envelope, install_error_handlers, ok
+from app.jobs import RqSyncQueue, SyncQueue, api_connection, sync_queue
 from app.live_session import SessionCheck
 from app.logs import configure_logging
 from app.middleware import (
@@ -44,7 +46,11 @@ async def health() -> Envelope[Health]:
     return ok(Health(status="ok"))
 
 
-def create_app(settings: Settings, counter: Counter | None = None) -> FastAPI:
+def create_app(
+    settings: Settings,
+    counter: Counter | None = None,
+    queue: SyncQueue | None = None,
+) -> FastAPI:
     configure_logging()
     database = Database(
         settings.database_url.get_secret_value(), settings.database_ca_file
@@ -54,6 +60,10 @@ def create_app(settings: Settings, counter: Counter | None = None) -> FastAPI:
         redis_client = connect_redis(settings.redis_url.get_secret_value())
         counter = RedisCounter(redis_client)
     limiter = RateLimiter(counter)
+    queue_redis: SyncRedis | None = None
+    if queue is None:
+        queue_redis = api_connection(settings.redis_url.get_secret_value())
+        queue = RqSyncQueue(sync_queue(queue_redis))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -63,6 +73,8 @@ def create_app(settings: Settings, counter: Counter | None = None) -> FastAPI:
             database.dispose()
             if redis_client is not None:
                 await redis_client.aclose()
+            if queue_redis is not None:
+                queue_redis.close()
 
     docs = settings.development
     app = FastAPI(
@@ -96,11 +108,13 @@ def create_app(settings: Settings, counter: Counter | None = None) -> FastAPI:
         settings.supabase_url, settings.supabase_publishable_key.get_secret_value()
     )
     app.state.limiter = limiter
+    app.state.sync_queue = queue
     install_error_handlers(app)
     app.add_api_route("/health", health, response_model=Envelope[Health])
     app.include_router(account.router)
     app.include_router(chess_accounts.router)
     app.include_router(goals.router)
+    app.include_router(syncs.router)
     return app
 
 

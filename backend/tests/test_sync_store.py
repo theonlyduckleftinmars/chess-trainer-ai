@@ -1,9 +1,7 @@
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from sqlalchemy.dialects import postgresql
@@ -11,21 +9,11 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 
 from app.game_check import ImportedGame
 from app.sync_store import AccountGone, SyncGone, SyncStore
+from tests.support import FakeDatabase
 
 USER = uuid4()
 SYNC = uuid4()
 DIALECT = postgresql.dialect()  # type: ignore[no-untyped-call]
-
-
-class FakeDatabase:
-    def __init__(self, session: MagicMock) -> None:
-        self.session = session
-        self.opened_for: list[UUID] = []
-
-    @contextmanager
-    def transaction(self, user_id: UUID) -> Iterator[MagicMock]:
-        self.opened_for.append(user_id)
-        yield self.session
 
 
 def game(n: int) -> ImportedGame:

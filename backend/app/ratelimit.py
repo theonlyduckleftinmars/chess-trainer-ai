@@ -71,9 +71,16 @@ class RateLimiter:
     def __init__(self, counter: Counter) -> None:
         self._counter = counter
 
-    async def check(self, key: str, limit: int, *, read: bool) -> None:
+    async def check(
+        self,
+        key: str,
+        limit: int,
+        *,
+        read: bool,
+        window_seconds: int = WINDOW_SECONDS,
+    ) -> None:
         try:
-            count, ttl = await self._counter.hit(key, WINDOW_SECONDS)
+            count, ttl = await self._counter.hit(key, window_seconds)
         except (RedisError, OSError) as error:
             PROBLEMS.warning("rate limiter unavailable error=%s", type(error).__name__)
             if read:

@@ -16,6 +16,7 @@ from sqlalchemy import text
 
 from app.deps import UserId, UserSession
 from app.envelope import Envelope, ok
+from app.jobs import SyncQueue
 from app.main import create_app
 from app.ratelimit import Counter
 from app.settings import Settings, load_settings
@@ -163,8 +164,42 @@ def settings_for(supabase_url: str, **overrides: str) -> Settings:
     return load_settings(env)
 
 
-def build_app(settings: Settings, counter: Counter) -> FastAPI:
-    app = create_app(settings, counter)
+class FakeQueue:
+    def __init__(self) -> None:
+        self.queued: list[tuple[UUID, UUID]] = []
+        self.failure: Exception | None = None
+        self.events: list[str] | None = None
+
+    def enqueue(self, sync_id: UUID, user_id: UUID) -> None:
+        if self.events is not None:
+            self.events.append("enqueue")
+        if self.failure is not None:
+            raise self.failure
+        self.queued.append((sync_id, user_id))
+
+
+class FakeDatabase:
+    def __init__(self, session: Any, events: list[str] | None = None) -> None:
+        self.session = session
+        self.opened_for: list[UUID] = []
+        self.events = events
+
+    @contextmanager
+    def transaction(self, user_id: UUID) -> Iterator[Any]:
+        self.opened_for.append(user_id)
+        if self.events is not None:
+            self.events.append("open")
+        try:
+            yield self.session
+        finally:
+            if self.events is not None:
+                self.events.append("close")
+
+
+def build_app(
+    settings: Settings, counter: Counter, queue: SyncQueue | None = None
+) -> FastAPI:
+    app = create_app(settings, counter, queue or FakeQueue())
 
     @app.get("/test/whoami")
     def whoami(user_id: UserId) -> Envelope[dict[str, str]]:
