@@ -73,7 +73,10 @@ jobs:
       # Leaves out only services the tests never use. The Data API is not excluded, so
       # supabase/config.jsonc alone decides whether it runs, and the tests check that.
       - run: npx --yes supabase@3.5.0 start --exclude studio,postgres-meta,logflare,vector,imgproxy,supavisor
-      - run: uv run pytest stack_tests
+      - run: npx --yes supabase@3.5.0 db lint --fail-on warning
+      - run: uv run python -m scripts.set_app_api_password
+        working-directory: backend
+      - run: uv run --env-file ../.env pytest stack_tests
         working-directory: backend
 
   gitleaks:
