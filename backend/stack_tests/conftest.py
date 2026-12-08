@@ -9,16 +9,19 @@ from collections.abc import Callable, Iterator
 from uuid import UUID, uuid4
 
 import pytest
+from redis import Redis
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 
 from app.db import DRIVER, Database, connect_args
+from stack_tests.api import ApiProcess
 from stack_tests.data import FIRST_SITE, SECOND_SITE, World, seed
 from stack_tests.stack import (
     Reply,
     SignUp,
     Stack,
     StackUnavailableError,
+    decode_jwt,
     new_email,
     read_stack,
 )
@@ -130,3 +133,65 @@ def world(database: Database, new_user: Callable[[], UUID]) -> World:
         a=seed(database, new_user(), FIRST_SITE),
         b=seed(database, new_user(), SECOND_SITE),
     )
+
+
+WEB_ORIGIN = "http://localhost:5173"
+LIMIT_KEYS = "rl:*"
+
+
+@pytest.fixture(scope="session")
+def redis_url() -> str:
+    url = os.environ.get("REDIS_URL")
+    if not url:
+        pytest.exit(
+            "REDIS_URL is not set. Start Redis and add it to the env file, as the "
+            "Supabase section of the README says.",
+            returncode=1,
+        )
+    return url
+
+
+def api_env(stack: Stack, database_url: str, redis_url: str) -> dict[str, str]:
+    return {
+        "ENVIRONMENT": "development",
+        "DATABASE_URL": database_url,
+        "SUPABASE_URL": stack.api_url,
+        "WEB_ORIGIN": WEB_ORIGIN,
+        "REDIS_URL": redis_url,
+    }
+
+
+@pytest.fixture(scope="module")
+def api(stack: Stack, database_url: str, redis_url: str) -> Iterator[ApiProcess]:
+    with ApiProcess(api_env(stack, database_url, redis_url)) as process:
+        yield process
+
+
+@pytest.fixture(scope="session")
+def redis_client(redis_url: str) -> Iterator[Redis]:
+    client = Redis.from_url(redis_url)
+    yield client
+    client.close()
+
+
+@pytest.fixture
+def clean_limits(redis_client: Redis) -> Iterator[None]:
+    def clear() -> None:
+        keys = list(redis_client.scan_iter(LIMIT_KEYS))
+        if keys:
+            redis_client.delete(*keys)
+
+    clear()
+    yield
+    clear()
+
+
+@pytest.fixture(scope="session")
+def access_token(session: Reply) -> str:
+    return str(session.body["access_token"])
+
+
+@pytest.fixture(scope="session")
+def signed_in_user(access_token: str) -> UUID:
+    _header, claims = decode_jwt(access_token)
+    return UUID(claims["sub"])
