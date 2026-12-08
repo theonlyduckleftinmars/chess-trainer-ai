@@ -7,6 +7,7 @@ GAME_LIST = (
     "select id from public.games where user_id = :user_id "
     "order by played_at desc, id desc limit 50"
 )
+DISABLED_PLAN_TYPES = ("enable_seqscan", "enable_bitmapscan", "enable_sort")
 LATEST_SYNC = (
     "select id from public.sync_jobs where user_id = :user_id "
     "order by created_at desc limit 1"
@@ -24,7 +25,8 @@ def test_the_newest_first_queries_read_an_index_in_order(
     admin_engine: Engine, world: World, query: str, index: str
 ) -> None:
     with admin_engine.connect() as connection:
-        connection.execute(text("set local enable_seqscan = off"))
+        for setting in DISABLED_PLAN_TYPES:
+            connection.execute(text(f"set local {setting} = off"))
         plan = "\n".join(
             connection.execute(
                 text(f"explain {query}"), {"user_id": world.a.user_id}
