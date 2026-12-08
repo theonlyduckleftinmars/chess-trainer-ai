@@ -1,0 +1,27 @@
+export const sites = ["chesscom", "lichess"] as const;
+export const timeClasses = [
+  "bullet",
+  "blitz",
+  "rapid",
+  "classical",
+  "correspondence",
+] as const;
+
+export type Site = (typeof sites)[number];
+export type TimeClass = (typeof timeClasses)[number];
+
+export const siteNames: Record<Site, string> = {
+  chesscom: "chess.com",
+  lichess: "Lichess",
+};
+
+export const timeClassNames: Record<TimeClass, string> = {
+  bullet: "Bullet",
+  blitz: "Blitz",
+  rapid: "Rapid",
+  classical: "Classical",
+  correspondence: "Correspondence",
+};
+
+export const MIN_RATING = 100;
+export const MAX_RATING = 3500;
