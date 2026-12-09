@@ -5,6 +5,8 @@ requires-python = ">=3.12"
 dependencies = [
     "chess>=2.0.0",
     "fastapi>=0.165.2",
+    "numpy>=2.5.5",
+    "onnxruntime>=1.32.0",
     "pg8000>=1.31.8",
     "pyjwt[crypto]>=2.15.1",
     "redis>=8.2.0",
@@ -37,6 +39,11 @@ select = ["E", "F", "I", "S"]
 strict = true
 explicit_package_bases = true
 mypy_path = "."
+exclude = ["^maia_export/"]
+
+[[tool.mypy.overrides]]
+module = "onnxruntime"
+ignore_missing_imports = true
 
 [tool.coverage.run]
 source = ["app", "scripts"]
