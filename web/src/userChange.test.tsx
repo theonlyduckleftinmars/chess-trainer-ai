@@ -811,7 +811,7 @@ const gameWithoutReview = {
   flagged: [],
 };
 
-function reviewBackendOfA(game: object) {
+function reviewBackendOfA(game: object, extra: Handlers = {}) {
   return backend({
     [`GET /games/${reviewedGame.id}`]: (call) =>
       bearer(call.headers) === "Bearer access-b"
@@ -819,6 +819,7 @@ function reviewBackendOfA(game: object) {
         : reply(game),
     [`POST /games/${reviewedGame.id}/analysis`]: () =>
       reply({ id: reviewedGame.id, analysis_status: "queued" }, 202),
+    ...extra,
   });
 }
 
@@ -860,3 +861,34 @@ test("a review is not started for another account when the switch has not reache
   expect(screen.queryByRole("img")).toBeNull();
   expect(puts(server)).toEqual([]);
 });
+
+test.each([
+  ["Review this game", gameWithoutReview],
+  [
+    "Try again",
+    { ...gameWithoutReview, analysis_status: "failed", analysis_error: "x" },
+  ],
+])(
+  "a review asked for with %s is not followed by a refresh for another who took over before the answer",
+  async (button, game) => {
+    const answer = gate();
+    const key = `POST /games/${reviewedGame.id}/analysis`;
+    const slow = reviewBackendOfA(game, {
+      [key]: async () => {
+        await answer.opened;
+        return failure(503, "service_unavailable");
+      },
+    });
+    await openReviewAs(`/games/${reviewedGame.id}`);
+    click(button);
+    await waitFor(() => expect(slow.count(key)).toBe(1));
+
+    await aDifferentAccountSignsInInTheSecondTab();
+    await screen.findByRole("heading", { level: 1, name: "Game not found" });
+    const before = slow.count(`GET /games/${reviewedGame.id}`);
+    answer.open();
+    await settle();
+
+    expect(slow.count(`GET /games/${reviewedGame.id}`)).toBe(before);
+  },
+);
