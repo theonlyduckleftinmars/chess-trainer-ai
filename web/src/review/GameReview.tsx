@@ -99,7 +99,7 @@ export function GameReview({
       {reviewed && <JudgedLine game={game} />}
       {problem && <p role="alert">{problem}</p>}
       {failure && <FailureNotice error={failure} onRetry={onRetry} />}
-      <div className="grid gap-4 md:grid-cols-[20rem_minmax(0,1fr)]">
+      <div className="grid gap-4 md:grid-cols-2">
         <div className="min-w-0 md:col-start-1 md:row-start-1">
           <Board
             view={boardView(replayed, mistakes, position)}

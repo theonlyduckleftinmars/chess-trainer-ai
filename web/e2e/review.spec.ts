@@ -348,3 +348,44 @@ test.describe("on a wide screen", () => {
     );
   });
 });
+
+test.describe("the board's size", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test("is about 480 pixels on a 1280 pixel screen, while other pages keep their width", async ({
+    page,
+  }) => {
+    await openReview(page);
+
+    const boardBox = await board(page).boundingBox();
+    expect(boardBox?.width).toBeGreaterThanOrEqual(470);
+    expect(boardBox?.width).toBeLessThanOrEqual(490);
+
+    await answerApi(page, {
+      "GET /chess-accounts": { data: [] },
+      "GET /goals": { data: [] },
+    });
+    await page.goto("/games");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Your games",
+    );
+    const main = await page.locator("main").boundingBox();
+    expect(main?.width).toBe(672);
+  });
+
+  for (const width of [320, 375, 600, 767, 768, 900, 1024, 1100, 1280, 1920]) {
+    test(`the review page does not scroll sideways at ${width} pixels`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openReview(page);
+      await expect(page.locator("svg.recharts-surface")).toBeVisible();
+
+      const widths = await page.evaluate(() => ({
+        page: document.documentElement.scrollWidth,
+        window: window.innerWidth,
+      }));
+      expect(widths.page).toBeLessThanOrEqual(widths.window);
+    });
+  }
+});
