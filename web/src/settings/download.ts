@@ -1,5 +1,8 @@
 export function exportFileName() {
-  return `chess-coach-export-${new Date().toISOString().slice(0, 10)}.json`;
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `chess-coach-export-${today.getFullYear()}-${month}-${day}.json`;
 }
 
 export function saveJson(data: unknown, fileName: string) {

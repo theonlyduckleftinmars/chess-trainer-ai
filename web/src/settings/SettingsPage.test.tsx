@@ -580,7 +580,7 @@ test("says what the download holds, and does not promise everything", async () =
 });
 
 test("downloads the data the API answered, in a file the page names", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-08T23:30:00Z") });
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 8, 23, 30) });
   try {
     const { server } = await openSettings({
       "GET /account/export": () => reply(exported),
@@ -660,6 +660,26 @@ test.each([
     expect(screen.queryByText(/Download started/)).toBeNull();
   },
 );
+
+test.each([
+  ["America/Los_Angeles", "2026-12-09T03:00:00Z", "2026-12-08"],
+  ["Pacific/Auckland", "2026-12-08T23:30:00Z", "2026-12-09"],
+])("names the file after the local date in %s", async (zone, now, date) => {
+  vi.stubEnv("TZ", zone);
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+  try {
+    await openSettings({ "GET /account/export": () => reply(exported) });
+
+    click("Download my data");
+
+    await screen.findByText(
+      `Download started: chess-coach-export-${date}.json.`,
+    );
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  }
+});
 
 test("an export that does not match the expected shape is a failure, not a file", async () => {
   await openSettings({ "GET /account/export": () => reply([1, 2, 3]) });
