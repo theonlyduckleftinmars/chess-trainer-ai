@@ -19,7 +19,16 @@ export function GoalsSection() {
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: goalsQuery.queryKey });
 
-  const save = useMutation({ mutationFn: saveGoal, onSettled: refresh });
+  const [formKey, setFormKey] = useState(0);
+
+  const save = useMutation({
+    mutationFn: saveGoal,
+    onSuccess: () => {
+      setEditing(undefined);
+      setFormKey((key) => key + 1);
+    },
+    onSettled: refresh,
+  });
   const remove = useMutation({
     mutationFn: (goal: Goal) => removeGoal(goal.site, goal.time_class),
     onSettled: refresh,
@@ -50,7 +59,10 @@ export function GoalsSection() {
                 variant="outline"
                 size="sm"
                 aria-label={`Change ${name(goal)} goal`}
-                onClick={() => setEditing(goal)}
+                onClick={() => {
+                  save.reset();
+                  setEditing(goal);
+                }}
               >
                 Change
               </Button>
@@ -77,11 +89,15 @@ export function GoalsSection() {
       </h2>
       {content}
       {remove.error && <FailureNotice error={remove.error} />}
+      <p role="status" className="mt-4 text-sm">
+        {save.isSuccess &&
+          `Saved the ${name(save.data)} goal: ${save.data.current_rating} to ${save.data.goal_rating}.`}
+      </p>
       <h3 className="mt-6 mb-4 font-medium">
         {editing ? `Change the ${name(editing)} goal` : "Add a goal"}
       </h3>
       <GoalForm
-        key={editing ? name(editing) : "new"}
+        key={`${editing ? name(editing) : "new"}-${formKey}`}
         defaults={editing ?? blank}
         submitLabel="Save goal"
         pendingLabel="Saving..."

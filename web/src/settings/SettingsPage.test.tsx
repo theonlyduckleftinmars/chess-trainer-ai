@@ -387,6 +387,55 @@ test("changing a goal fills the form with it and saves over it", async () => {
   ).toEqual({ current_rating: 850, goal_rating: 1100 });
 });
 
+test("saving a goal confirms it to screen readers and returns the form to Add a goal", async () => {
+  let goal = aGoal();
+  await openSettings({
+    "GET /goals": () => reply([goal]),
+    "PUT /goals/chesscom/rapid": (call) => {
+      goal = aGoal(call.body as Record<string, unknown>);
+      return reply(goal);
+    },
+  });
+  click("Change chess.com Rapid goal");
+  type("Goal rating", "1100");
+
+  click("Save goal");
+
+  const confirmation = await screen.findByText(
+    "Saved the chess.com Rapid goal: 850 to 1100.",
+  );
+  expect(confirmation.getAttribute("role")).toBe("status");
+  expect(screen.getByRole("heading", { name: "Add a goal" })).toBeDefined();
+  expect((screen.getByLabelText("Rating now") as HTMLInputElement).value).toBe(
+    "",
+  );
+  expect((screen.getByLabelText("Goal rating") as HTMLInputElement).value).toBe(
+    "",
+  );
+  expect((screen.getByLabelText("Site") as HTMLSelectElement).value).toBe(
+    "chesscom",
+  );
+});
+
+test("the goal confirmation goes away when another goal is chosen to change", async () => {
+  let goal = aGoal();
+  await openSettings({
+    "GET /goals": () => reply([goal]),
+    "PUT /goals/chesscom/rapid": (call) => {
+      goal = aGoal(call.body as Record<string, unknown>);
+      return reply(goal);
+    },
+  });
+  click("Change chess.com Rapid goal");
+  type("Goal rating", "1100");
+  click("Save goal");
+  await screen.findByText("Saved the chess.com Rapid goal: 850 to 1100.");
+
+  click("Change chess.com Rapid goal");
+
+  expect(screen.queryByText(/^Saved the/)).toBeNull();
+});
+
 test("removes a goal", async () => {
   let goals = [aGoal()];
   const { server } = await openSettings({
