@@ -1,3 +1,4 @@
+import logging
 import ssl
 from pathlib import Path
 from typing import Self, cast
@@ -263,3 +264,41 @@ def test_a_new_connection_commits_with_one_simple_query() -> None:
     connection.commit()
 
     connection.execute_simple.assert_called_once_with("commit")
+
+
+def test_a_failed_ping_is_logged_without_details_and_the_next_idle_connection_is_tried(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    database = Database(LOCAL_URL)
+    engine = MagicMock()
+    engine.pool.checkedin.return_value = 2
+    engine.connect.side_effect = DBAPIError("select canary-8c1e", None, Exception())
+    database._engine = engine
+
+    with caplog.at_level(logging.INFO):
+        database._ping_idle()
+
+    assert engine.connect.call_count == 2
+    lines = [r.getMessage() for r in caplog.records if r.name == "app.problems"]
+    assert len(lines) == 2
+    assert all(line.startswith("keep-warm ping failed") for line in lines)
+    assert "canary-8c1e" not in caplog.text
+
+
+def test_the_keep_warm_loop_pings_until_the_database_is_disposed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("app.db.KEEP_WARM_SECONDS", 0.01)
+    database = Database(LOCAL_URL)
+    pings: list[int] = []
+
+    def ping() -> None:
+        pings.append(1)
+        if len(pings) == 3:
+            database.dispose()
+
+    monkeypatch.setattr(database, "_ping_idle", ping)
+
+    database._keep_warm()
+
+    assert len(pings) == 3
