@@ -1,12 +1,12 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { answerApi } from "../fakeApi";
 import { expectNoViolations, watchForViolations } from "../policy";
+import { padBeforeSessionWrites, SESSION_KEY } from "../storage";
 import { backdateSignUpEmail } from "./database";
 import { linkIn, waitForEmail, waitForEmails, type Mail } from "./mail";
 
 const SIGN_UP_EMAIL = /^Confirm your email for Chess Coach$/;
 const RESET_EMAIL = /^Choose a new password for Chess Coach$/;
-const SESSION_KEY = "supabase.auth.token";
 
 const NO_ACCOUNT_YET = {
   "GET /chess-accounts": { data: [] },
@@ -31,29 +31,6 @@ async function freshPage(
   await watchForViolations(page, violations);
   await answerApi(page, NO_ACCOUNT_YET);
   return page;
-}
-
-async function padBeforeSessionWrites(page: Page) {
-  await page.addInitScript((key) => {
-    const { setItem, removeItem } = Storage.prototype;
-    function pad(storage: Storage) {
-      for (let i = 0; i < 2; i++) {
-        setItem.call(
-          storage,
-          `padding-${i}`,
-          "x".repeat(200_000) + crypto.randomUUID(),
-        );
-      }
-    }
-    Storage.prototype.setItem = function (this: Storage, name, value) {
-      if (name === key) pad(this);
-      setItem.call(this, name, value);
-    };
-    Storage.prototype.removeItem = function (this: Storage, name) {
-      if (name === key) pad(this);
-      removeItem.call(this, name);
-    };
-  }, SESSION_KEY);
 }
 
 async function twoTabs(
