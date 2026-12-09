@@ -84,6 +84,7 @@ jobs:
           docker run --rm --entrypoint sh chess-coach-api:ci -c '
             [ "$(id -u)" != 0 ] &&
             [ -d /app/app ] && [ -s /app/certs/supabase-ca.pem ] && [ "$(stat -c %u /usr/local/bin/stockfish)" = 0 ] &&
+            [ -s /app/app/openings_data/a.tsv ] && [ -s /app/app/openings_data/e.tsv ] && [ -s /app/app/openings_data/NOTICE.txt ] &&
             [ ! -e /app/tests ] && [ ! -e /app/stack_tests ] && [ ! -e /app/scripts ] && [ ! -e /app/.env ] &&
             [ "$(stockfish </dev/null | head -n 1)" = "Stockfish 19 by the Stockfish developers (see AUTHORS file)" ]'
       - name: /health answers in the image with placeholder production settings
