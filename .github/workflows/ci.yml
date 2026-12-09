@@ -84,8 +84,13 @@ jobs:
           docker run --rm --entrypoint sh chess-coach-api:ci -c '
             [ "$(id -u)" != 0 ] &&
             [ -d /app/app ] && [ -s /app/certs/supabase-ca.pem ] && [ "$(stat -c %u /usr/local/bin/stockfish)" = 0 ] &&
+            [ -s /app/models/blitz.onnx ] && [ -s /app/models/rapid.onnx ] && [ -s /app/models/LICENSE-maia2 ] &&
+            [ ! -e /app/maia_export ] &&
+            [ -z "$(find /app/.venv/lib -maxdepth 3 \( -name torch -o -name maia2 -o -name onnx -o -name safetensors \))" ] &&
             [ ! -e /app/tests ] && [ ! -e /app/stack_tests ] && [ ! -e /app/scripts ] && [ ! -e /app/.env ] &&
             [ "$(stockfish </dev/null | head -n 1)" = "Stockfish 19 by the Stockfish developers (see AUTHORS file)" ]'
+      - name: The SHA-256 of the exported model files
+        run: docker run --rm --entrypoint sha256sum chess-coach-api:ci /app/models/blitz.onnx /app/models/rapid.onnx
       - name: /health answers in the image with placeholder production settings
         run: |
           docker run --detach --name api --publish 127.0.0.1:8000:8000 \

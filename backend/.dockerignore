@@ -4,5 +4,8 @@
 !.python-version
 !app/
 !certs/
+!maia_export/
+!tests/fixtures/maia2_reference.json
+maia_export/.venv
 **/__pycache__
 **/*.pyc

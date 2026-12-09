@@ -5,6 +5,25 @@ BACKEND = Path(__file__).resolve().parents[1]
 CI = BACKEND.parent / ".github" / "workflows" / "ci.yml"
 SHA256 = re.compile(r"[0-9a-f]{64}")
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}")
+FIXTURE_PATH = "tests/fixtures/maia2_reference.json"
+WEIGHTS = {
+    "blitz": (
+        "a23cec36f08807dbd022d08c55a4dda0019f260a",
+        "9c9d885ea7e5f035a5127faa948282127ef2bd233fd30082e2c3bb179495e96c",
+    ),
+    "rapid": (
+        "76c5d88b6d3606b06a69a5b0896e9a45caca6b97",
+        "88ef1bc05b27b6a2197d4d17b01c6f03a351fb103c49bb8b2376245b1f76c43f",
+    ),
+}
+
+
+def final_stage() -> str:
+    return dockerfile().rsplit("\nFROM ", 1)[1]
+
+
+def export_stage() -> str:
+    return dockerfile().split("FROM base AS maia_export\n", 1)[1].split("\nFROM ", 1)[0]
 
 
 def dockerfile() -> str:
@@ -21,7 +40,7 @@ def ignored_lines() -> list[str]:
 
 def test_the_image_checks_stockfish_against_the_hash_ci_uses() -> None:
     [ci_hash] = re.findall(r"STOCKFISH_SHA256: (\w+)", CI.read_text())
-    [image_hash] = re.findall(r"--checksum=sha256:(\w+)", dockerfile())
+    [image_hash] = re.findall(r"--checksum=sha256:(\w+) \S+stockfish", dockerfile())
 
     assert SHA256.fullmatch(ci_hash)
     assert image_hash == ci_hash
@@ -63,9 +82,19 @@ def test_the_build_context_is_an_allow_list_that_leaves_out_everything_else() ->
 
     assert lines[0] == "*"
     allowed = {line.removeprefix("!") for line in lines if line.startswith("!")}
-    assert allowed == {"pyproject.toml", "uv.lock", ".python-version", "app/", "certs/"}
+    assert allowed == {
+        "pyproject.toml",
+        "uv.lock",
+        ".python-version",
+        "app/",
+        "certs/",
+        "maia_export/",
+        FIXTURE_PATH,
+    }
     for name in ("tests", "stack_tests", "scripts", ".env"):
-        assert not any(name in allowed_path for allowed_path in allowed)
+        assert not any(
+            name in allowed_path for allowed_path in allowed - {FIXTURE_PATH}
+        )
 
 
 def test_the_certificate_has_a_named_place_the_build_requires() -> None:
@@ -85,3 +114,87 @@ def test_the_certificate_check_runs_as_the_app_user() -> None:
 
     assert text.rindex("USER app", 0, check) > text.index("COPY certs/")
     assert not re.search(r"^USER root", text[:check], re.M)
+
+
+def test_the_weights_are_pinned_by_commit_and_checked_against_their_hashes() -> None:
+    stage = export_stage()
+
+    for name, (commit, digest) in WEIGHTS.items():
+        assert (
+            f"ADD --checksum=sha256:{digest} https://huggingface.co/shermansiu/"
+            f"maia2-{name}/resolve/{commit}/model.safetensors "
+            f"/weights/{name}.safetensors"
+        ) in stage
+    assert stage.count("ADD ") == 2
+    assert "torch.load" not in (BACKEND / "maia_export" / "export.py").read_text()
+
+
+def test_nothing_in_the_build_takes_an_argument_or_a_secret() -> None:
+    text = dockerfile()
+
+    assert not re.search(r"^ARG ", text, re.M)
+    assert "type=secret" not in text
+    assert "--secret" not in text
+    assert re.findall(r"--mount=type=(\w+)", text) == ["bind"]
+
+
+def test_the_export_stage_has_its_own_locked_environment_and_only_models_leave() -> (
+    None
+):
+    stage = export_stage()
+    final = final_stage()
+
+    assert "uv sync --locked" in stage
+    assert "COPY maia_export/pyproject.toml maia_export/uv.lock ./" in stage
+    assert re.findall(r"^COPY --from=maia_export (\S+) (\S+)$", final, re.M) == [
+        ("/models", "/app/models")
+    ]
+    assert "maia_export" not in final.replace("--from=maia_export", "")
+    assert "RUN /export/.venv/bin/python export.py /weights /models" in stage
+
+
+def test_the_final_image_pins_the_math_threads_and_checks_the_models() -> None:
+    final = final_stage()
+
+    assert re.search(r"^ENV .*OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1", final, re.M)
+    [check] = re.findall(
+        r"^RUN --mount=type=bind,(.*) python -m app.maia_check .*$", final, re.M
+    )
+    assert f"source={FIXTURE_PATH}" in check
+    assert final.index("python -m app.maia_check") > final.index("COPY app/")
+    assert final.index("python -m app.maia_check") > final.index("USER app")
+
+
+def test_the_export_lock_is_hashed_for_linux_and_takes_torch_from_the_cpu_index() -> (
+    None
+):
+    folder = BACKEND / "maia_export"
+    lock = (folder / "uv.lock").read_text()
+    project = (folder / "pyproject.toml").read_text()
+
+    wheels = re.findall(r"\{ url = [^}]*\}", lock)
+    assert wheels
+    assert all(re.search(r'hash = "sha256:[0-9a-f]{64}"', entry) for entry in wheels)
+    assert 'name = "pytorch-cpu"' in project
+    assert "explicit = true" in project
+    assert 'torch = { index = "pytorch-cpu" }' in project
+    assert re.search(r'name = "torch"\nversion = "2\.8\.0\+cpu"', lock)
+    assert "nvidia" not in lock
+    assert (folder / "export.py").is_file() and (folder / "make_fixture.py").is_file()
+    assert not (folder / ".venv").exists() or "maia_export/.venv" in ignored_lines()
+
+
+def test_ci_checks_the_models_and_that_the_export_tools_are_not_in_the_image() -> None:
+    ci = CI.read_text()
+
+    for needed in (
+        "/app/models/blitz.onnx",
+        "/app/models/rapid.onnx",
+        "/app/models/LICENSE-maia2",
+        "! -e /app/maia_export",
+        "-name torch -o -name maia2 -o -name onnx -o -name safetensors",
+        "--entrypoint sha256sum chess-coach-api:ci /app/models/blitz.onnx "
+        "/app/models/rapid.onnx",
+    ):
+        assert needed in ci, needed
+    assert ci.count("uv audit") == 1
