@@ -19,6 +19,7 @@ from stack_tests.sync_helpers import forget_reviews
 
 pytestmark = pytest.mark.usefixtures("clean_limits")
 
+TAG_COLUMNS = ("opening_eco", "opening_name", "book_exit_ply", "book_exit_by")
 SICILIAN = "Sicilian Defense"
 NAJDORF = "Sicilian Defense: Najdorf Variation"
 ITALIAN = "Italian Game"
@@ -344,3 +345,21 @@ def test_a_user_with_no_games_gets_empty_tables_and_a_bad_filter_is_a_422(
 
 def test_the_repertoire_needs_a_token(api: ApiProcess) -> None:
     assert call(api, "GET", "/repertoire").status_code == 401
+
+
+def test_the_export_holds_the_opening_columns_of_the_users_own_games_only(
+    api: ApiProcess, admin_engine: Engine, person_a: Person, person_b: Person
+) -> None:
+    opened(admin_engine, person_a, 1, NAJDORF, 9, "opponent")
+    opened(admin_engine, person_b, 2, ITALIAN, 4, "user")
+
+    response = call(api, "GET", "/account/export", person_a.token)
+
+    [game] = response.json()["data"]["games"]
+    assert {k: game[k] for k in TAG_COLUMNS} == {
+        "opening_eco": "B90",
+        "opening_name": NAJDORF,
+        "book_exit_ply": 9,
+        "book_exit_by": "opponent",
+    }
+    assert ITALIAN not in response.text
