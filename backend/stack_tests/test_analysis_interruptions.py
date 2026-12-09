@@ -73,6 +73,7 @@ def clean(
     install_fake(engine_dir, gate=str(gate))
     yield
     clean_up()
+    wait_until_idle(analysis_worker, redis_client)
 
 
 @pytest.fixture
