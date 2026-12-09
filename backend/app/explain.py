@@ -207,11 +207,11 @@ def _missed(m: _Move, victims: frozenset[int]) -> str | None:
     capture = None if m.best is None else _capture(m.board, m.best)
     if capture is None or capture.victim not in victims or not _wins(capture, m):
         return None
+    where = chess.square_name(capture.square)
     if _took_back(m.board, capture):
-        return None
+        return m.better(f"You could have taken back on {where}.")
     victim = chess.piece_name(capture.victim)
     if not capture.retaken:
-        where = chess.square_name(capture.square)
         return m.better(f"You missed a chance to win a free {victim} on {where}.")
     taker = chess.piece_name(capture.attacker)
     return m.better(f"You missed a chance to win a {victim} for a {taker}.")
@@ -235,8 +235,8 @@ def explain(
     are what the engine said about the position before and after the move. The first
     template whose situation is there and checks out on the board decides, and if
     none does the answer is the general message. Every move named is legal. Taking
-    back what the opponent's last move took is not described as winning a piece, which
-    needs the moves before `board` to be on it.
+    back what the opponent's last move took is said as taking back, not as winning a
+    piece, which needs the moves before `board` to be on it.
     """
     best = before.best_move(board)
     after_board = board.copy(stack=False)

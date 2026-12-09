@@ -349,10 +349,56 @@ def test_a_pawn_that_could_have_been_retaken_is_not_a_missed_win() -> None:
 TOOK_ON_D4 = "4k3/8/8/4p3/3P4/5N2/8/4K3 b - - 0 1"
 
 
-def test_taking_back_what_the_opponent_just_took_is_not_a_free_pawn() -> None:
+def test_taking_back_a_pawn_the_opponent_just_took_is_said_as_taking_back() -> None:
     text = say(TOOK_ON_D4, "e1e2", cp(0, "f3d4"), cp(-100, "e8e7"), ("e5d4",))
 
+    assert text == "You could have taken back on d4. Better was Nxd4."
+
+
+def test_taking_back_works_for_black_too() -> None:
+    fen = "4k3/8/5n2/3p4/4P3/8/8/4K3 w - - 0 1"
+
+    text = say(fen, "e8e7", cp(0, "f6d5"), cp(100, "e1e2"), ("e4d5",))
+
+    assert text == "You could have taken back on d5. Better was Nxd5."
+
+
+def test_taking_back_a_piece_for_a_piece_is_said_as_taking_back() -> None:
+    fen = "4k3/8/3p4/4n3/8/5N2/8/4K3 w - - 0 1"
+
+    text = say(fen, "e8e7", cp(0, "d6e5"), cp(100, "e1e2"), ("f3e5",))
+
+    assert text == "You could have taken back on e5. Better was dxe5."
+
+
+def test_a_taking_back_that_loses_more_than_it_wins_is_not_said() -> None:
+    fen = "3qk3/8/8/4p3/3P4/5N2/8/4K3 b - - 0 1"
+
+    text = say(fen, "e1e2", cp(0, "f3d4"), cp(-100, "e8e7"), ("e5d4",))
+
     assert text == f"{GENERAL} {REPLY} Ke7. Better was Nxd4."
+
+
+def test_a_pawn_taken_back_follows_the_same_limit_as_the_other_pawn_messages() -> None:
+    text = say(TOOK_ON_D4, "e1e2", cp(0, "f3d4"), cp(-200, "e8e7"), ("e5d4",))
+
+    assert text == f"{GENERAL} {REPLY} Ke7. Better was Nxd4."
+
+
+def test_a_capture_with_no_move_before_it_is_not_taking_back() -> None:
+    fen = "4k3/8/8/8/3p4/5N2/8/4K3 w - - 0 1"
+
+    text = say(fen, "e1e2", cp(0, "f3d4"), cp(-100, "e8e7"))
+
+    assert text == "You missed a chance to win a free pawn on d4. Better was Nxd4."
+
+
+def test_the_first_move_of_a_game_has_no_last_move_to_take_back() -> None:
+    board = chess.Board()
+
+    text = explain(board, chess.Move.from_uci("a2a3"), cp(0, "e2e4"), cp(-50, "e7e5"))
+
+    assert text == f"{GENERAL} {REPLY} e5. Better was e4."
 
 
 def test_taking_the_piece_that_took_a_cheaper_one_is_still_a_free_piece() -> None:

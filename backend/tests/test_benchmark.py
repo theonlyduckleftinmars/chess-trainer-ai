@@ -22,6 +22,7 @@ SENTENCES = (
     "This move leaves your ",
     "This move takes a ",
     "You missed a chance to win a ",
+    "You could have taken back on ",
 )
 
 
@@ -354,8 +355,7 @@ def test_a_pawn_is_named_only_where_the_engine_drop_is_under_two_pawns() -> None
             2,
             "black",
             26,
-            "This move made your position worse. Your opponent's best reply is g3. "
-            "Better was bxc5.",
+            "You could have taken back on c5. Better was bxc5.",
         ),
         (
             1,
