@@ -1,3 +1,4 @@
+import os
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -25,10 +26,14 @@ Infer = Callable[
 
 def open_model(path: Path) -> Infer:
     """The one place that touches ONNX Runtime. One thread, no spinning, because the
-    worker forks for every job and spinning threads would fight over the CPU.
+    worker forks for every job and spinning threads would fight over the CPU. ONNX
+    Runtime 1.32 sends usage events to Microsoft on Linux unless told not to before it
+    is imported.
     """
+    os.environ["ORT_DISABLE_TELEMETRY"] = "1"
     import onnxruntime as ort
 
+    ort.disable_telemetry_events()
     options = ort.SessionOptions()
     options.intra_op_num_threads = 1
     options.inter_op_num_threads = 1

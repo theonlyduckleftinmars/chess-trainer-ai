@@ -78,3 +78,26 @@ def test_only_one_module_touches_onnx_runtime() -> None:
 
     assert users == ["maia.py"]
     assert (BACKEND / "app" / "maia.py").read_text().count("onnxruntime") <= 3
+
+
+def test_opening_a_model_switches_onnx_runtimes_telemetry_off_before_importing_it() -> (
+    None
+):
+    code = """
+import json, os, sys
+from pathlib import Path
+from app import maia
+
+before = ["onnxruntime" in sys.modules, os.environ.get("ORT_DISABLE_TELEMETRY")]
+try:
+    maia.open_model(Path("/nonexistent/model.onnx"))
+except Exception:
+    pass
+after = os.environ.get("ORT_DISABLE_TELEMETRY")
+print(json.dumps([before, after, "onnxruntime" in sys.modules]))
+"""
+    before, after, imported = fresh(code)
+
+    assert before == [False, None]
+    assert after == "1"
+    assert imported is True
