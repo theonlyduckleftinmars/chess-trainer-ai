@@ -9,7 +9,7 @@ export function ReviewStatus({ game }: { game: GameDetail }) {
   const failed = game.analysis_status === "failed";
 
   if (isReviewing(game)) {
-    return <p>Reviewing... this takes a minute or two.</p>;
+    return <p>Reviewing... this usually takes under a minute.</p>;
   }
   return (
     <div className="grid content-start justify-items-start gap-3">

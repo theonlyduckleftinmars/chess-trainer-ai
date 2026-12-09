@@ -227,7 +227,7 @@ test("a game with no review, a review in progress and a failed review load under
   await expect(page.locator("svg.recharts-surface")).toHaveCount(0);
   await page.getByRole("button", { name: "Review this game" }).click();
   await expect(
-    page.getByText("Reviewing... this takes a minute or two."),
+    page.getByText("Reviewing... this usually takes under a minute."),
   ).toBeVisible();
   answer = {
     ...unreviewed,
