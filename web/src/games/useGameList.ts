@@ -31,7 +31,7 @@ export function useGameList(resets: number) {
     rows,
     pending: pages[0].isPending,
     failed: pages.find((page) => page.isError),
-    reviewing: rows.some((row) => isReviewing(row.game)),
+    reviewing: rows.filter((row) => isReviewing(row.game)).length,
     loadingMore: cursors.length > 1 && last.isPending,
     hasMore: next !== null,
     showMore: () => {

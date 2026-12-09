@@ -24,7 +24,7 @@ export function LinkedGames({ accounts }: { accounts: Account[] }) {
   const [limitDay, setLimitDay] = useState<string>();
   const syncEnded = useEnded(isRunning(latest.data));
   const list = useGameList(syncEnded);
-  const reviewsEnded = useEnded(list.reviewing);
+  const reviewsEnded = useEnded(list.reviewing > 0);
 
   useEffect(() => {
     if (syncEnded === 0) return;
@@ -56,7 +56,7 @@ export function LinkedGames({ accounts }: { accounts: Account[] }) {
         {syncAnnouncement(latest.data, syncEnded)}
       </p>
       <p role="status" className="sr-only">
-        {list.reviewing
+        {list.reviewing > 0
           ? "Reviewing your games."
           : reviewsEnded > 0
             ? "Reviews finished."

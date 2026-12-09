@@ -18,7 +18,7 @@ function Detail({
   account: Account;
   sync: Sync | null | undefined;
   begin: Begin;
-  reviewing: boolean;
+  reviewing: number;
 }) {
   const asked = begin.variables?.site === account.site;
   if (asked && begin.isPending) return <p>Waiting to start.</p>;
@@ -46,7 +46,7 @@ export function AccountLines({
   sync: Sync | null | undefined;
   busy: boolean;
   begin: Begin;
-  reviewing: boolean;
+  reviewing: number;
 }) {
   return (
     <ul className="grid gap-3">

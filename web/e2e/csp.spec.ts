@@ -410,7 +410,7 @@ test("the game list shows every review state, more games, the daily limit and a 
   await expect(page.getByText("chess.com: imported 2 min ago")).toBeVisible();
   await expect(
     page.getByText(
-      "Imported your newest 6 games. The newest 6 are being reviewed. 2 skipped:",
+      "Imported your newest 6 games. 2 games are being reviewed. 2 skipped:",
     ),
   ).toBeVisible();
   await expect(

@@ -235,22 +235,32 @@ test.each([
   expect(screen.getByText(text)).toBeDefined();
 });
 
-test("a finished sync says its newest games are being reviewed only while one is", async () => {
-  let reviewing = true;
+test("a finished sync says how many games are being reviewed, only while any are", async () => {
+  let statuses = ["running", "queued", "queued", "done"];
   gamesBackend({
     "GET /syncs/latest": () =>
       reply(aSync({ status: "done", imported_count: 34 })),
     "GET /games": () =>
-      page([aGame({ analysis_status: reviewing ? "running" : "none" })]),
+      page(statuses.map((analysis_status) => aGame({ analysis_status }))),
   });
   await openGames();
 
   expect(
     screen.getByText(
-      "Imported your newest 34 games. The newest 10 are being reviewed.",
+      "Imported your newest 34 games. 3 games are being reviewed.",
     ),
   ).toBeDefined();
-  reviewing = false;
+  statuses = ["running", "done", "done", "done"];
+  act(() => focusManager.setFocused(true));
+  await waitFor(() =>
+    expect(
+      screen.getByText(
+        "Imported your newest 34 games. 1 game is being reviewed.",
+      ),
+    ).toBeDefined(),
+  );
+  statuses = ["done", "done", "done", "done"];
+  act(() => focusManager.setFocused(false));
   act(() => focusManager.setFocused(true));
   await waitFor(() =>
     expect(screen.getByText("Imported your newest 34 games.")).toBeDefined(),

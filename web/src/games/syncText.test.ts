@@ -8,53 +8,49 @@ function sync(overrides: Record<string, unknown> = {}) {
 }
 
 test.each([
-  [{ status: "queued" }, false, "Waiting to start."],
+  [{ status: "queued" }, 0, "Waiting to start."],
   [
     { status: "running", imported_count: 34 },
-    false,
+    0,
     "Importing... 34 games so far.",
   ],
-  [
-    { status: "running", imported_count: 1 },
-    false,
-    "Importing... 1 game so far.",
-  ],
+  [{ status: "running", imported_count: 1 }, 0, "Importing... 1 game so far."],
   [
     { status: "running", imported_count: 34, skipped_count: 6 },
-    false,
+    0,
     "Importing... 34 games so far. 6 skipped: no rating or not standard chess.",
   ],
   [
     { status: "done", imported_count: 100, skipped_count: 6 },
-    true,
-    "Imported your newest 100 games. The newest 10 are being reviewed. 6 skipped: no rating or not standard chess.",
+    4,
+    "Imported your newest 100 games. 4 games are being reviewed. 6 skipped: no rating or not standard chess.",
   ],
   [
     { status: "done", imported_count: 100 },
-    false,
+    0,
     "Imported your newest 100 games.",
   ],
   [
     { status: "done", imported_count: 3 },
-    true,
-    "Imported your newest 3 games. The newest 3 are being reviewed.",
+    2,
+    "Imported your newest 3 games. 2 games are being reviewed.",
   ],
   [
     { status: "done", imported_count: 1 },
-    true,
-    "Imported your newest game. The newest game is being reviewed.",
+    1,
+    "Imported your newest game. 1 game is being reviewed.",
   ],
   [
     { status: "done", imported_count: 0 },
-    false,
+    0,
     "No new rated standard games found. Play one, then press Sync.",
   ],
   [
     { status: "done", imported_count: 0, skipped_count: 2 },
-    false,
+    0,
     "No new rated standard games found. Play one, then press Sync. 2 skipped: no rating or not standard chess.",
   ],
-])("%j reads: %s", (overrides, reviewing, text) => {
+])("%j with %j reviewing reads: %s", (overrides, reviewing, text) => {
   expect(syncText(sync(overrides), reviewing)).toBe(text);
 });
 
