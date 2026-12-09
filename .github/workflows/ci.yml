@@ -29,6 +29,11 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:coverage
       - run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://abc.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: placeholder
+          VITE_API_URL: https://api.example.com
+      - run: test -s dist/_headers
       - run: npm run test:e2e
       - run: npm audit
 
