@@ -401,6 +401,47 @@ test("a sync that finishes brings in its games and goes back to the first page",
   await waitFor(() => expect(shownIds()).toEqual(db.ids().slice(0, 4)));
 });
 
+test.each([
+  ["finds nothing new", { status: "done", imported_count: 0 }],
+  [
+    "fails before it stores a game",
+    { status: "failed", error_code: "site_unavailable", imported_count: 0 },
+  ],
+])(
+  "a sync that %s leaves the pages already shown as they are",
+  async (_, ended) => {
+    const db = gameDatabase(
+      [1, 2, 3, 4, 5].map((n) => aGame({ played_at: day(n) })),
+      2,
+    );
+    let sync = aSync({ status: "done", imported_count: 5 });
+    const server = gamesBackend({
+      "GET /syncs/latest": () => reply(sync),
+      "GET /games": db.handler,
+      "POST /syncs": () => {
+        sync = aSync({ status: "running" });
+        return reply(sync, 202);
+      },
+    });
+    await openGames();
+    click("Show more");
+    await waitFor(() => expect(shownIds()).toHaveLength(4));
+    const before = shownIds();
+
+    const asked = pagesAsked(server).length;
+    click("Sync chess.com");
+    await screen.findByText("Importing... 0 games so far.");
+    sync = aSync(ended);
+    await advance(3000);
+
+    await waitFor(() =>
+      expect(screen.queryByText("Importing... 0 games so far.")).toBeNull(),
+    );
+    expect(shownIds()).toEqual(before);
+    expect(pagesAsked(server).slice(asked)).toEqual([]);
+  },
+);
+
 test("a sync that finishes updates when the account was last imported", async () => {
   let syncedAt: string | null = null;
   let sync = runningSync({ imported_count: 3 });
@@ -434,7 +475,11 @@ test("a sync that fails also goes back to the first page, because it may have br
   await openGames();
   const brought = aGame({ played_at: day(8) });
   db.add(brought);
-  sync = aSync({ status: "failed", error_code: "site_unavailable" });
+  sync = aSync({
+    status: "failed",
+    error_code: "site_unavailable",
+    imported_count: 1,
+  });
 
   await advance(3000);
 

@@ -13,6 +13,7 @@ import { AccountLines } from "./AccountLines";
 import { GameList } from "./GameList";
 import { GoalLine } from "./GoalLine";
 import { syncAnnouncement } from "./syncText";
+import { useArrivals } from "./useArrivals";
 import { useGameList } from "./useGameList";
 
 const utcDay = () => new Date().toISOString().slice(0, 10);
@@ -23,7 +24,7 @@ export function LinkedGames({ accounts }: { accounts: Account[] }) {
   const begin = useBeginImport();
   const [limitDay, setLimitDay] = useState<string>();
   const syncEnded = useEnded(isRunning(latest.data));
-  const list = useGameList(syncEnded);
+  const list = useGameList(useArrivals(latest.data));
   const reviewsEnded = useEnded(list.reviewing > 0);
 
   useEffect(() => {
