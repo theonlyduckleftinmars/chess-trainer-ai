@@ -214,7 +214,7 @@ All four sit in one Railway project. Start commands are set per service in Railw
 | `api` | `railway up backend --path-as-root --service api` | `/bin/sh -c "exec uvicorn app.main:app_from_env --factory --host 0.0.0.0 --port $PORT --no-access-log --no-proxy-headers"` | Healthcheck path `/health`. Public domain on. |
 | `sync-worker` | `railway up backend --path-as-root --service sync-worker` | `python -m app.worker sync` | One replica only, no overlap or draining time, no public domain. |
 | `analysis-worker` | `railway up backend --path-as-root --service analysis-worker` | `python -m app.worker analysis` | One replica, no public domain. |
-| `redis` | Docker image `valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a` | `/bin/sh -c "exec docker-entrypoint.sh valkey-server --requirepass $REDIS_PASSWORD --appendonly yes"` | A small volume at `/data`. No public domain and no TCP proxy. |
+| `redis` | Docker image `valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a` | `/bin/sh -c "exec docker-entrypoint.sh valkey-server --requirepass $REDIS_PASSWORD --save 60 1"` | A small volume at `/data`. No public domain and no TCP proxy. |
 
 The three Python services use Linux's default forking worker, as CI does, and never the spawning one. The `docker-entrypoint.sh` in the Valkey command makes Valkey fix the volume's owner and run as its own user.
 
