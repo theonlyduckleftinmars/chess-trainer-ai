@@ -1,6 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { GoTrueClient } from "@supabase/auth-js";
 import {
   act,
   fireEvent,
@@ -16,6 +15,7 @@ import { createAppRouter } from "@/router";
 import { aGoal, aSync, failure, fakeServer, reply } from "@/test/fakeServer";
 import { click, type } from "@/test/helpers";
 import { otherTab } from "@/test/otherTab";
+import { secondTab } from "@/test/secondTab";
 
 vi.unmock("@/auth/client");
 
@@ -91,17 +91,6 @@ async function openAs(path: string) {
   );
   await screen.findByRole("heading", { level: 1 });
   return router;
-}
-
-async function secondTab() {
-  const tab = new GoTrueClient({
-    url: "http://localhost:54321/auth/v1",
-    headers: { apikey: "test-publishable-key" },
-    detectSessionInUrl: false,
-    flowType: "pkce",
-  });
-  await tab.getSession();
-  return tab;
 }
 
 async function aDifferentAccountSignsInInTheSecondTab() {
@@ -483,4 +472,172 @@ test("the password link goes to the account that is signed in now, not the one t
   expect(sent.map((call) => call.body)).toMatchObject([
     { email: "b@example.com" },
   ]);
+});
+
+function gate() {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  return { opened, open };
+}
+
+function settle() {
+  return new Promise((resolve) => setTimeout(resolve, 200));
+}
+
+const aliceLinked = {
+  site: "lichess",
+  username: "alice",
+};
+
+function bAlreadyLinkedLichess(extra: Handlers = {}) {
+  return backend({
+    "GET /chess-accounts": (call) =>
+      reply(
+        bearer(call.headers) === "Bearer access-b"
+          ? [{ site: "lichess", username: "bee" }]
+          : [],
+      ),
+    "GET /goals": () => reply([]),
+    ...extra,
+  });
+}
+
+async function linkAs(server: ReturnType<typeof backend>) {
+  await openAs("/welcome");
+  await screen.findByRole("heading", { name: "Step 1 of 2: Link your games" });
+  fireEvent.click(screen.getByLabelText("Lichess"));
+  type("Username", "alice");
+  click("Link and import");
+  await waitFor(() =>
+    expect(server.count("PUT /chess-accounts/lichess")).toBe(1),
+  );
+}
+
+test("a link started for one account starts no import for another who signs in while it runs", async () => {
+  const answer = gate();
+  const server = bAlreadyLinkedLichess({
+    "PUT /chess-accounts/lichess": async () => {
+      await answer.opened;
+      return reply(aliceLinked);
+    },
+    "POST /syncs": () => reply(aSync({ site: "lichess" }), 202),
+  });
+  await linkAs(server);
+
+  await aDifferentAccountSignsInInTheSecondTab();
+  await screen.findByText("The import hasn't started.");
+  answer.open();
+  await settle();
+
+  expect(puts(server)).toEqual(["PUT /chess-accounts/lichess"]);
+  expect(screen.getByText("The import hasn't started.")).toBeDefined();
+});
+
+test("an import that one account's link started is not written into the page of another who took over before it was answered", async () => {
+  const answer = gate();
+  const server = bAlreadyLinkedLichess({
+    "PUT /chess-accounts/lichess": () => reply(aliceLinked),
+    "POST /syncs": async () => {
+      await answer.opened;
+      return reply(
+        aSync({ site: "lichess", status: "running", imported_count: 77 }),
+        202,
+      );
+    },
+  });
+  await linkAs(server);
+  await waitFor(() => expect(server.count("POST /syncs")).toBe(1));
+
+  await aDifferentAccountSignsInInTheSecondTab();
+  await screen.findByText("The import hasn't started.");
+  const before = server.count("GET /chess-accounts");
+  answer.open();
+  await settle();
+
+  expect(screen.getByText("The import hasn't started.")).toBeDefined();
+  expect(screen.queryByText(/77 games/)).toBeNull();
+  expect(server.count("GET /chess-accounts")).toBe(before);
+});
+
+test("an account deleted for one user does not sign out another who took over before the answer", async () => {
+  const answer = gate();
+  const server = backend({
+    "DELETE /account": async () => {
+      await answer.opened;
+      return reply(null);
+    },
+  });
+  await openAs("/settings");
+  await screen.findByText("chess.com Rapid: 850 to 1000");
+  click("Delete my account");
+  type("Type DELETE to confirm", "DELETE");
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", {
+      name: "Delete my account",
+    }),
+  );
+  await waitFor(() => expect(server.count("DELETE /account")).toBe(1));
+
+  await aDifferentAccountSignsInInTheSecondTab();
+  await screen.findByText("chess.com Rapid: 1500 to 2000");
+  answer.open();
+  await settle();
+
+  expect(currentUserId()).toBe("user-b");
+  expect(localStorage.getItem(mainKey)).toContain("user-b");
+  expect(server.count("POST /auth/v1/logout")).toBe(0);
+  expect(screen.getByText("chess.com Rapid: 1500 to 2000")).toBeDefined();
+  expect(window.location.pathname).toBe("/settings");
+  expect(screen.queryByText("Your account and data were deleted.")).toBeNull();
+});
+
+test("a download started for one user saves no file once another took over before the data arrived", async () => {
+  const answer = gate();
+  const server = backend({
+    "GET /account/export": async () => {
+      await answer.opened;
+      return reply({ goals: [{ goal_rating: 1000 }] });
+    },
+  });
+  const createObjectURL = vi.fn(() => "blob:export");
+  URL.createObjectURL = createObjectURL;
+  await openAs("/settings");
+  await screen.findByText("chess.com Rapid: 850 to 1000");
+  click("Download my data");
+  await waitFor(() => expect(server.count("GET /account/export")).toBe(1));
+
+  await aDifferentAccountSignsInInTheSecondTab();
+  await screen.findByText("chess.com Rapid: 1500 to 2000");
+  answer.open();
+  await settle();
+
+  expect(createObjectURL).not.toHaveBeenCalled();
+  expect(screen.queryByText(/Download started/)).toBeNull();
+});
+
+test("a goal saved for one user is not followed by a refresh for another who took over before the answer", async () => {
+  const answer = gate();
+  const server = backend({
+    "PUT /goals/chesscom/rapid": async () => {
+      await answer.opened;
+      return reply(goalOfA);
+    },
+  });
+  await openAs("/settings");
+  await screen.findByText("chess.com Rapid: 850 to 1000");
+  type("Rating now", "850");
+  type("Goal rating", "1000");
+  click("Save goal");
+  await waitFor(() =>
+    expect(server.count("PUT /goals/chesscom/rapid")).toBe(1),
+  );
+
+  await aDifferentAccountSignsInInTheSecondTab();
+  await screen.findByText("chess.com Rapid: 1500 to 2000");
+  const before = server.count("GET /goals");
+  answer.open();
+  await settle();
+
+  expect(server.count("GET /goals")).toBe(before);
+  expect(screen.queryByText(/Saved the/)).toBeNull();
 });

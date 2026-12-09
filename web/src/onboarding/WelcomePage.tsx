@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
@@ -6,17 +6,19 @@ import { GoalForm } from "@/components/GoalForm";
 import { LinkForm } from "@/components/LinkForm";
 import { PageHeading } from "@/components/PageHeading";
 import { Button } from "@/components/ui/button";
-import { ApiError } from "@/lib/api";
+import { ApiError, assertShown } from "@/lib/api";
 import {
   accountsQuery,
   goalsQuery,
   isRunning,
+  latestSync,
   latestSyncQuery,
   saveGoal,
   startSync,
   linkAccount,
   unlinkAccount,
 } from "@/lib/endpoints";
+import { useUserMutation } from "@/lib/userMutation";
 import type { Site } from "@/lib/vocab";
 import { ImportLine } from "./ImportLine";
 
@@ -46,21 +48,20 @@ export function WelcomePage() {
   const accounts = useQuery(accountsQuery);
   const [skipped, setSkipped] = useState(false);
 
-  const begin = useMutation({
-    mutationFn: async ({
-      site,
-      username,
-    }: {
-      site: Site;
-      username?: string;
-    }) => {
-      if (username !== undefined) await linkAccount(site, username);
-      return startSync(site).catch(async (error: unknown) => {
+  const begin = useUserMutation({
+    mutationFn: async (
+      { site, username }: { site: Site; username?: string },
+      owner,
+    ) => {
+      if (username !== undefined) await linkAccount(site, username, owner);
+      return startSync(site, owner).catch(async (error: unknown) => {
         if (!(error instanceof ApiError) || error.code !== ALREADY_RUNNING) {
           throw error;
         }
+        assertShown(owner);
         const running = await queryClient.fetchQuery({
           ...latestSyncQuery,
+          queryFn: () => latestSync(owner),
           staleTime: 0,
         });
         if (running?.site === site && isRunning(running)) return running;
@@ -73,13 +74,13 @@ export function WelcomePage() {
       queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey }),
   });
 
-  const unlink = useMutation({
+  const unlink = useUserMutation({
     mutationFn: unlinkAccount,
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey }),
   });
 
-  const save = useMutation({
+  const save = useUserMutation({
     mutationFn: saveGoal,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: goalsQuery.queryKey });

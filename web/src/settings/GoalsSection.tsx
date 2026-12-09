@@ -1,9 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { GoalForm } from "@/components/GoalForm";
 import { Button } from "@/components/ui/button";
 import { goalsQuery, removeGoal, saveGoal, type Goal } from "@/lib/endpoints";
+import { useUserMutation } from "@/lib/userMutation";
 import { siteNames, timeClassNames } from "@/lib/vocab";
 
 const blank = { site: "chesscom", time_class: "rapid" } as const;
@@ -21,7 +22,7 @@ export function GoalsSection() {
 
   const [formKey, setFormKey] = useState(0);
 
-  const save = useMutation({
+  const save = useUserMutation({
     mutationFn: saveGoal,
     onSuccess: () => {
       setEditing(undefined);
@@ -29,8 +30,9 @@ export function GoalsSection() {
     },
     onSettled: refresh,
   });
-  const remove = useMutation({
-    mutationFn: (goal: Goal) => removeGoal(goal.site, goal.time_class),
+  const remove = useUserMutation({
+    mutationFn: (goal: Goal, owner) =>
+      removeGoal(goal.site, goal.time_class, owner),
     onSettled: refresh,
   });
 

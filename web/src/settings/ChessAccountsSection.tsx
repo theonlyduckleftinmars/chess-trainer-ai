@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -11,6 +11,7 @@ import {
   unlinkAccount,
   type Account,
 } from "@/lib/endpoints";
+import { useUserMutation } from "@/lib/userMutation";
 import { textLink } from "@/lib/utils";
 import { siteNames, sites, type Site } from "@/lib/vocab";
 
@@ -21,12 +22,12 @@ export function ChessAccountsSection() {
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey });
 
-  const link = useMutation({
-    mutationFn: ({ site, username }: { site: Site; username: string }) =>
-      linkAccount(site, username),
+  const link = useUserMutation({
+    mutationFn: ({ site, username }: { site: Site; username: string }, owner) =>
+      linkAccount(site, username, owner),
     onSettled: refresh,
   });
-  const unlink = useMutation({
+  const unlink = useUserMutation({
     mutationFn: unlinkAccount,
     onSettled: async () => {
       setUnlinking(null);
@@ -76,7 +77,7 @@ export function ChessAccountsSection() {
                     fixedSite={site}
                     submitLabel="Link"
                     pendingLabel="Linking..."
-                    pending={link.isPending && link.variables.site === site}
+                    pending={link.isPending}
                     error={link.variables?.site === site ? link.error : null}
                     onLink={(values) => link.mutate(values)}
                   />

@@ -511,3 +511,20 @@ test("a stored session that cannot be renewed while the network is down does not
     vi.useRealTimers();
   }
 });
+
+test("a request made for the user who started an action sends nothing once someone else is shown", async () => {
+  const server = fakeServer({
+    "GET /goals": () => reply([]),
+    [token]: () => authReply(authSession("user-2", "access-b")),
+  });
+  await startSignedIn("user-1", "access-a");
+  await signInAs("user-2", "access-b");
+
+  await expect(
+    request("GET", "/goals", goals, undefined, "user-1"),
+  ).rejects.toMatchObject({ code: "unauthorized" });
+
+  expect(server.count("GET /goals")).toBe(0);
+  await request("GET", "/goals", goals, undefined, "user-2");
+  expect(bearer(server.calls.at(-1)!.headers)).toBe("Bearer access-b");
+});

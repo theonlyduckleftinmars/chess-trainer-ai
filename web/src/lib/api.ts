@@ -99,20 +99,25 @@ async function sessionOf(asking: string) {
   throw new ApiError(UNAUTHORIZED);
 }
 
+export function assertShown(userId: string) {
+  adoptStoredUser();
+  if (currentUserId() !== userId) throw new ApiError(UNAUTHORIZED);
+}
+
 export async function request<T>(
   method: Method,
   path: string,
   schema: z.ZodType<T>,
   body?: unknown,
+  asking = currentUserId(),
 ) {
-  const asking = currentUserId();
   if (!asking) throw new ApiError(UNAUTHORIZED);
   const session = await sessionOf(asking);
 
   let response = await send(method, path, body, session.access_token);
   if (response.status === 401) {
     const renewed = await renew(session);
-    if (renewed) {
+    if (renewed && currentUserId() === asking) {
       response = await send(method, path, body, renewed.access_token);
       if (response.status === 401) endSessionOf(session.user.id);
     }

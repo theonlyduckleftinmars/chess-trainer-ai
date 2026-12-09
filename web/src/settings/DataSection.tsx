@@ -1,4 +1,3 @@
-import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { signOutHere } from "@/auth/session";
@@ -6,7 +5,9 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FailureNotice } from "@/components/FailureNotice";
 import { TextField } from "@/auth/TextField";
 import { Button } from "@/components/ui/button";
+import { assertShown } from "@/lib/api";
 import { deleteAccount, exportData } from "@/lib/endpoints";
+import { useUserMutation } from "@/lib/userMutation";
 import { exportFileName, saveJson } from "./download";
 
 const CONFIRMATION = "DELETE";
@@ -40,16 +41,19 @@ export function DataSection() {
   const [deleting, setDeleting] = useState(false);
   const [typed, setTyped] = useState("");
 
-  const download = useMutation({
-    mutationFn: async () => {
+  const download = useUserMutation({
+    mutationFn: async (_: void, owner) => {
       const name = exportFileName();
-      saveJson(await exportData(), name);
+      const data = await exportData(owner);
+      assertShown(owner);
+      saveJson(data, name);
       return name;
     },
   });
-  const remove = useMutation({
-    mutationFn: async () => {
-      await deleteAccount();
+  const remove = useUserMutation({
+    mutationFn: async (_: void, owner) => {
+      await deleteAccount(owner);
+      assertShown(owner);
       await signOutHere();
       await navigate({ to: "/", state: { accountDeleted: true } });
     },

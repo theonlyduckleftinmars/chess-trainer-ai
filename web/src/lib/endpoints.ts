@@ -48,30 +48,38 @@ export function isRunning(sync: Sync | null | undefined) {
   return sync?.status === "queued" || sync?.status === "running";
 }
 
+export const latestSync = (owner?: string) =>
+  request("GET", "/syncs/latest", syncSchema.nullable(), undefined, owner);
+
 export const latestSyncQuery = queryOptions({
   queryKey: ["syncs", "latest"],
-  queryFn: () => request("GET", "/syncs/latest", syncSchema.nullable()),
+  queryFn: () => latestSync(),
   ...polling(isRunning),
 });
 
-export const linkAccount = (site: Site, username: string) =>
-  request("PUT", `/chess-accounts/${site}`, accountSchema, { username });
+export const linkAccount = (site: Site, username: string, owner: string) =>
+  request("PUT", `/chess-accounts/${site}`, accountSchema, { username }, owner);
 
-export const unlinkAccount = (site: Site) =>
-  request("DELETE", `/chess-accounts/${site}`, z.null());
+export const unlinkAccount = (site: Site, owner: string) =>
+  request("DELETE", `/chess-accounts/${site}`, z.null(), undefined, owner);
 
-export const saveGoal = (goal: Goal) =>
-  request("PUT", `/goals/${goal.site}/${goal.time_class}`, goalSchema, {
-    current_rating: goal.current_rating,
-    goal_rating: goal.goal_rating,
-  });
+export const saveGoal = (goal: Goal, owner: string) =>
+  request(
+    "PUT",
+    `/goals/${goal.site}/${goal.time_class}`,
+    goalSchema,
+    { current_rating: goal.current_rating, goal_rating: goal.goal_rating },
+    owner,
+  );
 
-export const removeGoal = (site: Site, timeClass: TimeClass) =>
-  request("DELETE", `/goals/${site}/${timeClass}`, z.null());
+export const removeGoal = (site: Site, timeClass: TimeClass, owner: string) =>
+  request("DELETE", `/goals/${site}/${timeClass}`, z.null(), undefined, owner);
 
-export const startSync = (site: Site) =>
-  request("POST", "/syncs", syncSchema, { site });
+export const startSync = (site: Site, owner: string) =>
+  request("POST", "/syncs", syncSchema, { site }, owner);
 
-export const exportData = () => request("GET", "/account/export", exportSchema);
+export const exportData = (owner: string) =>
+  request("GET", "/account/export", exportSchema, undefined, owner);
 
-export const deleteAccount = () => request("DELETE", "/account", z.null());
+export const deleteAccount = (owner: string) =>
+  request("DELETE", "/account", z.null(), undefined, owner);
