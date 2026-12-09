@@ -8,7 +8,7 @@ import type { ApiError } from "@/lib/api";
 import { isReviewing, type GameDetail } from "@/lib/endpoints";
 import { useEnded } from "@/lib/useEnded";
 import { textLink } from "@/lib/utils";
-import { siteNames, timeClassNames } from "@/lib/vocab";
+import { siteNames, timeClassLabel } from "@/lib/vocab";
 import { Board } from "./Board";
 import { Controls } from "./Controls";
 import { originalGameUrl } from "./gameLink";
@@ -32,7 +32,8 @@ function JudgedLine({ game }: { game: GameDetail }) {
     return <p>Judged against your goal of {game.goal.goal_rating}</p>;
   return (
     <p>
-      No goal set for {siteNames[game.site]} {timeClassNames[game.time_class]}.{" "}
+      No goal set for {siteNames[game.site]}{" "}
+      {timeClassLabel(game.site, game.time_class)}.{" "}
       <Link to="/settings" className={textLink}>
         Set a goal
       </Link>

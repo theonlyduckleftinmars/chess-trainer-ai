@@ -18,7 +18,7 @@ export const siteNames: Record<Site, string> = {
   lichess: "Lichess",
 };
 
-export const timeClassNames: Record<TimeClass, string> = {
+const timeClassNames: Record<TimeClass, string> = {
   bullet: "Bullet",
   blitz: "Blitz",
   rapid: "Rapid",
