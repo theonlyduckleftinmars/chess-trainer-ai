@@ -450,6 +450,40 @@ test("a limit reached on the list is already shown on the game page, with its bu
   );
 });
 
+test("a review started on the game page shows on the list at once, before the list is read again", async () => {
+  const game = aGameWithoutReview();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let reads = 0;
+  fakeServer({
+    "GET /chess-accounts": () => reply([chesscomAccount]),
+    "GET /goals": () => reply([aGoal()]),
+    "GET /syncs/latest": () => reply(null),
+    "GET /games": async () => {
+      reads += 1;
+      if (reads > 1) await held;
+      return page([game]);
+    },
+    [`GET /games/${REVIEWED_ID}`]: () => reply(game),
+    [`POST /games/${REVIEWED_ID}/analysis`]: () =>
+      reply({ id: REVIEWED_ID, analysis_status: "queued" }, 202),
+  });
+  await renderAt("/games", session);
+  fireEvent.click(await screen.findByRole("link", { name: REVIEWED_TITLE }));
+  await screen.findByRole("button", { name: "Review this game" });
+  click("Review this game");
+  await screen.findByText("Waiting for review");
+
+  fireEvent.click(
+    within(screen.getByRole("main")).getAllByRole("link", { name: "Games" })[0],
+  );
+
+  await screen.findByRole("link", { name: REVIEWED_TITLE });
+  expect(screen.getByText("Waiting for review")).toBeDefined();
+  expect(screen.queryByText("Not reviewed")).toBeNull();
+  release();
+});
+
 test("a game that is not there says so with a link to the list", async () => {
   const server = reviewBackend(undefined, {
     [`GET /games/${REVIEWED_ID}`]: () => failure(404, "not_found"),

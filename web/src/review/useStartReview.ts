@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { REVIEW_LIMIT_REACHED } from "@/games/useReview";
+import { markQueuedInList, REVIEW_LIMIT_REACHED } from "@/games/useReview";
 import { ApiError, assertShown } from "@/lib/api";
 import { gameQuery, startReview } from "@/lib/endpoints";
 import { useUserMutation } from "@/lib/userMutation";
@@ -25,6 +25,7 @@ export function useStartReview(gameId: string, onLimitReached: () => void) {
         queryKey,
         (game) => game && { ...game, ...QUEUED },
       );
+      await markQueuedInList(queryClient, gameId);
     },
   });
 }
