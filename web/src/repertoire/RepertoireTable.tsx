@@ -40,7 +40,7 @@ export function RepertoireTable({
 
   if (rows.length === 0) return <p>No games as {colorNames[color]}.</p>;
   return (
-    <section className="grid gap-2">
+    <section className="grid min-w-0 gap-2">
       <h2 id={headingId} className="font-semibold">
         As {colorNames[color]}
       </h2>
