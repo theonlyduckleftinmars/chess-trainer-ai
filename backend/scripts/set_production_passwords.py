@@ -21,6 +21,8 @@ REDIS_SERVICE = "redis"
 DATABASE_URL = "DATABASE_URL"
 REDIS_PASSWORD = "REDIS_PASSWORD"  # noqa: S105 - the variable's name, not a password
 PASSWORD_BYTES = 32
+RAILWAY_VERSION = "5.75.0"
+RAILWAY = f"@railway/cli@{RAILWAY_VERSION}"
 RAILWAY_TIMEOUT_SECONDS = 60
 PROJECT_REF = re.compile(r"[a-z]{20}")
 HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?")
@@ -38,14 +40,14 @@ def ask_password() -> str:
     return getpass.getpass("Database password of the postgres role (hidden): ")
 
 
-def railway_path() -> str:
-    railway = shutil.which("railway")
-    if railway is None:
+def railway_command() -> list[str]:
+    npx = shutil.which("npx")
+    if npx is None:
         raise SetupError(
-            "`railway` was not found on PATH. Install the Railway CLI, then run "
-            "`railway login` and `railway link`."
+            "`npx` was not found on PATH. Install Node.js: the script runs the "
+            f"Railway CLI as `npx {RAILWAY}`."
         )
-    return railway
+    return [npx, "--yes", RAILWAY]
 
 
 def check_ca_file(path: Path) -> None:
@@ -57,11 +59,11 @@ def check_ca_file(path: Path) -> None:
         raise SetupError(f"{path} is not a PEM certificate.") from None
 
 
-def railway_set(railway: str, name: str, value: str, service: str) -> None:
+def railway_set(railway: list[str], name: str, value: str, service: str) -> None:
     try:
         result = subprocess.run(  # noqa: S603 - fixed arguments, the secret goes on stdin
             [
-                railway,
+                *railway,
                 "variable",
                 "set",
                 name,
@@ -80,7 +82,7 @@ def railway_set(railway: str, name: str, value: str, service: str) -> None:
     if result.returncode != 0:
         raise SetupError(
             f"Railway refused {name} for {service} (exit code {result.returncode}). "
-            "Check `railway whoami` and `railway status`."
+            f"Check `npx {RAILWAY} whoami` and `npx {RAILWAY} status`."
         )
 
 
@@ -142,36 +144,66 @@ def parser() -> argparse.ArgumentParser:
     return arguments
 
 
+def what_is_held(set_on: list[str], unsure: str | None, database_changed: bool) -> str:
+    lines = [f"Railway now holds new values for: {', '.join(set_on) or 'nothing'}."]
+    if unsure is not None:
+        lines.append(f"The call that failed may have set {unsure} too.")
+    lines.append(
+        f"The database has the new {ROLE} password."
+        if database_changed
+        else f"The database still has the old {ROLE} password."
+    )
+    lines.append(
+        "Run the script again to make them agree, and do not redeploy until it "
+        "finishes."
+    )
+    return " ".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
+    set_on: list[str] = []
+    unsure: str | None = None
+    database_changed = False
     try:
         check_ca_file(args.ca_file)
-        railway = railway_path()
+        railway = railway_command()
         postgres_password = ask_password()
         if not postgres_password:
             raise SetupError("The postgres password is empty.")
+        admin = pooler_url(
+            f"postgres.{args.project_ref}", postgres_password, args.host, args.port
+        )
+        set_password(
+            admin, secrets.token_urlsafe(PASSWORD_BYTES), args.ca_file, dry_run=True
+        )
         app_password = secrets.token_urlsafe(PASSWORD_BYTES)
-        redis_password = secrets.token_hex(PASSWORD_BYTES)
         app_url = pooler_url(
             f"{ROLE}.{args.project_ref}", app_password, args.host, args.port
         )
         database_url = app_url.render_as_string(hide_password=False)
-        for service in APP_SERVICES:
-            railway_set(railway, DATABASE_URL, database_url, service)
-            print(f"Set {DATABASE_URL} on {service}")
-        railway_set(railway, REDIS_PASSWORD, redis_password, REDIS_SERVICE)
-        print(f"Set {REDIS_PASSWORD} on {REDIS_SERVICE}")
-        admin = pooler_url(
-            f"postgres.{args.project_ref}", postgres_password, args.host, args.port
-        )
+        uploads = [
+            *((DATABASE_URL, database_url, service) for service in APP_SERVICES),
+            (REDIS_PASSWORD, secrets.token_hex(PASSWORD_BYTES), REDIS_SERVICE),
+        ]
+        for name, value, service in uploads:
+            unsure = f"{name} on {service}"
+            railway_set(railway, name, value, service)
+            set_on.append(unsure)
+            unsure = None
+            print(f"Set {name} on {service}")
         set_password(admin, app_password, args.ca_file)
+        database_changed = True
         check_login(app_url, args.ca_file)
     except (SetupError, DatabaseConfigError, ssl.SSLError) as error:
         print(f"error: {error}", file=sys.stderr)
+        if set_on or unsure is not None:
+            print(what_is_held(set_on, unsure, database_changed), file=sys.stderr)
         return 1
     print(f"Set a new {ROLE} password in the database and checked the login.")
     print(
-        "Redeploy the api, sync-worker and analysis-worker so they use the new values."
+        f"Redeploy {REDIS_SERVICE} first, then {', '.join(APP_SERVICES[:-1])} and "
+        f"{APP_SERVICES[-1]}, so they use the new values."
     )
     return 0
 

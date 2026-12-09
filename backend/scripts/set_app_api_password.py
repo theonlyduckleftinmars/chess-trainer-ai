@@ -65,7 +65,9 @@ def read_admin_url() -> str:
     return url
 
 
-def set_password(admin: URL, password: str, ca_file: Path | None = None) -> None:
+def set_password(
+    admin: URL, password: str, ca_file: Path | None = None, dry_run: bool = False
+) -> None:
     engine = create_engine(
         admin, connect_args=connect_args(admin, ca_file), hide_parameters=True
     )
@@ -77,7 +79,7 @@ def set_password(admin: URL, password: str, ca_file: Path | None = None) -> None
             if role is None:
                 raise SetupError(
                     f"The {ROLE} role does not exist. Apply the migrations first: "
-                    "npx supabase@3.5.0 db reset"
+                    "npx supabase@3.5.0 db reset (local) or db push --remote (hosted)"
                 )
             connection.execute(
                 text("select set_config('app.new_password', :password, true)"),
@@ -90,6 +92,8 @@ def set_password(admin: URL, password: str, ca_file: Path | None = None) -> None
                     f"'{ROLE}', current_setting('app.new_password')); end $$"
                 )
             )
+            if dry_run:
+                connection.rollback()
     except SQLAlchemyError as error:
         raise SetupError(
             f"The database refused the change ({type(error).__name__})."

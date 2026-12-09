@@ -72,3 +72,12 @@ def test_the_script_works_again_after_the_role_has_lost_its_password(
     assert main(["--env-file", str(env_file), "--admin-url", stack.db_url]) == 0
 
     assert user_role_of(env_url(env_file)) == "authenticated"
+
+
+@pytest.mark.usefixtures("original_password_restored")
+def test_a_dry_run_tries_the_change_and_leaves_the_password_alone(
+    stack: Stack, database_url: str
+) -> None:
+    set_password(local_admin_url(stack.db_url), uuid4().hex, dry_run=True)
+
+    assert user_role_of(database_url) == "authenticated"

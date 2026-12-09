@@ -33,14 +33,20 @@ class Fake:
         self.railway: list[tuple[list[str], dict[str, Any]]] = []
         self.railway_code = 0
         self.railway_fails_after: int | None = None
+        self.dry_runs: list[tuple[URL, str, Path | None]] = []
         self.admin: list[tuple[URL, str, Path | None]] = []
         self.logins: list[tuple[URL, Path | None]] = []
         self.login_error: SetupError | None = None
+        self.dry_run_error: Exception | None = None
         self.database_error: Exception | None = None
+        self.events: list[str] = []
         self.asked = 0
 
     def run(self, command: list[str], **kwargs: Any) -> Any:
         self.railway.append((command, kwargs))
+        self.events.append(
+            f"railway {command[5]} {command[command.index('--service') + 1]}"
+        )
         failed = (
             self.railway_fails_after is not None
             and len(self.railway) > self.railway_fails_after
@@ -49,12 +55,22 @@ class Fake:
             command, self.railway_code if not failed else 1, b"", b""
         )
 
-    def set_password(self, admin: URL, password: str, ca_file: Path | None) -> None:
+    def set_password(
+        self, admin: URL, password: str, ca_file: Path | None, dry_run: bool = False
+    ) -> None:
+        if dry_run:
+            self.events.append("dry run")
+            if self.dry_run_error is not None:
+                raise self.dry_run_error
+            self.dry_runs.append((admin, password, ca_file))
+            return
+        self.events.append("change password")
         if self.database_error is not None:
             raise self.database_error
         self.admin.append((admin, password, ca_file))
 
     def check_login(self, url: URL, ca_file: Path | None) -> None:
+        self.events.append("check login")
         if self.login_error is not None:
             raise self.login_error
         self.logins.append((url, ca_file))
@@ -106,7 +122,7 @@ def run(fake: Fake, ca_file: Path, *extra: str) -> int:
 
 def secrets_sent(fake: Fake) -> dict[tuple[str, str], str]:
     return {
-        (command[3], command[command.index("--service") + 1]): kwargs["input"].decode()
+        (command[5], command[command.index("--service") + 1]): kwargs["input"].decode()
         for command, kwargs in fake.railway
     }
 
@@ -119,13 +135,13 @@ def test_each_secret_goes_to_railway_on_stdin_never_on_the_command_line(
     sent = secrets_sent(fake)
     assert len(fake.railway) == 4
     for command, kwargs in fake.railway:
-        assert command[:3] == ["/bin/railway", "variable", "set"]
-        assert command[4:6] == ["--stdin", "--skip-deploys"]
+        assert command[:5] == ["/bin/npx", "--yes", script.RAILWAY, "variable", "set"]
+        assert command[6:8] == ["--stdin", "--skip-deploys"]
         assert not kwargs.get("shell")
         assert kwargs["capture_output"] is True
         assert kwargs["input"].decode() in sent.values()
         assert all(value not in " ".join(command) for value in sent.values())
-        assert len(command) == 8
+        assert len(command) == 10
 
 
 def test_the_database_url_reaches_the_app_services_and_the_password_reaches_redis(
@@ -166,6 +182,12 @@ def test_the_postgres_login_uses_the_pooler_user_the_given_password_and_the_ca_f
 ) -> None:
     assert run(fake, ca_file, "--port", "6543") == 0
 
+    [(tried, _, tried_ca)] = fake.dry_runs
+    assert (tried.username, tried.password, tried_ca) == (
+        f"postgres.{REF}",
+        ADMIN_CANARY,
+        ca_file,
+    )
     [(admin, _, used_ca)] = fake.admin
     assert (admin.username, admin.password, admin.host, admin.port) == (
         f"postgres.{REF}",
@@ -225,15 +247,15 @@ def test_a_railway_refusal_names_the_variable_and_service_and_prints_none_of_its
     assert fake.admin == []
 
 
-def test_a_missing_railway_cli_is_reported_before_anything_is_asked_or_changed(
+def test_a_missing_npx_is_reported_before_anything_is_asked_or_changed(
     fake: Fake, ca_file: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
 ) -> None:
     monkeypatch.setattr(shutil, "which", lambda name: None)
 
     assert run(fake, ca_file) == 1
 
-    assert "railway" in capsys.readouterr().err.lower()
-    assert fake.asked == 0 and fake.railway == [] and fake.admin == []
+    assert "npx" in capsys.readouterr().err
+    assert fake.asked == 0 and fake.railway == [] and fake.dry_runs == []
 
 
 def test_a_missing_ca_file_is_reported_before_the_password_is_asked(
@@ -434,3 +456,118 @@ def test_the_login_check_passes_for_a_plain_login(
     script.check_login(make_url(f"postgresql+pg8000://u:pw@{HOST}/postgres"), ca_file)
 
     assert engine.disposed
+
+
+def test_the_database_is_tried_before_railway_is_touched_and_changed_after_it(
+    fake: Fake, ca_file: Path
+) -> None:
+    assert run(fake, ca_file) == 0
+
+    kinds = [event.split()[0] for event in fake.events]
+    assert kinds == [
+        "dry",
+        "railway",
+        "railway",
+        "railway",
+        "railway",
+        "change",
+        "check",
+    ]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [SetupError("The app_api role does not exist."), SetupError("refused")],
+)
+def test_a_missing_app_api_role_or_a_refused_change_stops_before_the_first_railway_call(
+    fake: Fake, ca_file: Path, capsys: Any, error: SetupError
+) -> None:
+    fake.dry_run_error = error
+
+    assert run(fake, ca_file) == 1
+
+    assert fake.railway == [] and fake.admin == []
+    shown = capsys.readouterr()
+    assert shown.err.startswith("error: ")
+    assert "Railway now holds" not in shown.err
+    assert ADMIN_CANARY not in shown.out + shown.err
+
+
+def test_the_dry_run_never_uses_a_password_that_is_later_set(
+    fake: Fake, ca_file: Path
+) -> None:
+    assert run(fake, ca_file) == 0
+
+    [(_, tried, _)] = fake.dry_runs
+    [(_, real, _)] = fake.admin
+    assert tried != real and tried not in secrets_sent(fake).values()
+
+
+def test_a_railway_failure_says_what_railway_holds_and_to_run_again(
+    fake: Fake, ca_file: Path, capsys: Any
+) -> None:
+    fake.railway_fails_after = 1
+
+    assert run(fake, ca_file) == 1
+
+    error = capsys.readouterr().err
+    assert "DATABASE_URL on api" in error
+    assert "DATABASE_URL on sync-worker" in error and "may" in error
+    assert "DATABASE_URL on analysis-worker" not in error
+    assert "database still has the old app_api password" in error
+    assert "run the script again" in error.lower()
+    for secret in (*secrets_sent(fake).values(), ADMIN_CANARY, HOST, REF):
+        assert secret not in error
+
+
+def test_a_failed_password_change_says_railway_holds_all_four_and_to_run_again(
+    fake: Fake, ca_file: Path, capsys: Any
+) -> None:
+    fake.database_error = SetupError("The database refused the change (X).")
+
+    assert run(fake, ca_file) == 1
+
+    error = capsys.readouterr().err
+    for held in (
+        "DATABASE_URL on api",
+        "DATABASE_URL on sync-worker",
+        "DATABASE_URL on analysis-worker",
+        "REDIS_PASSWORD on redis",
+    ):
+        assert held in error
+    assert "database still has the old app_api password" in error
+    assert "run the script again" in error.lower()
+    assert "do not redeploy" in error.lower()
+
+
+def test_a_failed_login_check_says_the_database_has_the_new_password(
+    fake: Fake, ca_file: Path, capsys: Any
+) -> None:
+    fake.login_error = SetupError("The new app_api login does not work (X).")
+
+    assert run(fake, ca_file) == 1
+
+    error = capsys.readouterr().err
+    assert "REDIS_PASSWORD on redis" in error
+    assert "database has the new app_api password" in error
+    assert "run the script again" in error.lower()
+
+
+def test_the_last_line_names_all_four_services_to_redeploy_redis_first(
+    fake: Fake, ca_file: Path, capsys: Any
+) -> None:
+    assert run(fake, ca_file) == 0
+
+    last = capsys.readouterr().out.strip().splitlines()[-1]
+    for service in ("redis", "api", "sync-worker", "analysis-worker"):
+        assert service in last
+    assert last.index("redis") < last.index("api")
+
+
+def test_the_pinned_railway_cli_is_the_one_the_readme_uses() -> None:
+    readme = (Path(__file__).resolve().parents[2] / "README.md").read_text()
+
+    versions = set(re.findall(r"@railway/cli@(\d+\.\d+\.\d+)", readme))
+
+    assert versions == {script.RAILWAY_VERSION}
+    assert script.RAILWAY == f"@railway/cli@{script.RAILWAY_VERSION}"
