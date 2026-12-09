@@ -288,7 +288,7 @@ def test_a_job_that_waited_past_the_dead_line_does_not_revive_its_game(
     person_a: Person,
     stand_in: Installed,
 ) -> None:
-    dead = add_game(admin_engine, person_a.user_id, status="queued", age_minutes=21)
+    dead = add_game(admin_engine, person_a.user_id, status="queued", age_minutes=361)
     before = game_row(admin_engine, dead)
 
     RqAnalysisQueue(analysis_queue(redis_client)).enqueue(dead, person_a.user_id)

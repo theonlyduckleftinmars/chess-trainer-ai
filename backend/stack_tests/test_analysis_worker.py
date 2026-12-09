@@ -85,7 +85,7 @@ def test_a_review_goes_on_the_queue_as_json_with_ids_only_and_every_limit_set(
         960,
         0,
         DAY_SECONDS,
-        1200,
+        21_600,
     )
 
 

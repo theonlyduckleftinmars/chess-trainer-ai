@@ -125,32 +125,49 @@ def test_a_failed_review_can_be_started_again(
 def test_a_dead_review_shows_as_failed_and_a_live_one_does_not(
     api: ApiProcess, admin_engine: Engine, person_a: Person
 ) -> None:
-    dead = add_game(
-        admin_engine, person_a.user_id, number=1, status="running", age_minutes=21
-    )
-    live = add_game(
-        admin_engine, person_a.user_id, number=2, status="running", age_minutes=19
-    )
+    ages = {
+        "dead_running": ("running", 21),
+        "live_running": ("running", 19),
+        "dead_queued": ("queued", 361),
+        "live_queued": ("queued", 21),
+    }
+    ids = {
+        name: add_game(
+            admin_engine,
+            person_a.user_id,
+            number=number,
+            status=status,
+            age_minutes=age,
+        )
+        for number, (name, (status, age)) in enumerate(ages.items(), start=1)
+    }
 
-    shown_dead = read_game(api, person_a, dead)
-    shown_live = read_game(api, person_a, live)
     listed = {g["id"]: g for g in list_games(api, person_a).json()["data"]}
 
-    assert (shown_dead["analysis_status"], shown_dead["analysis_error"]) == (
-        "failed",
-        "analysis_timed_out",
-    )
-    assert shown_live["analysis_status"] == "running"
-    assert listed[str(dead)]["analysis_status"] == "failed"
-    assert listed[str(dead)]["analysis_error"] == "analysis_timed_out"
-    assert listed[str(live)]["analysis_status"] == "running"
-    assert start_review(api, person_a, live).status_code == 409
+    for name in ("dead_running", "dead_queued"):
+        shown = read_game(api, person_a, ids[name])
+        assert (shown["analysis_status"], shown["analysis_error"]) == (
+            "failed",
+            "analysis_timed_out",
+        )
+        assert listed[str(ids[name])]["analysis_status"] == "failed"
+        assert listed[str(ids[name])]["analysis_error"] == "analysis_timed_out"
+    for name, status in (("live_running", "running"), ("live_queued", "queued")):
+        assert read_game(api, person_a, ids[name])["analysis_status"] == status
+        assert listed[str(ids[name])]["analysis_status"] == status
+        assert start_review(api, person_a, ids[name]).status_code == 409
 
 
+@pytest.mark.parametrize(("status", "age"), [("queued", 361), ("running", 21)])
 def test_a_dead_review_can_be_started_again(
-    api: ApiProcess, admin_engine: Engine, redis_client: Redis, person_a: Person
+    api: ApiProcess,
+    admin_engine: Engine,
+    redis_client: Redis,
+    person_a: Person,
+    status: str,
+    age: int,
 ) -> None:
-    dead = add_game(admin_engine, person_a.user_id, status="queued", age_minutes=21)
+    dead = add_game(admin_engine, person_a.user_id, status=status, age_minutes=age)
 
     started = start_review(api, person_a, dead)
 

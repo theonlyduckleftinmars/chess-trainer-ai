@@ -1,3 +1,4 @@
+from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -64,11 +65,13 @@ def test_claiming_moves_only_a_live_queued_game_of_this_user_to_running(
     assert text.startswith("UPDATE games SET analysis_status=%(analysis_status)s")
     assert "analysis_started_at=now()" in text
     assert "games.analysis_status = %(analysis_status_1)s" in text
-    assert "NOT (games.analysis_status IN" in text
+    assert "AND NOT (games.analysis_status = " in text
     assert "games.analysis_started_at < now() - " in text
     assert "RETURNING games.moves" in text
     bound = params(statement)
     assert all(v in bound for v in (GAME, USER, "queued", "running"))
+    assert timedelta(hours=6) in bound
+    assert timedelta(minutes=20) in bound
 
 
 def test_a_game_that_is_not_queued_cannot_be_claimed(

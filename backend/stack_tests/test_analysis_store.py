@@ -1,9 +1,10 @@
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Engine, func
 
 from app.analysis_store import AnalysisStore, GameGone
 from app.db import Database
@@ -41,9 +42,11 @@ def user(new_user: Callable[[], UUID]) -> UUID:
     ("status", "age", "claimed"),
     [
         ("queued", 0, True),
-        ("queued", 19, True),
-        ("queued", 21, False),
+        ("queued", 21, True),
+        ("queued", 359, True),
+        ("queued", 361, False),
         ("running", 0, False),
+        ("running", 21, False),
         ("done", None, False),
         ("failed", None, False),
         ("none", None, False),
@@ -70,13 +73,29 @@ def test_only_a_live_queued_game_is_claimed_and_it_gives_back_its_moves(
 def test_a_game_is_claimed_once_and_claiming_stamps_the_start(
     store: AnalysisStore, user: UUID, admin_engine: Engine
 ) -> None:
-    game_id = add_game(admin_engine, user, status="queued", age_minutes=15)
+    game_id = add_game(admin_engine, user, status="queued", age_minutes=300)
     before = game_row(admin_engine, game_id)["analysis_started_at"]
 
     assert store.claim(user, game_id) == FOOLS_MATE
     assert store.claim(user, game_id) is None
 
     assert game_row(admin_engine, game_id)["analysis_started_at"] > before
+
+
+def test_a_review_claimed_just_before_it_died_gets_a_fresh_twenty_minutes(
+    store: AnalysisStore, user: UUID, admin_engine: Engine
+) -> None:
+    game_id = add_game(admin_engine, user, status="queued", age_minutes=359)
+
+    assert store.claim(user, game_id) == FOOLS_MATE
+
+    assert store.status(user, game_id) == ("running", False)
+    set_game(
+        admin_engine,
+        game_id,
+        analysis_started_at=func.now() - timedelta(minutes=21),
+    )
+    assert store.status(user, game_id) == ("failed", False)
 
 
 def test_saving_stores_the_review_with_the_engine_and_node_limit_and_marks_done(
@@ -156,9 +175,12 @@ def test_failing_records_the_code_only_on_a_queued_or_running_game(
         ("failed", None, True),
         ("done", None, True),
         ("queued", 0, False),
+        ("queued", 21, False),
+        ("queued", 359, False),
+        ("queued", 361, True),
         ("running", 19, False),
-        ("queued", 21, True),
         ("running", 21, True),
+        ("running", 361, True),
     ],
 )
 def test_reserving_queues_a_game_that_is_idle_failed_done_without_a_review_or_dead(
@@ -211,11 +233,15 @@ def test_the_status_shows_a_dead_review_as_failed_and_says_if_a_current_review_e
 ) -> None:
     dead = add_game(admin_engine, user, number=1, status="running", age_minutes=21)
     live = add_game(admin_engine, user, number=2, status="running", age_minutes=19)
+    waiting = add_game(admin_engine, user, number=4, status="queued", age_minutes=21)
+    abandoned = add_game(admin_engine, user, number=5, status="queued", age_minutes=361)
     reviewed = add_game(admin_engine, user, number=3, moves="f2f3")
     add_review(admin_engine, user, reviewed, DROP_OF_TWELVE)
 
     assert store.status(user, dead) == ("failed", False)
     assert store.status(user, live) == ("running", False)
+    assert store.status(user, waiting) == ("queued", False)
+    assert store.status(user, abandoned) == ("failed", False)
     assert store.status(user, reviewed) == ("done", True)
     assert store.status(user, uuid4()) is None
 

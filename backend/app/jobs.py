@@ -4,7 +4,7 @@ from uuid import UUID
 from redis import Redis
 from rq import Queue
 
-from app.analysis_state import ANALYSIS_DEAD_AFTER
+from app.analysis_state import ANALYSIS_QUEUED_DEAD_AFTER
 from app.sync_state import SYNC_DEAD_AFTER
 
 SYNC_JOB = "app.sync_job.sync_games"
@@ -15,7 +15,7 @@ SERIALIZER = "json"
 SYNC_TIMEOUT_SECONDS = 600
 SYNC_QUEUE_TTL_SECONDS = int(SYNC_DEAD_AFTER.total_seconds())
 ANALYSIS_TIMEOUT_SECONDS = 960
-ANALYSIS_QUEUE_TTL_SECONDS = int(ANALYSIS_DEAD_AFTER.total_seconds())
+ANALYSIS_QUEUE_TTL_SECONDS = int(ANALYSIS_QUEUED_DEAD_AFTER.total_seconds())
 FAILURE_TTL_SECONDS = 86_400
 REDIS_TIMEOUT_SECONDS = 1.0
 
