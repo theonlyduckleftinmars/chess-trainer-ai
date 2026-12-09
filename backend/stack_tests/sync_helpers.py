@@ -1,4 +1,6 @@
+import json
 import time
+import zlib
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -136,7 +138,19 @@ def sync_row(admin_engine: Engine, sync_id: UUID | str) -> Any:
         )
 
 
+def forget_reviews(connection: Redis, *user_ids: UUID) -> None:
+    wanted = {str(user_id) for user_id in user_ids}
+    for entry in connection.lrange("rq:queue:analysis", 0, -1):
+        job_id = entry.decode() if isinstance(entry, bytes) else entry
+        raw = connection.hget(f"rq:job:{job_id}", "data")
+        if isinstance(raw, bytes) and json.loads(zlib.decompress(raw))[2][1] in wanted:
+            connection.delete(f"rq:job:{job_id}", f"rq:results:{job_id}")
+            connection.lrem("rq:queue:analysis", 0, job_id)
+            connection.zrem("rq:failed:analysis", job_id)
+
+
 def forget_jobs(admin_engine: Engine, connection: Redis, *user_ids: UUID) -> None:
+    forget_reviews(connection, *user_ids)
     sync_jobs = table("sync_jobs")
     with admin_engine.connect() as database:
         ids = database.execute(
