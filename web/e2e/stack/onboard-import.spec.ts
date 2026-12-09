@@ -81,6 +81,9 @@ test("onboard, import, set a goal, then change, download, unlink and delete in s
   await page.getByLabel("Goal rating").fill("1200");
   await page.getByRole("button", { name: "Save goal" }).click();
   await expect(page.getByText("chess.com Rapid: 1000 to 1200")).toBeVisible();
+  await expect(
+    page.getByText("Saved the chess.com Rapid goal: 1000 to 1200."),
+  ).toBeVisible();
 
   const text = await downloadedData(page);
   const exported = JSON.parse(text) as Exported;
