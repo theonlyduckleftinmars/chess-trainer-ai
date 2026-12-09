@@ -51,16 +51,16 @@ def test_linking_can_be_repeated_in_any_letter_case_but_not_with_another_name(
 ) -> None:
     sent = [
         call(api, "PUT", LINK, person_a.token, json={"username": name})
-        for name in ("Magnus_C", "magnus_c", "MAGNUS_C")
+        for name in ("Knight_K", "knight_k", "KNIGHT_K")
     ]
     other = call(api, "PUT", LINK, person_a.token, json={"username": "someone_else"})
 
     assert [r.status_code for r in sent] == [200, 200, 200]
-    assert {r.json()["data"]["username"] for r in sent} == {"magnus_c"}
+    assert {r.json()["data"]["username"] for r in sent} == {"knight_k"}
     assert other.status_code == 409
     assert other.json()["error"]["code"] == "different_username_linked"
     listed = call(api, "GET", "/chess-accounts", person_a.token).json()["data"]
-    assert [(a["site"], a["username"]) for a in listed] == [("lichess", "magnus_c")]
+    assert [(a["site"], a["username"]) for a in listed] == [("lichess", "knight_k")]
     assert count(admin_engine, "chess_accounts", person_a.user_id) == 1
 
 

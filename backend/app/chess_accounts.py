@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter
@@ -9,12 +9,12 @@ from sqlalchemy.dialects.postgresql import insert
 from app.deps import UserId, UserSession, user_must_exist
 from app.envelope import ApiError, Envelope, ok
 from app.models import ChessAccount, SyncJob
+from app.sync_state import ACTIVE, SYNC_DEAD_AFTER
 from app.vocab import Site
 
 router = APIRouter(prefix="/chess-accounts")
 
 USERNAME_PATTERN = r"^[A-Za-z0-9_-]{2,30}$"
-SYNC_DEAD_AFTER = timedelta(minutes=15)
 COLUMNS = (ChessAccount.site, ChessAccount.username, ChessAccount.last_synced_at)
 
 
@@ -72,9 +72,9 @@ def link_account(
 @router.delete("/{site}")
 def unlink_account(site: Site, user_id: UserId, session: UserSession) -> Envelope[None]:
     linked = session.scalar(
-        select(ChessAccount.id).where(
-            ChessAccount.user_id == user_id, ChessAccount.site == site
-        )
+        select(ChessAccount.id)
+        .where(ChessAccount.user_id == user_id, ChessAccount.site == site)
+        .with_for_update()
     )
     if linked is None:
         raise ApiError(404)
@@ -83,7 +83,7 @@ def unlink_account(site: Site, user_id: UserId, session: UserSession) -> Envelop
         .where(
             SyncJob.user_id == user_id,
             SyncJob.site == site,
-            SyncJob.status.in_(("queued", "running")),
+            SyncJob.status.in_(ACTIVE),
             SyncJob.updated_at > func.now() - SYNC_DEAD_AFTER,
         )
         .limit(1)

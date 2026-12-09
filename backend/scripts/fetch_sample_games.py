@@ -1,6 +1,5 @@
 import argparse
 import http.client
-import io
 import json
 import re
 import sys
@@ -9,17 +8,16 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
-import chess.pgn
+from app.game_check import standard_game
+from app.outbound import NoRedirect
 
 API_PREFIX = "https://api.chess.com/pub/"
 USER_AGENT = "python-sample-script/1.0"
 TIMEOUT_SECONDS = 10
 MAX_RESPONSE_BYTES = 10 * 1024 * 1024
-MAX_PGN_CHARS = 100_000
 MAX_ARCHIVES = 3
 DEFAULT_GAMES = 20
 MAX_GAMES_LIMIT = 100
-RESULTS = frozenset({"1-0", "0-1", "1/2-1/2", "*"})
 USERNAME_PATTERN = re.compile(r"[A-Za-z0-9_-]{3,25}")
 OUTPUT_DIR = Path(__file__).resolve().parents[2] / "data" / "chesscom"
 
@@ -32,19 +30,6 @@ class FetchError(Exception):
 
 class NotFoundError(FetchError):
     pass
-
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        fp: object,
-        code: int,
-        msg: str,
-        headers: http.client.HTTPMessage,
-        newurl: str,
-    ) -> urllib.request.Request | None:
-        return None
 
 
 _OPENER = urllib.request.build_opener(NoRedirect)
@@ -89,30 +74,11 @@ def get_json(url: str) -> object:
         raise FetchError("chess.com returned invalid JSON") from error
 
 
-def _is_plain_mainline(game: chess.pgn.Game) -> bool:
-    return len(game.variations) <= 1 and all(
-        bool(node.move) and len(node.variations) <= 1 for node in game.mainline()
-    )
-
-
 def parse_standard_game(entry: object) -> str | None:
     if not isinstance(entry, dict) or entry.get("rules") != "chess":
         return None
-    pgn = entry.get("pgn")
-    if not isinstance(pgn, str) or len(pgn) > MAX_PGN_CHARS:
-        return None
-    try:
-        pgn.encode("utf-8")
-        game = chess.pgn.read_game(io.StringIO(pgn))
-    except ValueError:
-        return None
-    if game is None or game.errors or "FEN" in game.headers or game.next() is None:
-        return None
-    if game.board().uci_variant != "chess" or game.headers["Result"] not in RESULTS:
-        return None
-    if not _is_plain_mainline(game):
-        return None
-    return str(game)
+    game = standard_game(entry.get("pgn"))
+    return None if game is None else str(game)
 
 
 def _list_field(payload: object, key: str) -> list[object]:

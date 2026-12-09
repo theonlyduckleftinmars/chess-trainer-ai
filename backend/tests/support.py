@@ -1,9 +1,13 @@
 import json
+import os
+import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -16,6 +20,7 @@ from sqlalchemy import text
 
 from app.deps import UserId, UserSession
 from app.envelope import Envelope, ok
+from app.jobs import SyncQueue
 from app.main import create_app
 from app.ratelimit import Counter
 from app.settings import Settings, load_settings
@@ -24,6 +29,7 @@ WEB_ORIGIN = "http://localhost:5173"
 LEAKY_EMAIL = "someone@example.com"
 PUBLISHABLE_KEY = "not-a-real-key"
 DATABASE_URL = "postgresql+pg8000://app_api:test-pw@127.0.0.1:1/postgres"
+BACKEND = Path(__file__).resolve().parents[1]
 
 
 class Signer:
@@ -163,8 +169,42 @@ def settings_for(supabase_url: str, **overrides: str) -> Settings:
     return load_settings(env)
 
 
-def build_app(settings: Settings, counter: Counter) -> FastAPI:
-    app = create_app(settings, counter)
+class FakeQueue:
+    def __init__(self) -> None:
+        self.queued: list[tuple[UUID, UUID]] = []
+        self.failure: Exception | None = None
+        self.events: list[str] | None = None
+
+    def enqueue(self, sync_id: UUID, user_id: UUID) -> None:
+        if self.events is not None:
+            self.events.append("enqueue")
+        if self.failure is not None:
+            raise self.failure
+        self.queued.append((sync_id, user_id))
+
+
+class FakeDatabase:
+    def __init__(self, session: Any, events: list[str] | None = None) -> None:
+        self.session = session
+        self.opened_for: list[UUID] = []
+        self.events = events
+
+    @contextmanager
+    def transaction(self, user_id: UUID) -> Iterator[Any]:
+        self.opened_for.append(user_id)
+        if self.events is not None:
+            self.events.append("open")
+        try:
+            yield self.session
+        finally:
+            if self.events is not None:
+                self.events.append("close")
+
+
+def build_app(
+    settings: Settings, counter: Counter, queue: SyncQueue | None = None
+) -> FastAPI:
+    app = create_app(settings, counter, queue or FakeQueue())
 
     @app.get("/test/whoami")
     def whoami(user_id: UserId) -> Envelope[dict[str, str]]:
@@ -210,3 +250,19 @@ def jwks_server(*signers: Signer) -> Iterator[JwksServer]:
 
 def user_of(token: str) -> UUID:
     return UUID(jwt.decode(token, options={"verify_signature": False})["sub"])
+
+
+def run_with_proxy_variables(code: str, proxy_url: str, *args: str) -> None:
+    """Runs `code` in a new process that has the proxy variables from its first
+    line, so the app's openers are built with them set."""
+    proxy = {name: proxy_url for name in ("http_proxy", "HTTP_PROXY")}
+    env = {**os.environ, **proxy, "no_proxy": "", "NO_PROXY": ""}
+    done = subprocess.run(  # noqa: S603 - fixed arguments
+        [sys.executable, "-c", code, *args],
+        cwd=BACKEND,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert done.returncode == 0, done.stderr

@@ -1,0 +1,255 @@
+from datetime import UTC, datetime
+from typing import Any
+from unittest.mock import MagicMock
+from uuid import uuid4
+
+import pytest
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
+
+from app.game_check import ImportedGame
+from app.sync_store import AccountGone, SyncGone, SyncStore
+from tests.support import FakeDatabase
+
+USER = uuid4()
+SYNC = uuid4()
+DIALECT = postgresql.dialect()  # type: ignore[no-untyped-call]
+
+
+def game(n: int) -> ImportedGame:
+    return ImportedGame(
+        external_id=f"live-{n}",
+        played_at=datetime(2026, 1, n + 1, tzinfo=UTC),
+        time_class="rapid",
+        user_color="black",
+        result="draw",
+        user_rating=1500,
+        opponent_rating=1400,
+        moves="e2e4 e7e5",
+    )
+
+
+def sql(statement: Any) -> str:
+    return " ".join(str(statement.compile(dialect=DIALECT)).split())
+
+
+def params(statement: Any) -> dict[str, Any]:
+    return dict(statement.compile(dialect=DIALECT).params)
+
+
+@pytest.fixture
+def session() -> MagicMock:
+    return MagicMock()
+
+
+@pytest.fixture
+def store(session: MagicMock) -> SyncStore:
+    store = SyncStore(FakeDatabase(session))  # type: ignore[arg-type]
+    return store
+
+
+def test_every_step_runs_as_the_user(session: MagicMock) -> None:
+    database = FakeDatabase(session)
+    store = SyncStore(database)  # type: ignore[arg-type]
+    session.scalar.return_value = "lichess"
+
+    store.claim(USER, SYNC)
+    store.username(USER, "lichess")
+    store.fail(USER, SYNC, "x")
+
+    assert database.opened_for == [USER, USER, USER]
+
+
+def test_claiming_moves_only_a_live_queued_sync_of_this_user_to_running(
+    store: SyncStore, session: MagicMock
+) -> None:
+    session.scalar.return_value = "chesscom"
+
+    assert store.claim(USER, SYNC) == "chesscom"
+
+    [call] = session.scalar.call_args_list
+    statement = call.args[0]
+    text = sql(statement)
+    assert text.startswith("UPDATE sync_jobs SET status=%(status)s")
+    assert "sync_jobs.status = %(status_1)s" in text
+    assert "NOT (sync_jobs.status IN" in text
+    assert "sync_jobs.updated_at < now() - " in text
+    assert "RETURNING sync_jobs.site" in text
+    bound = list(params(statement).values())
+    assert all(v in bound for v in (SYNC, USER, "queued", "running"))
+
+
+def test_a_sync_that_is_not_queued_cannot_be_claimed(
+    store: SyncStore, session: MagicMock
+) -> None:
+    session.scalar.return_value = None
+
+    assert store.claim(USER, SYNC) is None
+
+
+def test_the_username_is_the_one_linked_for_that_user_and_site(
+    store: SyncStore, session: MagicMock
+) -> None:
+    session.scalar.return_value = "alice"
+
+    assert store.username(USER, "lichess") == "alice"
+
+    statement = session.scalar.call_args.args[0]
+    assert {USER, "lichess"} <= set(params(statement).values())
+    assert "chess_accounts.username" in sql(statement)
+
+
+def test_saving_inserts_the_games_ignoring_duplicates_then_trims_to_500(
+    store: SyncStore, session: MagicMock
+) -> None:
+    ids = [uuid4(), uuid4(), uuid4()]
+    session.scalars.return_value.all.side_effect = [ids, []]
+    session.scalar.return_value = SYNC
+
+    store.save(USER, SYNC, "chesscom", [game(0), game(1), game(2)], 4)
+
+    insert, delete = (call.args[0] for call in session.scalars.call_args_list)
+    insert_sql = sql(insert)
+    assert insert_sql.startswith("INSERT INTO games")
+    assert "ON CONFLICT (user_id, site, external_id) DO NOTHING" in insert_sql
+    assert "RETURNING games.id" in insert_sql
+    assert len(params(insert)) == 3 * 10
+    delete_sql = sql(delete)
+    assert delete_sql.startswith("DELETE FROM games")
+    assert "ORDER BY games.played_at DESC, games.id DESC" in delete_sql
+    assert 500 in params(delete).values()
+    assert USER in params(delete).values()
+
+
+def test_the_values_stored_are_only_what_the_design_lists(
+    store: SyncStore, session: MagicMock
+) -> None:
+    session.scalars.return_value.all.side_effect = [[uuid4()], []]
+    session.scalar.return_value = SYNC
+
+    store.save(USER, SYNC, "lichess", [game(0)], 0)
+
+    bound = params(session.scalars.call_args_list[0].args[0])
+    assert {k.rsplit("_m0", 1)[0] for k in bound} == {
+        "user_id",
+        "site",
+        "external_id",
+        "played_at",
+        "time_class",
+        "user_color",
+        "result",
+        "user_rating",
+        "opponent_rating",
+        "moves",
+    }
+    assert bound["external_id_m0"] == "live-0"
+    assert bound["moves_m0"] == "e2e4 e7e5"
+    assert bound["user_id_m0"] == USER
+    assert bound["site_m0"] == "lichess"
+
+
+def test_the_counts_add_what_was_really_stored_not_what_was_sent(
+    store: SyncStore, session: MagicMock
+) -> None:
+    kept, dropped = uuid4(), uuid4()
+    session.scalars.return_value.all.side_effect = [[kept, dropped], [dropped, uuid4()]]
+    session.scalar.return_value = SYNC
+
+    store.save(USER, SYNC, "lichess", [game(0), game(1), game(2)], 7)
+
+    counts = session.scalar.call_args.args[0]
+    text = sql(counts)
+    assert "imported_count=(sync_jobs.imported_count + %(imported_count_1)s" in text
+    assert "skipped_count=(sync_jobs.skipped_count + %(skipped_count_1)s" in text
+    assert "sync_jobs.status = %(status_1)s" in text
+    bound = params(counts)
+    assert bound["imported_count_1"] == 1
+    assert bound["skipped_count_1"] == 7
+    assert "running" in bound.values()
+
+
+def test_a_page_with_no_valid_games_only_adds_to_the_skipped_count(
+    store: SyncStore, session: MagicMock
+) -> None:
+    session.scalar.return_value = SYNC
+
+    store.save(USER, SYNC, "lichess", [], 3)
+
+    session.scalars.assert_not_called()
+    assert params(session.scalar.call_args.args[0])["imported_count_1"] == 0
+    assert params(session.scalar.call_args.args[0])["skipped_count_1"] == 3
+
+
+def test_a_sync_that_is_gone_or_no_longer_running_stops_the_save(
+    store: SyncStore, session: MagicMock
+) -> None:
+    session.scalars.return_value.all.side_effect = [[uuid4()], []]
+    session.scalar.return_value = None
+
+    with pytest.raises(SyncGone):
+        store.save(USER, SYNC, "lichess", [game(0)], 0)
+
+
+@pytest.mark.parametrize("kind", [IntegrityError, ProgrammingError, DBAPIError])
+def test_a_foreign_key_violation_means_the_account_is_gone(
+    store: SyncStore, session: MagicMock, kind: type[DBAPIError]
+) -> None:
+    session.scalars.side_effect = kind("insert", None, Exception({"C": "23503"}))
+
+    with pytest.raises(AccountGone):
+        store.save(USER, SYNC, "lichess", [game(0)], 0)
+
+
+def test_any_other_database_error_is_not_hidden(
+    store: SyncStore, session: MagicMock
+) -> None:
+    error = ProgrammingError("insert", None, Exception({"C": "42501"}))
+    session.scalars.side_effect = error
+
+    with pytest.raises(ProgrammingError) as caught:
+        store.save(USER, SYNC, "lichess", [game(0)], 0)
+
+    assert caught.value is error
+
+
+def test_finishing_marks_a_running_sync_done_and_stamps_the_account(
+    store: SyncStore, session: MagicMock
+) -> None:
+    session.scalar.return_value = SYNC
+
+    store.finish(USER, SYNC, "chesscom")
+
+    done = session.scalar.call_args.args[0]
+    assert "status=%(status)s" in sql(done)
+    assert {"done", "running", SYNC, USER} <= set(params(done).values())
+    stamp = session.execute.call_args.args[0]
+    assert sql(stamp).startswith("UPDATE chess_accounts SET last_synced_at=now()")
+    assert {USER, "chesscom"} <= set(params(stamp).values())
+
+
+def test_finishing_a_sync_that_is_gone_stamps_nothing(
+    store: SyncStore, session: MagicMock
+) -> None:
+    session.scalar.return_value = None
+
+    with pytest.raises(SyncGone):
+        store.finish(USER, SYNC, "chesscom")
+
+    session.execute.assert_not_called()
+
+
+def test_failing_records_the_code_only_on_a_queued_or_running_sync(
+    store: SyncStore, session: MagicMock
+) -> None:
+    store.fail(USER, SYNC, "site_busy")
+
+    statement = session.execute.call_args.args[0]
+    text = sql(statement)
+    assert "status=%(status)s" in text
+    assert "error_code=%(error_code)s" in text
+    assert "sync_jobs.status IN (" in text
+    bound = params(statement)
+    assert bound["status"] == "failed"
+    assert bound["error_code"] == "site_busy"
+    assert (bound["id_1"], bound["user_id_1"]) == (SYNC, USER)
+    assert sorted(bound["status_1"]) == ["queued", "running"]

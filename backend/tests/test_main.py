@@ -1,8 +1,13 @@
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from redis import Redis
 
+import app.main
+from app.jobs import RqSyncQueue
 from app.main import app_from_env, create_app
 from tests.support import DATABASE_URL, FakeCounter, settings_for
 
@@ -104,3 +109,28 @@ def test_create_app_takes_the_settings_it_is_given() -> None:
 
     assert first.state.verifier is not second.state.verifier
     assert first.state.settings.supabase_url == "http://127.0.0.1:1"
+
+
+def test_the_sync_queue_is_built_from_the_redis_setting_and_closed_at_shutdown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    urls: list[str] = []
+    closed: list[bool] = []
+
+    class Connection(Redis):
+        def close(self, *args: Any, **kwargs: Any) -> None:
+            closed.append(True)
+
+    def connect(url: str) -> Redis:
+        urls.append(url)
+        return Connection.from_url(url)
+
+    monkeypatch.setattr(app.main, "api_connection", connect)
+
+    with TestClient(create_app(settings_for("http://127.0.0.1:1"), FakeCounter())) as c:
+        queue = cast(FastAPI, c.app).state.sync_queue
+        assert isinstance(queue, RqSyncQueue)
+        assert closed == []
+
+    assert urls == ["redis://127.0.0.1:1/0"]
+    assert closed == [True]

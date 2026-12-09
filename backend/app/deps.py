@@ -10,11 +10,10 @@ from sqlalchemy.orm import Session
 from app.auth import InvalidToken, KeysUnavailable, TokenVerifier, bearer_token
 from app.envelope import ApiError
 from app.live_session import SessionCheck, SessionCheckUnavailable
-from app.logs import sqlstate
+from app.logs import FOREIGN_KEY_VIOLATION, sqlstate
 from app.ratelimit import READ_METHODS
 
 UNAUTHORIZED = {"WWW-Authenticate": "Bearer"}
-FOREIGN_KEY_VIOLATION = "23503"
 
 
 def bearer(request: Request) -> str:

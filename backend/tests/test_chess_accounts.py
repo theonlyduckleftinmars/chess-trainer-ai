@@ -86,7 +86,7 @@ def test_linking_gives_back_the_account_and_nothing_internal(
 
 
 @pytest.mark.parametrize(
-    "name", ["ab", "a" * 30, "Bob", "MAGNUS_C", "a-b_9", "--", "__", "99"]
+    "name", ["ab", "a" * 30, "Bob", "KNIGHT_K", "a-b_9", "--", "__", "99"]
 )
 def test_the_user_site_and_lowercased_name_are_bound_from_the_request(
     client: TestClient, token: str, session: MagicMock, name: str
@@ -236,6 +236,18 @@ def test_unlinking_deletes_that_users_row_for_that_site_only(
     for query in (found, syncing, delete):
         assert user_of(token) in bound(query)
         assert "lichess" in bound(query)
+
+
+def test_unlinking_locks_the_account_row_before_it_looks_for_a_sync(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.scalar.side_effect = [uuid4(), None]
+
+    client.delete("/chess-accounts/lichess", headers=auth(token))
+
+    [found, syncing] = statements(session, "scalar")
+    assert str(found).endswith("FOR UPDATE")
+    assert "FOR UPDATE" not in str(syncing)
 
 
 def test_unlinking_an_account_that_is_not_linked_is_a_404(

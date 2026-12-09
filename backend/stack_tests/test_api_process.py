@@ -5,7 +5,7 @@ import httpx2
 import pytest
 from redis import Redis
 
-from stack_tests.api import UVICORN_FLAGS, ApiProcess
+from stack_tests.api import UVICORN_FLAGS, ApiProcess, WorkerProcess
 from stack_tests.conftest import WEB_ORIGIN, api_env
 from stack_tests.stack import Stack
 
@@ -55,6 +55,13 @@ def assert_clean(output: str, token: str) -> None:
     assert "Traceback" not in output
     assert "Exception in ASGI application" not in output
     assert "RuntimeError: " not in output
+
+
+@pytest.mark.parametrize("helper", [ApiProcess, WorkerProcess])
+def test_a_process_helper_does_not_show_its_environment(
+    helper: type[ApiProcess | WorkerProcess],
+) -> None:
+    assert CANARY not in repr(helper({"DATABASE_URL": CANARY}))
 
 
 def test_the_readme_shows_the_flags_these_tests_use() -> None:

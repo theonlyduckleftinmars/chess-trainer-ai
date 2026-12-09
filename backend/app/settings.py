@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
+import jwt
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -21,11 +22,20 @@ from app.db import DRIVER, LOCAL_HOSTS
 
 IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 PUBLISHABLE_KEY = re.compile(r"[A-Za-z0-9._-]{1,512}")
+USER_AGENT = re.compile(r"[\x20-\x7e]{1,200}")
 SECRET_KEY_PREFIX = "sb_secret_"  # noqa: S105 - the prefix that is refused, not a key
 
 
 class SettingsError(Exception):
     pass
+
+
+def _is_privileged_jwt(key: str) -> bool:
+    try:
+        claims = jwt.decode(key, options={"verify_signature": False})
+    except jwt.PyJWTError:
+        return False
+    return bool(claims.get("role") != "anon")
 
 
 def _parts(
@@ -64,6 +74,7 @@ class Settings(BaseModel):
     web_origin: str
     redis_url: SecretStr
     trusted_proxies: tuple[IPNetwork, ...] = ()
+    import_user_agent: str = "chess-coach-import/1.0"
 
     @property
     def development(self) -> bool:
@@ -100,10 +111,21 @@ class Settings(BaseModel):
     @classmethod
     def _publishable_key(cls, value: SecretStr) -> SecretStr:
         key = value.get_secret_value()
-        if not PUBLISHABLE_KEY.fullmatch(key) or key.startswith(SECRET_KEY_PREFIX):
+        if (
+            not PUBLISHABLE_KEY.fullmatch(key)
+            or key.startswith(SECRET_KEY_PREFIX)
+            or _is_privileged_jwt(key)
+        ):
             raise ValueError(
                 "must be the project's publishable key, not the secret key"
             )
+        return value
+
+    @field_validator("import_user_agent")
+    @classmethod
+    def _user_agent(cls, value: str) -> str:
+        if not USER_AGENT.fullmatch(value):
+            raise ValueError("must be 1 to 200 printable ASCII characters")
         return value
 
     @field_validator("web_origin")

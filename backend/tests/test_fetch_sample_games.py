@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from app.limits import MAX_PGN_CHARS
 from scripts import fetch_sample_games as fetch
 from scripts.fetch_sample_games import FetchError, NotFoundError
 
@@ -15,21 +16,6 @@ FOOLS_MATE = (
     '[Event "Live Chess"]\n[Result "0-1"]\n\n1. f3 {[%clk 0:03:00]} e5 2. g4 Qh4# 0-1\n'
 )
 ILLEGAL_MOVE = '[Event "Live Chess"]\n[Result "1-0"]\n\n1. e5 e6 1-0\n'
-ILLEGAL_LATE_MOVE = '[Event "Live Chess"]\n[Result "1-0"]\n\n1. e4 e5 2. Ke3 1-0\n'
-CRAZYHOUSE = '[Event "Live Chess"]\n[Variant "Crazyhouse"]\n\n1. e4 e5 *\n'
-NULL_MOVE = '[Event "Live Chess"]\n\n1. e4 -- 2. d4 *\n'
-NULL_MOVE_WHILE_IN_CHECK = (
-    '[Event "Live Chess"]\n\n1. e4 e5 2. Qh5 Nc6 3. Qxf7+ -- 4. Qxe8 *\n'
-)
-NULL_MOVE_IN_VARIATION = '[Event "Live Chess"]\n\n1. e4 e5 (1... -- 2. d4) 2. Nf3 *\n'
-LEGAL_VARIATION = '[Event "Live Chess"]\n\n1. e4 e5 (1... c5 2. Nf3) 2. Nf3 *\n'
-UNCHECKED_MOVES_IN_RESULT = (
-    '[Event "Live Chess"]\n[Result "Qh5 Nc6 Qxf7"]\n\n1. e4 e5 *\n'
-)
-CHESS960 = (
-    '[Event "Live Chess"]\n[Variant "Chess960"]\n'
-    '[FEN "bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1"]\n\n1. e4 e5 *\n'
-)
 
 
 def game(pgn: str = FOOLS_MATE, rules: str = "chess") -> dict[str, str]:
@@ -153,18 +139,6 @@ def test_get_json_rejects_invalid_json(
         fetch.get_json(f"{BASE}/archives")
 
 
-def test_redirects_are_not_followed() -> None:
-    request = urllib.request.Request(
-        "https://api.chess.com/pub/player/erik/games/archives"
-    )
-
-    result = fetch.NoRedirect().redirect_request(
-        request, io.BytesIO(), 301, "Moved", HTTPMessage(), "https://evil.example/"
-    )
-
-    assert result is None
-
-
 def test_parse_keeps_a_legal_standard_game() -> None:
     parsed = fetch.parse_standard_game(game())
 
@@ -177,23 +151,9 @@ def test_parse_keeps_a_legal_standard_game() -> None:
     "entry",
     [
         game(ILLEGAL_MOVE),
-        game(ILLEGAL_LATE_MOVE),
-        game(NULL_MOVE),
-        game(NULL_MOVE_WHILE_IN_CHECK),
-        game(NULL_MOVE_IN_VARIATION),
-        game(UNCHECKED_MOVES_IN_RESULT),
-        game(UNCHECKED_MOVES_IN_RESULT.replace("Qh5 Nc6 Qxf7", "0000")),
-        game(LEGAL_VARIATION),
-        game(NULL_MOVE.replace("--", "Z0")),
-        game(NULL_MOVE.replace("--", "0000")),
-        game(NULL_MOVE.replace("--", "@@@@")),
-        game(CHESS960),
-        game(CRAZYHOUSE),
-        game(FOOLS_MATE.replace("Live Chess", "\ud800")),
         game(rules="chess960"),
-        game('[Event "Live Chess"]\n\n*\n'),
         game("not a pgn at all"),
-        game("x" * (fetch.MAX_PGN_CHARS + 1)),
+        game("x" * (MAX_PGN_CHARS + 1)),
         {"rules": "chess"},
         {"pgn": 5, "rules": "chess"},
         "text",

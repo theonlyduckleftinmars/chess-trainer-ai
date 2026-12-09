@@ -4,6 +4,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 from app.logs import PROBLEMS
+from app.outbound import opener
 
 TOTAL_SECONDS = 5
 LIVE = 200
@@ -20,20 +21,7 @@ class SessionCheckUnavailable(Exception):
     pass
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        fp: object,
-        code: int,
-        msg: str,
-        headers: http.client.HTTPMessage,
-        newurl: str,
-    ) -> urllib.request.Request | None:
-        return None
-
-
-_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
+_OPENER = opener()
 
 
 class SessionCheck:

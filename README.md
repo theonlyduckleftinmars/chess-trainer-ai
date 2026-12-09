@@ -79,7 +79,23 @@ It listens on http://127.0.0.1:8000 and answers `GET /health` without a token. E
 - `--no-proxy-headers` keeps Uvicorn from replacing the client address with `X-Forwarded-For` on its own. The app takes the address from that header only when the direct peer is in `TRUSTED_PROXIES`, which is empty by default.
 - `--reload` is for development only. The rate limits live in Redis, so more than one process is safe.
 
-Settings are read from environment variables (`.env.example` lists them). `SUPABASE_PUBLISHABLE_KEY` is the project's publishable key, which the API sends when it asks the Auth server whether a session is still live (data export and account deletion). Locally it is the `PUBLISHABLE_KEY` that `supabase status` prints. The API refuses a value that is not a plain key or that starts with `sb_secret_`, because it must never hold the secret key. The defaults are the production ones: `ENVIRONMENT=development` is what allows `http://` for Supabase and the web origin and `redis://` without TLS (all on localhost only), and it turns the API docs pages (`/docs`, `/redoc`, `/openapi.json`) on. In production the Redis URL must use `rediss://` with a password, and the Supabase URL and web origin must be `https://`. The Content Security Policy the API sends is `default-src 'none'`, so the Swagger page at `/docs` does not render under it. Use `/openapi.json` instead.
+Settings are read from environment variables (`.env.example` lists them). `SUPABASE_PUBLISHABLE_KEY` is the project's publishable key, which the API sends when it asks the Auth server whether a session is still live (data export and account deletion). Locally it is the `PUBLISHABLE_KEY` that `supabase status` prints. The API refuses a value that is not a plain key, that starts with `sb_secret_`, or that is a JWT for any role but `anon` (the older `service_role` key), because it must never hold the secret key. The defaults are the production ones: `ENVIRONMENT=development` is what allows `http://` for Supabase and the web origin and `redis://` without TLS (all on localhost only), and it turns the API docs pages (`/docs`, `/redoc`, `/openapi.json`) on. In production the Redis URL must use `rediss://` with a password, and the Supabase URL and web origin must be `https://`. The Content Security Policy the API sends is `default-src 'none'`, so the Swagger page at `/docs` does not render under it. Use `/openapi.json` instead.
+
+### Run the worker
+
+Syncing games runs in a background job, so the API needs a worker process next to it, with the same settings and the same Redis. Start it from `backend/`:
+
+```sh
+cd backend
+uv run --env-file ../.env python -m app.worker
+```
+
+The same command works on macOS and Linux. It checks the settings like the API does and stops with a message that names the setting, never its value. It listens on the `sync` queue and reads the Redis address from `REDIS_URL` in the environment, never from the command line. The jobs use RQ's JSON serializer, never pickle.
+
+- On macOS the worker starts each job in a new process (`rq.worker.SpawnWorker`), because RQ's default worker forks and a forked process crashes at its first request. Never use that class in production: it puts the Redis password on the job process's command line. Everywhere else the command uses RQ's default `Worker`.
+- Run one sync worker only. That single process is what keeps the app to one request at a time to each chess site.
+- Redis needs a password, TLS and no public access, because a job names the function to run and anyone who can write to Redis can run code in the worker.
+- `IMPORT_USER_AGENT` is the User-Agent sent to chess.com and Lichess (`.env.example`). It defaults to a generic value that is fine for local work. Lichess requires a value that names the app, its website or a contact email, so set it before the deployed app imports from Lichess.
 
 Checks (the same ones CI runs):
 
@@ -94,7 +110,7 @@ uv audit --locked --preview-features audit-command
 Fetch a small sample of a player's public chess.com games into `data/chesscom/` (ignored by git):
 
 ```sh
-uv run python scripts/fetch_sample_games.py erik --max-games 20
+uv run python -m scripts.fetch_sample_games erik --max-games 20
 ```
 
 ## Supabase
@@ -130,9 +146,11 @@ cd backend
 uv run --env-file ../.env pytest stack_tests   # stops with an error if the stack or DATABASE_URL is missing
 ```
 
-They read the URLs and keys from `supabase status`, so nothing is stored in the repo, and they create their own test users in the local database: one through sign-up, and the rest through the Auth admin API with the local secret key from `supabase status`, which sends no email. The local email limits apply (60 seconds per address and kind of email), so each run signs up one new `@example.com` address to test with and sends each kind of email to it once. Before the first test, the suite signs up one more address as a probe and waits until the stack sends the emails in `supabase/templates/`, and stops with a message if it never does. A run also makes about 13 password sign-ins and 2 sign-ups, which Auth counts together: it allows 30 every 5 minutes per IP address, so wait a few minutes before a third run in a row.
+They read the URLs and keys from `supabase status`, so nothing is stored in the repo, and they create their own test users in the local database: one through sign-up, and the rest through the Auth admin API with the local secret key from `supabase status`, which sends no email. The local email limits apply (60 seconds per address and kind of email), so each run signs up one new `@example.com` address to test with and sends each kind of email to it once. Before the first test, the suite signs up one more address as a probe and waits until the stack sends the emails in `supabase/templates/`, and stops with a message if it never does. A run also makes 22 password sign-ins, which Auth limits to 150 every 5 minutes per IP address, and 9 other calls (5 sign-ups, a magic-link request, a resend and 2 email changes) that share a lower limit of 30 every 5 minutes per IP address. A few runs in a row stay inside both. If a sign-up is refused with 429, wait 5 minutes.
 
 The API tests also need a running Redis and `REDIS_URL` in `.env` (see "Run the API"). They start the API themselves with the Uvicorn flags above, as a separate process on a free port, and only remove their own `rl:*` rate-limit keys from Redis.
+
+The import tests also start a worker, `python -m stack_tests.saved_worker`, which reads saved answers from `backend/stack_tests/saved/` instead of calling chess.com and Lichess. The files hold invented players and games and nothing from the real sites. The deployed worker has no such option: its hosts are fixed in the code. The worker tests put jobs on the real `sync` queue, so run them against a Redis that no other worker is listening to. `stack_tests/test_sync_worker.py` needs only Redis, not the Supabase stack.
 
 ## CI
 

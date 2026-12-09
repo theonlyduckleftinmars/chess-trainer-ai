@@ -8,6 +8,7 @@ import os
 import secrets
 import string
 from collections.abc import Callable, Iterator
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
@@ -16,7 +17,7 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 
 from app.db import DRIVER, Database, connect_args
-from stack_tests.api import ApiProcess
+from stack_tests.api import ApiProcess, WorkerProcess
 from stack_tests.data import FIRST_SITE, SECOND_SITE, World, seed
 from stack_tests.people import Person
 from stack_tests.stack import (
@@ -207,9 +208,34 @@ def api_env(stack: Stack, database_url: str, redis_url: str) -> dict[str, str]:
     }
 
 
+def worker_env(database_url: str, redis_url: str) -> dict[str, str]:
+    return {
+        "ENVIRONMENT": "development",
+        "DATABASE_URL": database_url,
+        "SUPABASE_URL": "http://127.0.0.1:1",
+        "SUPABASE_PUBLISHABLE_KEY": "not-a-real-key",
+        "WEB_ORIGIN": WEB_ORIGIN,
+        "REDIS_URL": redis_url,
+    }
+
+
 @pytest.fixture(scope="module")
 def api(stack: Stack, database_url: str, redis_url: str) -> Iterator[ApiProcess]:
     with ApiProcess(api_env(stack, database_url, redis_url)) as process:
+        yield process
+
+
+@pytest.fixture(scope="module")
+def gate(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return tmp_path_factory.mktemp("gate") / "closed"
+
+
+@pytest.fixture(scope="module")
+def saved_worker(
+    database_url: str, redis_url: str, gate: Path
+) -> Iterator[WorkerProcess]:
+    env = {**worker_env(database_url, redis_url), "SAVED_ANSWERS_GATE": str(gate)}
+    with WorkerProcess(env, "stack_tests.saved_worker") as process:
         yield process
 
 

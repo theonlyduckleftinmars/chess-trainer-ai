@@ -15,6 +15,7 @@ SILENCED = {
     "chess": logging.CRITICAL,
 }
 FRAMES_SHOWN = 3
+FOREIGN_KEY_VIOLATION = "23503"
 APP_DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
 SQLSTATE = re.compile(r"[A-Z0-9]{5}")
 _MARK = "_chess_coach_handler"
