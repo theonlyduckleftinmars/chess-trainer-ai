@@ -56,6 +56,10 @@ class GameRow(NamedTuple):
     opponent_rating: int
     analysis_status: str
     analysis_error: str | None
+    opening_eco: str | None
+    opening_name: str | None
+    book_exit_ply: int | None
+    book_exit_by: str | None
     moves: str
     evals: Any
     human_moves: Any = None
@@ -74,6 +78,10 @@ def game_row(**changes: Any) -> GameRow:
         opponent_rating=950,
         analysis_status="done",
         analysis_error=None,
+        opening_eco="A02",
+        opening_name="Bird Opening",
+        book_exit_ply=3,
+        book_exit_by="user",
         moves=FOOLS_MATE,
         evals=FOOLS_EVALS,
     )
@@ -172,6 +180,7 @@ def test_the_list_is_newest_first_with_counts_and_no_goal_means_the_middle_row(
             "opponent_rating": 950,
             "analysis_status": "done",
             "analysis_error": None,
+            "opening": {"eco": "A02", "name": "Bird Opening"},
             "counts": {"inaccuracy": 0, "mistake": 0, "blunder": 1},
         }
     ]
@@ -180,6 +189,30 @@ def test_the_list_is_newest_first_with_counts_and_no_goal_means_the_middle_row(
     assert "ORDER BY games.played_at DESC, games.id DESC" in games
     assert 21 in params(session.execute.call_args_list[0].args[0])
     assert " LIMIT " in games
+
+
+def test_a_game_with_no_opening_name_has_no_opening(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    untagged = game_row(opening_eco=None, opening_name=None, book_exit_ply=None)
+    session.execute.side_effect = results([untagged], [])
+
+    response = client.get("/games", headers=auth(token))
+
+    assert response.json()["data"][0]["opening"] is None
+    assert "book_exit" not in response.json()["data"][0]
+
+
+def test_the_list_asks_for_the_opening_columns(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([], [])
+
+    client.get("/games", headers=auth(token))
+
+    text = sql(session.execute.call_args_list[0].args[0])
+    assert "games.opening_eco" in text
+    assert "games.opening_name" in text
 
 
 def test_one_query_serves_every_game_on_the_page_and_one_more_the_goals(
@@ -242,6 +275,146 @@ def test_a_bad_cursor_is_a_422_with_its_own_code_and_no_query(
     assert response.json()["error"]["code"] in {"invalid_cursor", "invalid_request"}
     assert CANARY not in response.text
     session.execute.assert_not_called()
+
+
+def where(statement: Any) -> str:
+    return sql(statement).split(" WHERE ", 1)[1].split(" ORDER BY ", 1)[0]
+
+
+def test_with_no_filters_the_list_asks_for_this_users_games_only(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([], [])
+
+    client.get("/games", headers=auth(token))
+
+    text = where(session.execute.call_args_list[0].args[0])
+    assert text.startswith("games.user_id = %(user_id_1)s")
+    assert " AND " not in text
+
+
+def test_each_filter_is_an_equality_check_on_a_bound_value(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([], [])
+
+    response = client.get(
+        "/games?color=black&site=lichess&time_class=bullet&opening=Italian%20Game",
+        headers=auth(token),
+    )
+
+    assert response.status_code == 200
+    statement = session.execute.call_args_list[0].args[0]
+    text = where(statement)
+    assert text.startswith("games.user_id = %(user_id_1)s")
+    for condition in (
+        "games.user_color = %(user_color_1)s",
+        "games.site = %(site_1)s",
+        "games.time_class = %(time_class_1)s",
+        "games.opening_name = %(opening_name_1)s",
+        "split_part(games.opening_name, %(split_part_1)s::VARCHAR, ",
+    ):
+        assert condition in text
+    assert {user_of(token), "black", "lichess", "bullet", "Italian Game"} <= set(
+        params(statement)
+    )
+
+
+def test_an_opening_matches_its_whole_name_or_its_family(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([], [])
+
+    client.get("/games?opening=Sicilian%20Defense", headers=auth(token))
+
+    statement = session.execute.call_args_list[0].args[0]
+    assert "OR split_part(games.opening_name, " in where(statement)
+    assert ":" in params(statement)
+
+
+def test_a_filter_value_is_never_part_of_the_statement_text(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([], [])
+    hostile = "x' OR 1=1; drop table games; --"
+
+    response = client.get("/games", params={"opening": hostile}, headers=auth(token))
+
+    assert response.status_code == 200
+    statement = session.execute.call_args_list[0].args[0]
+    assert "drop table" not in sql(statement)
+    assert hostile in params(statement)
+
+
+def test_filters_and_a_cursor_work_together(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([], [])
+    cursor = encode_cursor(PLAYED, GAME)
+
+    client.get(f"/games?site=chesscom&cursor={cursor}", headers=auth(token))
+
+    text = where(session.execute.call_args_list[0].args[0])
+    assert "games.site = " in text
+    assert "games.played_at < " in text
+
+
+def test_the_list_and_the_detail_count_as_reads(
+    client: TestClient, token: str, session: MagicMock, counter: FakeCounter
+) -> None:
+    session.execute.side_effect = results([], [], game_row(), None)
+
+    client.get("/games?color=white&opening=Italian%20Game", headers=auth(token))
+    client.get(f"/games/{GAME}", headers=auth(token))
+
+    user = user_of(token)
+    assert counter.cells[f"rl:user:{user}:read"][0] == 2
+    assert f"rl:user:{user}:write" not in counter.cells
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        f"color={CANARY}",
+        "color=",
+        "color=White",
+        "color=green",
+        f"site={CANARY}",
+        "site=chess.com",
+        "site=",
+        f"time_class={CANARY}",
+        "time_class=daily",
+        "time_class=",
+        f"opening={'x' * 121}",
+        "opening=",
+        "opening=%00",
+        f"opening={CANARY}%00",
+        "opening=a%0Ab",
+        "opening=a%1Fb",
+        "opening=a%7Fb",
+        "opening=a%C2%85b",
+    ],
+)
+def test_a_filter_value_that_is_not_allowed_is_a_422_that_does_not_repeat_it(
+    client: TestClient, token: str, session: MagicMock, query: str
+) -> None:
+    response = client.get(f"/games?{query}", headers=auth(token))
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_request"
+    assert CANARY not in response.text
+    assert "xxxxxxxxxx" not in response.text
+    session.execute.assert_not_called()
+
+
+def test_an_opening_of_120_characters_and_one_with_a_colon_and_accents_are_allowed(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([], [], [], [])
+
+    for value in ("x" * 120, "Réti Opening: Kingside Fianchetto"):
+        response = client.get("/games", params={"opening": value}, headers=auth(token))
+        assert response.status_code == 200
 
 
 @pytest.mark.parametrize("limit", ["0", "-1", "51", "1000", "x", "1.5", ""])
@@ -345,6 +518,55 @@ def test_the_detail_has_moves_chances_flagged_moves_and_the_goal_used(
     )
     assert "evals" not in data
     assert data["counts"] == {"inaccuracy": 0, "mistake": 0, "blunder": 1}
+
+
+def test_the_detail_has_the_opening_and_where_the_game_left_the_named_lines(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results(game_row(), None)
+
+    data = client.get(f"/games/{GAME}", headers=auth(token)).json()["data"]
+
+    assert data["opening"] == {"eco": "A02", "name": "Bird Opening"}
+    assert data["book_exit"] == {"ply": 3, "by": "user"}
+
+
+@pytest.mark.parametrize(
+    ("changes", "book_exit"),
+    [
+        ({"book_exit_ply": None, "book_exit_by": None}, None),
+        ({"book_exit_ply": 12, "book_exit_by": None}, {"ply": 12, "by": None}),
+        (
+            {"book_exit_ply": 2, "book_exit_by": "opponent"},
+            {"ply": 2, "by": "opponent"},
+        ),
+    ],
+)
+def test_a_game_that_ended_in_book_has_no_exit_and_an_exit_may_have_no_player(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    changes: dict[str, Any],
+    book_exit: dict[str, Any] | None,
+) -> None:
+    session.execute.side_effect = results(game_row(**changes), None)
+
+    data = client.get(f"/games/{GAME}", headers=auth(token)).json()["data"]
+
+    assert data["book_exit"] == book_exit
+
+
+def test_a_game_with_no_opening_has_neither_an_opening_nor_an_exit(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    untagged = game_row(
+        opening_eco=None, opening_name=None, book_exit_ply=None, book_exit_by=None
+    )
+    session.execute.side_effect = results(untagged, None)
+
+    data = client.get(f"/games/{GAME}", headers=auth(token)).json()["data"]
+
+    assert (data["opening"], data["book_exit"]) == (None, None)
 
 
 def test_chances_are_from_the_players_side_for_black(

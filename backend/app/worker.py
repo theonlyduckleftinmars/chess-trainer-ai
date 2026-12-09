@@ -14,6 +14,7 @@ from app.engine import check as check_engine
 from app.jobs import SERIALIZER, analysis_queue, sync_queue
 from app.logs import configure_logging
 from app.maia_files import ModelsMissing, check_models
+from app.openings import BookError, book
 from app.settings import SettingsError, load_settings
 
 QUEUES: dict[str, Callable[[Redis], Queue]] = {
@@ -46,6 +47,8 @@ def start(queue_name: str, pick: Callable[[str], type[Worker]] = worker_class) -
         if queue_name == "analysis":
             check_engine()
             check_models(settings.environment)
+        else:
+            book()
     except (
         SettingsError,
         WorkerPlatformError,
@@ -53,6 +56,7 @@ def start(queue_name: str, pick: Callable[[str], type[Worker]] = worker_class) -
         ssl.SSLError,
         EngineError,
         ModelsMissing,
+        BookError,
     ) as error:
         raise SystemExit(f"Cannot start: {error}") from None
     configure_logging()

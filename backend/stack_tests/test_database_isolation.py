@@ -27,7 +27,11 @@ from stack_tests.data import (
 CHANGES: dict[str, dict[str, Any]] = {
     "chess_accounts": {"last_synced_at": SOME_DAY},
     "rating_goals": {"goal_rating": 2000},
-    "games": {"analysis_status": "failed", "analysis_error": "engine_error"},
+    "games": {
+        "analysis_status": "failed",
+        "analysis_error": "engine_error",
+        "opening_name": "Changed by B",
+    },
     "sync_jobs": {"imported_count": 7},
 }
 NEW_ROW_FOR_A: dict[str, dict[str, Any]] = {

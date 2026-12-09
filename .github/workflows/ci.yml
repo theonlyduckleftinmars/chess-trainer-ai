@@ -84,6 +84,7 @@ jobs:
           docker run --rm --entrypoint sh chess-coach-api:ci -c '
             [ "$(id -u)" != 0 ] &&
             [ -d /app/app ] && [ -s /app/certs/supabase-ca.pem ] && [ "$(stat -c %u /usr/local/bin/stockfish)" = 0 ] &&
+            [ -s /app/app/openings_data/NOTICE.txt ] && python -c "from app.openings import book; book()" &&
             [ -s /app/models/blitz.onnx ] && [ -s /app/models/rapid.onnx ] && [ -s /app/models/LICENSE-maia2 ] &&
             [ ! -e /app/maia_export ] &&
             [ -z "$(find /app/.venv/lib -maxdepth 3 \( -name torch -o -name maia2 -o -name onnx -o -name safetensors \))" ] &&

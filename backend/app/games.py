@@ -10,7 +10,7 @@ import chess
 from fastapi import APIRouter, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
-from sqlalchemy import Select, and_, case, or_, select
+from sqlalchemy import ColumnElement, Select, and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import judging
@@ -26,12 +26,12 @@ from app.human_moves import HUMAN_MOVES, HumanPly
 from app.human_view import HumanMove, group_for
 from app.human_view import human_moves as human_moves_at
 from app.jobs import AnalysisQueue
-from app.limits import REVIEWS_PER_DAY
+from app.limits import MAX_OPENING_NAME, REVIEWS_PER_DAY
 from app.logs import PROBLEMS, describe_error
 from app.models import Analysis, Game, RatingGoal
 from app.ratelimit import RateLimited, RateLimiter
 from app.reviews import day_key, enqueue_reserved, seconds_left
-from app.vocab import AnalysisStatus, Color, GameResult, Site, TimeClass
+from app.vocab import AnalysisStatus, Color, ExitBy, GameResult, Site, TimeClass
 
 router = APIRouter(prefix="/games")
 
@@ -43,6 +43,7 @@ CURSOR = re.compile(
     r"_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 )
 CURSOR_LENGTH = 64
+NO_CONTROL_CHARACTERS = r"^[^\x00-\x1f\x7f-\x9f]+$"
 COLUMNS = (
     Game.id,
     Game.site,
@@ -54,6 +55,10 @@ COLUMNS = (
     Game.user_rating,
     Game.opponent_rating,
     Game.moves,
+    Game.opening_eco,
+    Game.opening_name,
+    Game.book_exit_ply,
+    Game.book_exit_by,
     case((DEAD, "failed"), else_=Game.analysis_status).label("analysis_status"),
     case((DEAD, TIMED_OUT), else_=Game.analysis_error).label("analysis_error"),
 )
@@ -63,6 +68,16 @@ class SeverityCounts(BaseModel):
     inaccuracy: int
     mistake: int
     blunder: int
+
+
+class Opening(BaseModel):
+    eco: str
+    name: str
+
+
+class BookExit(BaseModel):
+    ply: int
+    by: ExitBy | None
 
 
 class GameSummary(BaseModel):
@@ -77,6 +92,7 @@ class GameSummary(BaseModel):
     opponent_rating: int
     analysis_status: AnalysisStatus
     analysis_error: str | None
+    opening: Opening | None
     counts: SeverityCounts | None
 
 
@@ -92,6 +108,7 @@ class FlaggedMove(BaseModel):
 
 
 class GameDetail(GameSummary):
+    book_exit: BookExit | None
     moves: list[str]
     goal: Goal | None
     win_chances: list[float]
@@ -155,7 +172,12 @@ def _summary(row: Any, review: _Review | None) -> GameSummary:
             mistake=tally["mistake"],
             blunder=tally["blunder"],
         )
-    return GameSummary.model_validate({**row._asdict(), "counts": counts})
+    opening = None
+    if row.opening_eco is not None and row.opening_name is not None:
+        opening = Opening(eco=row.opening_eco, name=row.opening_name)
+    return GameSummary.model_validate(
+        {**row._asdict(), "opening": opening, "counts": counts}
+    )
 
 
 def _flagged(
@@ -198,14 +220,44 @@ def _goal_ratings(session: Session, user_id: UUID) -> Mapping[tuple[str, str], i
     return {(row.site, row.time_class): row.goal_rating for row in rows}
 
 
+def _filters(
+    opening: str | None,
+    color: Color | None,
+    site: Site | None,
+    time_class: TimeClass | None,
+) -> list[ColumnElement[bool]]:
+    equal = [
+        column == value
+        for column, value in (
+            (Game.user_color, color),
+            (Game.site, site),
+            (Game.time_class, time_class),
+        )
+        if value is not None
+    ]
+    if opening is None:
+        return equal
+    family = func.split_part(Game.opening_name, ":", 1)
+    return [*equal, or_(Game.opening_name == opening, family == opening)]
+
+
 @router.get("")
 def list_games(
     user_id: UserId,
     session: UserSession,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = DEFAULT_PAGE,
     cursor: Annotated[str | None, Query(max_length=CURSOR_LENGTH)] = None,
+    opening: Annotated[
+        str | None,
+        Query(min_length=1, max_length=MAX_OPENING_NAME, pattern=NO_CONTROL_CHARACTERS),
+    ] = None,
+    color: Color | None = None,
+    site: Site | None = None,
+    time_class: TimeClass | None = None,
 ) -> Envelope[list[GameSummary]]:
-    query = _games().where(Game.user_id == user_id)
+    query = _games().where(
+        Game.user_id == user_id, *_filters(opening, color, site, time_class)
+    )
     if cursor is not None:
         played_at, last_id = decode_cursor(cursor)
         query = query.where(
@@ -250,6 +302,9 @@ def get_game(
     review = _review(row, None if goal is None else goal.goal_rating)
     moves = row.moves.split(" ")
     summary = _summary(row, review)
+    book_exit = None
+    if row.book_exit_ply is not None:
+        book_exit = BookExit(ply=row.book_exit_ply, by=row.book_exit_by)
     human = (
         None
         if row.human_moves is None
@@ -261,6 +316,7 @@ def get_game(
     return ok(
         GameDetail(
             **summary.model_dump(),
+            book_exit=book_exit,
             moves=moves,
             goal=goal,
             win_chances=[]
