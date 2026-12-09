@@ -91,6 +91,32 @@ test("a goal with no mistakes at its level and no goal at all say what to do", a
   expect(panel().getByText("1 of 5")).toBeDefined();
 });
 
+test.each([
+  [
+    "chesscom",
+    "correspondence",
+    /^No goal set for chess\.com Daily\./,
+    "Daily",
+  ],
+  [
+    "lichess",
+    "correspondence",
+    /^No goal set for Lichess Correspondence\./,
+    "Correspondence",
+  ],
+] as const)(
+  "a %s %s game names its time control %s",
+  async (site, time_class, line, name) => {
+    reviewBackend(aReviewedGame({ site, time_class, goal: null }));
+    await openReview();
+
+    expect(screen.getByText(line)).toBeDefined();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(
+      `, ${name}, `,
+    );
+  },
+);
+
 test("the back link goes to the game list", async () => {
   reviewBackend();
   await openReview();
