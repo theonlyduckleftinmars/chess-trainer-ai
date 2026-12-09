@@ -154,3 +154,17 @@ test("an unknown username can be changed to one that exists", async ({
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expectNoViolations(page, violations);
 });
+
+test("a double click on Link and import shows the running import, not an error", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await signedUpAtWelcome(page);
+
+  await page.getByLabel("Username").fill(PLAYER);
+  await page.getByRole("button", { name: "Link and import" }).dblclick();
+
+  await expect(page.getByText(IMPORTED)).toBeVisible(IMPORT_WAIT);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expectNoViolations(page, violations);
+});
