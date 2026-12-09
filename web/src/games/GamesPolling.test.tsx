@@ -1,0 +1,499 @@
+import { focusManager } from "@tanstack/react-query";
+import { act, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { aGame, aSync, failure, page, reply } from "@/test/fakeServer";
+import {
+  gameDatabase,
+  gamesBackend,
+  openGames,
+  shownIds,
+} from "@/test/gamesServer";
+import { click } from "@/test/helpers";
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+
+afterEach(() => {
+  focusManager.setFocused(undefined);
+  vi.useRealTimers();
+});
+
+const REVIEWING = { analysis_status: "running" } as const;
+const MISTAKES = { inaccuracy: 0, mistake: 2, blunder: 1 };
+const day = (n: number) => `2026-12-${String(n).padStart(2, "0")}T12:00:00Z`;
+
+function advance(ms: number) {
+  return act(() => vi.advanceTimersByTimeAsync(ms));
+}
+
+function statuses() {
+  return screen
+    .getAllByRole("status")
+    .map((node) => node.textContent)
+    .filter(Boolean);
+}
+
+function pagesAsked(server: ReturnType<typeof gamesBackend>) {
+  return server.calls
+    .filter((call) => call.key === "GET /games")
+    .map((call) => call.url.searchParams.get("cursor"));
+}
+
+function runningSync(counts: Record<string, unknown> = {}) {
+  return aSync({ status: "running", ...counts });
+}
+
+test("polls the sync every 3 seconds while it runs and stops when it is done", async () => {
+  let imported = 0;
+  const server = gamesBackend({
+    "GET /syncs/latest": () =>
+      reply(
+        imported >= 9
+          ? aSync({ status: "done", imported_count: imported })
+          : runningSync({ imported_count: imported }),
+      ),
+  });
+  await openGames();
+  await screen.findByText("Importing... 0 games so far.");
+  expect(server.count("GET /syncs/latest")).toBe(1);
+
+  imported = 3;
+  await advance(3000);
+  await screen.findByText("Importing... 3 games so far.");
+  imported = 9;
+  await advance(3000);
+  await screen.findByText("Imported your newest 9 games.");
+  expect(server.count("GET /syncs/latest")).toBe(3);
+
+  await advance(30_000);
+  expect(server.count("GET /syncs/latest")).toBe(3);
+});
+
+test("does not poll a sync that is already done or failed, or when there is none", async () => {
+  const server = gamesBackend({
+    "GET /syncs/latest": () =>
+      reply(aSync({ status: "failed", error_code: "site_busy" })),
+  });
+  await openGames();
+
+  await advance(30_000);
+
+  expect(server.count("GET /syncs/latest")).toBe(1);
+  expect(server.count("GET /games")).toBe(1);
+});
+
+test("polling the sync pauses in a hidden tab and fetches once when the tab is shown again", async () => {
+  const server = gamesBackend({
+    "GET /syncs/latest": () => reply(runningSync()),
+  });
+  await openGames();
+  expect(server.count("GET /syncs/latest")).toBe(1);
+
+  act(() => focusManager.setFocused(false));
+  await advance(15_000);
+  expect(server.count("GET /syncs/latest")).toBe(1);
+
+  act(() => focusManager.setFocused(true));
+  await waitFor(() => expect(server.count("GET /syncs/latest")).toBe(2));
+  await advance(100);
+  expect(server.count("GET /syncs/latest")).toBe(2);
+  await advance(3000);
+  expect(server.count("GET /syncs/latest")).toBe(3);
+});
+
+test("gives up on the sync after three failed polls in a row and polls again after Try again", async () => {
+  let up = true;
+  const server = gamesBackend({
+    "GET /syncs/latest": () =>
+      up
+        ? reply(runningSync({ imported_count: 2 }))
+        : failure(503, "service_unavailable", "req-poll"),
+  });
+  await openGames();
+  await screen.findByText("Importing... 2 games so far.");
+  up = false;
+
+  await advance(3000);
+  await advance(3000);
+  expect(screen.queryByRole("alert")).toBeNull();
+  await advance(3000);
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Request ID: req-poll");
+  const attempts = server.count("GET /syncs/latest");
+  expect(attempts).toBe(4);
+  await advance(30_000);
+  expect(server.count("GET /syncs/latest")).toBe(attempts);
+
+  up = true;
+  click("Try again");
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  await advance(3000);
+  expect(server.count("GET /syncs/latest")).toBe(attempts + 2);
+});
+
+test("a review that is running is polled every 3 seconds, updates its row when done and stops", async () => {
+  let game = aGame(REVIEWING);
+  const server = gamesBackend({ "GET /games": () => page([game]) });
+  await openGames();
+  expect(screen.getByText("Reviewing...")).toBeDefined();
+  expect(server.count("GET /games")).toBe(1);
+
+  await advance(3000);
+  expect(server.count("GET /games")).toBe(2);
+  game = { ...game, analysis_status: "done", counts: MISTAKES };
+  await advance(3000);
+
+  await screen.findByText("2 mistakes, 1 blunder");
+  expect(screen.queryByText("Reviewing...")).toBeNull();
+  const polls = server.count("GET /games");
+  expect(polls).toBe(3);
+  await advance(30_000);
+  expect(server.count("GET /games")).toBe(polls);
+});
+
+test("a queued review that then fails shows its message and stops polling", async () => {
+  let game = aGame({ analysis_status: "queued" });
+  const server = gamesBackend({ "GET /games": () => page([game]) });
+  await openGames();
+  expect(screen.getByText("Waiting for review")).toBeDefined();
+
+  game = {
+    ...game,
+    analysis_status: "failed",
+    analysis_error: "position_timed_out",
+  };
+  await advance(3000);
+
+  await screen.findByText(
+    "Review failed. One position took too long to review. Try again.",
+  );
+  await advance(30_000);
+  expect(server.count("GET /games")).toBe(2);
+});
+
+test("polling covers the page of a review in progress and leaves the others alone", async () => {
+  const first = aGame({ played_at: day(4) });
+  const second = aGame({ played_at: day(3) });
+  const third = aGame({ played_at: day(2), ...REVIEWING });
+  const fourth = aGame({ played_at: day(1) });
+  const cursorOfSecond = `${day(3)}_${second.id}`;
+  const server = gamesBackend({
+    "GET /games": (call) =>
+      call.url.searchParams.get("cursor") === null
+        ? page([first, second], cursorOfSecond)
+        : page([third, fourth]),
+  });
+  await openGames();
+  click("Show more");
+  await screen.findByText("Reviewing...");
+  const asked = pagesAsked(server).length;
+
+  await advance(3000);
+  await advance(3000);
+
+  expect(pagesAsked(server).slice(asked)).toEqual([
+    cursorOfSecond,
+    cursorOfSecond,
+  ]);
+});
+
+test("a review in progress on the first page does not reload the pages opened after it", async () => {
+  const first = aGame({ played_at: day(4), ...REVIEWING });
+  const second = aGame({ played_at: day(3) });
+  const third = aGame({ played_at: day(2) });
+  const cursorOfSecond = `${day(3)}_${second.id}`;
+  const server = gamesBackend({
+    "GET /games": (call) =>
+      call.url.searchParams.get("cursor") === null
+        ? page([first, second], cursorOfSecond)
+        : page([third]),
+  });
+  await openGames();
+  click("Show more");
+  await waitFor(() => expect(shownIds()).toHaveLength(3));
+  const asked = pagesAsked(server).length;
+
+  await advance(3000);
+  await advance(3000);
+
+  expect(pagesAsked(server).slice(asked)).toEqual([null, null]);
+});
+
+test("a review in progress is polled when a Review is pressed, without reloading the page first", async () => {
+  const game = aGame();
+  const server = gamesBackend({
+    "GET /games": () => page([game]),
+    [`POST /games/${game.id}/analysis`]: () =>
+      reply({ id: game.id, analysis_status: "queued" }, 202),
+  });
+  await openGames();
+  click("Review: Won as White, Rapid, 850 vs 872, Dec 7");
+  await screen.findByText("Waiting for review");
+  expect(server.count("GET /games")).toBe(1);
+
+  await advance(3000);
+
+  expect(server.count("GET /games")).toBe(2);
+});
+
+test("polling the reviews pauses in a hidden tab and the first page is fetched once when it is shown again", async () => {
+  const server = gamesBackend({
+    "GET /games": () => page([aGame(REVIEWING)]),
+  });
+  await openGames();
+
+  act(() => focusManager.setFocused(false));
+  await advance(15_000);
+  expect(server.count("GET /games")).toBe(1);
+
+  act(() => focusManager.setFocused(true));
+  await waitFor(() => expect(server.count("GET /games")).toBe(2));
+  await advance(100);
+  expect(server.count("GET /games")).toBe(2);
+  await advance(3000);
+  expect(server.count("GET /games")).toBe(3);
+});
+
+test("showing the tab again reloads the first page, and only the other pages with a review in progress", async () => {
+  const first = aGame({ played_at: day(4) });
+  const second = aGame({ played_at: day(3) });
+  const third = aGame({ played_at: day(2) });
+  const cursorOfSecond = `${day(3)}_${second.id}`;
+  const server = gamesBackend({
+    "GET /games": (call) =>
+      call.url.searchParams.get("cursor") === null
+        ? page([first, second], cursorOfSecond)
+        : page([third]),
+  });
+  await openGames();
+  click("Show more");
+  await waitFor(() => expect(shownIds()).toHaveLength(3));
+  const asked = pagesAsked(server).length;
+
+  act(() => focusManager.setFocused(false));
+  act(() => focusManager.setFocused(true));
+  await advance(100);
+
+  expect(pagesAsked(server).slice(asked)).toEqual([null]);
+});
+
+test("gives up on the reviews after three failed polls, keeps the rows and polls again after Try again", async () => {
+  let up = true;
+  let game = aGame(REVIEWING);
+  const server = gamesBackend({
+    "GET /games": () =>
+      up ? page([game]) : failure(503, "service_unavailable", "req-reviews"),
+  });
+  await openGames();
+  up = false;
+
+  await advance(3000);
+  await advance(3000);
+  await advance(3000);
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Request ID: req-reviews");
+  expect(screen.getByText("Reviewing...")).toBeDefined();
+  const attempts = server.count("GET /games");
+  expect(attempts).toBe(4);
+  await advance(30_000);
+  expect(server.count("GET /games")).toBe(attempts);
+
+  up = true;
+  game = { ...game, analysis_status: "done", counts: MISTAKES };
+  click("Try again");
+
+  await screen.findByText("2 mistakes, 1 blunder");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a first page that keeps failing shows the failure after three tries and Try again loads it", async () => {
+  let up = false;
+  const server = gamesBackend({
+    "GET /games": () =>
+      up ? page([aGame()]) : failure(503, "service_unavailable", "req-first"),
+  });
+  await openGames().catch(() => undefined);
+  await screen.findByText("Loading your games...");
+
+  await advance(6000);
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Request ID: req-first");
+  expect(server.count("GET /games")).toBe(3);
+  expect(screen.queryByText("No games yet.")).toBeNull();
+  up = true;
+  click("Try again");
+
+  await screen.findByRole("link", { name: /^Won as White/ });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a next page that fails shows the failure under the rows already shown and Try again loads it", async () => {
+  const first = aGame({ played_at: day(3) });
+  const second = aGame({ played_at: day(2) });
+  let up = false;
+  gamesBackend({
+    "GET /games": (call) =>
+      call.url.searchParams.get("cursor") === null
+        ? page([first], `${day(3)}_${first.id}`)
+        : up
+          ? page([second])
+          : failure(422, "invalid_cursor", "req-next"),
+  });
+  await openGames();
+  click("Show more");
+
+  await advance(6000);
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("We couldn't load more games.");
+  expect(alert.textContent).toContain("Request ID: req-next");
+  expect(shownIds()).toEqual([first.id]);
+  up = true;
+  click("Try again");
+
+  await waitFor(() => expect(shownIds()).toEqual([first.id, second.id]));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a sync that finishes brings in its games and goes back to the first page", async () => {
+  const db = gameDatabase(
+    [1, 2, 3, 4, 5].map((n) => aGame({ played_at: day(n) })),
+    2,
+  );
+  let sync = aSync({ status: "done", imported_count: 5 });
+  const server = gamesBackend({
+    "GET /syncs/latest": () => reply(sync),
+    "GET /games": db.handler,
+    "POST /syncs": () => {
+      sync = aSync({ status: "running", imported_count: 0 });
+      return reply(sync, 202);
+    },
+  });
+  await openGames();
+  click("Show more");
+  await waitFor(() => expect(shownIds()).toHaveLength(4));
+  const imported = aGame({ played_at: day(9) });
+  const late = aGame({ played_at: day(1).replace("12:00", "13:00") });
+
+  const asked = pagesAsked(server).length;
+  click("Sync chess.com");
+  await screen.findByText("Importing... 0 games so far.");
+  db.add(imported);
+  db.add(late);
+  sync = aSync({ status: "done", imported_count: 2 });
+  await advance(3000);
+
+  await waitFor(() => expect(shownIds()).toEqual(db.ids().slice(0, 2)));
+  expect(shownIds()[0]).toBe(imported.id);
+  expect(new Set(shownIds()).size).toBe(2);
+  expect(pagesAsked(server).slice(asked)).toEqual([null]);
+  click("Show more");
+  await waitFor(() => expect(shownIds()).toEqual(db.ids().slice(0, 4)));
+});
+
+test("a sync that fails also goes back to the first page, because it may have brought in games", async () => {
+  const db = gameDatabase(
+    [1, 2, 3].map((n) => aGame({ played_at: day(n) })),
+    2,
+  );
+  let sync = runningSync();
+  gamesBackend({
+    "GET /syncs/latest": () => reply(sync),
+    "GET /games": db.handler,
+  });
+  await openGames();
+  const brought = aGame({ played_at: day(8) });
+  db.add(brought);
+  sync = aSync({ status: "failed", error_code: "site_unavailable" });
+
+  await advance(3000);
+
+  await waitFor(() => expect(shownIds()[0]).toBe(brought.id));
+  expect(screen.getByRole("alert").textContent).toContain(
+    "The site isn't answering.",
+  );
+});
+
+test("announces the start and the end of the import, not every poll, and nothing for one that finished before the page opened", async () => {
+  let imported = 0;
+  gamesBackend({
+    "GET /syncs/latest": () =>
+      reply(
+        imported >= 9
+          ? aSync({ status: "done", imported_count: imported })
+          : runningSync({ imported_count: imported }),
+      ),
+  });
+  await openGames();
+  await screen.findByText("Importing... 0 games so far.");
+  const readings = [statuses()];
+
+  for (const count of [3, 5, 7]) {
+    imported = count;
+    await advance(3000);
+    await screen.findByText(`Importing... ${count} games so far.`);
+    readings.push(statuses());
+  }
+  imported = 9;
+  await advance(3000);
+  await screen.findByText("Imported your newest 9 games.");
+  readings.push(statuses());
+
+  expect(readings).toEqual([
+    ["Importing your games."],
+    ["Importing your games."],
+    ["Importing your games."],
+    ["Importing your games."],
+    ["Import finished: 9 games imported."],
+  ]);
+  const visible = screen.getByText("Imported your newest 9 games.");
+  expect(
+    visible.closest("[aria-live], [role=status], [role=alert]"),
+  ).toBeNull();
+});
+
+test("a sync that was done before the page opened announces nothing", async () => {
+  gamesBackend({
+    "GET /syncs/latest": () =>
+      reply(aSync({ status: "done", imported_count: 9 })),
+  });
+  await openGames();
+
+  expect(statuses()).toEqual([]);
+});
+
+test("announces when reviews start and when they all end, not every poll", async () => {
+  const game = aGame(REVIEWING);
+  let current = [game, aGame({ ...REVIEWING, played_at: day(2) })];
+  gamesBackend({ "GET /games": () => page(current) });
+  await openGames();
+  const readings = [statuses()];
+
+  await advance(3000);
+  readings.push(statuses());
+  current = [
+    { ...current[0], analysis_status: "done", counts: MISTAKES },
+    current[1],
+  ];
+  await advance(3000);
+  await screen.findByText("2 mistakes, 1 blunder");
+  readings.push(statuses());
+  current = current.map((row) => ({
+    ...row,
+    analysis_status: "done",
+    counts: MISTAKES,
+  }));
+  await advance(3000);
+  await waitFor(() => expect(screen.queryByText("Reviewing...")).toBeNull());
+  readings.push(statuses());
+
+  expect(readings).toEqual([
+    ["Reviewing your games."],
+    ["Reviewing your games."],
+    ["Reviewing your games."],
+    ["Reviews finished."],
+  ]);
+});

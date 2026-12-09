@@ -12,7 +12,16 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { currentUserId, watchSession } from "@/auth/session";
 import { createQueryClient } from "@/lib/queryClient";
 import { createAppRouter } from "@/router";
-import { aGoal, aSync, failure, fakeServer, reply } from "@/test/fakeServer";
+import {
+  aGame,
+  aGoal,
+  aSync,
+  chesscomAccount,
+  failure,
+  fakeServer,
+  page,
+  reply,
+} from "@/test/fakeServer";
 import { click, type } from "@/test/helpers";
 import { otherTab } from "@/test/otherTab";
 import { secondTab } from "@/test/secondTab";
@@ -117,6 +126,108 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+const gameOfA = aGame({ user_rating: 850, opponent_rating: 872 });
+const secondGameOfA = aGame({
+  user_rating: 851,
+  opponent_rating: 873,
+  played_at: "2026-12-06T12:00:00Z",
+});
+const gameOfB = aGame({
+  time_class: "blitz",
+  user_rating: 1500,
+  opponent_rating: 1488,
+});
+const textOfA = "Won as White, Rapid, 850 vs 872, Dec 7";
+const secondTextOfA = "Won as White, Rapid, 851 vs 873, Dec 6";
+const textOfB = "Won as White, Blitz, 1500 vs 1488, Dec 7";
+
+function gamesBackend(extra: Handlers = {}) {
+  return backend({
+    "GET /chess-accounts": () => reply([chesscomAccount]),
+    "GET /games": (call) => {
+      if (bearer(call.headers) === "Bearer access-b") return page([gameOfB]);
+      return call.url.searchParams.has("cursor")
+        ? page([secondGameOfA])
+        : page([gameOfA], "cursor-of-a");
+    },
+    ...extra,
+  });
+}
+
+test("the games of one account are gone, with the pages opened, when another tab signs in as someone else", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const server = gamesBackend({
+    "GET /games": async (call) => {
+      if (bearer(call.headers) === "Bearer access-b") {
+        await held;
+        return page([gameOfB]);
+      }
+      return call.url.searchParams.has("cursor")
+        ? page([secondGameOfA])
+        : page([gameOfA], "cursor-of-a");
+    },
+  });
+  await openAs("/games");
+  await screen.findByText(textOfA);
+  click("Show more");
+  await screen.findByText(secondTextOfA);
+
+  await aDifferentAccountSignsInInTheSecondTab();
+
+  await waitFor(() => expect(screen.queryByText(textOfA)).toBeNull());
+  expect(screen.queryByText(secondTextOfA)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  release();
+  await screen.findByText(textOfB);
+  expect(screen.queryByText(textOfA)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  const asked = server.calls
+    .filter((call) => call.key === "GET /games")
+    .map((call) => [bearer(call.headers), call.url.searchParams.get("cursor")]);
+  expect(asked).toEqual([
+    ["Bearer access-a", null],
+    ["Bearer access-a", "cursor-of-a"],
+    ["Bearer access-b", null],
+  ]);
+  expect(puts(server)).toEqual([]);
+});
+
+test("a review is not started for another account when the switch has not reached this tab", async () => {
+  const server = gamesBackend({
+    [`POST /games/${gameOfA.id}/analysis`]: () =>
+      reply({ id: gameOfA.id, analysis_status: "queued" }, 202),
+  });
+  await openAs("/games");
+  await screen.findByText(textOfA);
+  theSecondTabSwitchesWithoutTellingUs();
+
+  click(`Review: ${textOfA}`);
+
+  await screen.findByText(textOfB);
+  expect(screen.queryByText(textOfA)).toBeNull();
+  expect(puts(server)).toEqual([]);
+});
+
+test("the next page of one account is not asked for as another when the switch has not reached this tab", async () => {
+  const server = gamesBackend();
+  await openAs("/games");
+  await screen.findByText(textOfA);
+  theSecondTabSwitchesWithoutTellingUs();
+
+  click("Show more");
+
+  await screen.findByText(textOfB);
+  expect(screen.queryByText(textOfA)).toBeNull();
+  const asked = server.calls
+    .filter(
+      (call) =>
+        call.key === "GET /games" && bearer(call.headers) === "Bearer access-b",
+    )
+    .map((call) => call.url.searchParams.get("cursor"));
+  expect(asked).toEqual([null]);
 });
 
 test("a goal typed for one account is gone, with its data, when another tab signs in as someone else", async () => {
