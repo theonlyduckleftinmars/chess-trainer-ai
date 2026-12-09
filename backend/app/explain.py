@@ -80,10 +80,14 @@ def _mate_for(position: Position, user: chess.Color) -> int | None:
     return position.mate if user == chess.WHITE else -position.mate
 
 
-def _gain(board: chess.Board, move: chess.Move) -> int:
+def _taken(board: chess.Board, move: chess.Move) -> int | None:
     if board.is_en_passant(move):
-        return VALUES[chess.PAWN]
-    taken = board.piece_type_at(move.to_square)
+        return chess.PAWN
+    return board.piece_type_at(move.to_square)
+
+
+def _gain(board: chess.Board, move: chess.Move) -> int:
+    taken = _taken(board, move)
     return VALUES[taken] if taken else 0
 
 
@@ -136,6 +140,10 @@ def _left_piece(m: _Move) -> str | None:
     piece = chess.piece_name(capture.victim)
     where = f"your {piece} on {chess.square_name(capture.square)}"
     if not capture.retaken:
+        won = _taken(m.board, m.played)
+        if won is not None and capture.square == m.played.to_square:
+            lead = f"This move takes a {chess.piece_name(won)}, but leaves {where}"
+            return m.better(f"{lead} to be taken for free.")
         return m.better(f"This move leaves {where} to be taken for free.")
     taker = chess.piece_name(capture.attacker)
     return m.better(f"This move leaves {where} to be taken by a {taker}.")

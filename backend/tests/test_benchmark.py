@@ -19,6 +19,7 @@ SENTENCES = (
     "This move lets your opponent give checkmate next move.",
     "This move lets your opponent force checkmate in ",
     "This move leaves your ",
+    "This move takes a ",
     "You missed a chance to win a ",
 )
 
@@ -195,6 +196,26 @@ def test_a_reply_named_in_the_general_message_is_the_engines_best_move_after_it(
             "black",
             24,
             "You missed a chance to win a free bishop on a5. Better was Nxa5.",
+        ),
+        (
+            1,
+            "black",
+            20,
+            "This move takes a pawn, but leaves your bishop on c3 to be taken for "
+            "free. Better was Bc5.",
+        ),
+        (
+            1,
+            "black",
+            28,
+            "This move takes a pawn, but leaves your queen on e3 to be taken for "
+            "free. Better was Nd4+.",
+        ),
+        (
+            10,
+            "white",
+            63,
+            "This move leaves your bishop on a4 to be taken for free. Better was Bb3+.",
         ),
         (
             3,

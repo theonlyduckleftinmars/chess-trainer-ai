@@ -24,6 +24,8 @@ TWO_KNIGHTS_HANG = "4k3/8/8/2n1n3/3P4/8/8/4K3 w - - 0 1"
 ROOK_ON_THE_CORNER = "r3k3/1P6/8/8/8/8/8/4K3 w - - 0 1"
 KNIGHT_DEFENDED_BY_A_PINNED_PAWN = "4k3/8/8/3p4/2b5/3P2N1/4K3/8 w - - 0 1"
 DEFENDER_PINNED = "8/4k3/3p4/2B1n3/3P4/8/8/4K3 w - - 0 1"
+KNIGHT_TAKES_PAWN_AND_IS_LOST = "4k3/8/3p4/4p3/8/5N2/PPPP1PPP/4K3 w - - 0 1"
+OTHER_PIECE_TAKES_PAWN_WHILE_BISHOP_HANGS = "4k3/8/1p6/2P5/B2r4/8/8/4K3 w - - 0 1"
 
 
 def cp(score: int, best: str) -> Position:
@@ -331,3 +333,27 @@ def test_a_move_after_which_the_game_is_a_draw_has_no_reply_to_name() -> None:
     text = say(BACK_RANK, "g1h1", cp(200, "g1f1"), Position(end="draw"))
 
     assert text == f"{GENERAL} Better was Kf1."
+
+
+def test_a_piece_that_took_something_and_is_then_taken_for_free_says_what_it_took() -> (
+    None
+):
+    text = say(KNIGHT_TAKES_PAWN_AND_IS_LOST, "f3e5", cp(0, "h2h3"), cp(-200, "d6e5"))
+
+    assert text == (
+        "This move takes a pawn, but leaves your knight on e5 to be taken for free. "
+        "Better was h3."
+    )
+
+
+def test_another_piece_left_to_be_taken_for_free_is_not_blamed_on_the_capture() -> None:
+    text = say(
+        OTHER_PIECE_TAKES_PAWN_WHILE_BISHOP_HANGS,
+        "c5b6",
+        cp(0, "a4b3"),
+        cp(-300, "d4a4"),
+    )
+
+    assert text == (
+        "This move leaves your bishop on a4 to be taken for free. Better was Bb3."
+    )
