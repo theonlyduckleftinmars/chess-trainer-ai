@@ -340,8 +340,8 @@ test.each([
   await openReview();
 
   press("ArrowRight", modifier);
+  expect(boardLabel()).toBe(`Chess board. ${FIRST_MISTAKE}`);
   press("ArrowLeft", modifier);
-
   expect(boardLabel()).toBe(`Chess board. ${FIRST_MISTAKE}`);
 });
 
