@@ -5,7 +5,7 @@ import {
 } from "@tanstack/react-query";
 import { z } from "zod";
 import { request, requestPage } from "./api";
-import { polling } from "./polling";
+import { listPollMs, polling } from "./polling";
 import { sites, timeClasses, type Site, type TimeClass } from "./vocab";
 
 const timestamp = z.iso.datetime({ offset: true });
@@ -118,7 +118,7 @@ export const gamesQuery = infiniteQueryOptions({
   },
   initialPageParam: null as string | null,
   getNextPageParam: (last) => last.next,
-  ...polling(anyReviewing),
+  ...polling(anyReviewing, (data) => listPollMs(data?.pages.length ?? 1)),
 });
 
 export const startReview = (gameId: string, owner: string) =>

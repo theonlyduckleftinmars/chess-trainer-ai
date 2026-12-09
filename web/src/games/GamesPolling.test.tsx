@@ -17,6 +17,7 @@ import {
   shownIds,
 } from "@/test/gamesServer";
 import { click } from "@/test/helpers";
+import { POLL_MS } from "@/lib/polling";
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -200,7 +201,7 @@ test.each([
   ["first", 0],
   ["second", 1],
 ])(
-  "a review on the %s page is polled by reading every page in order",
+  "a review on the %s page is polled by reading every page in order, and the wait grows with the pages",
   async (_, reviewing) => {
     const games = reviewingPages(2, [reviewing]);
     const server = gamesBackend({ "GET /games": games.handler });
@@ -210,8 +211,10 @@ test.each([
     const asked = pagesAsked(server).length;
 
     await advance(3000);
-    expect(pagesAsked(server).slice(asked)).toEqual([null, "c1"]);
+    expect(pagesAsked(server).slice(asked)).toEqual([]);
     await advance(3000);
+    expect(pagesAsked(server).slice(asked)).toEqual([null, "c1"]);
+    await advance(6000);
 
     expect(pagesAsked(server).slice(asked)).toEqual([null, "c1", null, "c1"]);
   },
@@ -554,6 +557,33 @@ test("announces when reviews start and when they all end, not every poll", async
   ]);
 });
 
+const API_READS_PER_MINUTE = 120;
+const SYNC_AND_LIST_PER_MINUTE = 2 * (60_000 / POLL_MS);
+
+test("a tab with a sync running and a review on each of six pages reads no more than a sync and one page polled every 3 seconds, so two tabs stay well under the API limit", async () => {
+  const games = reviewingPages(6, [0, 1, 2, 3, 4, 5]);
+  const server = gamesBackend({
+    "GET /syncs/latest": () => reply(runningSync()),
+    "GET /games": games.handler,
+  });
+  await openGames();
+  for (let shown = 2; shown <= 6; shown++) {
+    click("Show more");
+    await waitFor(() => expect(shownIds()).toHaveLength(shown));
+  }
+  const reads = () =>
+    server.count("GET /syncs/latest") + server.count("GET /games");
+  const before = reads();
+
+  await advance(60_000);
+
+  expect(reads() - before).toBeGreaterThan(SYNC_AND_LIST_PER_MINUTE / 2);
+  expect(reads() - before).toBeLessThanOrEqual(SYNC_AND_LIST_PER_MINUTE);
+  expect(2 * SYNC_AND_LIST_PER_MINUTE).toBeLessThanOrEqual(
+    (API_READS_PER_MINUTE * 2) / 3,
+  );
+});
+
 test("games that arrive while this tab's own sync runs and a review is polled leave no row lost or shown twice", async () => {
   const rows = [1, 2, 3, 4, 5].map((n) =>
     aGame({ played_at: day(n), ...(n === 5 ? REVIEWING : {}) }),
@@ -569,7 +599,7 @@ test("games that arrive while this tab's own sync runs and a review is polled le
   const arrived = aGame({ played_at: day(9) });
   db.add(arrived);
 
-  await advance(3000);
+  await advance(6000);
 
   await waitFor(() => expect(shownIds()).toEqual(db.ids().slice(0, 4)));
   expect(shownIds()[0]).toBe(arrived.id);
