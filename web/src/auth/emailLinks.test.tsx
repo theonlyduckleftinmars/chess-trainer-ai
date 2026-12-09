@@ -1,4 +1,3 @@
-import { GoTrueClient } from "@supabase/auth-js";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import {
@@ -13,6 +12,7 @@ import { auth } from "@/auth/client";
 import { watchSession } from "@/auth/session";
 import { createQueryClient } from "@/lib/queryClient";
 import { createAppRouter } from "@/router";
+import { otherTab } from "@/test/otherTab";
 
 vi.unmock("@/auth/client");
 
@@ -202,38 +202,6 @@ function storeSession(id: string, email: string, accessToken: string) {
       expires_at: Math.floor(Date.now() / 1000) + 3600,
     }),
   );
-}
-
-function otherTab() {
-  const waiting: (() => void)[] = [];
-  function visibleLater(key: string, value: string | null) {
-    waiting.push(() => {
-      if (value === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, value);
-      window.dispatchEvent(
-        new StorageEvent("storage", {
-          key,
-          newValue: value,
-          storageArea: localStorage,
-        }),
-      );
-    });
-  }
-  const client = new GoTrueClient({
-    url: "http://localhost:54321/auth/v1",
-    headers: { apikey: "test-publishable-key" },
-    detectSessionInUrl: false,
-    flowType: "pkce",
-    storage: {
-      getItem: (key) => localStorage.getItem(key),
-      setItem: (key, value) => visibleLater(key, value),
-      removeItem: (key) => visibleLater(key, null),
-    },
-  });
-  return {
-    client,
-    storageCatchesUp: () => waiting.splice(0).forEach((write) => write()),
-  };
 }
 
 async function userTheReadStillFinds(reads: ReturnType<typeof readsOfSession>) {
