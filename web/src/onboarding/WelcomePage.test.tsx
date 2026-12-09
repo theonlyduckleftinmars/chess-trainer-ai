@@ -1,5 +1,12 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
+import { focusManager } from "@tanstack/react-query";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, test } from "vitest";
 import {
   aGoal,
   aSync,
@@ -10,6 +17,10 @@ import {
   reply,
 } from "@/test/fakeServer";
 import { click, renderAt, session, type } from "@/test/helpers";
+
+afterEach(() => {
+  focusManager.setFocused(undefined);
+});
 
 type Server = ReturnType<typeof fakeServer>;
 
@@ -550,6 +561,38 @@ test("a failed load of the accounts shows the message, the request ID and a way 
   click("Try again");
 
   await screen.findByRole("heading", { name: "Step 1 of 2: Link your games" });
+});
+
+test("a failed reread of the accounts keeps step 2 and what was typed, and says so", async () => {
+  let up = true;
+  emptyAccount({
+    "GET /chess-accounts": () =>
+      up ? reply([]) : failure(500, "internal_error", "req-reread"),
+  });
+  await openWelcome();
+  click("Skip for now");
+  await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
+  type("Rating now", "850");
+  up = false;
+
+  act(() => focusManager.setFocused(false));
+  act(() => focusManager.setFocused(true));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Request ID: req-reread");
+  expect(
+    screen.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+  ).toBeDefined();
+  expect((screen.getByLabelText("Rating now") as HTMLInputElement).value).toBe(
+    "850",
+  );
+  up = true;
+  click("Try again");
+
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect((screen.getByLabelText("Rating now") as HTMLInputElement).value).toBe(
+    "850",
+  );
 });
 
 test("step 2 checks the ratings and saves the goal, then lists the games", async () => {
