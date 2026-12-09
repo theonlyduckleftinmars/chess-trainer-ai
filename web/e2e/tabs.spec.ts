@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import reviewedGame from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi } from "./fakeApi";
 import { SESSION_KEY, padBeforeSessionWrites } from "./storage";
 import {
@@ -330,6 +331,77 @@ for (const outcome of ["answered", "refused"] as const) {
       .map((call) => `${call.key} as ${call.token}`);
     expect(writes).toEqual([
       `POST /games/${GAME_ID}/analysis as ${users.a.token}`,
+    ]);
+  });
+}
+
+const reviewedId = reviewedGame.id;
+const unreviewed = {
+  ...reviewedGame,
+  analysis_status: "none",
+  analysis_error: null,
+  counts: null,
+  win_chances: [],
+  flagged: [],
+};
+
+for (const [button, game] of [
+  ["Review this game", unreviewed],
+  [
+    "Try again",
+    {
+      ...unreviewed,
+      analysis_status: "failed",
+      analysis_error: "engine_failed",
+    },
+  ],
+] as const) {
+  test(`a review asked for with ${button} on the game page changes nothing for another who signs in while it runs`, async ({
+    context,
+  }) => {
+    const { first, second } = await tabsOfOneBrowser(context);
+    const calls = await answerApi(first, {
+      ...answers,
+      "GET /goals": { data: [] },
+      [`GET /games/${reviewedId}`]: (_body, token) =>
+        token === users.b.token
+          ? { status: 404, data: null, error: "not_found" }
+          : { data: game },
+    });
+    const answerReview = await holdRequest(
+      first,
+      calls,
+      "POST",
+      `/games/${reviewedId}/analysis`,
+      null,
+      { status: 503, code: "service_unavailable" },
+    );
+    await answerAuth(first, signInAs("a"));
+    await first.goto(`/games/${reviewedId}`);
+    await first.getByRole("button", { name: button }).click();
+    await expect
+      .poll(() => calls.some((call) => call.key.endsWith("/analysis")))
+      .toBe(true);
+
+    await signInAsB(second);
+    await expect(
+      first.getByRole("heading", { level: 1, name: "Game not found" }),
+    ).toBeVisible();
+    await first.waitForTimeout(500);
+    const before = calls.length;
+    answerReview();
+    await first.waitForTimeout(1000);
+
+    expect(calls.slice(before)).toEqual([]);
+    await expect(
+      first.getByRole("heading", { level: 1, name: "Game not found" }),
+    ).toBeVisible();
+    await expect(first.getByRole("alert")).toHaveCount(0);
+    const writes = calls
+      .filter((call) => call.key.split(" ")[0] !== "GET")
+      .map((call) => `${call.key} as ${call.token}`);
+    expect(writes).toEqual([
+      `POST /games/${reviewedId}/analysis as ${users.a.token}`,
     ]);
   });
 }
