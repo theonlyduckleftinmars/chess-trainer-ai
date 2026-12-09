@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import {
   aGame,
   aGoal,
@@ -17,7 +17,12 @@ import {
   page,
   reply,
 } from "@/test/fakeServer";
-import { gamesBackend, openGames } from "@/test/gamesServer";
+import {
+  gameDatabase,
+  gamesBackend,
+  openGames,
+  shownIds,
+} from "@/test/gamesServer";
 import { click, type } from "@/test/helpers";
 
 const minutesAgo = (minutes: number) =>
@@ -25,7 +30,15 @@ const minutesAgo = (minutes: number) =>
 
 afterEach(() => {
   focusManager.setFocused(undefined);
+  vi.useRealTimers();
 });
+
+const day = (n: number) => `2026-12-${String(n).padStart(2, "0")}T12:00:00Z`;
+
+function showAgain() {
+  act(() => focusManager.setFocused(false));
+  act(() => focusManager.setFocused(true));
+}
 
 function syncButton(name: string) {
   return screen.getByRole("button", { name }) as HTMLButtonElement;
@@ -557,4 +570,80 @@ test("when the accounts cannot load it shows one failure with Try again and noth
   click("Try again");
 
   await screen.findByRole("button", { name: "Sync chess.com" });
+});
+
+test("when the accounts fail to load again the page stays, with a notice whose Try again keeps the player's place", async () => {
+  const db = gameDatabase(
+    [1, 2, 3, 4, 5].map((n) => aGame({ played_at: day(n) })),
+    2,
+  );
+  let up = true;
+  gamesBackend({
+    "GET /chess-accounts": () =>
+      up
+        ? reply([chesscomAccount])
+        : failure(503, "service_unavailable", "req-accounts"),
+    "GET /games": db.handler,
+  });
+  await openGames();
+  click("Show more");
+  await waitFor(() => expect(shownIds()).toHaveLength(4));
+  const region = screen.getByRole("region", { name: "Games" });
+  const shown = shownIds();
+
+  up = false;
+  showAgain();
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Request ID: req-accounts");
+  expect(screen.getByRole("region", { name: "Games" })).toBe(region);
+  expect(shownIds()).toEqual(shown);
+  expect(syncButton("Sync chess.com")).toBeDefined();
+  up = true;
+  click("Try again");
+
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(screen.getByRole("region", { name: "Games" })).toBe(region);
+  expect(shownIds()).toEqual(shown);
+});
+
+test("a goal line that fails to load again keeps the goals, with a notice and Try again", async () => {
+  let up = true;
+  gamesBackend({
+    "GET /goals": () =>
+      up ? reply([aGoal()]) : failure(503, "service_unavailable", "req-goals"),
+  });
+  await openGames();
+  expect(screen.getByText(/Goal: chess.com Rapid 850 to 1000/)).toBeDefined();
+
+  up = false;
+  showAgain();
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Request ID: req-goals");
+  expect(screen.getByText(/Goal: chess.com Rapid 850 to 1000/)).toBeDefined();
+  up = true;
+  click("Try again");
+
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(screen.getByText(/Goal: chess.com Rapid 850 to 1000/)).toBeDefined();
+});
+
+test("a list with no games keeps saying so when it fails to load again, with a notice", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let up = true;
+  gamesBackend({
+    "GET /games": () =>
+      up ? page([]) : failure(503, "service_unavailable", "req-games"),
+  });
+  await openGames();
+  expect(screen.getByText("No games yet.")).toBeDefined();
+
+  up = false;
+  showAgain();
+  await act(() => vi.advanceTimersByTimeAsync(6000));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Request ID: req-games");
+  expect(screen.getByText("No games yet.")).toBeDefined();
 });

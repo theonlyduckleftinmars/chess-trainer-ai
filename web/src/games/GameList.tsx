@@ -17,7 +17,7 @@ export function GameList({
     return <p role="status">Loading your games...</p>;
   }
   const { failure } = list;
-  if (failure && list.rows.length === 0) {
+  if (failure && !list.loaded) {
     return <FailureNotice error={failure.error} onRetry={failure.retry} />;
   }
 

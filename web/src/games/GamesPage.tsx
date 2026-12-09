@@ -32,14 +32,14 @@ export function GamesPage() {
   const accounts = useQuery(accountsQuery);
 
   let content;
-  if (accounts.isPending) {
-    content = <p role="status">Loading...</p>;
-  } else if (accounts.isError) {
-    content = (
+  if (accounts.data === undefined) {
+    content = accounts.isError ? (
       <FailureNotice
         error={accounts.error}
         onRetry={() => void accounts.refetch()}
       />
+    ) : (
+      <p role="status">Loading...</p>
     );
   } else if (accounts.data.length === 0) {
     content = <LinkPrompt />;
@@ -51,6 +51,12 @@ export function GamesPage() {
     <div className="grid gap-4">
       <PageHeading>Your games</PageHeading>
       {changed && <p role="status">{passwordChanged}</p>}
+      {accounts.data !== undefined && accounts.isError && (
+        <FailureNotice
+          error={accounts.error}
+          onRetry={() => void accounts.refetch()}
+        />
+      )}
       {content}
     </div>
   );

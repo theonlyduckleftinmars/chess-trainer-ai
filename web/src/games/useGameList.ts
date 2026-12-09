@@ -39,6 +39,7 @@ export function useGameList(resets: number) {
   return {
     rows,
     pending: list.isPending,
+    loaded: list.data !== undefined,
     failure: list.isError
       ? {
           error: list.error,
