@@ -99,8 +99,6 @@ test("the top bar links Games, Repertoire, Settings and Sign out, in that order"
   ).toBe("/repertoire");
 });
 
-const noRepertoire = { openings: [], left_out: 0 };
-
 test.each([
   ["/repertoire", "Your repertoire"],
   ["/repertoire?site=lichess&time_class=blitz", "Your repertoire"],
@@ -116,8 +114,8 @@ test.each([
       "GET /repertoire": () =>
         reply({
           untagged_games: 0,
-          white: noRepertoire,
-          black: noRepertoire,
+          white: [],
+          black: [],
         }),
       "GET /chess-accounts": () => reply([]),
       "GET /goals": () => reply([]),

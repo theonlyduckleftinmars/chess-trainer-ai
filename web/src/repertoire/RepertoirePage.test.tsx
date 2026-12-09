@@ -44,6 +44,7 @@ test("two tables, as White and as Black, give each opening's games, win rate, le
     header,
     ["Queen's Gambit", "8", "38%", "50%", "5"],
   ]);
+  expect(screen.queryByText(/more openings? (isn't|aren't) shown/)).toBeNull();
   expect(
     screen.getByText(
       `${namedLinesMeaning} "Left named lines first" is how often you played the first move that left them.`,
@@ -87,10 +88,7 @@ test("a rate outside 0 to 1 is a bad response and shows the failed state, not a 
     "GET /repertoire": () =>
       reply({
         ...full,
-        white: {
-          ...full.white,
-          openings: [{ ...full.white.openings[0], left_book_first: 40 }],
-        },
+        white: [{ ...full.white[0], left_book_first: 40 }],
       }),
   });
   await openRepertoire();
@@ -104,8 +102,8 @@ test("with no games at all it says so and points to the game list", async () => 
     "GET /repertoire": () =>
       reply(
         aRepertoire({
-          white: { openings: [], left_out: 0 },
-          black: { openings: [], left_out: 0 },
+          white: [],
+          black: [],
         }),
       ),
   });
@@ -123,8 +121,8 @@ test("with filters on and nothing matching it says so", async () => {
     "GET /repertoire": () =>
       reply(
         aRepertoire({
-          white: { openings: [], left_out: 0 },
-          black: { openings: [], left_out: 0 },
+          white: [],
+          black: [],
         }),
       ),
   });
@@ -154,8 +152,8 @@ test("with every game unlabelled it asks for a Sync and not for games", async ()
       reply(
         aRepertoire({
           untagged_games: 3,
-          white: { openings: [], left_out: 0 },
-          black: { openings: [], left_out: 0 },
+          white: [],
+          black: [],
         }),
       ),
   });
@@ -173,8 +171,7 @@ test("a table cut at its cap says how many openings are left out", async () => {
     "GET /repertoire": () =>
       reply({
         ...full,
-        white: { ...full.white, left_out: 7 },
-        black: { ...full.black, left_out: 1 },
+        left_out: { white: 7, black: 1 },
       }),
   });
   await openRepertoire();
@@ -186,8 +183,7 @@ test("a table cut at its cap says how many openings are left out", async () => {
 test("a color with no games says so in place of an empty table", async () => {
   const full = aRepertoire();
   repertoireBackend({
-    "GET /repertoire": () =>
-      reply({ ...full, black: { openings: [], left_out: 0 } }),
+    "GET /repertoire": () => reply({ ...full, black: [] }),
   });
   await openRepertoire();
 

@@ -34,7 +34,7 @@ function Results({
   data: Repertoire;
   filter: RepertoireFilter;
 }) {
-  const empty = data.white.openings.length + data.black.openings.length === 0;
+  const empty = data.white.length + data.black.length === 0;
   const filtered = filter.site !== undefined || filter.time_class !== undefined;
   return (
     <>
@@ -53,14 +53,14 @@ function Results({
         <>
           <RepertoireTable
             color="white"
-            rows={data.white.openings}
-            leftOut={data.white.left_out}
+            rows={data.white}
+            leftOut={data.left_out?.white ?? 0}
             filter={filter}
           />
           <RepertoireTable
             color="black"
-            rows={data.black.openings}
-            leftOut={data.black.left_out}
+            rows={data.black}
+            leftOut={data.left_out?.black ?? 0}
             filter={filter}
           />
         </>

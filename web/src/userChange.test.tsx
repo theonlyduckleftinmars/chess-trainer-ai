@@ -930,26 +930,21 @@ test.each([
   },
 );
 
-const noRows = { openings: [], left_out: 0 };
-
 function repertoireOf(opening: string) {
   return {
     untagged_games: 0,
-    white: {
-      openings: [
-        {
-          opening,
-          games: 3,
-          wins: 1,
-          draws: 1,
-          losses: 1,
-          left_book_first: null,
-          average_exit_ply: null,
-        },
-      ],
-      left_out: 0,
-    },
-    black: noRows,
+    white: [
+      {
+        opening,
+        games: 3,
+        wins: 1,
+        draws: 1,
+        losses: 1,
+        left_book_first: null,
+        average_exit_ply: null,
+      },
+    ],
+    black: [],
   };
 }
 

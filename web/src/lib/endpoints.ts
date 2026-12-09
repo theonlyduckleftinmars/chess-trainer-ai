@@ -109,15 +109,11 @@ const repertoireRowSchema = z.object({
   average_exit_ply: z.number().positive().nullable(),
 });
 
-const repertoireColorSchema = z.object({
-  openings: z.array(repertoireRowSchema),
-  left_out: count,
-});
-
 const repertoireSchema = z.object({
+  white: z.array(repertoireRowSchema),
+  black: z.array(repertoireRowSchema),
   untagged_games: count,
-  white: repertoireColorSchema,
-  black: repertoireColorSchema,
+  left_out: z.object({ white: count, black: count }).optional(),
 });
 
 const exportSchema = z.record(

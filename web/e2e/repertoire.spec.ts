@@ -3,7 +3,6 @@ import { answerApi, API_ORIGIN } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
-const noRows = { openings: [], left_out: 0 };
 const row = {
   opening: "Sicilian Defense",
   games: 10,
@@ -15,8 +14,9 @@ const row = {
 };
 const repertoire = {
   untagged_games: 2,
-  white: { openings: [row], left_out: 3 },
-  black: noRows,
+  white: [row],
+  black: [],
+  left_out: { white: 3, black: 0 },
 };
 const game = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -45,7 +45,7 @@ async function openRepertoire(page: Page) {
     "GET /repertoire": (_body, _token, url) => ({
       data:
         url.searchParams.get("site") === "lichess"
-          ? { ...repertoire, untagged_games: 0, white: noRows }
+          ? { ...repertoire, untagged_games: 0, white: [] }
           : repertoire,
     }),
     "GET /chess-accounts": {

@@ -27,35 +27,29 @@ export function aRepertoireRow(overrides: Record<string, unknown> = {}) {
 export function aRepertoire(overrides: Record<string, unknown> = {}) {
   return {
     untagged_games: 0,
-    white: {
-      openings: [
-        aRepertoireRow(),
-        aRepertoireRow({
-          opening: "Italian Game",
-          games: 4,
-          wins: 1,
-          draws: 1,
-          losses: 2,
-          left_book_first: null,
-          average_exit_ply: null,
-        }),
-      ],
-      left_out: 0,
-    },
-    black: {
-      openings: [
-        aRepertoireRow({
-          opening: "Queen's Gambit",
-          games: 8,
-          wins: 3,
-          draws: 2,
-          losses: 3,
-          left_book_first: 0.5,
-          average_exit_ply: 9,
-        }),
-      ],
-      left_out: 0,
-    },
+    white: [
+      aRepertoireRow(),
+      aRepertoireRow({
+        opening: "Italian Game",
+        games: 4,
+        wins: 1,
+        draws: 1,
+        losses: 2,
+        left_book_first: null,
+        average_exit_ply: null,
+      }),
+    ],
+    black: [
+      aRepertoireRow({
+        opening: "Queen's Gambit",
+        games: 8,
+        wins: 3,
+        draws: 2,
+        losses: 3,
+        left_book_first: 0.5,
+        average_exit_ply: 9,
+      }),
+    ],
     ...overrides,
   };
 }
