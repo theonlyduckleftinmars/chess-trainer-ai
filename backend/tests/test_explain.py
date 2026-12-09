@@ -142,6 +142,108 @@ def test_a_piece_left_where_nothing_defends_it_is_to_be_taken_for_free() -> None
     )
 
 
+@pytest.mark.parametrize(
+    ("fen", "played", "before", "after", "text"),
+    [
+        (
+            "rnbqkbnr/ppp1pppp/8/8/2pPP3/8/PP3PPP/RNBQKBNR b KQkq - 0 3",
+            "g7g6",
+            cp(38, "e7e5"),
+            cp(134, "f1c4"),
+            f"{GENERAL} {REPLY} Bxc4. Better was e5.",
+        ),
+        (
+            "r1bqk1nr/pp1p1pbp/2n1p1p1/2p5/4PP2/2NPBN2/PPP3PP/R2QKB1R b KQkq - 1 6",
+            "g8e7",
+            cp(0, "d7d5"),
+            cp(103, "e3c5"),
+            f"{GENERAL} {REPLY} Bxc5. Better was d5.",
+        ),
+        (
+            "r4rk1/pp2Rp2/2p3pb/6Np/bPpP1B2/2P4P/P4PP1/2R3K1 b - - 0 22",
+            "a8e8",
+            cp(1, "f7f6"),
+            cp(192, "e7b7"),
+            f"{GENERAL} {REPLY} Rxb7. Better was f6.",
+        ),
+        (
+            "5rk1/2b3p1/4p1qp/4Pp2/2PP2nP/3B1Q2/1r3RPK/R3B3 w - - 3 31",
+            "h2h1",
+            cp(-9, "h2g1"),
+            cp(-161, "g4f2"),
+            f"{GENERAL} {REPLY} Nxf2+. Better was Kg1.",
+        ),
+    ],
+    ids=["game-0-move-6", "game-15-move-12", "game-16-move-44", "game-12-move-61"],
+)
+def test_a_piece_the_better_move_leaves_to_be_taken_as_much_is_not_blamed_on_it(
+    fen: str, played: str, before: Position, after: Position, text: str
+) -> None:
+    assert say(fen, played, before, after) == text
+
+
+def test_a_better_move_that_takes_the_piece_to_safety_takes_the_capture_away() -> None:
+    text = say(KNIGHT_JUMPS_IN, "f3e5", cp(0, "f3h4"), cp(-300, "d6e5"))
+
+    assert text == (
+        "This move leaves your knight on e5 to be taken for free. Better was Nh4."
+    )
+
+
+def test_a_better_move_that_takes_the_piece_where_it_hangs_too_does_not() -> None:
+    fen = "4k3/8/3p3p/8/8/5N2/PPPP1PPP/4K3 w - - 0 1"
+
+    text = say(fen, "f3e5", cp(0, "f3g5"), cp(-300, "d6e5"))
+
+    assert text == f"{GENERAL} {REPLY} dxe5. Better was Ng5."
+
+
+def test_a_better_move_by_another_piece_that_leaves_the_piece_home_and_safe_holds() -> (
+    None
+):
+    text = say(KNIGHT_JUMPS_IN, "f3e5", cp(0, "d2d4"), cp(-300, "d6e5"))
+
+    assert text == (
+        "This move leaves your knight on e5 to be taken for free. Better was d4."
+    )
+
+
+def test_a_better_move_that_gives_check_leaves_the_capture_unplayable() -> None:
+    fen = "4k3/8/8/8/2b5/8/P7/4K2R w - - 0 1"
+
+    text = say(fen, "e1d1", cp(0, "h1h8"), cp(-100, "c4a2"))
+
+    assert text == (
+        "This move leaves your pawn on a2 to be taken for free. Better was Rh8+."
+    )
+
+
+def test_a_better_move_that_does_nothing_about_the_capture_does_not_hold() -> None:
+    text = say(BISHOP_HITS_PAWN, "h2h3", cp(0, "d2d4"), cp(-100, "c4a2"))
+
+    assert text == f"{GENERAL} {REPLY} Bxa2. Better was d4."
+
+
+def test_a_new_queen_taken_after_a_capturing_promotion_is_not_blamed_on_the_move() -> (
+    None
+):
+    fen = "r2r2k1/4P1pp/8/8/8/8/5PPP/6K1 w - - 0 1"
+
+    text = say(fen, "e7d8q", cp(900, "e7e8q"), cp(350, "a8d8"))
+
+    assert text == f"{GENERAL} {REPLY} Rxd8. Better was e8=Q+."
+
+
+def test_a_piece_left_to_be_taken_beside_a_promotion_is_still_named() -> None:
+    fen = "4k3/P7/8/8/3p4/2N5/8/4K3 w - - 0 1"
+
+    text = say(fen, "a7a8n", cp(0, "c3d5"), cp(-300, "d4c3"))
+
+    assert text == (
+        "This move leaves your knight on c3 to be taken for free. Better was Nd5."
+    )
+
+
 def test_a_defended_piece_that_a_cheaper_piece_can_take_is_still_lost_value() -> None:
     text = say(KNIGHT_JUMPS_IN_DEFENDED, "f3e5", cp(0, "h2h3"), cp(-200, "d6e5"))
 
@@ -217,10 +319,10 @@ def test_a_pawn_that_can_be_retaken_is_not_described() -> None:
 
 
 def test_a_pawn_taken_by_a_king_is_left_for_free() -> None:
-    text = say(KING_HITS_PAWN, "h1h2", cp(0, "h1g1"), cp(-100, "b2a2"))
+    text = say(KING_HITS_PAWN, "h1h2", cp(0, "a2a4"), cp(-100, "b2a2"))
 
     assert text == (
-        "This move leaves your pawn on a2 to be taken for free. Better was Kg1."
+        "This move leaves your pawn on a2 to be taken for free. Better was a4."
     )
 
 

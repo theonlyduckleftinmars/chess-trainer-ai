@@ -207,7 +207,7 @@ def test_a_pawn_is_named_only_where_the_engine_drop_is_under_two_pawns() -> None
         named += pawn
         assert not pawn or drop < PAWN_DROP_LIMIT, text
 
-    assert named == 12
+    assert named == 9
 
 
 @pytest.mark.parametrize(
@@ -320,6 +320,40 @@ def test_a_pawn_is_named_only_where_the_engine_drop_is_under_two_pawns() -> None
             "white",
             63,
             "This move lets your opponent give checkmate next move. Better was Kg1.",
+        ),
+        (
+            0,
+            "black",
+            6,
+            "This move made your position worse. Your opponent's best reply is Bxc4. "
+            "Better was e5.",
+        ),
+        (
+            15,
+            "black",
+            12,
+            "This move made your position worse. Your opponent's best reply is Bxc5. "
+            "Better was d5.",
+        ),
+        (
+            16,
+            "black",
+            44,
+            "This move made your position worse. Your opponent's best reply is Rxb7. "
+            "Better was f6.",
+        ),
+        (
+            12,
+            "white",
+            61,
+            "This move made your position worse. Your opponent's best reply is Nxf2+. "
+            "Better was Kg1.",
+        ),
+        (
+            1,
+            "white",
+            15,
+            "This move leaves your bishop on h3 to be taken for free. Better was Bxc8.",
         ),
     ],
 )

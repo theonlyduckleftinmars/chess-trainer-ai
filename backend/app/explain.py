@@ -150,9 +150,33 @@ def _allowed_mate(m: _Move) -> str | None:
     return m.better(f"This move lets your opponent force checkmate in {-mate} moves.")
 
 
+def _still_taken(m: _Move, best: chess.Move, capture: _Capture) -> bool:
+    """Whether, after the better move, the piece the reply takes can still be taken at
+    least as profitably, counting what each of the two moves took itself. The piece is
+    followed from where it stood before the move played to where the better move leaves
+    it, so one that moved is not looked for where it was taken, and one the better
+    move carries away is not looked for where it stood.
+    """
+    moved = capture.square == m.played.to_square
+    home = m.played.from_square if moved else capture.square
+    square = best.to_square if best.from_square == home else home
+    loss = capture.net - _gain(m.board, m.played)
+    kept = _gain(m.board, best)
+    ahead = m.board.copy(stack=False)
+    ahead.push(best)
+    for reply in ahead.legal_moves:
+        found = _capture(ahead, reply) if reply.to_square == square else None
+        if found is not None and found.net - kept >= loss:
+            return True
+    return False
+
+
 def _left(m: _Move, victims: frozenset[int]) -> str | None:
     capture = None if m.reply is None else _capture(m.after_board, m.reply)
     if capture is None or capture.victim not in victims or not _wins(capture, m):
+        return None
+    new_piece = m.played.promotion and capture.square == m.played.to_square
+    if m.best is None or new_piece or _still_taken(m, m.best, capture):
         return None
     piece = chess.piece_name(capture.victim)
     where = f"your {piece} on {chess.square_name(capture.square)}"
