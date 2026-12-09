@@ -2,12 +2,13 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { loadEnv } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
+import { deployFiles } from "./deploy-files.ts";
 import { securityHeaders } from "./security-headers.ts";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "VITE_");
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), deployFiles()],
     resolve: { tsconfigPaths: true },
     server: { port: 5173, strictPort: true },
     preview: {

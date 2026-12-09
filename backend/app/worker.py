@@ -21,19 +21,36 @@ QUEUES: dict[str, Callable[[Redis], Queue]] = {
 }
 
 
-def worker_class() -> type[Worker]:
+class WorkerPlatformError(Exception):
+    pass
+
+
+def worker_class(environment: str) -> type[Worker]:
+    if environment == "production":
+        if not sys.platform.startswith("linux"):
+            raise WorkerPlatformError(
+                f"Production workers run on Linux only, not {sys.platform}"
+            )
+        return Worker
     return SpawnWorker if sys.platform == "darwin" else Worker
 
 
-def start(worker_type: type[Worker], queue_name: str) -> None:
+def start(queue_name: str, pick: Callable[[str], type[Worker]] = worker_class) -> None:
     try:
         settings = load_settings(os.environ)
+        worker_type = pick(settings.environment)
         Database(
             settings.database_url.get_secret_value(), settings.database_ca_file
         ).dispose()
         if queue_name == "analysis":
             check_engine()
-    except (SettingsError, DatabaseConfigError, ssl.SSLError, EngineError) as error:
+    except (
+        SettingsError,
+        WorkerPlatformError,
+        DatabaseConfigError,
+        ssl.SSLError,
+        EngineError,
+    ) as error:
         raise SystemExit(f"Cannot start: {error}") from None
     configure_logging()
     connection = Redis.from_url(settings.redis_url.get_secret_value())
@@ -48,7 +65,7 @@ def start(worker_type: type[Worker], queue_name: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.worker")
     parser.add_argument("queue", choices=sorted(QUEUES))
-    start(worker_class(), parser.parse_args().queue)
+    start(parser.parse_args().queue)
 
 
 if __name__ == "__main__":

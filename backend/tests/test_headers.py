@@ -26,6 +26,7 @@ PRODUCTION = {
     "SUPABASE_URL": "https://abc.supabase.co",
     "WEB_ORIGIN": "https://app.example.com",
     "REDIS_URL": "rediss://:pw@redis.example.com:6380/0",
+    "IMPORT_USER_AGENT": "chess-coach/1.0 (+https://app.example.com)",
 }
 
 

@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import case, func, select, update
+from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.db import Database
@@ -20,6 +20,7 @@ from app.vocab import Site, SyncStatus
 router = APIRouter(prefix="/syncs")
 
 SYNCS_PER_HOUR = 5
+SYNCS_KEPT = 5
 HOUR_SECONDS = 3600
 QUEUE_UNAVAILABLE = "queue_unavailable"
 COLUMNS = (
@@ -104,6 +105,15 @@ def _begin(database: Database, queue: SyncQueue, user_id: UUID, site: Site) -> S
         )
         if still_linked is None:
             raise _not_linked()
+        newest = (
+            select(SyncJob.id)
+            .where(SyncJob.user_id == user_id)
+            .order_by(SyncJob.created_at.desc(), SyncJob.id.desc())
+            .limit(SYNCS_KEPT)
+        )
+        session.execute(
+            delete(SyncJob).where(SyncJob.user_id == user_id, SyncJob.id.not_in(newest))
+        )
         sync = Sync.model_validate(row)
     try:
         queue.enqueue(sync.id, user_id)

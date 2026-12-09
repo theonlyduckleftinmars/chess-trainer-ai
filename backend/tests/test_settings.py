@@ -3,10 +3,12 @@ from pathlib import Path
 
 import jwt
 import pytest
+from redis import Redis
 
 from app.settings import Settings, SettingsError, load_settings
 
 CANARY = "canary-7f3a9"
+DEFAULT_USER_AGENT = "chess-coach-import/1.0"
 
 PRODUCTION = {
     "DATABASE_URL": "postgresql+pg8000://app_api:pw@db.example.com:5432/postgres",
@@ -14,6 +16,7 @@ PRODUCTION = {
     "SUPABASE_PUBLISHABLE_KEY": "not-a-real-key",
     "WEB_ORIGIN": "https://app.example.com",
     "REDIS_URL": "rediss://:pw@redis.example.com:6380/0",
+    "IMPORT_USER_AGENT": "chess-coach/1.0 (+https://app.example.com)",
 }
 DEVELOPMENT = {
     "ENVIRONMENT": "development",
@@ -91,6 +94,15 @@ def test_a_missing_or_blank_required_setting_stops_the_app(name: str) -> None:
         ("REDIS_URL", "rediss://default:pw@redis.example.com:6380/0?x=1"),
         ("REDIS_URL", "rediss://default:pw@redis.example.com:6380/0#x"),
         ("REDIS_URL", "redis://:pw@127.0.0.1:6379/0"),
+        ("REDIS_URL", "redis://redis.railway.internal:6379/0"),
+        ("REDIS_URL", "redis://default@redis.railway.internal:6379/0"),
+        ("REDIS_URL", "redis://:pw@x.railway.internal.example.com:6379/0"),
+        ("REDIS_URL", "redis://:pw@notrailway.internal:6379/0"),
+        ("REDIS_URL", "redis://:pw@railway.internal:6379/0"),
+        ("REDIS_URL", "redis://:pw@redis.railway.internal.:6379/0"),
+        ("REDIS_URL", "redis://:pw@redis.railway.internal.evil.com:6379/0"),
+        ("REDIS_URL", "redis://:pw@evil.com#@redis.railway.internal:6379/0"),
+        ("REDIS_URL", "redis://:pw@evil.com/@redis.railway.internal:6379/0"),
         ("REDIS_URL", "rediss://redis.example.com:6380/0"),
         ("REDIS_URL", "rediss://:pw@redis.example.com:6380/0?ssl_cert_reqs=none"),
         ("REDIS_URL", "http://:pw@redis.example.com:6380/0"),
@@ -111,6 +123,7 @@ def test_unsafe_production_values_stop_the_app(name: str, value: str) -> None:
         ("SUPABASE_URL", "http://abc.supabase.co"),
         ("WEB_ORIGIN", "http://app.example.com"),
         ("REDIS_URL", "redis://redis.example.com:6379/0"),
+        ("REDIS_URL", "redis://default:pw@redis.railway.internal:6379/0"),
     ],
 )
 def test_development_still_refuses_plain_http_off_the_local_machine(
@@ -144,6 +157,7 @@ def test_every_problem_is_listed_at_once() -> None:
         "SUPABASE_PUBLISHABLE_KEY",
         "WEB_ORIGIN",
         "REDIS_URL",
+        "IMPORT_USER_AGENT",
     ):
         assert name in message
 
@@ -327,8 +341,30 @@ def test_a_publishable_key_that_is_a_jwt_for_another_role_is_refused(
     assert all(part not in message for part in key.split("."))
 
 
-def test_the_import_user_agent_has_a_generic_default() -> None:
-    assert load_settings(PRODUCTION).import_user_agent == "chess-coach-import/1.0"
+def test_development_keeps_the_generic_import_user_agent_by_default() -> None:
+    assert load_settings(DEVELOPMENT).import_user_agent == DEFAULT_USER_AGENT
+
+
+@pytest.mark.parametrize("value", [None, "", "  ", DEFAULT_USER_AGENT])
+def test_production_refuses_the_default_import_user_agent_without_printing_it(
+    value: str | None,
+) -> None:
+    env = {k: v for k, v in PRODUCTION.items() if k != "IMPORT_USER_AGENT"}
+    if value is not None:
+        env["IMPORT_USER_AGENT"] = value
+
+    message = refusal(env)
+
+    assert "IMPORT_USER_AGENT: " in message
+    assert DEFAULT_USER_AGENT not in message
+
+
+def test_production_accepts_a_user_agent_that_only_starts_like_the_default() -> None:
+    value = f"{DEFAULT_USER_AGENT} (+https://app.example.com)"
+
+    settings = load_settings({**PRODUCTION, "IMPORT_USER_AGENT": value})
+
+    assert settings.import_user_agent == value
 
 
 def test_the_import_user_agent_can_name_the_app_and_a_contact() -> None:
@@ -354,3 +390,63 @@ def test_an_import_user_agent_that_could_split_a_header_is_refused(value: str) -
 
     assert "IMPORT_USER_AGENT: " in message
     assert CANARY not in message
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "redis://default:pw@redis.railway.internal:6379/0",
+        "redis://:pw@redis.railway.internal:6379/0",
+        "redis://:pw@Redis.Railway.Internal:6379/0",
+        "redis://:pw@a.b.railway.internal/0",
+    ],
+)
+def test_production_accepts_plain_redis_on_the_railway_private_network_with_a_password(
+    url: str,
+) -> None:
+    settings = load_settings({**PRODUCTION, "REDIS_URL": url})
+
+    assert settings.redis_url.get_secret_value() == url
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "redis://default:pw@redis.railway.internal:6379/0",
+        "redis://:pw@evil.com\\@redis.railway.internal:6379/0",
+        "redis://:p@w@redis.railway.internal:6379/0",
+    ],
+)
+def test_the_host_that_is_checked_is_the_host_the_redis_client_connects_to(
+    url: str,
+) -> None:
+    load_settings({**PRODUCTION, "REDIS_URL": url})
+
+    connection = Redis.from_url(url).connection_pool.connection_kwargs
+    assert connection["host"] == "redis.railway.internal"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "redis://default:pw@example.com%00.railway.internal:6379/0",
+        "redis://default:pw@fable-valkey%00.railway.internal:6379/0",
+        "redis://:pw@example.com%2F.railway.internal:6379/0",
+        "redis://:pw@example.com%2f.railway.internal:6379/0",
+        "redis://:pw@example.com%23.railway.internal:6379/0",
+        "redis://:pw@example.com%20.railway.internal:6379/0",
+        "redis://:pw@example.com%40.railway.internal:6379/0",
+        "redis://:pw@example.com%5C.railway.internal:6379/0",
+        "redis://:pw@example.com%2500.railway.internal:6379/0",
+        "redis://:pw@[::1%25.railway.internal]:6379/0",
+        "redis://:pw@redis_1.railway.internal:6379/0",
+        "redis://:pw@redis..railway.internal:6379/0",
+        "redis://:pw@.railway.internal:6379/0",
+        "redis://:pw@-.railway.internal:6379/0",
+        "redis://:pw@é.railway.internal:6379/0",
+    ],
+)
+def test_a_host_that_the_redis_client_decodes_into_another_name_is_refused(
+    url: str,
+) -> None:
+    assert "REDIS_URL: " in refusal({**PRODUCTION, "REDIS_URL": url})

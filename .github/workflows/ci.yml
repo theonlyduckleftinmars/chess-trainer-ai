@@ -29,6 +29,11 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:coverage
       - run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://abc.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: placeholder
+          VITE_API_URL: https://api.example.com
+      - run: test -s dist/_headers
       - run: npm run test:e2e
       - run: npm audit
 
@@ -60,18 +65,59 @@ jobs:
       - run: uv run pytest --cov
       - run: uv audit --locked --preview-features audit-command
 
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Make a throwaway CA certificate until the real one is committed
+        run: |
+          if [ ! -s backend/certs/supabase-ca.pem ]; then
+            openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+              -keyout /dev/null -out backend/certs/supabase-ca.pem -days 1 -subj "/CN=throwaway-ci-ca"
+          fi
+      - run: docker build --tag chess-coach-api:ci backend
+      - name: The image holds only what it should and runs as a non-root user
+        run: |
+          docker run --rm --entrypoint sh chess-coach-api:ci -c '
+            [ "$(id -u)" != 0 ] &&
+            [ -d /app/app ] && [ -s /app/certs/supabase-ca.pem ] && [ "$(stat -c %u /usr/local/bin/stockfish)" = 0 ] &&
+            [ ! -e /app/tests ] && [ ! -e /app/stack_tests ] && [ ! -e /app/scripts ] && [ ! -e /app/.env ] &&
+            [ "$(stockfish </dev/null | head -n 1)" = "Stockfish 19 by the Stockfish developers (see AUTHORS file)" ]'
+      - name: /health answers in the image with placeholder production settings
+        run: |
+          docker run --detach --name api --publish 127.0.0.1:8000:8000 \
+            --env PORT=8000 \
+            --env ENVIRONMENT=production \
+            --env DATABASE_URL=postgresql+pg8000://app_api:placeholder@db.example.com:5432/postgres \
+            --env DATABASE_CA_FILE=/app/certs/supabase-ca.pem \
+            --env SUPABASE_URL=https://abc.supabase.co \
+            --env SUPABASE_PUBLISHABLE_KEY=placeholder \
+            --env WEB_ORIGIN=https://app.example.com \
+            --env REDIS_URL=redis://default:placeholder@redis.railway.internal:6379/0 \
+            --env "IMPORT_USER_AGENT=chess-coach-ci/1.0 (+https://app.example.com)" \
+            chess-coach-api:ci
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error http://127.0.0.1:8000/health; then exit 0; fi
+            sleep 1
+          done
+          docker logs api
+          exit 1
+
   supabase:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       REDIS_URL: redis://127.0.0.1:6379/0
     services:
-      redis:
-        image: redis:8.2.12-alpine@sha256:5e9ef054b1f251c142f0a53df4e3dba564aa7add60039bade65cf7e53cb8faa0
+      valkey:
+        image: valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
         ports:
           - 6379:6379
         options: >-
-          --health-cmd "redis-cli ping"
+          --health-cmd "valkey-cli ping"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
@@ -95,6 +141,7 @@ jobs:
           echo "STOCKFISH_PATH=$RUNNER_TEMP/stockfish-linux-x86-64-universal" >> "$GITHUB_ENV"
       - run: uv sync --locked
         working-directory: backend
+      - run: npx --yes supabase@3.5.0 config validate
       # Leaves out only services the tests never use. The Data API is not excluded, so
       # supabase/config.jsonc alone decides whether it runs, and the tests check that.
       - run: npx --yes supabase@3.5.0 start --exclude studio,postgres-meta,logflare,vector,imgproxy,supavisor

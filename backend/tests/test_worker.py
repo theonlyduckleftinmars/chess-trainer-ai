@@ -39,20 +39,42 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name, raising=False)
 
 
+def pick_fake(environment: str) -> Any:
+    return FakeWorker
+
+
 def set_env(monkeypatch: pytest.MonkeyPatch, **changes: str) -> None:
     for name, value in {**ENV, **changes}.items():
         monkeypatch.setenv(name, value)
 
 
-def test_macos_uses_the_spawning_worker_and_everything_else_the_default(
+def test_development_on_macos_uses_the_spawning_worker_and_elsewhere_the_default(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(sys, "platform", "darwin")
-    assert worker.worker_class() is SpawnWorker
+    assert worker.worker_class("development") is SpawnWorker
 
     for platform in ("linux", "freebsd14"):
         monkeypatch.setattr(sys, "platform", platform)
-        assert worker.worker_class() is Worker
+        assert worker.worker_class("development") is Worker
+
+
+def test_production_on_linux_uses_the_default_worker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+
+    assert worker.worker_class("production") is Worker
+
+
+@pytest.mark.parametrize("platform", ["darwin", "freebsd14", "win32", "cygwin"])
+def test_production_refuses_to_pick_a_worker_off_linux(
+    monkeypatch: pytest.MonkeyPatch, platform: str
+) -> None:
+    monkeypatch.setattr(sys, "platform", platform)
+
+    with pytest.raises(worker.WorkerPlatformError, match="Linux"):
+        worker.worker_class("production")
 
 
 def test_the_worker_listens_to_the_sync_queue_with_json_and_the_env_redis(
@@ -68,7 +90,7 @@ def test_the_worker_listens_to_the_sync_queue_with_json_and_the_env_redis(
 
     monkeypatch.setattr(Redis, "from_url", classmethod(from_url))
 
-    worker.start(FakeWorker, "sync")  # type: ignore[arg-type]
+    worker.start("sync", pick_fake)
 
     [started] = FakeWorker.started
     assert seen == ["redis://127.0.0.1:6390/3"]
@@ -78,22 +100,16 @@ def test_the_worker_listens_to_the_sync_queue_with_json_and_the_env_redis(
     assert started.options["connection"] is started.queues[0].connection
 
 
-def test_main_starts_the_class_for_this_platform(
+def test_main_starts_the_queue_it_is_given(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    set_env(monkeypatch)
-    started: list[tuple[type, str]] = []
-
-    def record(cls: type, queue: str) -> None:
-        started.append((cls, queue))
-
-    monkeypatch.setattr(worker, "worker_class", lambda: FakeWorker)
-    monkeypatch.setattr(worker, "start", record)
+    started: list[str] = []
+    monkeypatch.setattr(worker, "start", started.append)
     monkeypatch.setattr(sys, "argv", ["worker", "analysis"])
 
     worker.main()
 
-    assert started == [(FakeWorker, "analysis")]
+    assert started == ["analysis"]
 
 
 @pytest.mark.parametrize("argv", [[], ["other"], ["sync", "analysis"], ["--url", "x"]])
@@ -101,7 +117,7 @@ def test_the_worker_needs_exactly_one_known_queue_name(
     monkeypatch: pytest.MonkeyPatch, argv: list[str]
 ) -> None:
     monkeypatch.setattr(sys, "argv", ["worker", *argv])
-    monkeypatch.setattr(worker, "start", lambda cls, queue: pytest.fail("started"))
+    monkeypatch.setattr(worker, "start", lambda queue: pytest.fail("started"))
 
     with pytest.raises(SystemExit) as stopped:
         worker.main()
@@ -120,7 +136,7 @@ def test_a_missing_or_unsafe_setting_stops_the_worker_without_printing_values(
     monkeypatch.delenv("SUPABASE_URL")
 
     with pytest.raises(SystemExit) as stopped:
-        worker.start(FakeWorker, "sync")  # type: ignore[arg-type]
+        worker.start("sync", pick_fake)
 
     message = str(stopped.value)
     assert message.startswith("Cannot start: Invalid settings:")
@@ -140,10 +156,11 @@ def test_a_database_without_a_checked_certificate_stops_the_worker(
         SUPABASE_URL="https://abc.supabase.co",
         WEB_ORIGIN="https://app.example.com",
         REDIS_URL="rediss://:pw@redis.example.com:6380/0",
+        IMPORT_USER_AGENT="chess-coach/1.0 (+https://app.example.com)",
     )
 
     with pytest.raises(SystemExit) as stopped:
-        worker.start(FakeWorker, "sync")  # type: ignore[arg-type]
+        worker.start("sync", pick_fake)
 
     assert "CA certificate" in str(stopped.value)
     assert FakeWorker.started == []
@@ -156,7 +173,7 @@ def test_the_analysis_worker_listens_to_the_analysis_queue_after_checking_the_en
     checks: list[str] = []
     monkeypatch.setattr(worker, "check_engine", lambda: checks.append("checked"))
 
-    worker.start(FakeWorker, "analysis")  # type: ignore[arg-type]
+    worker.start("analysis", pick_fake)
 
     [started] = FakeWorker.started
     assert checks == ["checked"]
@@ -176,7 +193,7 @@ def test_the_analysis_worker_refuses_to_start_on_the_wrong_engine(
     monkeypatch.setattr(worker, "check_engine", wrong)
 
     with pytest.raises(SystemExit) as stopped:
-        worker.start(FakeWorker, "analysis")  # type: ignore[arg-type]
+        worker.start("analysis", pick_fake)
 
     assert str(stopped.value) == (
         "Cannot start: Need Stockfish 19, but the engine is 'Stockfish 18'."
@@ -190,6 +207,72 @@ def test_the_sync_worker_does_not_need_the_engine(
     set_env(monkeypatch)
     monkeypatch.setattr(worker, "check_engine", lambda: pytest.fail("checked"))
 
-    worker.start(FakeWorker, "sync")  # type: ignore[arg-type]
+    worker.start("sync", pick_fake)
 
     assert len(FakeWorker.started) == 1
+
+
+PRODUCTION_ENV = {
+    "ENVIRONMENT": "production",
+    "SUPABASE_URL": "https://abc.supabase.co",
+    "WEB_ORIGIN": "https://app.example.com",
+    "REDIS_URL": "redis://default:pw@redis.railway.internal:6379/0",
+    "IMPORT_USER_AGENT": "chess-coach/1.0 (+https://app.example.com)",
+}
+
+
+@pytest.mark.parametrize("queue", ["sync", "analysis"])
+@pytest.mark.parametrize("platform", ["darwin", "freebsd14"])
+def test_a_production_worker_off_linux_stops_before_connecting_to_anything(
+    monkeypatch: pytest.MonkeyPatch, queue: str, platform: str
+) -> None:
+    set_env(monkeypatch, **PRODUCTION_ENV)
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(worker, "check_engine", lambda: pytest.fail("checked"))
+    monkeypatch.setattr(Redis, "from_url", lambda url: pytest.fail("connected"))
+
+    with pytest.raises(SystemExit) as stopped:
+        worker.start(queue)
+
+    assert str(stopped.value).startswith("Cannot start: ")
+    assert "Linux" in str(stopped.value)
+    assert "railway" not in str(stopped.value)
+
+
+@pytest.mark.parametrize("queue", ["sync", "analysis"])
+def test_a_production_worker_on_linux_is_given_the_default_worker_class(
+    monkeypatch: pytest.MonkeyPatch, queue: str
+) -> None:
+    set_env(monkeypatch, **PRODUCTION_ENV)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(worker, "check_engine", lambda: None)
+    picked: list[type] = []
+
+    def pick(environment: str) -> Any:
+        picked.append(worker.worker_class(environment))
+        return FakeWorker
+
+    worker.start(queue, pick)
+
+    assert picked == [Worker]
+    assert len(FakeWorker.started) == 1
+
+
+@pytest.mark.parametrize("queue", ["sync", "analysis"])
+@pytest.mark.parametrize("value", [None, "", "chess-coach-import/1.0"])
+def test_a_production_worker_refuses_the_default_user_agent_naming_only_the_setting(
+    monkeypatch: pytest.MonkeyPatch, queue: str, value: str | None
+) -> None:
+    env = {**PRODUCTION_ENV}
+    del env["IMPORT_USER_AGENT"]
+    set_env(monkeypatch, **env)
+    if value is not None:
+        monkeypatch.setenv("IMPORT_USER_AGENT", value)
+    monkeypatch.setattr(worker, "check_engine", lambda: None)
+
+    with pytest.raises(SystemExit) as stopped:
+        worker.start(queue, pick_fake)
+
+    assert "IMPORT_USER_AGENT: " in str(stopped.value)
+    assert "chess-coach-import" not in str(stopped.value)
+    assert FakeWorker.started == []

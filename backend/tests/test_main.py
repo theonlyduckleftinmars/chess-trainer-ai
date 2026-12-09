@@ -65,6 +65,26 @@ def test_unsafe_settings_stop_the_app_without_printing_the_value(
     assert "REDIS_URL" in str(stopped.value)
 
 
+def test_production_refuses_the_default_import_user_agent_and_the_app_stops(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_env(
+        monkeypatch,
+        ENVIRONMENT="production",
+        SUPABASE_URL="https://abc.supabase.co",
+        WEB_ORIGIN="https://app.example.com",
+        REDIS_URL="redis://:pw@redis.railway.internal:6379/0",
+    )
+    monkeypatch.delenv("IMPORT_USER_AGENT", raising=False)
+
+    with pytest.raises(SystemExit) as stopped:
+        app_from_env()
+
+    message = str(stopped.value)
+    assert "IMPORT_USER_AGENT: " in message
+    assert "chess-coach-import" not in message
+
+
 def test_a_remote_database_without_a_ca_file_stops_the_app(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

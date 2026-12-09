@@ -11,7 +11,9 @@ from app.db import Database
 from app.models import Analysis, Base, ChessAccount, Game, RatingGoal, SyncJob
 
 TABLES = ("chess_accounts", "rating_goals", "games", "analyses", "sync_jobs")
-DELETABLE = frozenset({"chess_accounts", "rating_goals", "games", "analyses"})
+DELETABLE = frozenset(
+    {"chess_accounts", "rating_goals", "games", "analyses", "sync_jobs"}
+)
 UPDATABLE_COLUMNS = {
     "chess_accounts": frozenset({"last_synced_at"}),
     "rating_goals": frozenset({"current_rating", "goal_rating"}),

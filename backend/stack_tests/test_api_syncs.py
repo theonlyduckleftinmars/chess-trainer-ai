@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from redis import Redis
-from sqlalchemy import Engine, text, update
+from sqlalchemy import Engine, select, text, update
 
 from app.db import Database
 from stack_tests.api import ApiProcess, TcpProxy
@@ -48,6 +48,17 @@ def clean_rows(
     clean()
     yield
     clean()
+
+
+def sync_ids(admin_engine: Engine, user_id: UUID) -> set[str]:
+    sync_jobs = table("sync_jobs")
+    with admin_engine.connect() as connection:
+        return {
+            str(found)
+            for found in connection.execute(
+                select(sync_jobs.c.id).where(sync_jobs.c.user_id == user_id)
+            ).scalars()
+        }
 
 
 def test_a_sync_is_saved_queued_and_answered_with_its_row(
@@ -248,6 +259,41 @@ def test_a_live_sync_is_shown_as_it_is(
     old = add_sync(admin_engine, person_a.user_id, "lichess", "running", 14)
 
     assert read_sync(api, person_a, str(old))["status"] == "running"
+
+
+def test_starting_a_sync_leaves_only_the_newest_five_rows_of_that_user(
+    api: ApiProcess, admin_engine: Engine, person_a: Person, person_b: Person
+) -> None:
+    link(api, person_a, "lichess", "some_player")
+    older = [
+        add_sync(admin_engine, person_a.user_id, "lichess", "done") for _ in range(7)
+    ]
+    stranger = add_sync(admin_engine, person_b.user_id, "lichess", "done")
+
+    started = begin(api, person_a, "lichess").json()["data"]["id"]
+
+    assert sync_ids(admin_engine, person_a.user_id) == {
+        *(str(sync_id) for sync_id in older[-4:]),
+        started,
+    }
+    assert sync_ids(admin_engine, person_b.user_id) == {str(stranger)}
+    assert read_sync(api, person_a, started)["status"] == "queued"
+    gone = call(api, "GET", f"{SYNCS}/{older[0]}", person_a.token)
+    assert gone.status_code == 404
+
+
+def test_a_refused_start_deletes_nothing(
+    api: ApiProcess, admin_engine: Engine, person_a: Person
+) -> None:
+    link(api, person_a, "lichess", "some_player")
+    for _ in range(6):
+        add_sync(admin_engine, person_a.user_id, "lichess", "done")
+    add_sync(admin_engine, person_a.user_id, "lichess", "running")
+
+    refused = begin(api, person_a, "lichess")
+
+    assert refused.status_code == 409
+    assert count(admin_engine, "sync_jobs", person_a.user_id) == 7
 
 
 def test_the_latest_sync_is_the_newest_and_null_before_any(
