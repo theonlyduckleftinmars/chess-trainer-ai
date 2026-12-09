@@ -91,7 +91,7 @@ test.each([
   "links %s with the trimmed username, asks for a sync and moves to step 2",
   async (site, name) => {
     let linked: unknown[] = [];
-    const account = { site, username: "magnus" };
+    const account = { site, username: "rook_roller" };
     const server = fakeServer({
       "GET /chess-accounts": () => reply(linked),
       "GET /goals": () => reply([]),
@@ -105,11 +105,11 @@ test.each([
     await openWelcome();
     fireEvent.click(screen.getByRole("radio", { name }));
 
-    linkFrom("  Magnus  ");
+    linkFrom("  Rook_Roller  ");
 
     await screen.findByText("Waiting to start.");
     expect(bodyOf(server, `PUT /chess-accounts/${site}`)).toEqual({
-      username: "Magnus",
+      username: "Rook_Roller",
     });
     expect(bodyOf(server, "POST /syncs")).toEqual({ site });
     expect(server.keys().filter((key) => key.startsWith("P"))).toEqual([
@@ -147,7 +147,7 @@ test.each([
     });
     await openWelcome();
 
-    linkFrom("magnus");
+    linkFrom("rook_roller");
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain(text);
@@ -180,7 +180,7 @@ test("linking works but starting the import fails: step 2 says so and can try ag
   });
   await openWelcome();
 
-  linkFrom("magnus");
+  linkFrom("rook_roller");
 
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("hourly limit");

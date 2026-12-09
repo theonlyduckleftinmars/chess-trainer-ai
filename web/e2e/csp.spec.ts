@@ -170,7 +170,7 @@ test("the welcome page links an account, shows the import and saves a goal under
     "GET /goals": { data: [] },
     "GET /syncs/latest": { data: sync },
     "PUT /chess-accounts/chesscom": () => {
-      linked = [{ site: "chesscom", username: "magnus" }];
+      linked = [{ site: "chesscom", username: "rook_roller" }];
       return { data: linked[0] };
     },
     "POST /syncs": { status: 202, data: sync },
@@ -188,7 +188,7 @@ test("the welcome page links an account, shows the import and saves a goal under
   await expect(
     page.getByRole("heading", { name: "Step 1 of 2: Link your games" }),
   ).toBeVisible();
-  await page.getByLabel("Username").fill("Magnus");
+  await page.getByLabel("Username").fill("Rook_Roller");
   await page.getByRole("button", { name: "Link and import" }).click();
   await expect(
     page.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
@@ -220,7 +220,9 @@ test("the settings page opens every dialog, downloads the data and deletes the a
   const violations = await watchForViolations(page);
   await signInLocally(page);
   const calls = await answerApi(page, {
-    "GET /chess-accounts": { data: [{ site: "chesscom", username: "magnus" }] },
+    "GET /chess-accounts": {
+      data: [{ site: "chesscom", username: "rook_roller" }],
+    },
     "GET /goals": {
       data: [
         {

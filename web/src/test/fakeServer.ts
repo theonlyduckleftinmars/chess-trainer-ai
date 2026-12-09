@@ -55,7 +55,7 @@ export function fakeServer(handlers: Record<string, Handler>) {
   };
 }
 
-export const chesscomAccount = { site: "chesscom", username: "magnus" };
+export const chesscomAccount = { site: "chesscom", username: "rook_roller" };
 
 export function aSync(overrides: Record<string, unknown> = {}) {
   return {

@@ -113,19 +113,19 @@ test("links an account and then shows it with an Unlink button", async () => {
   const { server } = await openSettings({
     "GET /chess-accounts": () => reply(linked),
     "PUT /chess-accounts/lichess": () => {
-      linked = [{ site: "lichess", username: "magnus" }];
+      linked = [{ site: "lichess", username: "rook_roller" }];
       return reply(linked[0]);
     },
   });
 
-  type("Lichess username", "Magnus");
+  type("Lichess username", "Rook_Roller");
   fireEvent.click(screen.getAllByRole("button", { name: "Link" })[1]);
 
-  await screen.findByText("magnus");
+  await screen.findByText("rook_roller");
   expect(
     server.calls.find((call) => call.key === "PUT /chess-accounts/lichess")
       ?.body,
-  ).toEqual({ username: "Magnus" });
+  ).toEqual({ username: "Rook_Roller" });
   expect(screen.getByRole("button", { name: "Unlink Lichess" })).toBeDefined();
   expect(screen.getByText("chess.com: not linked.")).toBeDefined();
   expect(server.keys()).not.toContain("POST /syncs");
@@ -155,7 +155,7 @@ test.each([
       "PUT /chess-accounts/lichess": () => failure(status, code, "req-link"),
     });
 
-    type("Lichess username", "magnus");
+    type("Lichess username", "rook_roller");
     fireEvent.click(screen.getAllByRole("button", { name: "Link" })[1]);
 
     const alert = await screen.findByRole("alert");
@@ -179,7 +179,7 @@ test("unlinking opens a dialog that says what is lost and Cancel sends nothing",
 
   const dialog = dialogNamed("Unlink chess.com?");
   expect(dialog.textContent).toContain(
-    "deletes the games imported from magnus",
+    "deletes the games imported from rook_roller",
   );
   expect(dialog.textContent).toContain("their reviews");
   expect(dialog.textContent).toContain("Your goals stay");
@@ -240,7 +240,7 @@ test("unlinking during a sync is refused and the page says to wait", async () =>
   expect(alert.textContent).toContain("Wait for it to finish, then try again.");
   expect(alert.textContent).toContain("Request ID: req-sync");
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(screen.getByText("magnus")).toBeDefined();
+  expect(screen.getByText("rook_roller")).toBeDefined();
 });
 
 test("lists the goals and says when there are none", async () => {
@@ -467,7 +467,7 @@ beforeEach(() => {
 });
 
 const exported = {
-  chess_accounts: [{ site: "chesscom", username: "magnus" }],
+  chess_accounts: [{ site: "chesscom", username: "rook_roller" }],
   games: [],
 };
 
@@ -691,7 +691,7 @@ test("a 401 that the refresh cannot fix signs this device out and the page stops
   await screen.findByRole("heading", { level: 1, name: "You are signed out" });
   expect(auth.refreshSession).toHaveBeenCalledTimes(1);
   expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
-  expect(screen.queryByText("magnus")).toBeNull();
+  expect(screen.queryByText("rook_roller")).toBeNull();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(
     screen
