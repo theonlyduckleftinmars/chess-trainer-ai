@@ -4,6 +4,7 @@ from functools import partial
 import chess
 
 from app.evals import Position
+from app.judging import white_score
 
 GENERAL = "This move made your position worse."
 VALUES = {
@@ -15,6 +16,7 @@ VALUES = {
 }
 PIECES = frozenset({chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN})
 PAWNS = frozenset({chess.PAWN})
+PAWN_DROP_LIMIT = 200
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,13 @@ class _Move:
             if self.best_san is None
             else f"{sentence} Better was {self.best_san}."
         )
+
+    @property
+    def drop(self) -> int:
+        white = self.user == chess.WHITE
+        before = white_score(self.before, white_to_move=white)
+        after = white_score(self.after, white_to_move=not white)
+        return before - after if white else after - before
 
     @property
     def general(self) -> str:
@@ -115,6 +124,8 @@ def _capture(board: chess.Board, move: chess.Move) -> _Capture | None:
 
 
 def _wins(capture: _Capture, m: _Move) -> bool:
+    if capture.victim in PAWNS and m.drop >= PAWN_DROP_LIMIT:
+        return False
     return capture.free and capture.net > _gain(m.board, m.played)
 
 

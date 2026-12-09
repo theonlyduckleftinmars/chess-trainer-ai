@@ -4,8 +4,8 @@ import chess
 import pytest
 
 from app.engine import ENGINE_NAME, NODE_LIMIT
-from app.explain import explain
-from app.judging import HIGH, LOW, MIDDLE, Cutoffs, chances, judge
+from app.explain import PAWN_DROP_LIMIT, explain
+from app.judging import HIGH, LOW, MIDDLE, Cutoffs, chances, judge, white_score
 from app.vocab import Color
 from tests.benchmark import FIXTURE, BenchmarkGame, games, raw
 
@@ -185,6 +185,24 @@ def test_a_reply_named_in_the_general_message_is_the_engines_best_move_after_it(
     assert named > 200
 
 
+def test_a_pawn_is_named_only_where_the_engine_drop_is_under_two_pawns() -> None:
+    named = 0
+    for number, color, half_move, text in explanations():
+        evals = GAMES[number].evals
+        before, after = evals[half_move - 1], evals[half_move]
+        white = color == "white"
+        drop = white_score(before, white) - white_score(after, not white)
+        if not white:
+            drop = -drop
+        pawn = text.startswith("This move leaves your pawn") or text.startswith(
+            "You missed a chance to win a free pawn"
+        )
+        named += pawn
+        assert not pawn or drop < PAWN_DROP_LIMIT, text
+
+    assert named == 12
+
+
 @pytest.mark.parametrize(
     ("number", "color", "half_move", "text"),
     [
@@ -204,7 +222,21 @@ def test_a_reply_named_in_the_general_message_is_the_engines_best_move_after_it(
             5,
             "white",
             19,
-            "This move leaves your pawn on g4 to be taken for free. Better was h3.",
+            "This move made your position worse. Your opponent's best reply is Nxg4. "
+            "Better was h3.",
+        ),
+        (
+            9,
+            "black",
+            18,
+            "This move made your position worse. Your opponent's best reply is Qxb7. "
+            "Better was Nc6.",
+        ),
+        (
+            16,
+            "white",
+            9,
+            "This move leaves your pawn on e4 to be taken for free. Better was Bd3.",
         ),
         (
             3,

@@ -36,6 +36,8 @@ FREE_KNIGHT_AND_FREE_PAWN = "4k3/8/8/4n3/2PP4/8/8/4K3 w - - 0 1"
 KNIGHT_HANGS_BESIDE_FREE_PAWN = "4k3/8/7p/4p3/3P4/5N2/8/4K3 w - - 0 1"
 QUEEN_CAN_MATE_OR_STALEMATE = "7k/8/5K2/6Q1/8/8/8/8 w - - 0 1"
 KNIGHT_TAKES_THE_LAST_PAWN = "4k3/8/8/8/8/5N2/3p4/4K3 w - - 0 1"
+BLACK_BISHOP_HITS_PAWN = "4k3/pppp1ppp/8/2B5/8/8/8/4K3 b - - 0 1"
+BLACK_PAWN_ATTACKS_PAWN = "4k3/8/8/3p4/4P3/8/8/4K3 b - - 0 1"
 KINGS_AND_TWO_PAWNS = "4k3/8/8/8/2p5/8/2P5/4K3 w - - 0 1"
 OTHER_PIECE_TAKES_PAWN_WHILE_BISHOP_HANGS = "4k3/8/1p6/2P5/B2r4/8/8/4K3 w - - 0 1"
 
@@ -498,3 +500,83 @@ def test_a_move_that_leaves_the_opponent_a_legal_move_is_not_a_stalemate() -> No
     text = say(QUEEN_CAN_MATE_OR_STALEMATE, "g5g4", mate(1, "g5g7"), cp(0, "h8g8"))
 
     assert text == "You could have given checkmate. Better was Qg7#."
+
+
+def side(kind: str, value: int, best: str, white: bool) -> Position:
+    signed = value if white else -value
+    return Position(**{kind: signed}, best=best)  # type: ignore[arg-type]
+
+
+PAWN_CASES = {
+    "left by white": (
+        BISHOP_HITS_PAWN,
+        "h2h3",
+        "b2b3",
+        "c4a2",
+        True,
+        "This move leaves your pawn on a2 to be taken for free. Better was b3.",
+        f"{GENERAL} {REPLY} Bxa2. Better was b3.",
+    ),
+    "left by black": (
+        BLACK_BISHOP_HITS_PAWN,
+        "h7h6",
+        "b7b6",
+        "c5a7",
+        False,
+        "This move leaves your pawn on a7 to be taken for free. Better was b6.",
+        f"{GENERAL} {REPLY} Bxa7. Better was b6.",
+    ),
+    "missed by white": (
+        PAWN_ATTACKS_PAWN,
+        "e1e2",
+        "d4e5",
+        "e8e7",
+        True,
+        "You missed a chance to win a free pawn on e5. Better was dxe5.",
+        f"{GENERAL} {REPLY} Ke7. Better was dxe5.",
+    ),
+    "missed by black": (
+        BLACK_PAWN_ATTACKS_PAWN,
+        "e8e7",
+        "d5e4",
+        "e1e2",
+        False,
+        "You missed a chance to win a free pawn on e4. Better was dxe4.",
+        f"{GENERAL} {REPLY} Ke2. Better was dxe4.",
+    ),
+}
+DROPS = [
+    (("cp", 0), ("cp", -199), True),
+    (("cp", 0), ("cp", -200), False),
+    (("cp", 0), ("cp", -201), False),
+    (("cp", 0), ("cp", 100), True),
+    (("cp", 5000), ("cp", 801), True),
+    (("cp", 5000), ("cp", 800), False),
+    (("cp", -5000), ("cp", -9000), True),
+    (("mate", 1), ("cp", 801), True),
+    (("mate", 1), ("cp", 800), False),
+    (("mate", -3), ("cp", -300), True),
+    (("cp", 0), ("mate", -1), False),
+    (("cp", 0), ("mate", 2), True),
+    (("mate", -4), ("mate", -1), True),
+]
+
+
+@pytest.mark.parametrize("name", list(PAWN_CASES))
+@pytest.mark.parametrize(("before", "after", "named"), DROPS)
+def test_a_pawn_is_named_only_when_the_players_drop_is_under_two_pawns(
+    name: str,
+    before: tuple[str, int],
+    after: tuple[str, int],
+    named: bool,
+) -> None:
+    fen, played, best, reply, white, pawn_text, general_text = PAWN_CASES[name]
+
+    text = say(
+        fen,
+        played,
+        side(*before, best, white),
+        side(*after, reply, white),
+    )
+
+    assert text == (pawn_text if named else general_text)
