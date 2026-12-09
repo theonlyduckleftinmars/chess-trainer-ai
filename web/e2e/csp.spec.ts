@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { answerApi } from "./fakeApi";
+import { answerApi, answerSignIn, aSession } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
+import { padBeforeSessionWrites, SESSION_KEY } from "./storage";
 
 const expectedHeaders = {
   "content-security-policy": [
@@ -277,4 +278,60 @@ test("the settings page opens every dialog, downloads the data and deletes the a
   ).toBeVisible();
   expect(calls.map((call) => call.key)).toContain("DELETE /account");
   await expectNoViolations(page, violations);
+});
+
+const goalOf = (token: string | undefined) => ({
+  site: "chesscom",
+  time_class: "rapid",
+  current_rating: token === "access-b" ? 1500 : 850,
+  goal_rating: token === "access-b" ? 2000 : 1000,
+});
+
+test("a tab ends on the new user's data and nothing of the old one when another tab replaces the stored session", async ({
+  context,
+}) => {
+  const violations: string[] = [];
+  const first = await context.newPage();
+  const second = await context.newPage();
+  await watchForViolations(first, violations);
+  await watchForViolations(second, violations);
+  await padBeforeSessionWrites(second);
+  const answers = {
+    "GET /chess-accounts": { data: [] },
+    "GET /goals": (_body: unknown, token: string | undefined) => ({
+      data: [goalOf(token)],
+    }),
+  };
+  const firstCalls = await answerApi(first, answers);
+  await answerApi(second, answers);
+  await answerSignIn(second, aSession("user-b", "b@example.com", "access-b"));
+  await second.goto("/sign-in");
+  await first.addInitScript(
+    ([key, session]) => localStorage.setItem(key, session),
+    [
+      SESSION_KEY,
+      JSON.stringify(aSession("user-a", "a@example.com", "access-a")),
+    ],
+  );
+  await first.goto("/settings");
+  await expect(first.getByText("chess.com Rapid: 850 to 1000")).toBeVisible();
+  const before = firstCalls.length;
+
+  await second.getByLabel("Email").fill("b@example.com");
+  await second.getByLabel("Password").fill("a long enough password");
+  await second.getByRole("button", { name: "Sign in" }).click();
+
+  await expect(first.getByText("chess.com Rapid: 1500 to 2000")).toBeVisible();
+  await expect(first.getByText("chess.com Rapid: 850 to 1000")).toHaveCount(0);
+  const stored = await first.evaluate(
+    (key) => localStorage.getItem(key),
+    SESSION_KEY,
+  );
+  expect(
+    (JSON.parse(stored ?? "null") as { user: { id: string } }).user.id,
+  ).toBe("user-b");
+  const tokens = firstCalls.slice(before).map((call) => call.token);
+  expect(tokens.length).toBeGreaterThan(0);
+  expect(new Set(tokens)).toEqual(new Set(["access-b"]));
+  await expectNoViolations(first, violations);
 });
