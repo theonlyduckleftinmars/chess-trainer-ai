@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { answerApi } from "./fakeApi";
-import { padBeforeSessionWrites } from "./storage";
+import { SESSION_KEY, padBeforeSessionWrites } from "./storage";
 import {
   answerAuth,
   goalsFor,
@@ -175,4 +175,40 @@ test("two tabs of one user that both get a 401 stay signed in when auth-js disca
   }
   expect(await storedUser(pages[0])).toBe(users.a.id);
   await context.close();
+});
+
+test("a tab shows the user storage holds when the last message names someone else", async ({
+  context,
+}) => {
+  const first = await context.newPage();
+  const other = await context.newPage();
+  const calls = await answerApi(first, answers);
+  await answerAuth(first, signInAs("a"));
+  await seed(first, "a");
+  await first.goto("/settings");
+  await expect(first.getByText(goalText("a"))).toBeVisible();
+  await other.goto("/favicon.svg");
+  const before = calls.length;
+
+  await other.evaluate(
+    ([key, b, c]) => {
+      const channel = new BroadcastChannel(key);
+      localStorage.setItem(key, b);
+      localStorage.setItem(key, c);
+      channel.postMessage({ event: "SIGNED_IN", session: JSON.parse(c) });
+      channel.postMessage({ event: "SIGNED_IN", session: JSON.parse(b) });
+    },
+    [
+      SESSION_KEY,
+      JSON.stringify(sessionOf("b")),
+      JSON.stringify(sessionOf("c")),
+    ],
+  );
+
+  await expect(first.getByText(goalText("c"))).toBeVisible({ timeout: 6000 });
+  await expect(first.getByText(goalText("a"))).toHaveCount(0);
+  expect(await storedUser(first)).toBe(users.c.id);
+  const tokens = calls.slice(before).map((call) => call.token);
+  expect(tokens).toContain(users.c.token);
+  expect(tokens).not.toContain(users.a.token);
 });

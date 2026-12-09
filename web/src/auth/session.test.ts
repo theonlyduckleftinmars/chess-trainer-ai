@@ -1,8 +1,13 @@
 import { QueryClient } from "@tanstack/react-query";
 import type { AuthChangeEvent, Session } from "@supabase/auth-js";
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, test, vi } from "vitest";
-import { otherSession, session, storeSession } from "@/test/helpers";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  otherSession,
+  session,
+  storeSession,
+  thirdSession,
+} from "@/test/helpers";
 import { auth, storageKey } from "./client";
 import {
   adoptStoredUser,
@@ -318,4 +323,96 @@ test("signOutHere says so when the user is still there after the call ends", asy
   });
 
   expect(await signOutHere()).toBe(false);
+});
+
+describe("when another tab's change never settles in storage", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("a message naming a user storage does not hold shows whoever it holds after 2 seconds", () => {
+    storeSession(thirdSession);
+
+    emit("SIGNED_IN", otherSession);
+
+    expect(currentUserId()).toBeUndefined();
+    vi.advanceTimersByTime(1999);
+    expect(currentUserId()).toBeUndefined();
+    vi.advanceTimersByTime(1);
+    expect(currentUserId()).toBe("user-3");
+    expect(cached()).toBeUndefined();
+  });
+
+  test("two users signing in at once, with the last message naming the one that lost, end on the one storage holds", () => {
+    emit("SIGNED_IN", thirdSession);
+    emit("SIGNED_IN", otherSession);
+    storeSession(thirdSession);
+    storageEvent();
+
+    expect(currentUserId()).toBeUndefined();
+    vi.advanceTimersByTime(2000);
+
+    expect(currentUserId()).toBe("user-3");
+  });
+
+  test("a late refresh message after this tab's own sign-out ends signed out", () => {
+    emitStored("SIGNED_OUT", null);
+
+    emit("TOKEN_REFRESHED", session);
+
+    expect(currentUserId()).toBeUndefined();
+    vi.advanceTimersByTime(2000);
+    expect(currentUserId()).toBeNull();
+  });
+
+  test("a newer message restarts the wait, so the timer never shows a user it replaced", () => {
+    emit("SIGNED_IN", otherSession);
+    vi.advanceTimersByTime(1900);
+    emit("SIGNED_IN", thirdSession);
+
+    vi.advanceTimersByTime(200);
+
+    expect(currentUserId()).toBeUndefined();
+    storeSession(thirdSession);
+    storageEvent();
+    expect(currentUserId()).toBe("user-3");
+    vi.advanceTimersByTime(5000);
+    expect(currentUserId()).toBe("user-3");
+  });
+
+  test("storage catching up inside the wait ends it for good", () => {
+    emit("SIGNED_IN", otherSession);
+    vi.advanceTimersByTime(1000);
+
+    storeSession(otherSession);
+    storageEvent();
+    storeSession(thirdSession);
+    vi.advanceTimersByTime(5000);
+
+    expect(currentUserId()).toBe("user-2");
+  });
+
+  test("a message that storage already backs needs no wait", () => {
+    storeSession(otherSession);
+
+    emit("SIGNED_IN", otherSession);
+
+    expect(currentUserId()).toBe("user-2");
+    storeSession(thirdSession);
+    vi.advanceTimersByTime(5000);
+    expect(currentUserId()).toBe("user-2");
+  });
+
+  test("an empty storage after the wait counts as signed out", () => {
+    emit("SIGNED_IN", otherSession);
+    localStorage.clear();
+
+    vi.advanceTimersByTime(2000);
+
+    expect(currentUserId()).toBeNull();
+  });
 });

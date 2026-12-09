@@ -31,6 +31,12 @@ export const otherSession: Session = {
   user: { ...session.user, id: "user-2", email: "other@example.com" },
 };
 
+export const thirdSession: Session = {
+  ...session,
+  access_token: "third-access",
+  user: { ...session.user, id: "user-3", email: "third@example.com" },
+};
+
 export function refusal(code: string, status = 400) {
   return new AuthApiError("Supabase says something", status, code);
 }

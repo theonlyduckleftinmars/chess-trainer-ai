@@ -8,10 +8,12 @@ import { errorCodeOf } from "./errorCode";
 // id is a string when signed in, null when signed out and undefined while another tab's change cannot be read here yet.
 type Shown = { id: string | null | undefined; email?: string };
 
+const CHANGE_WAIT_MS = 2000;
 const nobody: Shown = { id: null };
 const changing: Shown = { id: undefined };
 let shown = nobody;
 let announced: string | null = null;
+let waiting: ReturnType<typeof setTimeout> | undefined;
 let cache: QueryClient | undefined;
 const listeners = new Set<() => void>();
 
@@ -33,6 +35,11 @@ function storedUser(): Shown {
 }
 
 function show(next: Shown) {
+  clearTimeout(waiting);
+  // every message restarts this wait and the timer reads storage only when it ends, so it never shows a user that a newer message replaced
+  if (next.id === undefined) {
+    waiting = setTimeout(() => show(storedUser()), CHANGE_WAIT_MS);
+  }
   if (next.id === shown.id) return;
   shown = next;
   cache?.clear();
