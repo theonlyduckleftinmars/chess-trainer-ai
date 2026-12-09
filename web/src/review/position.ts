@@ -1,0 +1,109 @@
+import { Chess } from "chess.js";
+import type { FlaggedMove } from "@/lib/endpoints";
+
+export type Squares = { from: string; to: string };
+
+export type Replay = {
+  fens: string[];
+  sans: string[];
+  squares: Squares[];
+  unplayed: number;
+};
+
+export type BoardView = {
+  fen: string;
+  played: Squares | null;
+  better: Squares | null;
+};
+
+const UCI = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/;
+
+function tryMove(chess: Chess, uci: string | null) {
+  const found = uci === null ? null : UCI.exec(uci);
+  if (!found) return null;
+  try {
+    return chess.move({ from: found[1], to: found[2], promotion: found[3] });
+  } catch {
+    return null;
+  }
+}
+
+export function replay(moves: readonly string[]): Replay {
+  const chess = new Chess();
+  const fens = [chess.fen()];
+  const sans: string[] = [];
+  const squares: Squares[] = [];
+  for (const uci of moves) {
+    const move = tryMove(chess, uci);
+    if (!move) break;
+    fens.push(chess.fen());
+    sans.push(move.san);
+    squares.push({ from: move.from, to: move.to });
+  }
+  return { fens, sans, squares, unplayed: moves.length - sans.length };
+}
+
+export const lastPosition = (replayed: Replay) => replayed.fens.length - 1;
+
+export const positionBefore = (mistake: FlaggedMove) => mistake.half_move - 1;
+
+export function playableMistakes(
+  flagged: readonly FlaggedMove[],
+  replayed: Replay,
+) {
+  return flagged
+    .filter((mistake) => mistake.half_move <= replayed.sans.length)
+    .toSorted((a, b) => a.half_move - b.half_move);
+}
+
+export function openingPosition(
+  mistakes: readonly FlaggedMove[],
+  replayed: Replay,
+) {
+  return mistakes.length > 0
+    ? positionBefore(mistakes[0])
+    : Math.min(1, lastPosition(replayed));
+}
+
+export function clampPosition(position: number, replayed: Replay) {
+  return Math.max(0, Math.min(position, lastPosition(replayed)));
+}
+
+export function currentMistake(
+  mistakes: readonly FlaggedMove[],
+  position: number,
+) {
+  return mistakes.findLastIndex((m) => positionBefore(m) <= position);
+}
+
+export function nextMistake(
+  mistakes: readonly FlaggedMove[],
+  position: number,
+) {
+  const found = mistakes.find((m) => positionBefore(m) > position);
+  return found && positionBefore(found);
+}
+
+export function previousMistake(
+  mistakes: readonly FlaggedMove[],
+  position: number,
+) {
+  const found = mistakes.findLast((m) => positionBefore(m) < position);
+  return found && positionBefore(found);
+}
+
+export function boardView(
+  replayed: Replay,
+  mistakes: readonly FlaggedMove[],
+  position: number,
+): BoardView {
+  const fen = replayed.fens[position];
+  const mistake = mistakes.find((m) => positionBefore(m) === position);
+  if (!mistake) return { fen, played: null, better: null };
+  const better = tryMove(new Chess(fen), mistake.best_move);
+  return {
+    fen,
+    played: replayed.squares[position],
+    better: better && { from: better.from, to: better.to },
+  };
+}
