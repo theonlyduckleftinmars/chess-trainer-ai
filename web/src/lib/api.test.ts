@@ -482,7 +482,7 @@ test("a 401 that arrives while another tab's change waits for storage neither re
   tab.storageCatchesUp();
 });
 
-test("a stored session that cannot be renewed while the network is down does not sign this tab out", async () => {
+test("a stored session that cannot be renewed while the network is down says the server cannot be reached and does not sign this tab out", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
   try {
     const server = fakeServer({
@@ -504,7 +504,7 @@ test("a stored session that cannot be renewed while the network is down does not
 
     await vi.advanceTimersByTimeAsync(40_000);
 
-    expect(await pending).toMatchObject({ code: "unauthorized" });
+    expect(await pending).toMatchObject({ code: NETWORK_ERROR });
     expect(server.count("GET /goals")).toBe(0);
     expect(currentUserId()).toBe("user-1");
   } finally {

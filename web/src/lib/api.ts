@@ -67,11 +67,17 @@ function endSessionOf(userId: string) {
   }
 }
 
+async function storedSession() {
+  const { data, error } = await auth.getSession();
+  if (isAuthRetryableFetchError(error)) throw new ApiError(NETWORK_ERROR);
+  return data.session;
+}
+
 async function renewSession(stale: Session) {
-  const { data } = await auth.getSession();
+  const stored = await storedSession();
   if (currentUserId() !== stale.user.id) return null;
-  if (data.session?.user.id !== stale.user.id) return null;
-  if (data.session.access_token !== stale.access_token) return data.session;
+  if (stored?.user.id !== stale.user.id) return null;
+  if (stored.access_token !== stale.access_token) return stored;
   const { data: renewed, error } = await auth.refreshSession();
   if (isAuthRetryableFetchError(error)) throw new ApiError(NETWORK_ERROR);
   if (!renewed.session) endSessionOf(stale.user.id);
@@ -91,10 +97,8 @@ function renew(stale: Session) {
 }
 
 async function sessionOf(asking: string) {
-  const { data } = await auth.getSession();
-  if (data.session?.user.id === asking && currentUserId() === asking) {
-    return data.session;
-  }
+  const stored = await storedSession();
+  if (stored?.user.id === asking && currentUserId() === asking) return stored;
   adoptStoredUser();
   throw new ApiError(UNAUTHORIZED);
 }
