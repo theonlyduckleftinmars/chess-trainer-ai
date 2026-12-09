@@ -7,24 +7,16 @@ import { LinkForm } from "@/components/LinkForm";
 import { PageHeading } from "@/components/PageHeading";
 import { Button } from "@/components/ui/button";
 import { UnlinkDialog } from "@/components/UnlinkDialog";
-import { ApiError, assertShown } from "@/lib/api";
 import {
   accountsQuery,
   goalsQuery,
-  isRunning,
-  latestSync,
-  latestSyncQuery,
   saveGoal,
-  startSync,
-  linkAccount,
   unlinkAccount,
   type Account,
 } from "@/lib/endpoints";
+import { useBeginImport } from "@/lib/useBeginImport";
 import { useUserMutation } from "@/lib/userMutation";
-import type { Site } from "@/lib/vocab";
 import { ImportLine } from "./ImportLine";
-
-const ALREADY_RUNNING = "sync_already_running";
 
 function StepHeading({ children }: { children: string }) {
   const ref = useRef<HTMLHeadingElement>(null);
@@ -51,31 +43,7 @@ export function WelcomePage() {
   const [skipped, setSkipped] = useState(false);
   const [unlinking, setUnlinking] = useState<Account | null>(null);
 
-  const begin = useUserMutation({
-    mutationFn: async (
-      { site, username }: { site: Site; username?: string },
-      owner,
-    ) => {
-      if (username !== undefined) await linkAccount(site, username, owner);
-      return startSync(site, owner).catch(async (error: unknown) => {
-        if (!(error instanceof ApiError) || error.code !== ALREADY_RUNNING) {
-          throw error;
-        }
-        assertShown(owner);
-        const running = await queryClient.fetchQuery({
-          ...latestSyncQuery,
-          queryFn: () => latestSync(owner),
-          staleTime: 0,
-        });
-        if (running?.site === site && isRunning(running)) return running;
-        throw error;
-      });
-    },
-    onSuccess: (sync) =>
-      queryClient.setQueryData(latestSyncQuery.queryKey, sync),
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey }),
-  });
+  const begin = useBeginImport();
 
   const unlink = useUserMutation({
     mutationFn: unlinkAccount,
