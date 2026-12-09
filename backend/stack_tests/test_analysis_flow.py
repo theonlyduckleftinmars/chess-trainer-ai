@@ -90,6 +90,7 @@ def test_a_real_review_of_a_short_game_is_saved_judged_and_explained(
         p.model_dump(exclude_none=True) for p in evaluate_game(FOOLS_MATE.split())
     ]
     assert "Traceback" not in analysis_worker.output()
+    assert str(person_a.user_id) not in analysis_worker.output()
 
 
 def test_no_engine_or_job_process_is_left_after_a_review(

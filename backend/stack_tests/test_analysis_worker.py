@@ -92,7 +92,8 @@ def test_a_review_goes_on_the_queue_as_json_with_ids_only_and_every_limit_set(
 def test_the_real_review_job_reaches_its_database_step_through_a_real_worker(
     connection: Redis, redis_url: str, queued: Callable[[], str]
 ) -> None:
-    RqAnalysisQueue(analysis_queue(connection)).enqueue(uuid4(), uuid4())
+    user_id = uuid4()
+    RqAnalysisQueue(analysis_queue(connection)).enqueue(uuid4(), user_id)
     job_id = queued()
     env = worker_env(UNREACHABLE_DATABASE, redis_url)
 
@@ -106,6 +107,7 @@ def test_the_real_review_job_reaches_its_database_step_through_a_real_worker(
         assert "sqlalchemy.exc.InterfaceError" in failure.exc_string
         assert "canary-pw-8d2c" not in failure.exc_string
         assert "canary-pw-8d2c" not in worker.output()
+        assert str(user_id) not in worker.output()
         assert 0 < connection.ttl(f"rq:job:{job_id}") <= DAY_SECONDS
 
 

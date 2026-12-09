@@ -162,6 +162,7 @@ def test_the_analysis_worker_listens_to_the_analysis_queue_after_checking_the_en
     assert checks == ["checked"]
     assert [queue.name for queue in started.queues] == ["analysis"]
     assert started.options["serializer"] == "json"
+    assert started.options["log_job_description"] is False
 
 
 def test_the_analysis_worker_refuses_to_start_on_the_wrong_engine(
