@@ -7,6 +7,7 @@ import {
   latestSyncQuery,
   type Account,
 } from "@/lib/endpoints";
+import type { GameFilter } from "@/lib/gameFilter";
 import type { BeginImport } from "@/lib/useBeginImport";
 import { useEnded } from "@/lib/useEnded";
 import { AccountLines } from "./AccountLines";
@@ -20,15 +21,17 @@ import { useReviewLimit } from "./useReviewLimit";
 export function LinkedGames({
   accounts,
   begin,
+  filter,
 }: {
   accounts: Account[];
   begin: BeginImport;
+  filter: GameFilter;
 }) {
   const queryClient = useQueryClient();
   const latest = useQuery(latestSyncQuery);
   const limit = useReviewLimit();
   const syncEnded = useEnded(isRunning(latest.data));
-  const list = useGameList(useArrivals(latest.data));
+  const list = useGameList(useArrivals(latest.data), filter);
   const reviewsEnded = useEnded(list.reviewing > 0);
 
   useEffect(() => {
@@ -54,6 +57,7 @@ export function LinkedGames({
       <GoalLine />
       <GameList
         list={list}
+        filter={filter}
         paused={limit.reached}
         onLimitReached={limit.reach}
       />

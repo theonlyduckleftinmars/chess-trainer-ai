@@ -22,8 +22,8 @@ export function gamesBackend(overrides: Handlers = {}) {
   });
 }
 
-export async function openGames() {
-  const router = await renderAt("/games", session);
+export async function openGames(path = "/games") {
+  const router = await renderAt(path, session);
   await waitFor(() => {
     const loading = screen.queryAllByText(/^Loading/);
     if (loading.length > 0) throw new Error("still loading");

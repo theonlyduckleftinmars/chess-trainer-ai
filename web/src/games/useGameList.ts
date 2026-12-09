@@ -1,18 +1,24 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { gamesKey, gamesQuery, isReviewing } from "@/lib/endpoints";
+import {
+  gamesKey,
+  gamesQuery,
+  isReviewing,
+  type GamesData,
+} from "@/lib/endpoints";
+import type { GameFilter } from "@/lib/gameFilter";
 
-export function useGameList(resets: number) {
+export function useGameList(resets: number, filter: GameFilter) {
   const queryClient = useQueryClient();
-  const list = useInfiniteQuery(gamesQuery);
+  const list = useInfiniteQuery(gamesQuery(filter));
   const [focusPage, setFocusPage] = useState<number>();
   const pages = list.data?.pages ?? [];
 
   useEffect(() => {
     if (resets === 0) return;
     setFocusPage(undefined);
-    queryClient.setQueryData(
-      gamesQuery.queryKey,
+    queryClient.setQueriesData<GamesData>(
+      { queryKey: gamesKey },
       (data) =>
         data && {
           pages: data.pages.slice(0, 1),

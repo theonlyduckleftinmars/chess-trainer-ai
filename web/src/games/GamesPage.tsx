@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useSearch } from "@tanstack/react-router";
 import { passwordChanged } from "@/auth/messages";
 import { FailureNotice } from "@/components/FailureNotice";
 import { LinkForm } from "@/components/LinkForm";
@@ -26,6 +27,7 @@ function LinkPrompt({ begin }: { begin: BeginImport }) {
 }
 
 export function GamesPage() {
+  const filter = useSearch({ from: "/signed-in/games" });
   const changed = useShownOnce("passwordChanged");
   const accounts = useQuery(accountsQuery);
 
@@ -44,7 +46,9 @@ export function GamesPage() {
   } else if (accounts.data.length === 0) {
     content = <LinkPrompt begin={begin} />;
   } else {
-    content = <LinkedGames accounts={accounts.data} begin={begin} />;
+    content = (
+      <LinkedGames accounts={accounts.data} begin={begin} filter={filter} />
+    );
   }
 
   return (

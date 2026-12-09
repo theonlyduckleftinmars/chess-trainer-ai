@@ -348,3 +348,28 @@ test("with no games it says so", async () => {
   expect(screen.getByText("No games yet.")).toBeDefined();
   expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
 });
+
+test("a row shows the opening name under the result, cut short on a phone, and no ECO code", async () => {
+  const game = aGame({
+    opening: { eco: "B90", name: "Sicilian Defense: Najdorf Variation" },
+  });
+  gamesBackend({ "GET /games": () => page([game]) });
+  await openGames();
+
+  const name = within(rows()[0]).getByText(
+    "Sicilian Defense: Najdorf Variation",
+  );
+  expect(name.previousElementSibling).toBe(
+    screen.getByRole("link", { name: /^Won as White/ }),
+  );
+  expect(name.classList.contains("max-md:truncate")).toBe(true);
+  expect(rows()[0].textContent).not.toContain("B90");
+});
+
+test("a game with no opening yet shows no opening line", async () => {
+  gamesBackend({ "GET /games": () => page([aGame()]) });
+  await openGames();
+
+  const link = screen.getByRole("link", { name: /^Won as White/ });
+  expect(link.nextElementSibling?.textContent).toBe("Not reviewed");
+});

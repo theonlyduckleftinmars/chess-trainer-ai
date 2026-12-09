@@ -18,7 +18,7 @@ const reads: [string, string, (client: QueryClient) => Promise<unknown>][] = [
   ["accounts", "/chess-accounts", (c) => c.fetchQuery(accountsQuery)],
   ["goals", "/goals", (c) => c.fetchQuery(goalsQuery)],
   ["latest sync", "/syncs/latest", (c) => c.fetchQuery(latestSyncQuery)],
-  ["games", "/games", (c) => c.fetchInfiniteQuery(gamesQuery)],
+  ["games", "/games", (c) => c.fetchInfiniteQuery(gamesQuery())],
   ["a game", `/games/${gameId}`, (c) => c.fetchQuery(gameQuery(gameId))],
 ];
 

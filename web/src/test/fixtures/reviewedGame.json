@@ -10,6 +10,8 @@
   "opponent_rating": 1506,
   "analysis_status": "done",
   "analysis_error": null,
+  "opening": null,
+  "book_exit": null,
   "counts": {
     "inaccuracy": 3,
     "mistake": 1,

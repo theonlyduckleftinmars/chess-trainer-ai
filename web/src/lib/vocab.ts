@@ -7,6 +7,8 @@ export const timeClasses = [
   "correspondence",
 ] as const;
 
+export const colors = ["white", "black"] as const;
+
 export const severities = ["inaccuracy", "mistake", "blunder"] as const;
 
 export const reviewWords = {
@@ -14,9 +16,15 @@ export const reviewWords = {
   running: "Reviewing…",
 } as const;
 
+export type Color = (typeof colors)[number];
 export type Site = (typeof sites)[number];
 export type TimeClass = (typeof timeClasses)[number];
 export type Severity = (typeof severities)[number];
+
+export const colorNames: Record<Color, string> = {
+  white: "White",
+  black: "Black",
+};
 
 export const siteNames: Record<Site, string> = {
   chesscom: "chess.com",
@@ -31,7 +39,7 @@ const timeClassNames: Record<TimeClass, string> = {
   correspondence: "Correspondence",
 };
 
-export function timeClassLabel(site: Site, timeClass: TimeClass) {
+export function timeClassLabel(site: Site | undefined, timeClass: TimeClass) {
   return site === "chesscom" && timeClass === "correspondence"
     ? "Daily"
     : timeClassNames[timeClass];

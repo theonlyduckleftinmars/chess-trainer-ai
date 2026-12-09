@@ -5,8 +5,14 @@ import {
 } from "@tanstack/react-query";
 import { z } from "zod";
 import { request, requestPage } from "./api";
+import {
+  withParams,
+  type GameFilter,
+  type RepertoireFilter,
+} from "./gameFilter";
 import { listPollMs, polling } from "./polling";
 import {
+  colors,
   severities,
   sites,
   timeClasses,
@@ -38,18 +44,21 @@ const syncSchema = z.object({
   error_code: z.string().nullable(),
 });
 
+const openingSchema = z.object({ eco: z.string(), name: z.string() });
+
 const gameSchema = z.object({
   id: z.uuid(),
   site: z.enum(sites),
   external_id: z.string(),
   played_at: timestamp,
   time_class: z.enum(timeClasses),
-  user_color: z.enum(["white", "black"]),
+  user_color: z.enum(colors),
   result: z.enum(["win", "loss", "draw"]),
   user_rating: z.number().int(),
   opponent_rating: z.number().int(),
   analysis_status: z.enum(["none", "queued", "running", "done", "failed"]),
   analysis_error: z.string().nullable(),
+  opening: openingSchema.nullable(),
   counts: z
     .object({
       inaccuracy: z.number().int(),
@@ -70,6 +79,12 @@ const flaggedMoveSchema = z.object({
 });
 
 const gameDetailSchema = gameSchema.extend({
+  book_exit: z
+    .object({
+      ply: z.number().int().positive(),
+      by: z.enum(["user", "opponent"]).nullable(),
+    })
+    .nullable(),
   moves: z.array(z.string()),
   goal: goalSchema.nullable(),
   win_chances: z.array(z.number()),
@@ -79,6 +94,30 @@ const gameDetailSchema = gameSchema.extend({
 const queuedReviewSchema = z.object({
   id: z.uuid(),
   analysis_status: z.literal("queued"),
+});
+
+const rate = z.number().min(0).max(1);
+const count = z.number().int().nonnegative();
+
+const repertoireRowSchema = z.object({
+  opening: z.string(),
+  games: count,
+  wins: count,
+  draws: count,
+  losses: count,
+  left_book_first: rate.nullable(),
+  average_exit_ply: z.number().positive().nullable(),
+});
+
+const repertoireColorSchema = z.object({
+  openings: z.array(repertoireRowSchema),
+  left_out: count,
+});
+
+const repertoireSchema = z.object({
+  untagged_games: count,
+  white: repertoireColorSchema,
+  black: repertoireColorSchema,
 });
 
 const exportSchema = z.record(
@@ -92,6 +131,8 @@ export type Sync = z.infer<typeof syncSchema>;
 export type Game = z.infer<typeof gameSchema>;
 export type GameDetail = z.infer<typeof gameDetailSchema>;
 export type FlaggedMove = z.infer<typeof flaggedMoveSchema>;
+export type Repertoire = z.infer<typeof repertoireSchema>;
+export type RepertoireRow = z.infer<typeof repertoireRowSchema>;
 export type GamesPage = { games: Game[]; next: string | null };
 
 const get = <T>(path: string, schema: z.ZodType<T>, signal: AbortSignal) =>
@@ -142,25 +183,22 @@ function anyReviewing(data: GamesData | undefined) {
 
 export const gamesKey = ["games"] as const;
 
-export const gamesQuery = infiniteQueryOptions({
-  queryKey: gamesKey,
-  queryFn: async ({ pageParam, signal }): Promise<GamesPage> => {
-    const path =
-      pageParam === null
-        ? "/games"
-        : `/games?${new URLSearchParams({ cursor: pageParam })}`;
-    const { data, next } = await requestPage(
-      path,
-      z.array(gameSchema),
-      undefined,
-      signal,
-    );
-    return { games: data, next };
-  },
-  initialPageParam: null as string | null,
-  getNextPageParam: (last) => last.next,
-  ...polling(anyReviewing, (data) => listPollMs(data?.pages.length ?? 1)),
-});
+export const gamesQuery = (filter: GameFilter = {}) =>
+  infiniteQueryOptions({
+    queryKey: [...gamesKey, filter],
+    queryFn: async ({ pageParam, signal }): Promise<GamesPage> => {
+      const { data, next } = await requestPage(
+        withParams("/games", { ...filter, cursor: pageParam }),
+        z.array(gameSchema),
+        undefined,
+        signal,
+      );
+      return { games: data, next };
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next,
+    ...polling(anyReviewing, (data) => listPollMs(data?.pages.length ?? 1)),
+  });
 
 export const gameQuery = (gameId: string) =>
   queryOptions({
@@ -168,6 +206,13 @@ export const gameQuery = (gameId: string) =>
     queryFn: ({ signal }) => get(`/games/${gameId}`, gameDetailSchema, signal),
     ...polling((game: GameDetail | undefined) => !!game && isReviewing(game)),
     retry: (failures, error) => failures < 2 && error.code !== "not_found",
+  });
+
+export const repertoireQuery = (filter: RepertoireFilter) =>
+  queryOptions({
+    queryKey: ["repertoire", filter],
+    queryFn: ({ signal }) =>
+      get(withParams("/repertoire", filter), repertoireSchema, signal),
   });
 
 export const startReview = (gameId: string, owner: string) =>
