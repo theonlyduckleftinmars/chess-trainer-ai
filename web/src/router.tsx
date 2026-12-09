@@ -21,6 +21,7 @@ import { GamesPage } from "@/games/GamesPage";
 import { LandingPage } from "@/landing/LandingPage";
 import { hasAccountAndGoal } from "@/onboarding/firstPage";
 import { WelcomePage } from "@/onboarding/WelcomePage";
+import { ReviewPage } from "@/review/ReviewPage";
 import { SettingsPage } from "@/settings/SettingsPage";
 
 function RootLayout() {
@@ -103,6 +104,12 @@ const gamesRoute = createRoute({
   component: GamesPage,
 });
 
+const reviewRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/games/$gameId",
+  component: ReviewPage,
+});
+
 const welcomeRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/welcome",
@@ -127,7 +134,12 @@ const routeTree = rootRoute.addChildren([
   forgotPasswordRoute,
   callbackRoute,
   resetPasswordRoute,
-  signedInRoute.addChildren([gamesRoute, welcomeRoute, settingsRoute]),
+  signedInRoute.addChildren([
+    gamesRoute,
+    reviewRoute,
+    welcomeRoute,
+    settingsRoute,
+  ]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient) {

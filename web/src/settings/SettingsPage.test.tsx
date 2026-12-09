@@ -9,9 +9,11 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { auth } from "@/auth/client";
 import {
   aGoal,
+  aSync,
   chesscomAccount,
   failure,
   fakeServer,
+  page,
   reply,
 } from "@/test/fakeServer";
 import {
@@ -156,6 +158,46 @@ test("linking an account says what happens next and links to the games page", as
   );
 });
 
+test("the games page the note points to has a Sync button that starts the import", async () => {
+  let linked: unknown[] = [];
+  const lichess = {
+    site: "lichess",
+    username: "rook_roller",
+    last_synced_at: null,
+  };
+  const { server } = await openSettings({
+    "GET /chess-accounts": () => reply(linked),
+    "PUT /chess-accounts/lichess": () => {
+      linked = [lichess];
+      return reply(lichess);
+    },
+    "GET /syncs/latest": () => reply(null),
+    "GET /games": () => page([]),
+    "POST /syncs": () => reply(aSync({ site: "lichess" }), 202),
+  });
+  type("Lichess username", "rook_roller");
+  fireEvent.click(screen.getAllByRole("button", { name: "Link" })[1]);
+  fireEvent.click(await screen.findByRole("link", { name: "Go to Games" }));
+  await screen.findByRole("heading", { level: 1, name: "Your games" });
+  await waitFor(() =>
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Sync Lichess",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false),
+  );
+
+  click("Sync Lichess");
+
+  await waitFor(() => expect(server.count("POST /syncs")).toBe(1));
+  expect(server.calls.find((call) => call.key === "POST /syncs")?.body).toEqual(
+    { site: "lichess" },
+  );
+  await screen.findByText("Waiting to start.");
+});
+
 test("the note about what happens after linking goes away when the account is unlinked", async () => {
   let linked: unknown[] = [];
   await openSettings({
@@ -224,6 +266,51 @@ test.each([
     ).toBeDefined();
   },
 );
+
+test("only the form that is linking says Linking...", async () => {
+  const held = heldDeletion();
+  await openSettings({
+    "PUT /chess-accounts/lichess": async () => {
+      await held.held;
+      return failure(503, "service_unavailable");
+    },
+  });
+  type("Lichess username", "rook_roller");
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Link" })[1]);
+
+  const linking = await screen.findByRole("button", { name: "Linking..." });
+  expect(screen.getAllByRole("button", { name: "Linking..." })).toHaveLength(1);
+  expect(linking.closest("li")).toBe(
+    screen.getByLabelText("Lichess username").closest("li"),
+  );
+  const other = screen.getByRole("button", { name: "Link" });
+  expect((other as HTMLButtonElement).disabled).toBe(true);
+  held.open();
+  await screen.findByRole("alert");
+});
+
+test("a link refused because another tab linked first keeps its message when the list refreshes", async () => {
+  let linked: unknown[] = [];
+  await openSettings({
+    "GET /chess-accounts": () => reply(linked),
+    "PUT /chess-accounts/lichess": () => {
+      linked = [
+        { site: "lichess", username: "someone_else", last_synced_at: null },
+      ];
+      return failure(409, "different_username_linked", "req-link");
+    },
+  });
+  type("Lichess username", "rook_roller");
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Link" })[1]);
+
+  await screen.findByText("someone_else");
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toContain("A different username is already linked");
+  expect(alert.textContent).toContain("Request ID: req-link");
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+});
 
 test("unlinking opens a dialog that says what is lost and Cancel sends nothing", async () => {
   const { server } = await openSettings({
@@ -364,6 +451,28 @@ test("while the unlink runs the confirm button says so and the dialog cannot be 
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
+test("while the unlink runs the focus moves to the dialog instead of a disabled button", async () => {
+  const deletion = heldDeletion();
+  await openSettings({
+    "GET /chess-accounts": () => reply([chesscomAccount]),
+    "DELETE /chess-accounts/chesscom": async () => {
+      await deletion.held;
+      return failure(409, "sync_in_progress");
+    },
+  });
+  click("Unlink chess.com");
+  const dialog = dialogNamed("Unlink chess.com?");
+  const confirm = within(dialog).getByRole("button", { name: "Unlink" });
+  confirm.focus();
+
+  fireEvent.click(confirm);
+
+  await within(dialog).findByRole("button", { name: "Unlinking..." });
+  expect(document.activeElement).toBe(dialog);
+  deletion.open();
+  await screen.findByRole("alert");
+});
+
 test("Escape closes the unlink dialog when nothing is running", async () => {
   await openSettings({ "GET /chess-accounts": () => reply([chesscomAccount]) });
   click("Unlink chess.com");
@@ -449,6 +558,30 @@ test("adds a goal", async () => {
   ).toEqual({ current_rating: 1200, goal_rating: 1400 });
 });
 
+test("the goal form and the goal list call a chess.com correspondence goal Daily", async () => {
+  await openSettings({
+    "GET /goals": () =>
+      reply([
+        aGoal({ time_class: "correspondence" }),
+        aGoal({ site: "lichess", time_class: "correspondence" }),
+      ]),
+  });
+
+  expect(screen.getByText("chess.com Daily: 850 to 1000")).toBeDefined();
+  expect(screen.getByText("Lichess Correspondence: 850 to 1000")).toBeDefined();
+  const options = () =>
+    within(screen.getByLabelText("Time control"))
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+  expect(options()).toContain("Daily");
+  expect(options()).not.toContain("Correspondence");
+  fireEvent.change(screen.getByLabelText("Site"), {
+    target: { value: "lichess" },
+  });
+  expect(options()).toContain("Correspondence");
+  expect(options()).not.toContain("Daily");
+});
+
 test("checks the ratings before saving", async () => {
   const { server } = await openSettings();
 
@@ -520,6 +653,30 @@ test("saving a goal confirms it to screen readers and returns the form to Add a 
   );
   expect((screen.getByLabelText("Site") as HTMLSelectElement).value).toBe(
     "chesscom",
+  );
+});
+
+test("saving a goal from the keyboard leaves the focus on the Goals heading, not on the page", async () => {
+  let goal = aGoal();
+  await openSettings({
+    "GET /goals": () => reply([goal]),
+    "PUT /goals/chesscom/rapid": (call) => {
+      goal = aGoal(call.body as Record<string, unknown>);
+      return reply(goal);
+    },
+  });
+  click("Change chess.com Rapid goal");
+  type("Goal rating", "1100");
+  const save = screen.getByRole("button", { name: "Save goal" });
+  save.focus();
+
+  fireEvent.click(save);
+
+  await screen.findByText("Saved the chess.com Rapid goal: 850 to 1100.");
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Goals" }),
+    ),
   );
 });
 

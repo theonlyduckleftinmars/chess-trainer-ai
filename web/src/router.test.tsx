@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { auth } from "@/auth/client";
+import { fakeServer, reply } from "@/test/fakeServer";
 import {
   click,
   networkFailure,
@@ -101,6 +102,50 @@ test("sign-in returns to the page the visitor came from", async () => {
   expect(window.location.search).toBe("?tab=1");
 });
 
+const gameId = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+
+test("a signed-in visitor to a game address sees its page with its own title", async () => {
+  const router = await renderAt(`/games/${gameId}`, session);
+
+  expect(router.state.location.pathname).toBe(`/games/${gameId}`);
+  const heading = screen.getByRole("heading", { level: 1 });
+  expect(heading.textContent).toBe("Game review");
+  expect(document.title).toBe("Game review | Chess Coach");
+  expect(document.activeElement).toBe(heading);
+});
+
+test("a signed-out visitor to a game address is sent to sign-in and returns to it", async () => {
+  signInWillSucceed();
+  const router = await renderAt(`/games/${gameId}?move=3`);
+  expect(router.state.location.pathname).toBe("/sign-in");
+  expect(router.state.location.search).toEqual({
+    redirect: `/games/${gameId}?move=3`,
+  });
+
+  type("Email", "a@example.com");
+  type("Password", "correct horse battery");
+  click("Sign in");
+
+  await screen.findByRole("heading", { level: 1, name: "Game review" });
+  expect(router.state.location.pathname).toBe(`/games/${gameId}`);
+  expect(window.location.search).toBe("?move=3");
+});
+
+test.each([
+  "/games/not-an-id",
+  "/games/$gameId",
+  `/games/${gameId}/extra`,
+  `/games/${gameId.toUpperCase()}`,
+  `//games/${gameId}`,
+])(
+  "sign-in drops the look-alike game address %s and goes to /games",
+  async (redirect) => {
+    const router = await signInFromRedirect(redirect);
+
+    expect(router.state.location.pathname).toBe("/games");
+  },
+);
+
 test("a signed-out visitor to /games is sent to sign-in with a return address", async () => {
   const router = await renderAt("/games");
 
@@ -184,6 +229,10 @@ test("signing out still leaves the page when the server cannot be reached", asyn
 
 test("a sign-out that leaves the session stored says so and keeps the user on the page", async () => {
   vi.mocked(auth.signOut).mockRejectedValue(new TypeError("Failed to fetch"));
+  fakeServer({
+    "GET /chess-accounts": () => reply([]),
+    "GET /goals": () => reply([]),
+  });
   const router = await renderAt("/games", session);
 
   click("Sign out");

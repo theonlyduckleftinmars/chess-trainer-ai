@@ -33,6 +33,22 @@ const byCode = new Map([
   ],
   ["account_not_linked", "Link an account for this site first."],
   [
+    "analysis_in_progress",
+    "This game is already waiting for a review or being reviewed. It updates here when it's done.",
+  ],
+  [
+    "already_reviewed",
+    "This game has already been reviewed. Open it to see the review.",
+  ],
+  [
+    "daily_review_limit_reached",
+    "You've reached today's review limit. Reviews start again tomorrow (UTC).",
+  ],
+  [
+    "invalid_cursor",
+    "We couldn't load more games. Reload the page and try again.",
+  ],
+  [
     "different_username_linked",
     "A different username is already linked for this site. Unlink it first.",
   ],
@@ -45,4 +61,27 @@ const byCode = new Map([
 
 export function apiMessage(code: string) {
   return byCode.get(code) ?? generalMessage;
+}
+
+const reviewFailures = new Map([
+  [
+    "engine_unavailable",
+    "The review engine isn't available right now. Try again in a few minutes.",
+  ],
+  ["engine_failed", "The review engine stopped partway. Try again."],
+  ["position_timed_out", "One position took too long to review. Try again."],
+  [
+    "game_timed_out",
+    "This game took too long to review. Try again in a few minutes.",
+  ],
+  [
+    "analysis_timed_out",
+    "The review took too long and was stopped. Try again.",
+  ],
+  ["queue_unavailable", "We couldn't start the review. Try again in a minute."],
+  ["internal_error", "Something went wrong on our side. Try again later."],
+]);
+
+export function reviewFailureMessage(code: string | null) {
+  return (code && reviewFailures.get(code)) ?? generalMessage;
 }

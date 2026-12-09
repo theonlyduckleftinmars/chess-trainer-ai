@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { safeReturnAddress } from "./urls";
 
-const routes = ["/", "/sign-in", "/games", "/auth/callback"];
+const routes = ["/", "/sign-in", "/games", "/games/$gameId", "/auth/callback"];
+const id = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 
 test.each([
   "//evil.example",
@@ -22,6 +23,28 @@ test.each([
   "/auth/callback?next=/games",
   "games",
   "",
+  "/games/",
+  "/games/$gameId",
+  "/games/abc",
+  "/games/not-an-id",
+  `/games/${id.toUpperCase()}`,
+  `/games/${id}/`,
+  `/games/${id}/extra`,
+  `/games/${id}x`,
+  `/games/x${id}`,
+  `/games/${id.slice(1)}`,
+  `/games//${id}`,
+  `//games/${id}`,
+  `/games/${id}\\evil`,
+  `/games/%30a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d`,
+  `/games/${id}%2F..%2F..`,
+  `/games/${id}/../../evil`,
+  `/games/./../evil`,
+  `/gamesx/${id}`,
+  `/auth/callback/${id}`,
+  `/settings/${id}`,
+  `https://evil.example/games/${id}`,
+  `/\t/evil.example/games/${id}`,
 ])("drops the return address %j", (value) => {
   expect(safeReturnAddress(value, routes)).toBeUndefined();
 });
@@ -31,6 +54,17 @@ test("keeps a single-slash address that matches a route", () => {
   expect(safeReturnAddress("/games?page=2#top", routes)).toBe(
     "/games?page=2#top",
   );
+});
+
+test("keeps a game address with a real ID, and what follows it like any other", () => {
+  expect(safeReturnAddress(`/games/${id}`, routes)).toBe(`/games/${id}`);
+  expect(safeReturnAddress(`/games/${id}?move=3#top`, routes)).toBe(
+    `/games/${id}?move=3#top`,
+  );
+});
+
+test("accepts a game address whatever the list of routes says", () => {
+  expect(safeReturnAddress(`/games/${id}`, [])).toBe(`/games/${id}`);
 });
 
 test("drops a missing return address", () => {

@@ -170,6 +170,7 @@ test("the welcome page links an account, shows the import and saves a goal under
     "GET /chess-accounts": () => ({ data: linked }),
     "GET /goals": { data: [] },
     "GET /syncs/latest": { data: sync },
+    "GET /games": { data: [], meta: { limit: 20, next_cursor: null } },
     "PUT /chess-accounts/chesscom": () => {
       linked = [
         { site: "chesscom", username: "rook_roller", last_synced_at: null },
@@ -329,6 +330,191 @@ test("the page declares an icon that loads", async ({ page }) => {
   const response = await page.request.get(new URL(href, page.url()).href);
   expect(response.status()).toBe(200);
   expect(response.headers()["content-type"]).toContain("image/svg+xml");
+  await expectNoViolations(page, violations);
+});
+
+const account = {
+  site: "chesscom",
+  username: "rook_roller",
+  last_synced_at: new Date(Date.now() - 2 * 60_000).toISOString(),
+};
+const goal = {
+  site: "chesscom",
+  time_class: "rapid",
+  current_rating: 850,
+  goal_rating: 1000,
+};
+
+function game(n: number, overrides: Record<string, unknown> = {}) {
+  return {
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    site: "chesscom",
+    external_id: `live-${n}`,
+    played_at: `2026-12-0${n}T12:00:00Z`,
+    time_class: "rapid",
+    user_color: "white",
+    result: "win",
+    user_rating: 850,
+    opponent_rating: 872,
+    analysis_status: "none",
+    analysis_error: null,
+    counts: null,
+    ...overrides,
+  };
+}
+
+const firstPage = [
+  game(7, {
+    analysis_status: "done",
+    counts: { inaccuracy: 1, mistake: 2, blunder: 1 },
+  }),
+  game(6, { analysis_status: "running", result: "loss" }),
+  game(5, { analysis_status: "queued", result: "draw" }),
+  game(4, {
+    analysis_status: "failed",
+    analysis_error: "engine_failed",
+    time_class: "blitz",
+  }),
+  game(3),
+];
+const secondPage = [
+  game(2, {
+    analysis_status: "done",
+    counts: { inaccuracy: 0, mistake: 0, blunder: 0 },
+  }),
+];
+
+test("the game list shows every review state, more games, the daily limit and a game page under the content security policy", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await signInLocally(page);
+  const calls = await answerApi(page, {
+    "GET /chess-accounts": { data: [account] },
+    "GET /goals": { data: [goal] },
+    "GET /syncs/latest": {
+      data: { ...sync, status: "done", imported_count: 6, skipped_count: 2 },
+    },
+    "GET /games": (_body, _token, url) =>
+      url.searchParams.has("cursor")
+        ? { data: secondPage, meta: { limit: 20, next_cursor: null } }
+        : { data: firstPage, meta: { limit: 20, next_cursor: "next" } },
+    [`POST /games/${firstPage[4].id}/analysis`]: {
+      status: 429,
+      data: null,
+      error: "daily_review_limit_reached",
+    },
+  });
+
+  await visit(page, "/games", "Your games");
+  await expect(page.getByText("chess.com: imported 2 min ago")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Imported your newest 6 games. 2 games are being reviewed. 2 skipped:",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/^Goal: chess.com Rapid 850 to 1000/),
+  ).toBeVisible();
+  for (const text of [
+    "1 inaccuracy, 2 mistakes, 1 blunder",
+    "Reviewing...",
+    "Waiting for review",
+    "Review failed. The review engine stopped partway. Try again.",
+    "Not reviewed",
+  ]) {
+    await expect(page.getByText(text)).toBeVisible();
+  }
+
+  await page.getByRole("button", { name: "Show more" }).click();
+  await expect(page.getByText("No mistakes")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show more" })).toBeHidden();
+  expect(calls.map((call) => call.key)).toContain("GET /games");
+
+  await page.getByRole("button", { name: /^Review:/ }).click();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Reviews start again tomorrow (UTC)." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Try again:/ }),
+  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: /^Review:/ })).toBeDisabled();
+
+  await page.getByRole("link", { name: /^Draw as White/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Game review",
+  );
+  expect(new URL(page.url()).pathname).toBe(`/games/${firstPage[2].id}`);
+  await expectNoViolations(page, violations);
+});
+
+test("the game list with no account and with an import in progress loads under the content security policy", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await signInLocally(page);
+  let linked: unknown[] = [];
+  await answerApi(page, {
+    "GET /chess-accounts": () => ({ data: linked }),
+    "GET /goals": { data: [] },
+    "GET /syncs/latest": {
+      data: {
+        ...sync,
+        status: "running",
+        imported_count: 34,
+        skipped_count: 6,
+      },
+    },
+    "GET /games": { data: [], meta: { limit: 20, next_cursor: null } },
+    "PUT /chess-accounts/chesscom": () => {
+      linked = [account];
+      return { data: account };
+    },
+    "POST /syncs": { status: 202, data: sync },
+  });
+
+  await visit(page, "/games", "Your games");
+  await expect(
+    page.getByText("Link your chess.com or Lichess account to see your games."),
+  ).toBeVisible();
+  await expect(page.getByText("No goal set.")).toBeVisible();
+  await page.getByLabel("Username").fill("Rook_Roller");
+  await page.getByRole("button", { name: "Link and import" }).click();
+
+  await expect(
+    page.getByText(
+      "Importing... 34 games so far. 6 skipped: no rating or not standard chess.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Sync chess.com" }),
+  ).toBeDisabled();
+  await expect(page.getByText("No games yet.")).toBeVisible();
+  await expectNoViolations(page, violations);
+});
+
+test("the game list says what to do when its data cannot load, under the content security policy", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await signInLocally(page);
+  await answerApi(page, {
+    "GET /chess-accounts": {
+      status: 503,
+      data: null,
+      error: "service_unavailable",
+    },
+  });
+
+  await visit(page, "/games", "Your games");
+
+  await expect(page.getByRole("alert")).toContainText(
+    "The service is unavailable.",
+  );
+  await expect(page.getByRole("alert")).toContainText("Request ID: req-e2e");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   await expectNoViolations(page, violations);
 });
 

@@ -65,7 +65,10 @@ test("onboard, import, set a goal, then change, download, unlink and delete in s
   await linkAndImport(page, PLAYER);
   await expect(page.getByText(IMPORTED)).toBeVisible(IMPORT_WAIT);
   await expect(page.getByLabel("Site")).toHaveValue("chesscom");
-  await expect(page.getByLabel("Time control")).toHaveValue("rapid");
+  await expect(page.getByLabel("Time control")).toHaveValue("blitz");
+  await expect(page.getByLabel("Rating now")).toHaveValue("952");
+  await page.getByLabel("Time control").selectOption("rapid");
+  await expect(page.getByLabel("Rating now")).toHaveValue("958");
   await page.getByLabel("Rating now").fill("1000");
   await page.getByLabel("Goal rating").fill("1100");
   await page.getByRole("button", { name: "Save and see my games" }).click();

@@ -37,6 +37,7 @@ const backend = {
 
 export default defineConfig({
   testDir: "e2e/stack",
+  globalTeardown: "./e2e/stack/teardown.ts",
   workers: 1,
   reporter: "list",
   use: { baseURL: SITE_URL, channel: "chrome" },

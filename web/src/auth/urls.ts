@@ -1,5 +1,14 @@
 const BASE = "http://return.invalid";
 const CALLBACK_PATH = "/auth/callback";
+const GAME_PATH =
+  /^\/games\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function isRoute(pathname: string, routePaths: readonly string[]) {
+  return (
+    GAME_PATH.test(pathname) ||
+    (!pathname.includes("$") && routePaths.includes(pathname))
+  );
+}
 
 function parse(value: string) {
   try {
@@ -20,7 +29,7 @@ export function safeReturnAddress(
     !url ||
     url.origin !== BASE ||
     url.pathname === CALLBACK_PATH ||
-    !routePaths.includes(url.pathname)
+    !isRoute(url.pathname, routePaths)
   ) {
     return undefined;
   }

@@ -1,4 +1,8 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
@@ -7,24 +11,19 @@ import { LinkForm } from "@/components/LinkForm";
 import { PageHeading } from "@/components/PageHeading";
 import { Button } from "@/components/ui/button";
 import { UnlinkDialog } from "@/components/UnlinkDialog";
-import { ApiError, assertShown } from "@/lib/api";
 import {
   accountsQuery,
+  gamesKey,
+  gamesQuery,
   goalsQuery,
-  isRunning,
-  latestSync,
   latestSyncQuery,
   saveGoal,
-  startSync,
-  linkAccount,
   unlinkAccount,
   type Account,
 } from "@/lib/endpoints";
+import { useBeginImport } from "@/lib/useBeginImport";
 import { useUserMutation } from "@/lib/userMutation";
-import type { Site } from "@/lib/vocab";
 import { ImportLine } from "./ImportLine";
-
-const ALREADY_RUNNING = "sync_already_running";
 
 function StepHeading({ children }: { children: string }) {
   const ref = useRef<HTMLHeadingElement>(null);
@@ -50,32 +49,25 @@ export function WelcomePage() {
   const accounts = useQuery(accountsQuery);
   const [skipped, setSkipped] = useState(false);
   const [unlinking, setUnlinking] = useState<Account | null>(null);
-
-  const begin = useUserMutation({
-    mutationFn: async (
-      { site, username }: { site: Site; username?: string },
-      owner,
-    ) => {
-      if (username !== undefined) await linkAccount(site, username, owner);
-      return startSync(site, owner).catch(async (error: unknown) => {
-        if (!(error instanceof ApiError) || error.code !== ALREADY_RUNNING) {
-          throw error;
-        }
-        assertShown(owner);
-        const running = await queryClient.fetchQuery({
-          ...latestSyncQuery,
-          queryFn: () => latestSync(owner),
-          staleTime: 0,
-        });
-        if (running?.site === site && isRunning(running)) return running;
-        throw error;
-      });
-    },
-    onSuccess: (sync) =>
-      queryClient.setQueryData(latestSyncQuery.queryKey, sync),
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey }),
+  const account = accounts.data?.[0];
+  const sync = useQuery({
+    ...latestSyncQuery,
+    enabled: account !== undefined,
   });
+  const games = useInfiniteQuery({
+    ...gamesQuery,
+    refetchInterval: false,
+    enabled: account !== undefined,
+  });
+
+  useEffect(() => {
+    void queryClient.invalidateQueries(
+      { queryKey: gamesKey },
+      { cancelRefetch: false },
+    );
+  }, [queryClient, sync.data?.status, sync.data?.imported_count]);
+
+  const begin = useBeginImport();
 
   const unlink = useUserMutation({
     mutationFn: unlinkAccount,
@@ -112,8 +104,6 @@ export function WelcomePage() {
       </>
     );
   }
-
-  const account = accounts.data[0];
 
   if (!account && !skipped) {
     return (
@@ -167,6 +157,7 @@ export function WelcomePage() {
       />
       <GoalForm
         defaults={{ site: account?.site ?? "chesscom", time_class: "rapid" }}
+        games={games.data?.pages[0].games}
         submitLabel="Save and see my games"
         pendingLabel="Saving..."
         pending={save.isPending}
