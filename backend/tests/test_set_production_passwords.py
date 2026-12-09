@@ -1,4 +1,5 @@
 import getpass
+import re
 import shutil
 import ssl
 import subprocess
@@ -157,10 +158,7 @@ def test_the_database_url_reaches_the_app_services_and_the_password_reaches_redi
     redis_password = sent[("REDIS_PASSWORD", "redis")]
     assert len(redis_password) >= 32
     assert redis_password not in (new_password, ADMIN_CANARY)
-    assert (
-        redis_password.isascii()
-        and redis_password.replace("-", "").replace("_", "").isalnum()
-    )
+    assert re.fullmatch(r"[0-9a-f]{64}", redis_password)
 
 
 def test_the_postgres_login_uses_the_pooler_user_the_given_password_and_the_ca_file(

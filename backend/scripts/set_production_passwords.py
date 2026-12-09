@@ -151,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
         if not postgres_password:
             raise SetupError("The postgres password is empty.")
         app_password = secrets.token_urlsafe(PASSWORD_BYTES)
-        redis_password = secrets.token_urlsafe(PASSWORD_BYTES)
+        redis_password = secrets.token_hex(PASSWORD_BYTES)
         app_url = pooler_url(
             f"{ROLE}.{args.project_ref}", app_password, args.host, args.port
         )
