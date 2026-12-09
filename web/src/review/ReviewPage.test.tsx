@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
+import { reply } from "@/test/fakeServer";
 import { click } from "@/test/helpers";
 import {
   announcements,
@@ -17,6 +18,7 @@ import {
   aReviewedGame,
   openReview,
   prefersReducedMotion,
+  REVIEWED_ID,
   REVIEWED_TITLE,
   reviewBackend,
 } from "@/test/reviewServer";
@@ -354,4 +356,32 @@ test("the board is inert, so none of its pieces can be focused, and it is one na
   expect(
     screen.queryByRole("button", { name: /Chess board|piece/i }),
   ).toBeNull();
+});
+
+test("the position and the flip of one game do not carry over to another game", async () => {
+  const other = aReviewedGame({ id: "00000000-0000-4000-8000-0000000000ff" });
+  reviewBackend(reviewedGame, {
+    [`GET /games/${other.id}`]: () => reply(other),
+  });
+  const router = await openReview();
+  await router.navigate({ to: "/games/$gameId", params: { gameId: other.id } });
+  await waitFor(() =>
+    expect(window.location.pathname).toBe(`/games/${other.id}`),
+  );
+  await screen.findByRole("img", { name: /^Chess board\./ });
+  click("Go to the start");
+  click("Flip");
+  const firstSquare = () =>
+    document.querySelector<HTMLElement>("[data-square]")?.dataset.square;
+  expect(firstSquare()).toBe("h1");
+
+  await router.navigate({
+    to: "/games/$gameId",
+    params: { gameId: REVIEWED_ID },
+  });
+
+  await waitFor(() =>
+    expect(boardLabel()).toBe(`Chess board. ${FIRST_MISTAKE}`),
+  );
+  expect(firstSquare()).toBe("a8");
 });

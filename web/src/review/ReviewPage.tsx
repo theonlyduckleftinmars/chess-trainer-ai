@@ -24,6 +24,7 @@ function LoadedGame({ gameId }: { gameId: string }) {
   if (game.data) {
     return (
       <GameReview
+        key={game.data.id}
         game={game.data}
         failure={game.error}
         onRetry={() => void game.refetch()}
