@@ -26,6 +26,10 @@ export function ConfirmDialog({
   const titleId = useId();
 
   useEffect(() => {
+    if (pending) ref.current?.focus();
+  }, [pending]);
+
+  useEffect(() => {
     const dialog = ref.current;
     if (open && !dialog?.open) dialog?.showModal();
     if (!open && dialog?.open) dialog.close();
@@ -35,13 +39,14 @@ export function ConfirmDialog({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
+      tabIndex={-1}
       onCancel={(event) => pending && event.preventDefault()}
       onClose={() => {
         if (!open) return;
         if (pending) ref.current?.showModal();
         else onClose();
       }}
-      className="m-auto w-full max-w-[min(28rem,calc(100%_-_3rem))] rounded-lg border bg-background p-6 text-foreground backdrop:bg-black/50"
+      className="m-auto w-full max-w-[min(28rem,calc(100%_-_3rem))] rounded-lg border bg-background p-6 text-foreground outline-none backdrop:bg-black/50"
     >
       {open && (
         <div className="grid gap-4">

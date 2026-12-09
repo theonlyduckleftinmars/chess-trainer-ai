@@ -409,6 +409,28 @@ test("while the unlink runs the confirm button says so and the dialog cannot be 
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
+test("while the unlink runs the focus moves to the dialog instead of a disabled button", async () => {
+  const deletion = heldDeletion();
+  await openSettings({
+    "GET /chess-accounts": () => reply([chesscomAccount]),
+    "DELETE /chess-accounts/chesscom": async () => {
+      await deletion.held;
+      return failure(409, "sync_in_progress");
+    },
+  });
+  click("Unlink chess.com");
+  const dialog = dialogNamed("Unlink chess.com?");
+  const confirm = within(dialog).getByRole("button", { name: "Unlink" });
+  confirm.focus();
+
+  fireEvent.click(confirm);
+
+  await within(dialog).findByRole("button", { name: "Unlinking..." });
+  expect(document.activeElement).toBe(dialog);
+  deletion.open();
+  await screen.findByRole("alert");
+});
+
 test("Escape closes the unlink dialog when nothing is running", async () => {
   await openSettings({ "GET /chess-accounts": () => reply([chesscomAccount]) });
   click("Unlink chess.com");
