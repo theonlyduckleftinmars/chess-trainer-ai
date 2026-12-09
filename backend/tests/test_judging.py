@@ -10,6 +10,7 @@ from app.judging import (
     cutoffs_for,
     judge,
     severity,
+    white_score,
     win_chance,
 )
 from app.vocab import Color, Site
@@ -50,6 +51,26 @@ def test_a_score_beyond_a_thousand_counts_as_a_thousand_both_ways() -> None:
     assert win_chance(31_000) == win_chance(1000)
     assert win_chance(-5000) == win_chance(-1000)
     assert win_chance(-1000) == pytest.approx(100 - win_chance(1000))
+
+
+@pytest.mark.parametrize(
+    ("position", "white_to_move", "expected"),
+    [
+        (cp(250), True, 250),
+        (cp(-250), False, -250),
+        (cp(5000), True, 1000),
+        (cp(-5000), False, -1000),
+        (mate(3), True, 1000),
+        (mate(-2), False, -1000),
+        (DRAWN, True, 0),
+        (MATED, True, -1000),
+        (MATED, False, 1000),
+    ],
+)
+def test_a_score_is_in_centipawns_from_whites_side_capped_with_mates_as_the_cap(
+    position: Position, white_to_move: bool, expected: int
+) -> None:
+    assert white_score(position, white_to_move) == expected
 
 
 def test_every_kind_of_position_has_a_chance_from_the_side_of_the_player() -> None:

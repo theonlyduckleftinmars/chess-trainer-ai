@@ -10,7 +10,6 @@ Severity = Literal["inaccuracy", "mistake", "blunder"]
 
 SCORE_CAP = 1000
 SLOPE = 0.00368208
-DRAW_CHANCE = 50.0
 
 
 @dataclass(frozen=True)
@@ -38,19 +37,29 @@ class Flag:
     chance_after: float
 
 
+def capped(centipawns: int) -> int:
+    return max(-SCORE_CAP, min(SCORE_CAP, centipawns))
+
+
 def win_chance(centipawns: int) -> float:
-    score = max(-SCORE_CAP, min(SCORE_CAP, centipawns))
-    return 50 + 50 * (2 / (1 + math.exp(-SLOPE * score)) - 1)
+    return 50 + 50 * (2 / (1 + math.exp(-SLOPE * capped(centipawns))) - 1)
+
+
+def white_score(position: Position, white_to_move: bool) -> int:
+    """The position in centipawns from White's side, capped. A draw is 0, and a mate
+    or a checkmate counts as the cap for the side that gives it.
+    """
+    if position.end == "draw":
+        return 0
+    if position.end == "checkmate":
+        return -SCORE_CAP if white_to_move else SCORE_CAP
+    if position.mate is not None:
+        return SCORE_CAP if position.mate > 0 else -SCORE_CAP
+    return capped(position.cp or 0)
 
 
 def _white_chance(position: Position, white_to_move: bool) -> float:
-    if position.end == "draw":
-        return DRAW_CHANCE
-    if position.end == "checkmate":
-        return win_chance(-SCORE_CAP if white_to_move else SCORE_CAP)
-    if position.mate is not None:
-        return win_chance(SCORE_CAP if position.mate > 0 else -SCORE_CAP)
-    return win_chance(position.cp or 0)
+    return win_chance(white_score(position, white_to_move))
 
 
 def chances(evals: Sequence[Position], color: Color) -> list[float]:
