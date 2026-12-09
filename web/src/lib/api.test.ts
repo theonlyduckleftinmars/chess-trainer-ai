@@ -5,6 +5,7 @@ import { auth } from "@/auth/client";
 import { currentUserId, watchSession } from "@/auth/session";
 import { failure, fakeServer, plain, reply } from "@/test/fakeServer";
 import { otherTab } from "@/test/otherTab";
+import { secondTab } from "@/test/secondTab";
 import { ApiError, BAD_RESPONSE, NETWORK_ERROR, request } from "./api";
 
 vi.unmock("@/auth/client");
@@ -512,6 +513,79 @@ test("a stored session that cannot be renewed while the network is down says the
   }
 });
 
+function grantOf(call: { url: URL }) {
+  return call.url.searchParams.get("grant_type");
+}
+
+let overtaken = 0;
+
+async function aRefreshThatAnotherTabOvertakes(
+  other: (tab: Awaited<ReturnType<typeof secondTab>>) => Promise<unknown>,
+) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let refreshesSeen = 0;
+  const server = fakeServer({
+    "GET /goals": (call) =>
+      bearer(call.headers) === "Bearer access-2"
+        ? reply([{ site: "chesscom" }])
+        : failure(401, "unauthorized"),
+    [token]: async (call) => {
+      if (grantOf(call) !== "refresh_token") {
+        return authReply(authSession("user-2", "access-b"));
+      }
+      refreshesSeen += 1;
+      if (refreshesSeen > 1)
+        return authReply(authSession("user-1", "access-2"));
+      await held;
+      return authReply(authSession("user-1", "access-3"));
+    },
+    "POST /auth/v1/logout": () => new Response(null, { status: 204 }),
+  });
+  await startSignedIn("user-1", `access-old-${(overtaken += 1)}`);
+  const pending = request("GET", "/goals", goals).catch((e: unknown) => e);
+  await vi.waitFor(() => expect(refreshesSeen).toBe(1));
+  await other(await secondTab());
+  release();
+  return { server, outcome: await pending };
+}
+
+test("a refresh that auth-js discards because another tab already rotated the token uses the session that tab stored", async () => {
+  const { server, outcome } = await aRefreshThatAnotherTabOvertakes((tab) =>
+    tab.refreshSession(),
+  );
+
+  expect(outcome).toEqual([{ site: "chesscom" }]);
+  expect(server.count("POST /auth/v1/logout")).toBe(0);
+  expect(currentUserId()).toBe("user-1");
+  expect(await storedAccessToken()).toBe("access-2");
+  expect(server.count("GET /goals")).toBe(2);
+});
+
+test("a refresh that auth-js discards because someone else signed in sends nothing for them and signs nobody out", async () => {
+  const { server, outcome } = await aRefreshThatAnotherTabOvertakes((tab) =>
+    tab.signInWithPassword({ email: "b@example.com", password: "placeholder" }),
+  );
+
+  expect(outcome).toMatchObject({ code: "unauthorized" });
+  await settle();
+  expect(server.count("GET /goals")).toBe(1);
+  expect(server.count("POST /auth/v1/logout")).toBe(0);
+  expect(currentUserId()).toBe("user-2");
+  expect(await storedAccessToken()).toBe("access-b");
+});
+
+test("a refresh that auth-js discards because the stored session is gone signs this tab out", async () => {
+  const { server, outcome } = await aRefreshThatAnotherTabOvertakes((tab) =>
+    tab.signOut({ scope: "local" }),
+  );
+
+  expect(outcome).toMatchObject({ code: "unauthorized" });
+  expect(server.count("GET /goals")).toBe(1);
+  expect(currentUserId()).toBeNull();
+  expect((await auth.getSession()).data.session).toBeNull();
+});
+
 test("a request made for the user who started an action sends nothing once someone else is shown", async () => {
   const server = fakeServer({
     "GET /goals": () => reply([]),
@@ -527,4 +601,12 @@ test("a request made for the user who started an action sends nothing once someo
   expect(server.count("GET /goals")).toBe(0);
   await request("GET", "/goals", goals, undefined, "user-2");
   expect(bearer(server.calls.at(-1)!.headers)).toBe("Bearer access-b");
+});
+
+test("a request that was renewed after another user took over is not repeated for the old one", async () => {
+  const { server } = await aRefreshThatAnotherTabOvertakes((tab) =>
+    tab.signInWithPassword({ email: "b@example.com", password: "placeholder" }),
+  );
+
+  expect(server.count("GET /goals")).toBe(1);
 });

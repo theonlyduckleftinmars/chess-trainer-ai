@@ -62,6 +62,7 @@ async function read<T>(response: Response, schema: z.ZodType<T>) {
 }
 
 function endSessionOf(userId: string) {
+  adoptStoredUser();
   if (currentUserId() === userId) {
     void errorCodeOf(auth.signOut({ scope: "local" }));
   }
@@ -78,10 +79,15 @@ async function renewSession(stale: Session) {
   if (currentUserId() !== stale.user.id) return null;
   if (stored?.user.id !== stale.user.id) return null;
   if (stored.access_token !== stale.access_token) return stored;
-  const { data: renewed, error } = await auth.refreshSession();
+  const { data, error } = await auth.refreshSession();
   if (isAuthRetryableFetchError(error)) throw new ApiError(NETWORK_ERROR);
-  if (!renewed.session) endSessionOf(stale.user.id);
-  return renewed.session;
+  if (data.session) return data.session;
+  const again = await storedSession();
+  const rotated =
+    again?.user.id === stale.user.id &&
+    again.access_token !== stale.access_token;
+  if (!rotated) endSessionOf(stale.user.id);
+  return rotated ? again : null;
 }
 
 const renewals = new Map<string, Promise<Session | null>>();

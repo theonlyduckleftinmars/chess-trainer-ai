@@ -7,6 +7,7 @@ import {
   goalText,
   holdRequest,
   seed,
+  sessionOf,
   signInAs,
   storedUser,
   users,
@@ -131,4 +132,47 @@ test("a deletion that A confirmed does not sign out B, who took over the tab whi
   ).toHaveCount(0);
   expect(await storedUser(first)).toBe(users.b.id);
   expect(new URL(first.url()).pathname).toBe("/settings");
+});
+
+test("two tabs of one user that both get a 401 stay signed in when auth-js discards one of the refreshes", async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  const pages: Page[] = [];
+  let refreshes = 0;
+  for (let tab = 0; tab < 2; tab++) {
+    const page = await context.newPage();
+    await answerApi(page, {
+      ...answers,
+      "GET /goals": (_body, token) =>
+        token === users.a.token
+          ? { status: 401, data: null }
+          : { data: goalsFor(users.a.token) },
+      "GET /chess-accounts": (_body, token) =>
+        token === users.a.token ? { status: 401, data: null } : { data: [] },
+    });
+    await answerAuth(page, async (call) => {
+      if (call.grant !== "refresh_token") return signInAs("a")(call);
+      refreshes += 1;
+      const mine = refreshes;
+      await new Promise((resolve) =>
+        setTimeout(resolve, mine === 1 ? 200 : 600),
+      );
+      return {
+        status: 200,
+        body: sessionOf("a", `${users.a.token}-renewed-${mine}`),
+      };
+    });
+    await seed(page, "a");
+    pages.push(page);
+  }
+
+  await Promise.all(pages.map((page) => page.goto("/settings")));
+
+  for (const page of pages) {
+    await expect(page.getByText(goalText("a"))).toBeVisible();
+    await expect(page.getByText("You are signed out")).toHaveCount(0);
+  }
+  expect(await storedUser(pages[0])).toBe(users.a.id);
+  await context.close();
 });
