@@ -101,6 +101,18 @@ def test_a_chess_com_sync_imports_the_newest_100_games_and_counts_what_it_skippe
     assert latest == done
 
 
+def test_the_worker_log_names_each_sync_but_never_the_user(
+    api: ApiProcess, saved_worker: WorkerProcess, person_a: Person
+) -> None:
+    link(api, person_a, "lichess", LICHESS_USER)
+
+    done = sync_through(api, person_a, "lichess")
+
+    assert done["status"] == "done"
+    assert done["id"] in saved_worker.output()
+    assert str(person_a.user_id) not in saved_worker.output()
+
+
 def test_a_second_sync_adds_no_duplicates(
     api: ApiProcess, admin_engine: Engine, person_a: Person
 ) -> None:
@@ -320,6 +332,7 @@ def test_a_job_that_runs_past_its_time_limit_fails_its_row_and_is_not_a_failed_j
     api: ApiProcess,
     admin_engine: Engine,
     redis_client: Redis,
+    saved_worker: WorkerProcess,
     gate: Path,
     person_a: Person,
 ) -> None:
@@ -343,6 +356,7 @@ def test_a_job_that_runs_past_its_time_limit_fails_its_row_and_is_not_a_failed_j
     assert games_of(admin_engine, person_a.user_id) == []
     wait_until(lambda: redis_client.exists(f"rq:job:{sync_id}") == 0)
     assert redis_client.zscore("rq:failed:sync", str(sync_id)) is None
+    assert str(person_a.user_id) not in saved_worker.output()
 
 
 def test_a_dead_row_does_not_stop_a_new_sync_and_is_marked_failed(

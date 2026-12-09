@@ -26,7 +26,10 @@ def start(worker_type: type[Worker]) -> None:
     configure_logging()
     connection = Redis.from_url(settings.redis_url.get_secret_value())
     worker_type(
-        [sync_queue(connection)], connection=connection, serializer=SERIALIZER
+        [sync_queue(connection)],
+        connection=connection,
+        serializer=SERIALIZER,
+        log_job_description=False,
     ).work()
 
 

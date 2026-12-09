@@ -73,6 +73,7 @@ def test_the_worker_listens_to_the_sync_queue_with_json_and_the_env_redis(
     assert seen == ["redis://127.0.0.1:6390/3"]
     assert [queue.name for queue in started.queues] == ["sync"]
     assert started.options["serializer"] == "json"
+    assert started.options["log_job_description"] is False
     assert started.options["connection"] is started.queues[0].connection
 
 

@@ -123,3 +123,4 @@ def test_the_real_sync_job_reaches_its_database_step_through_a_real_worker(
     assert "canary-pw-4e7a" not in worker.output()
     assert 0 < connection.ttl(f"rq:job:{sync_id}") <= DAY_SECONDS
     assert str(sync_id) in worker.output()
+    assert str(user_id) not in worker.output()
