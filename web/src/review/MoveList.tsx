@@ -82,7 +82,7 @@ export function MoveList({
         className="relative flex flex-wrap gap-x-3 gap-y-1 md:max-h-56 md:overflow-y-auto"
       >
         {fullMoves.map((number) => (
-          <li key={number} className="flex items-center">
+          <li key={number} className="flex items-center gap-1">
             <span className="text-sm">{number}.</span>
             {[2 * number - 1, 2 * number]
               .filter((halfMove) => halfMove <= replayed.sans.length)
