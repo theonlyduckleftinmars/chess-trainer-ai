@@ -9,7 +9,7 @@ function exitText(exit: GameDetail["book_exit"]) {
   if (exit.by === "opponent") {
     return `Your opponent left the named lines on move ${move}.`;
   }
-  return `The named line ended on move ${move}.`;
+  return `The named line ended on move ${Math.max(1, moveNumber(exit.ply - 1))}.`;
 }
 
 export function OpeningLine({ game }: { game: GameDetail }) {

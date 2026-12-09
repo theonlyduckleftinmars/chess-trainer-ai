@@ -18,7 +18,8 @@ test.each([
     { ply: 12, by: "opponent" },
     "Your opponent left the named lines on move 6.",
   ],
-  [{ ply: 13, by: null }, "The named line ended on move 7."],
+  [{ ply: 13, by: null }, "The named line ended on move 6."],
+  [{ ply: 14, by: null }, "The named line ended on move 7."],
   [null, "The game ended inside the named lines."],
 ])("the exit %j reads %s", async (bookExit, text) => {
   reviewBackend(aReviewedGame({ opening, book_exit: bookExit as never }));
