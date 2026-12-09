@@ -3,6 +3,7 @@ from pathlib import Path
 
 import jwt
 import pytest
+from redis import Redis
 
 from app.settings import Settings, SettingsError, load_settings
 
@@ -91,6 +92,15 @@ def test_a_missing_or_blank_required_setting_stops_the_app(name: str) -> None:
         ("REDIS_URL", "rediss://default:pw@redis.example.com:6380/0?x=1"),
         ("REDIS_URL", "rediss://default:pw@redis.example.com:6380/0#x"),
         ("REDIS_URL", "redis://:pw@127.0.0.1:6379/0"),
+        ("REDIS_URL", "redis://redis.railway.internal:6379/0"),
+        ("REDIS_URL", "redis://default@redis.railway.internal:6379/0"),
+        ("REDIS_URL", "redis://:pw@x.railway.internal.example.com:6379/0"),
+        ("REDIS_URL", "redis://:pw@notrailway.internal:6379/0"),
+        ("REDIS_URL", "redis://:pw@railway.internal:6379/0"),
+        ("REDIS_URL", "redis://:pw@redis.railway.internal.:6379/0"),
+        ("REDIS_URL", "redis://:pw@redis.railway.internal.evil.com:6379/0"),
+        ("REDIS_URL", "redis://:pw@evil.com#@redis.railway.internal:6379/0"),
+        ("REDIS_URL", "redis://:pw@evil.com/@redis.railway.internal:6379/0"),
         ("REDIS_URL", "rediss://redis.example.com:6380/0"),
         ("REDIS_URL", "rediss://:pw@redis.example.com:6380/0?ssl_cert_reqs=none"),
         ("REDIS_URL", "http://:pw@redis.example.com:6380/0"),
@@ -111,6 +121,7 @@ def test_unsafe_production_values_stop_the_app(name: str, value: str) -> None:
         ("SUPABASE_URL", "http://abc.supabase.co"),
         ("WEB_ORIGIN", "http://app.example.com"),
         ("REDIS_URL", "redis://redis.example.com:6379/0"),
+        ("REDIS_URL", "redis://default:pw@redis.railway.internal:6379/0"),
     ],
 )
 def test_development_still_refuses_plain_http_off_the_local_machine(
@@ -354,3 +365,37 @@ def test_an_import_user_agent_that_could_split_a_header_is_refused(value: str) -
 
     assert "IMPORT_USER_AGENT: " in message
     assert CANARY not in message
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "redis://default:pw@redis.railway.internal:6379/0",
+        "redis://:pw@redis.railway.internal:6379/0",
+        "redis://:pw@Redis.Railway.Internal:6379/0",
+        "redis://:pw@a.b.railway.internal/0",
+    ],
+)
+def test_production_accepts_plain_redis_on_the_railway_private_network_with_a_password(
+    url: str,
+) -> None:
+    settings = load_settings({**PRODUCTION, "REDIS_URL": url})
+
+    assert settings.redis_url.get_secret_value() == url
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "redis://default:pw@redis.railway.internal:6379/0",
+        "redis://:pw@evil.com\\@redis.railway.internal:6379/0",
+        "redis://:p@w@redis.railway.internal:6379/0",
+    ],
+)
+def test_the_host_that_is_checked_is_the_host_the_redis_client_connects_to(
+    url: str,
+) -> None:
+    load_settings({**PRODUCTION, "REDIS_URL": url})
+
+    connection = Redis.from_url(url).connection_pool.connection_kwargs
+    assert connection["host"] == "redis.railway.internal"

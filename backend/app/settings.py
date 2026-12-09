@@ -24,6 +24,7 @@ IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 PUBLISHABLE_KEY = re.compile(r"[A-Za-z0-9._-]{1,512}")
 USER_AGENT = re.compile(r"[\x20-\x7e]{1,200}")
 SECRET_KEY_PREFIX = "sb_secret_"  # noqa: S105 - the prefix that is refused, not a key
+RAILWAY_PRIVATE_SUFFIX = ".railway.internal"
 
 
 class SettingsError(Exception):
@@ -143,10 +144,15 @@ class Settings(BaseModel):
         what = "a redis:// or rediss:// URL with no query parameters"
         parts = _parts(value.get_secret_value(), ("redis", "rediss"), what, True)
         development = info.data.get("environment") == "development"
+        host = parts.hostname or ""
+        private = host.endswith(RAILWAY_PRIVATE_SUFFIX)
         if parts.scheme == "redis" and not (
-            development and parts.hostname in LOCAL_HOSTS
+            host in LOCAL_HOSTS if development else private
         ):
-            raise ValueError("must use rediss://, except on localhost in development")
+            raise ValueError(
+                "must use rediss://, except on localhost in development "
+                f"or a {RAILWAY_PRIVATE_SUFFIX} host in production"
+            )
         if not development and not parts.password:
             raise ValueError("must include a password")
         return value
