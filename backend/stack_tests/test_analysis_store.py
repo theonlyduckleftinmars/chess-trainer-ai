@@ -129,16 +129,38 @@ def test_saving_replaces_an_older_review_of_the_game(
 
 
 @pytest.mark.parametrize("status", ["none", "queued", "done", "failed"])
-def test_a_game_that_is_not_running_stores_nothing(
+def test_a_game_that_is_not_running_stores_nothing_and_keeps_its_older_review(
     store: AnalysisStore, user: UUID, admin_engine: Engine, status: str
 ) -> None:
-    game_id = add_game(admin_engine, user, status=status)
+    game_id = add_game(admin_engine, user, moves="f2f3")
+    add_review(admin_engine, user, game_id, DROP_OF_TWELVE, engine="Stockfish 18")
+    set_game(admin_engine, game_id, analysis_status=status)
+    older = reviews_of(admin_engine, game_id)
 
     with pytest.raises(GameGone):
         store.save(user, game_id, POSITIONS)
 
-    assert reviews_of(admin_engine, game_id) == []
+    assert reviews_of(admin_engine, game_id) == older
     assert game_row(admin_engine, game_id)["analysis_status"] == status
+
+
+def test_a_late_second_job_for_a_game_leaves_the_review_the_first_one_stored(
+    store: AnalysisStore, user: UUID, admin_engine: Engine
+) -> None:
+    game_id = add_game(admin_engine, user, status="queued", age_minutes=0)
+    assert store.claim(user, game_id) is not None
+    store.fail(user, game_id, "queue_unavailable")
+    assert store.reserve(user, game_id)
+    assert store.claim(user, game_id) is not None
+    store.save(user, game_id, POSITIONS)
+    [first] = reviews_of(admin_engine, game_id)
+
+    with pytest.raises(GameGone):
+        store.save(user, game_id, POSITIONS[:2])
+
+    assert reviews_of(admin_engine, game_id) == [first]
+    assert game_row(admin_engine, game_id)["analysis_status"] == "done"
+    assert store.status(user, game_id) == ("done", True)
 
 
 def test_a_game_that_is_gone_stores_nothing(

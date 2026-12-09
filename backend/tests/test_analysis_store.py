@@ -90,13 +90,20 @@ def test_saving_replaces_any_older_review_then_marks_the_game_done(
 
     store.save(USER, GAME, POSITIONS)
 
-    [done] = (call.args[0] for call in session.scalar.call_args_list)
+    running, done = (call.args[0] for call in session.scalar.call_args_list)
     delete, insert = (call.args[0] for call in session.execute.call_args_list)
+    running_text = sql(running)
+    assert running_text.startswith("SELECT EXISTS (SELECT * FROM games WHERE")
+    assert "games.analysis_status = %(analysis_status_1)s" in running_text
+    assert {GAME, USER, "running"} <= set(params(running))
     done_text = sql(done)
     assert done_text.startswith("UPDATE games SET analysis_status=")
     assert "games.analysis_status = %(analysis_status_1)s" in done_text
     assert {GAME, USER, "running", "done", None} <= set(params(done))
-    assert sql(delete).startswith("DELETE FROM analyses WHERE analyses.game_id")
+    delete_text = sql(delete)
+    assert delete_text.startswith("DELETE FROM analyses WHERE analyses.game_id")
+    assert "EXISTS (SELECT * FROM games WHERE" in delete_text
+    assert {GAME, USER, "running"} <= set(params(delete))
     assert sql(insert).startswith("INSERT INTO analyses")
     values = dict(insert.compile(dialect=DIALECT).params)
     assert values["user_id"] == USER
@@ -109,15 +116,27 @@ def test_saving_replaces_any_older_review_then_marks_the_game_done(
     ]
 
 
-def test_a_game_that_is_gone_or_no_longer_running_stores_nothing(
+def test_a_game_that_is_not_running_keeps_its_older_review_and_stores_nothing(
     store: AnalysisStore, session: MagicMock
 ) -> None:
-    session.scalar.return_value = None
+    session.scalar.return_value = False
 
     with pytest.raises(GameGone):
         store.save(USER, GAME, POSITIONS)
 
-    [done] = (call.args[0] for call in session.scalar.call_args_list)
+    session.execute.assert_not_called()
+    assert session.scalar.call_count == 1
+
+
+def test_a_game_that_stops_running_before_the_review_is_stored_stores_nothing(
+    store: AnalysisStore, session: MagicMock
+) -> None:
+    session.scalar.side_effect = [True, None]
+
+    with pytest.raises(GameGone):
+        store.save(USER, GAME, POSITIONS)
+
+    done = session.scalar.call_args_list[1].args[0]
     assert sql(done).startswith("UPDATE games SET analysis_status=")
 
 
@@ -125,6 +144,7 @@ def test_a_game_that_is_gone_or_no_longer_running_stores_nothing(
 def test_a_foreign_key_violation_on_the_review_means_the_game_is_gone(
     store: AnalysisStore, session: MagicMock, kind: type[DBAPIError]
 ) -> None:
+    session.scalar.return_value = True
     session.execute.side_effect = [
         None,
         kind("insert", None, Exception({"C": "23503"})),
@@ -133,13 +153,14 @@ def test_a_foreign_key_violation_on_the_review_means_the_game_is_gone(
     with pytest.raises(GameGone):
         store.save(USER, GAME, POSITIONS)
 
-    session.scalar.assert_not_called()
+    assert session.scalar.call_count == 1
 
 
 def test_any_other_database_error_on_the_review_is_not_hidden(
     store: AnalysisStore, session: MagicMock
 ) -> None:
     broken = ProgrammingError("insert", None, Exception({"C": "42501"}))
+    session.scalar.return_value = True
     session.execute.side_effect = [None, broken]
 
     with pytest.raises(ProgrammingError):

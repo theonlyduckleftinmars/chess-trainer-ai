@@ -45,10 +45,21 @@ class AnalysisStore:
             return moves
 
     def save(self, user_id: UUID, game_id: UUID, positions: Sequence[Position]) -> None:
+        running = exists().where(
+            Game.id == game_id,
+            Game.user_id == user_id,
+            Game.analysis_status == "running",
+        )
         # Its own transaction: waiting for the user's row while holding the old review's
-        # row deadlocks with deleting the account, which takes them the other way round
+        # row deadlocks with deleting the account, which takes them the other way round.
+        # Only reads take part in the check, so it holds no lock. The review goes only
+        # while the game is running, so a late second job leaves the first one's review
         with self._database.transaction(user_id) as session:
-            session.execute(delete(Analysis).where(Analysis.game_id == game_id))
+            if not session.scalar(select(running)):
+                raise GameGone
+            session.execute(
+                delete(Analysis).where(Analysis.game_id == game_id, running)
+            )
         with self._database.transaction(user_id) as session:
             try:
                 session.execute(
