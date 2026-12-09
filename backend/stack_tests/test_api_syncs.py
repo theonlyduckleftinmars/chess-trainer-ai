@@ -379,7 +379,8 @@ def test_a_deleted_users_token_cannot_start_a_sync(
 
     response = begin(api, gone, "lichess")
 
-    assert response.status_code in (401, 409)
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "account_not_linked"
     assert count(admin_engine, "sync_jobs", gone.user_id) == 0
 
 
