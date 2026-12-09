@@ -5,7 +5,6 @@ database in between.
 """
 
 import re
-import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
@@ -21,15 +20,16 @@ from app.models import ChessAccount, SyncJob
 from app.syncs import _begin
 from app.vocab import Site
 from stack_tests.data import seed
-from stack_tests.pausing import WAIT_SECONDS, Pause, PausingDatabase
+from stack_tests.pausing import (
+    WAIT_SECONDS,
+    Pause,
+    PausingDatabase,
+    wait_until_waiting,
+)
 from tests.support import FakeQueue
 
 SITE: Site = "chesscom"
 LOCKS_ACCOUNT = re.compile(r"chess_accounts.* FOR ", re.DOTALL)
-WAITING = text(
-    "select count(*) from pg_stat_activity "
-    "where wait_event_type = 'Lock' and query ilike :query"
-)
 DELETE_ACCOUNT = text("select private.delete_my_account()")
 
 
@@ -45,17 +45,6 @@ def unlink(database: Any, user_id: UUID) -> None:
 def delete_account(database: Database, user_id: UUID) -> None:
     with database.transaction(user_id) as session:
         session.execute(DELETE_ACCOUNT)
-
-
-def wait_until_waiting(admin_engine: Engine, fragment: str) -> None:
-    deadline = time.monotonic() + WAIT_SECONDS
-    while time.monotonic() < deadline:
-        with admin_engine.connect() as connection:
-            query = {"query": f"%{fragment}%"}
-            if connection.execute(WAITING, query).scalar_one():
-                return
-        time.sleep(0.05)
-    raise AssertionError(f"Nothing waits for a lock in a statement with {fragment}")
 
 
 def refusal(future: Future[Any]) -> ApiError:
