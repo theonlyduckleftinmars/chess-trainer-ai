@@ -3,7 +3,18 @@ from datetime import datetime
 from typing import NamedTuple
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import (
+    SmallInteger,
+    Text,
+    Uuid,
+    cast,
+    column,
+    delete,
+    func,
+    select,
+    update,
+    values,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
@@ -11,8 +22,9 @@ from sqlalchemy.orm import Session
 from app.db import Database
 from app.game_check import ImportedGame
 from app.limits import MAX_GAMES_PER_USER
-from app.logs import FOREIGN_KEY_VIOLATION, sqlstate
+from app.logs import FOREIGN_KEY_VIOLATION, PROBLEMS, sqlstate
 from app.models import ChessAccount, Game, SyncJob
+from app.openings import tag_game
 from app.sync_state import ACTIVE, DEAD
 from app.vocab import Site
 
@@ -48,6 +60,7 @@ def _insert_games(
                     "user_rating": game.user_rating,
                     "opponent_rating": game.opponent_rating,
                     "moves": game.moves,
+                    **tag_game(game.moves, game.user_color)._asdict(),
                 }
                 for game in games
             ]
@@ -91,6 +104,46 @@ class SyncStore:
                 .returning(SyncJob.site)
             )
             return site
+
+    def tag_untagged(self, user_id: UUID) -> None:
+        with self._database.transaction(user_id) as session:
+            rows = session.execute(
+                select(Game.id, Game.moves, Game.user_color).where(
+                    Game.user_id == user_id, Game.opening_name.is_(None)
+                )
+            ).all()
+            found = []
+            skipped = 0
+            for row in rows:
+                try:
+                    found.append((row.id, *tag_game(row.moves, row.user_color)))
+                except ValueError:
+                    skipped += 1
+            if skipped:
+                PROBLEMS.warning(
+                    "games skipped when labelling openings count=%d", skipped
+                )
+            if not found:
+                return
+            tags = values(
+                column("id", Uuid),
+                column("opening_eco", Text),
+                column("opening_name", Text),
+                column("book_exit_ply", SmallInteger),
+                column("book_exit_by", Text),
+                name="tags",
+            ).data(found)
+            session.execute(
+                update(Game)
+                .where(Game.id == tags.c.id, Game.user_id == user_id)
+                .values(
+                    opening_eco=tags.c.opening_eco,
+                    opening_name=tags.c.opening_name,
+                    book_exit_ply=cast(tags.c.book_exit_ply, SmallInteger),
+                    book_exit_by=tags.c.book_exit_by,
+                )
+                .execution_options(synchronize_session=False)
+            )
 
     def username(self, user_id: UUID, site: Site) -> str | None:
         with self._database.transaction(user_id) as session:

@@ -1,4 +1,7 @@
+import logging
+from dataclasses import replace
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4
@@ -122,7 +125,7 @@ def test_saving_inserts_the_games_ignoring_duplicates_then_trims_to_500(
     assert insert_sql.startswith("INSERT INTO games")
     assert "ON CONFLICT (user_id, site, external_id) DO NOTHING" in insert_sql
     assert "RETURNING games.id, games.played_at" in insert_sql
-    assert len(params(insert)) == 3 * 10
+    assert len(params(insert)) == 3 * 14
     delete_sql = sql(delete)
     assert delete_sql.startswith("DELETE FROM games")
     assert "ORDER BY games.played_at DESC, games.id DESC" in delete_sql
@@ -150,6 +153,10 @@ def test_the_values_stored_are_only_what_the_design_lists(
         "user_rating",
         "opponent_rating",
         "moves",
+        "opening_eco",
+        "opening_name",
+        "book_exit_ply",
+        "book_exit_by",
     }
     assert bound["external_id_m0"] == "live-0"
     assert bound["moves_m0"] == "e2e4 e7e5"
@@ -286,3 +293,144 @@ def test_a_page_with_no_valid_games_gives_back_nothing(
     session.scalar.return_value = SYNC
 
     assert store.save(USER, SYNC, "lichess", [], 3) == []
+
+
+def test_each_game_is_saved_with_its_opening_and_where_it_left_the_named_lines(
+    store: SyncStore, session: MagicMock
+) -> None:
+    stored(session, [new(0), new(1)], [])
+    session.scalar.return_value = SYNC
+    leaves = replace(game(1), moves="e2e4 b7b5", user_color="white")
+
+    store.save(USER, SYNC, "lichess", [game(0), leaves], 0)
+
+    bound = params(session.execute.call_args.args[0])
+    assert (bound["opening_eco_m0"], bound["opening_name_m0"]) == (
+        "C20",
+        "King's Pawn Game",
+    )
+    assert (bound["book_exit_ply_m0"], bound["book_exit_by_m0"]) == (None, None)
+    assert (bound["opening_eco_m1"], bound["book_exit_ply_m1"]) == ("B00", 2)
+    assert bound["book_exit_by_m1"] == "opponent"
+
+
+def untagged(moves: str, color: str = "white") -> SimpleNamespace:
+    return SimpleNamespace(id=uuid4(), moves=moves, user_color=color)
+
+
+def test_tagging_reads_only_the_users_games_that_have_no_opening_name(
+    store: SyncStore, session: MagicMock
+) -> None:
+    session.execute.return_value.all.return_value = []
+
+    store.tag_untagged(USER)
+
+    [read] = session.execute.call_args_list
+    statement = read.args[0]
+    text = sql(statement)
+    assert text.startswith("SELECT games.id, games.moves, games.user_color FROM games")
+    assert "games.user_id = " in text
+    assert "games.opening_name IS NULL" in text
+    assert USER in params(statement).values()
+
+
+def test_tagging_with_nothing_to_tag_sends_no_update(
+    store: SyncStore, session: MagicMock
+) -> None:
+    session.execute.return_value.all.return_value = []
+
+    store.tag_untagged(USER)
+
+    assert session.execute.call_count == 1
+
+
+def test_the_tags_go_in_one_update_that_names_the_user_and_each_game(
+    store: SyncStore, session: MagicMock
+) -> None:
+    first, second = untagged("e2e4 e7e5"), untagged("g2g4", "black")
+    session.execute.return_value.all.return_value = [first, second]
+
+    store.tag_untagged(USER)
+
+    assert session.execute.call_count == 2
+    statement = session.execute.call_args_list[1].args[0]
+    text = sql(statement)
+    assert text.startswith("UPDATE games SET opening_eco=tags.opening_eco")
+    assert "games.id = tags.id AND games.user_id = " in text
+    bound = list(params(statement).values())
+    assert {first.id, second.id, USER, "C20", "King's Pawn Game"} <= set(bound)
+    assert "Grob Opening" in bound
+
+
+def test_tagging_runs_as_the_user(session: MagicMock) -> None:
+    database = FakeDatabase(session)
+    session.execute.return_value.all.return_value = []
+
+    SyncStore(database).tag_untagged(USER)  # type: ignore[arg-type]
+
+    assert database.opened_for == [USER]
+
+
+def test_a_game_that_cannot_be_replayed_is_skipped_and_the_rest_are_tagged(
+    store: SyncStore, session: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    good, illegal, null, last = (
+        untagged("e2e4 e7e5"),
+        untagged("e2e5"),
+        untagged("a1a1"),
+        untagged("g2g4", "black"),
+    )
+    session.execute.return_value.all.return_value = [good, illegal, null, last]
+
+    with caplog.at_level(logging.DEBUG):
+        store.tag_untagged(USER)
+
+    statement = session.execute.call_args_list[1].args[0]
+    bound = list(params(statement).values())
+    assert {good.id, last.id} <= set(bound)
+    assert {illegal.id, null.id}.isdisjoint(bound)
+
+
+def test_the_skipped_games_are_one_log_line_with_a_count_and_nothing_about_them(
+    store: SyncStore, session: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    bad = [untagged("e2e5"), untagged("a1a1")]
+    session.execute.return_value.all.return_value = [untagged("e2e4"), *bad]
+
+    with caplog.at_level(logging.DEBUG):
+        store.tag_untagged(USER)
+
+    [line] = [r for r in caplog.records if "skipped" in r.getMessage()]
+    assert line.getMessage() == "games skipped when labelling openings count=2"
+    for secret in (str(USER), "e2e5", "a1a1", *(str(g.id) for g in bad)):
+        assert secret not in caplog.text
+
+
+def test_when_no_game_can_be_replayed_no_update_is_sent_and_nothing_fails(
+    store: SyncStore, session: MagicMock
+) -> None:
+    session.execute.return_value.all.return_value = [untagged("a1a1")]
+
+    store.tag_untagged(USER)
+
+    assert session.execute.call_count == 1
+
+
+def test_games_that_can_all_be_replayed_log_nothing(
+    store: SyncStore, session: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    session.execute.return_value.all.return_value = [untagged("e2e4")]
+
+    with caplog.at_level(logging.DEBUG):
+        store.tag_untagged(USER)
+
+    assert "skipped" not in caplog.text
+
+
+def test_a_failure_of_the_database_is_not_taken_for_a_game_that_cannot_be_replayed(
+    store: SyncStore, session: MagicMock
+) -> None:
+    session.execute.side_effect = ProgrammingError("select", None, Exception({}))
+
+    with pytest.raises(ProgrammingError):
+        store.tag_untagged(USER)
