@@ -197,11 +197,11 @@ test("a sign-out that leaves the session stored says so and keeps the user on th
 test("an unexpected failure shows a plain message, not the exception", async () => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   const router = await renderAt("/games", session);
-  vi.mocked(auth.getSession).mockRejectedValue(
-    new Error("secret internal detail"),
-  );
+  vi.spyOn(window.history, "replaceState").mockImplementation(() => {
+    throw new Error("secret internal detail");
+  });
 
-  await router.navigate({ to: "/reset-password" });
+  await router.navigate({ to: "/auth/callback" });
 
   await screen.findByRole("heading", { name: "Something went wrong" });
   expect(document.body.textContent).not.toContain("secret internal detail");

@@ -6,7 +6,6 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import { z } from "zod";
-import { auth } from "@/auth/client";
 import { CallbackPage } from "@/auth/CallbackPage";
 import { takeEmailLink } from "@/auth/emailLink";
 import { ForgotPasswordPage } from "@/auth/ForgotPasswordPage";
@@ -91,12 +90,6 @@ const callbackRoute = createRoute({
 const resetPasswordRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/reset-password",
-  beforeLoad: async () => {
-    const { data } = await auth.getSession();
-    const user = data.session?.user;
-    if (!user?.email) throw redirect({ to: "/forgot-password" });
-    return { user: { id: user.id, email: user.email } };
-  },
   component: ResetPasswordPage,
 });
 
