@@ -72,9 +72,9 @@ def link_account(
 @router.delete("/{site}")
 def unlink_account(site: Site, user_id: UserId, session: UserSession) -> Envelope[None]:
     linked = session.scalar(
-        select(ChessAccount.id).where(
-            ChessAccount.user_id == user_id, ChessAccount.site == site
-        )
+        select(ChessAccount.id)
+        .where(ChessAccount.user_id == user_id, ChessAccount.site == site)
+        .with_for_update()
     )
     if linked is None:
         raise ApiError(404)

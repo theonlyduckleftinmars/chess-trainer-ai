@@ -63,6 +63,12 @@ class Sync(BaseModel):
     updated_at: datetime
 
 
+def _not_linked() -> ApiError:
+    return ApiError(
+        409, "account_not_linked", "Link an account for this site before syncing."
+    )
+
+
 def _begin(database: Database, queue: SyncQueue, user_id: UUID, site: Site) -> Sync:
     with user_must_exist(), database.transaction(user_id) as session:
         session.execute(
@@ -76,11 +82,7 @@ def _begin(database: Database, queue: SyncQueue, user_id: UUID, site: Site) -> S
             )
         )
         if linked is None:
-            raise ApiError(
-                409,
-                "account_not_linked",
-                "Link an account for this site before syncing.",
-            )
+            raise _not_linked()
         row = session.execute(
             insert(SyncJob)
             .values(user_id=user_id, site=site, status="queued")
@@ -93,6 +95,15 @@ def _begin(database: Database, queue: SyncQueue, user_id: UUID, site: Site) -> S
                 "sync_already_running",
                 "A sync is already running. Wait for it to finish, then try again.",
             )
+        # Locked after the insert, which takes the user row: locking the account row
+        # first deadlocks with deleting the account, which takes them in that order
+        still_linked = session.scalar(
+            select(ChessAccount.id)
+            .where(ChessAccount.user_id == user_id, ChessAccount.site == site)
+            .with_for_update(read=True, key_share=True)
+        )
+        if still_linked is None:
+            raise _not_linked()
         sync = Sync.model_validate(row)
     try:
         queue.enqueue(sync.id, user_id)

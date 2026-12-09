@@ -238,6 +238,18 @@ def test_unlinking_deletes_that_users_row_for_that_site_only(
         assert "lichess" in bound(query)
 
 
+def test_unlinking_locks_the_account_row_before_it_looks_for_a_sync(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.scalar.side_effect = [uuid4(), None]
+
+    client.delete("/chess-accounts/lichess", headers=auth(token))
+
+    [found, syncing] = statements(session, "scalar")
+    assert str(found).endswith("FOR UPDATE")
+    assert "FOR UPDATE" not in str(syncing)
+
+
 def test_unlinking_an_account_that_is_not_linked_is_a_404(
     client: TestClient, token: str, session: MagicMock
 ) -> None:

@@ -188,6 +188,41 @@ def test_a_running_sync_is_a_409_and_nothing_is_queued(
     assert queue.queued == []
 
 
+def test_the_account_row_is_locked_after_the_insert_with_a_key_share_lock(
+    client: TestClient, token: str, session: MagicMock, database: FakeDatabase
+) -> None:
+    starts_cleanly(session)
+
+    post(client, token)
+
+    assert [call[0] for call in session.method_calls] == [
+        "execute",
+        "scalar",
+        "execute",
+        "scalar",
+    ]
+    checked, locked = session.scalar.call_args_list
+    assert "FOR" not in sql(checked.args[0])
+    assert sql(locked.args[0]).endswith("FOR KEY SHARE")
+    assert {user_of(token), "lichess"} <= set(params(locked.args[0]).values())
+
+
+def test_an_account_unlinked_while_the_sync_starts_is_a_409_and_nothing_is_queued(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    queue: FakeQueue,
+    database: FakeDatabase,
+) -> None:
+    starts_cleanly(session)
+    session.scalar.side_effect = ["account", None]
+
+    response = post(client, token)
+
+    assert_error(response, 409, "account_not_linked")
+    assert queue.queued == []
+
+
 def test_a_site_with_no_linked_account_is_a_409_and_nothing_is_inserted(
     client: TestClient,
     token: str,
