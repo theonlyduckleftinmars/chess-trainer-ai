@@ -270,10 +270,14 @@ describe.each([
   ["A refreshes, then B signs in", [refreshedA, otherSession], true],
   ["A signs out, then B signs in", [null, otherSession], true],
   ["B signs in, then signs out", [otherSession, null], true],
-  ["A to B to A", [otherSession, a2], false],
+  [
+    "A to B to A (B may show while storage holds it)",
+    [otherSession, a2],
+    false,
+  ],
 ] as const)(
-  "another tab does %s: a storage event never shows a user older than the last message, and the tab ends on the last stored user",
-  (_name, writes, checkOlderUsers) => {
+  "another tab does %s: nobody is shown until storage holds the user the last message named, no older user comes back, and the tab ends on the last stored user",
+  (_name, writes, olderUsersStayGone) => {
     test.each(everyOrder.map((order) => order.join(", ")))("%s", (order) => {
       const states: Write[] = [session, ...writes];
       let newest = 0;
@@ -287,7 +291,7 @@ describe.each([
           emit(messageFor(states[i - 1], states[i]), states[i]);
           newest = i;
         }
-        if (checkOlderUsers && newest > 0) {
+        if (olderUsersStayGone && newest > 0) {
           const allowed = states.slice(newest).map((s) => s?.user.id ?? null);
           expect([undefined, ...allowed]).toContain(currentUserId());
         }
