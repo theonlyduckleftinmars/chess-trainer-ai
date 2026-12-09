@@ -3,8 +3,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-import chess
-
 from app.evals import Position
 from app.vocab import Color, Site
 
@@ -100,17 +98,10 @@ def judge(
     to position `half_move`.
     """
     chance = chances(evals, color)
-    board = chess.Board()
-    replayed = 0
     flags = []
     for before in range(0 if color == "white" else 1, len(chance) - 1, 2):
         found = severity(chance[before] - chance[before + 1], cutoffs)
-        if found is None:
-            continue
-        for uci in moves[replayed:before]:
-            board.push_uci(uci)
-        replayed = before
-        if evals[before].best_move(board) == board.parse_uci(moves[before]):
+        if found is None or evals[before].best == moves[before]:
             continue
         flags.append(Flag(before + 1, found, chance[before], chance[before + 1]))
     return flags
