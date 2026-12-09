@@ -86,7 +86,7 @@ def test_linking_gives_back_the_account_and_nothing_internal(
 
 
 @pytest.mark.parametrize(
-    "name", ["ab", "a" * 30, "Bob", "MAGNUS_C", "a-b_9", "--", "__", "99"]
+    "name", ["ab", "a" * 30, "Bob", "KNIGHT_K", "a-b_9", "--", "__", "99"]
 )
 def test_the_user_site_and_lowercased_name_are_bound_from_the_request(
     client: TestClient, token: str, session: MagicMock, name: str
