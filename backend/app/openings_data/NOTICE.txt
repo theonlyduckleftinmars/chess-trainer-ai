@@ -1,0 +1,8 @@
+Opening names and lines used to label games.
+
+Source: https://github.com/lichess-org/chess-openings
+Commit: 48a8c0e733facfdc9a3723fe882e51ec28014074
+License: CC0 1.0 Universal (public domain dedication),
+         https://creativecommons.org/publicdomain/zero/1.0/
+
+The files a.tsv to e.tsv are copied from that commit without any change.

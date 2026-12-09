@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKeyConstraint, Text, func, text
+from sqlalchemy import DateTime, ForeignKeyConstraint, SmallInteger, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -58,6 +58,10 @@ class Game(Base):
     analysis_status: Mapped[str] = mapped_column(server_default="none")
     analysis_started_at: Mapped[datetime | None]
     analysis_error: Mapped[str | None]
+    opening_eco: Mapped[str | None]
+    opening_name: Mapped[str | None]
+    book_exit_ply: Mapped[int | None] = mapped_column(SmallInteger)
+    book_exit_by: Mapped[str | None]
 
 
 class Analysis(Base):
