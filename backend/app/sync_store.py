@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.db import Database
 from app.game_check import ImportedGame
 from app.limits import MAX_GAMES_PER_USER
-from app.logs import FOREIGN_KEY_VIOLATION, sqlstate
+from app.logs import FOREIGN_KEY_VIOLATION, PROBLEMS, sqlstate
 from app.models import ChessAccount, Game, SyncJob
 from app.openings import tag_game
 from app.sync_state import ACTIVE, DEAD
@@ -112,7 +112,18 @@ class SyncStore:
                     Game.user_id == user_id, Game.opening_name.is_(None)
                 )
             ).all()
-            if not rows:
+            found = []
+            skipped = 0
+            for row in rows:
+                try:
+                    found.append((row.id, *tag_game(row.moves, row.user_color)))
+                except ValueError:
+                    skipped += 1
+            if skipped:
+                PROBLEMS.warning(
+                    "games skipped when labelling openings count=%d", skipped
+                )
+            if not found:
                 return
             tags = values(
                 column("id", Uuid),
@@ -121,7 +132,7 @@ class SyncStore:
                 column("book_exit_ply", SmallInteger),
                 column("book_exit_by", Text),
                 name="tags",
-            ).data([(row.id, *tag_game(row.moves, row.user_color)) for row in rows])
+            ).data(found)
             session.execute(
                 update(Game)
                 .where(Game.id == tags.c.id, Game.user_id == user_id)

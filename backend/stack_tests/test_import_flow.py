@@ -149,6 +149,30 @@ def test_a_sync_labels_the_users_old_games_on_both_sites_and_no_one_elses(
     ]
 
 
+def test_a_stored_game_that_cannot_be_replayed_does_not_fail_the_sync(
+    api: ApiProcess, admin_engine: Engine, person_a: Person
+) -> None:
+    link(api, person_a, "chesscom", CHESSCOM_USER)
+    seed_games(admin_engine, person_a.user_id, "chesscom", 2, OCTOBER, "old")
+    bad = table("games")
+    with admin_engine.begin() as connection:
+        connection.execute(
+            bad.update()
+            .where(bad.c.user_id == person_a.user_id, bad.c.external_id == "old-0")
+            .values(moves="a1a1")
+        )
+
+    done = sync_through(api, person_a, "chesscom")
+    again = sync_through(api, person_a, "chesscom")
+
+    assert (done["status"], done["error_code"]) == ("done", None)
+    assert (again["status"], again["error_code"]) == ("done", None)
+    stored = {g["external_id"]: g for g in games_of(admin_engine, person_a.user_id)}
+    assert stored["old-0"]["opening_name"] is None
+    assert stored["old-1"]["opening_name"] is not None
+    assert sum(g["opening_name"] is None for g in stored.values()) == 1
+
+
 def test_a_lichess_sync_imports_every_game_that_qualifies(
     api: ApiProcess, admin_engine: Engine, person_a: Person
 ) -> None:

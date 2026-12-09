@@ -91,7 +91,10 @@ class Book:
         last, last_key = 0, position_key(board)
         opening: tuple[str, str] | None = None
         for ply, uci in enumerate(plies, start=1):
-            board.push_uci(uci)
+            move = board.parse_uci(uci)
+            if not move:
+                raise ValueError("a null move")
+            board.push(move)
             key = position_key(board)
             if key in self._positions:
                 last, last_key = ply, key

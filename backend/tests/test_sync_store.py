@@ -1,3 +1,4 @@
+import logging
 from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -368,3 +369,68 @@ def test_tagging_runs_as_the_user(session: MagicMock) -> None:
     SyncStore(database).tag_untagged(USER)  # type: ignore[arg-type]
 
     assert database.opened_for == [USER]
+
+
+def test_a_game_that_cannot_be_replayed_is_skipped_and_the_rest_are_tagged(
+    store: SyncStore, session: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    good, illegal, null, last = (
+        untagged("e2e4 e7e5"),
+        untagged("e2e5"),
+        untagged("a1a1"),
+        untagged("g2g4", "black"),
+    )
+    session.execute.return_value.all.return_value = [good, illegal, null, last]
+
+    with caplog.at_level(logging.DEBUG):
+        store.tag_untagged(USER)
+
+    statement = session.execute.call_args_list[1].args[0]
+    bound = list(params(statement).values())
+    assert {good.id, last.id} <= set(bound)
+    assert {illegal.id, null.id}.isdisjoint(bound)
+
+
+def test_the_skipped_games_are_one_log_line_with_a_count_and_nothing_about_them(
+    store: SyncStore, session: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    bad = [untagged("e2e5"), untagged("a1a1")]
+    session.execute.return_value.all.return_value = [untagged("e2e4"), *bad]
+
+    with caplog.at_level(logging.DEBUG):
+        store.tag_untagged(USER)
+
+    [line] = [r for r in caplog.records if "skipped" in r.getMessage()]
+    assert line.getMessage() == "games skipped when labelling openings count=2"
+    for secret in (str(USER), "e2e5", "a1a1", *(str(g.id) for g in bad)):
+        assert secret not in caplog.text
+
+
+def test_when_no_game_can_be_replayed_no_update_is_sent_and_nothing_fails(
+    store: SyncStore, session: MagicMock
+) -> None:
+    session.execute.return_value.all.return_value = [untagged("a1a1")]
+
+    store.tag_untagged(USER)
+
+    assert session.execute.call_count == 1
+
+
+def test_games_that_can_all_be_replayed_log_nothing(
+    store: SyncStore, session: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    session.execute.return_value.all.return_value = [untagged("e2e4")]
+
+    with caplog.at_level(logging.DEBUG):
+        store.tag_untagged(USER)
+
+    assert "skipped" not in caplog.text
+
+
+def test_a_failure_of_the_database_is_not_taken_for_a_game_that_cannot_be_replayed(
+    store: SyncStore, session: MagicMock
+) -> None:
+    session.execute.side_effect = ProgrammingError("select", None, Exception({}))
+
+    with pytest.raises(ProgrammingError):
+        store.tag_untagged(USER)

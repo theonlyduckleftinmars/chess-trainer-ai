@@ -183,6 +183,12 @@ def test_a_game_with_a_move_that_is_not_legal_is_refused() -> None:
         small().tag("e2e5", "white")
 
 
+@pytest.mark.parametrize("moves", ["a1a1", "e2e4 a1a1", "e2e4 e7e5 a1a1 a1a1"])
+def test_a_stored_move_from_a1_to_a1_is_a_null_move_and_is_refused(moves: str) -> None:
+    with pytest.raises(ValueError, match="null"):
+        small().tag(moves, "white")
+
+
 def test_files_that_are_right_load(tmp_path: Path) -> None:
     loaded = load(write_files(tmp_path, [ONE_LINE]))
 

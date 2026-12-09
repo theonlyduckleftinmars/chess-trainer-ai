@@ -426,3 +426,27 @@ def test_a_full_500_games_are_tagged_in_one_call(
 
     assert untagged_by(admin_engine, user) == 0
     assert len(games_of(admin_engine, user)) == 500
+
+
+def test_a_stored_game_that_cannot_be_replayed_is_skipped_every_time_and_blocks_nothing(
+    store: SyncStore, user: UUID, admin_engine: Engine
+) -> None:
+    seed_untagged(admin_engine, user, 2)
+    games = table("games")
+    with admin_engine.begin() as connection:
+        for name, moves in (("old-0", "e2e5"), ("old-1", "a1a1")):
+            connection.execute(
+                update(games)
+                .where(games.c.user_id == user, games.c.external_id == name)
+                .values(moves=moves)
+            )
+    seed_games(admin_engine, user, SITE, 2, START, "good")
+
+    store.tag_untagged(user)
+    store.tag_untagged(user)
+
+    stored = {g["external_id"]: g for g in games_of(admin_engine, user)}
+    assert stored["old-0"]["opening_name"] is None
+    assert stored["old-1"]["opening_name"] is None
+    assert stored["good-0"]["opening_name"] is not None
+    assert stored["good-1"]["opening_name"] is not None
