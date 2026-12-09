@@ -7,7 +7,7 @@ import {
   latestSyncQuery,
   type Account,
 } from "@/lib/endpoints";
-import { useBeginImport } from "@/lib/useBeginImport";
+import type { BeginImport } from "@/lib/useBeginImport";
 import { useEnded } from "@/lib/useEnded";
 import { AccountLines } from "./AccountLines";
 import { GameList } from "./GameList";
@@ -17,10 +17,15 @@ import { useArrivals } from "./useArrivals";
 import { useGameList } from "./useGameList";
 import { useReviewLimit } from "./useReviewLimit";
 
-export function LinkedGames({ accounts }: { accounts: Account[] }) {
+export function LinkedGames({
+  accounts,
+  begin,
+}: {
+  accounts: Account[];
+  begin: BeginImport;
+}) {
   const queryClient = useQueryClient();
   const latest = useQuery(latestSyncQuery);
-  const begin = useBeginImport();
   const limit = useReviewLimit();
   const syncEnded = useEnded(isRunning(latest.data));
   const list = useGameList(useArrivals(latest.data));

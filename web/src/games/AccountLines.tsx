@@ -1,25 +1,19 @@
+import { useEffect, useRef, type ReactNode } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import type { Account, Sync } from "@/lib/endpoints";
-import type { useBeginImport } from "@/lib/useBeginImport";
+import type { BeginImport } from "@/lib/useBeginImport";
 import { siteNames } from "@/lib/vocab";
 import { ago } from "./describe";
 import { syncText } from "./syncText";
 
-type Begin = ReturnType<typeof useBeginImport>;
-
-function Detail({
-  account,
-  sync,
-  begin,
-  reviewing,
-}: {
-  account: Account;
-  sync: Sync | null | undefined;
-  begin: Begin;
-  reviewing: number;
-}) {
+function statusLine(
+  account: Account,
+  sync: Sync | null | undefined,
+  begin: BeginImport,
+  reviewing: number,
+) {
   const asked = begin.variables?.site === account.site;
   if (asked && begin.isPending) return <p>Waiting to start.</p>;
   if (asked && begin.error) return <FailureNotice error={begin.error} />;
@@ -35,6 +29,38 @@ function Detail({
   return <p>{syncText(sync, reviewing)}</p>;
 }
 
+function Status({ focus, children }: { focus: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (focus) ref.current?.focus();
+  }, [focus]);
+
+  return (
+    <div ref={ref} tabIndex={-1} className="outline-none">
+      {children}
+    </div>
+  );
+}
+
+function Detail({
+  account,
+  sync,
+  begin,
+  reviewing,
+}: {
+  account: Account;
+  sync: Sync | null | undefined;
+  begin: BeginImport;
+  reviewing: number;
+}) {
+  const line = statusLine(account, sync, begin, reviewing);
+  const linkedHere =
+    begin.variables?.site === account.site &&
+    begin.variables.username !== undefined;
+  return line && <Status focus={linkedHere}>{line}</Status>;
+}
+
 export function AccountLines({
   accounts,
   sync,
@@ -45,7 +71,7 @@ export function AccountLines({
   accounts: Account[];
   sync: Sync | null | undefined;
   busy: boolean;
-  begin: Begin;
+  begin: BeginImport;
   reviewing: number;
 }) {
   return (

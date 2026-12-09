@@ -4,14 +4,12 @@ import { FailureNotice } from "@/components/FailureNotice";
 import { LinkForm } from "@/components/LinkForm";
 import { PageHeading } from "@/components/PageHeading";
 import { accountsQuery } from "@/lib/endpoints";
-import { useBeginImport } from "@/lib/useBeginImport";
+import { useBeginImport, type BeginImport } from "@/lib/useBeginImport";
 import { useShownOnce } from "@/lib/useShownOnce";
 import { GoalLine } from "./GoalLine";
 import { LinkedGames } from "./LinkedGames";
 
-function LinkPrompt() {
-  const begin = useBeginImport();
-
+function LinkPrompt({ begin }: { begin: BeginImport }) {
   return (
     <>
       <p>Link your chess.com or Lichess account to see your games.</p>
@@ -31,6 +29,8 @@ export function GamesPage() {
   const changed = useShownOnce("passwordChanged");
   const accounts = useQuery(accountsQuery);
 
+  const begin = useBeginImport();
+
   let content;
   if (accounts.data === undefined) {
     content = accounts.isError ? (
@@ -42,9 +42,9 @@ export function GamesPage() {
       <p role="status">Loading...</p>
     );
   } else if (accounts.data.length === 0) {
-    content = <LinkPrompt />;
+    content = <LinkPrompt begin={begin} />;
   } else {
-    content = <LinkedGames accounts={accounts.data} />;
+    content = <LinkedGames accounts={accounts.data} begin={begin} />;
   }
 
   return (

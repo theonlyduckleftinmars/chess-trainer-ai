@@ -13,6 +13,8 @@ import type { Site } from "@/lib/vocab";
 
 const ALREADY_RUNNING = "sync_already_running";
 
+export type BeginImport = ReturnType<typeof useBeginImport>;
+
 export function useBeginImport() {
   const queryClient = useQueryClient();
 

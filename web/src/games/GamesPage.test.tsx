@@ -102,6 +102,52 @@ test("linking from the list links the account, starts the import and shows it", 
   );
 });
 
+test("after linking from the list the focus moves to the new account's status line", async () => {
+  let linked: unknown[] = [];
+  gamesBackend({
+    "GET /chess-accounts": () => reply(linked),
+    "PUT /chess-accounts/chesscom": () => {
+      linked = [chesscomAccount];
+      return reply(chesscomAccount);
+    },
+    "POST /syncs": () => reply(aSync(), 202),
+  });
+  await openGames();
+  const field = screen.getByLabelText("Username");
+  type("Username", "rook_roller");
+  field.focus();
+
+  fireEvent.submit(field.closest("form") as HTMLFormElement);
+
+  await screen.findByText("Waiting to start.");
+  expect(document.activeElement).not.toBe(document.body);
+  expect(document.activeElement?.textContent).toBe("Waiting to start.");
+});
+
+test("when linking works but the import is refused the account is shown with the reason, and Sync tries again", async () => {
+  let linked: unknown[] = [];
+  gamesBackend({
+    "GET /chess-accounts": () => reply(linked),
+    "PUT /chess-accounts/chesscom": () => {
+      linked = [chesscomAccount];
+      return reply(chesscomAccount);
+    },
+    "POST /syncs": () => failure(503, "queue_unavailable", "req-start"),
+  });
+  await openGames();
+  type("Username", "rook_roller");
+
+  click("Link and import");
+
+  const sync = await screen.findByRole("button", { name: "Sync chess.com" });
+  const line = sync.closest("li") as HTMLElement;
+  const alert = within(line).getByRole("alert");
+  expect(alert.textContent).toContain("We couldn't start the import.");
+  expect(alert.textContent).toContain("Request ID: req-start");
+  expect(document.activeElement?.contains(alert)).toBe(true);
+  await waitFor(() => expect((sync as HTMLButtonElement).disabled).toBe(false));
+});
+
 test.each([
   [409, "different_username_linked", "A different username is already linked"],
   [429, "rate_limited", "Too many requests."],
