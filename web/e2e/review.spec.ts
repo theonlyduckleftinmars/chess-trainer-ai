@@ -360,6 +360,8 @@ test.describe("the board's size", () => {
     const boardBox = await board(page).boundingBox();
     expect(boardBox?.width).toBeGreaterThanOrEqual(470);
     expect(boardBox?.width).toBeLessThanOrEqual(490);
+    const nav = page.getByRole("navigation", { name: "Main" });
+    expect((await nav.boundingBox())?.width).toBe(1024);
 
     await answerApi(page, {
       "GET /chess-accounts": { data: [] },
@@ -371,6 +373,7 @@ test.describe("the board's size", () => {
     );
     const main = await page.locator("main").boundingBox();
     expect(main?.width).toBe(672);
+    expect((await nav.boundingBox())?.width).toBe(672);
   });
 
   for (const width of [320, 375, 600, 767, 768, 900, 1024, 1100, 1280, 1920]) {
