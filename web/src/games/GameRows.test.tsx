@@ -15,6 +15,15 @@ function rows() {
 }
 
 const MISTAKES = { inaccuracy: 0, mistake: 2, blunder: 1 };
+const LIMIT_LINE =
+  "You've reached today's review limit. Reviews start again tomorrow (UTC).";
+
+function announced() {
+  return screen
+    .getAllByRole("status")
+    .map((node) => node.textContent)
+    .filter((text) => text === LIMIT_LINE);
+}
 
 function rowOf(name: RegExp) {
   const row = screen.getByRole("link", { name }).closest("li");
@@ -284,10 +293,7 @@ test("at the daily limit every Review and Try again button is disabled and one l
 
   click("Review: Won as White, Rapid, 850 vs 872, Dec 7");
 
-  const line = await screen.findByText(
-    "You've reached today's review limit. Reviews start again tomorrow (UTC).",
-  );
-  expect(screen.getAllByText(/Reviews start again tomorrow/)).toHaveLength(1);
+  await waitFor(() => expect(announced()).toEqual([LIMIT_LINE]));
   expect(screen.queryByRole("alert")).toBeNull();
   for (const button of screen.getAllByRole("button", {
     name: /^(Review|Try again):/,
@@ -297,7 +303,15 @@ test("at the daily limit every Review and Try again button is disabled and one l
   expect(
     screen.getAllByRole("button", { name: /^(Review|Try again):/ }),
   ).toHaveLength(3);
-  expect(document.activeElement).toBe(line);
+  expect(
+    within(rowOf(/^Won as White, Rapid/)).getByText(LIMIT_LINE),
+  ).toBeDefined();
+  expect(
+    within(rowOf(/^Won as White, Blitz/)).queryByText(LIMIT_LINE),
+  ).toBeNull();
+  expect(document.activeElement).toBe(
+    screen.getByRole("link", { name: /^Won as White, Rapid/ }),
+  );
   expect(server.count("GET /games")).toBe(1);
   expect(screen.getByRole("button", { name: "Sync chess.com" })).toBeDefined();
 });
@@ -314,14 +328,13 @@ test("the daily limit ends with the UTC day", async () => {
   });
   await openGames();
   click("Review: Won as White, Rapid, 850 vs 872, Dec 7");
-  await screen.findByText(/Reviews start again tomorrow/);
+  await waitFor(() => expect(announced()).toEqual([LIMIT_LINE]));
 
   vi.setSystemTime(new Date("2026-12-09T00:01:00Z"));
   click("Sync chess.com");
 
-  await waitFor(() =>
-    expect(screen.queryByText(/Reviews start again tomorrow/)).toBeNull(),
-  );
+  await waitFor(() => expect(announced()).toEqual([]));
+  expect(screen.queryByText(LIMIT_LINE)).toBeNull();
   expect(
     (screen.getByRole("button", { name: /^Review:/ }) as HTMLButtonElement)
       .disabled,

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import {
   accountsQuery,
@@ -15,14 +15,13 @@ import { GoalLine } from "./GoalLine";
 import { syncAnnouncement } from "./syncText";
 import { useArrivals } from "./useArrivals";
 import { useGameList } from "./useGameList";
-
-const utcDay = () => new Date().toISOString().slice(0, 10);
+import { useReviewLimit } from "./useReviewLimit";
 
 export function LinkedGames({ accounts }: { accounts: Account[] }) {
   const queryClient = useQueryClient();
   const latest = useQuery(latestSyncQuery);
   const begin = useBeginImport();
-  const [limitDay, setLimitDay] = useState<string>();
+  const limit = useReviewLimit();
   const syncEnded = useEnded(isRunning(latest.data));
   const list = useGameList(useArrivals(latest.data));
   const reviewsEnded = useEnded(list.reviewing > 0);
@@ -50,8 +49,8 @@ export function LinkedGames({ accounts }: { accounts: Account[] }) {
       <GoalLine />
       <GameList
         list={list}
-        paused={limitDay === utcDay()}
-        onLimitReached={() => setLimitDay(utcDay())}
+        paused={limit.reached}
+        onLimitReached={limit.reach}
       />
       <p role="status" className="sr-only">
         {syncAnnouncement(latest.data, syncEnded)}

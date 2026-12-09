@@ -433,7 +433,9 @@ test("the game list shows every review state, more games, the daily limit and a 
 
   await page.getByRole("button", { name: /^Review:/ }).click();
   await expect(
-    page.getByText("Reviews start again tomorrow (UTC)."),
+    page
+      .getByRole("status")
+      .filter({ hasText: "Reviews start again tomorrow (UTC)." }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: /^Try again:/ }),

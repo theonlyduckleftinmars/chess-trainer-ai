@@ -1,9 +1,7 @@
-import { useEffect, useRef } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { Button } from "@/components/ui/button";
-import { apiMessage } from "@/lib/apiMessages";
 import { GameRow } from "./GameRow";
-import { REVIEW_LIMIT_REACHED } from "./useReview";
+import { LimitLine } from "./LimitLine";
 import type { GameList as List } from "./useGameList";
 
 export function GameList({
@@ -15,12 +13,6 @@ export function GameList({
   paused: boolean;
   onLimitReached: () => void;
 }) {
-  const limitLine = useRef<HTMLParagraphElement>(null);
-
-  useEffect(() => {
-    if (paused) limitLine.current?.focus();
-  }, [paused]);
-
   if (list.pending) {
     return <p role="status">Loading your games...</p>;
   }
@@ -36,11 +28,7 @@ export function GameList({
 
   return (
     <section aria-label="Games" className="grid gap-3">
-      {paused && (
-        <p ref={limitLine} tabIndex={-1} className="text-sm outline-none">
-          {apiMessage(REVIEW_LIMIT_REACHED)}
-        </p>
-      )}
+      <LimitLine reached={paused} />
       {list.rows.length === 0 ? (
         <p>No games yet.</p>
       ) : (

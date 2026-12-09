@@ -125,3 +125,54 @@ test("pressing Save goal with the keyboard leaves the focus on the button while 
   await expect(page.getByRole("button", { name: "Saving..." })).toBeFocused();
   answerSave();
 });
+
+function aGame(n: number) {
+  return {
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    site: "chesscom",
+    external_id: `live-${n}`,
+    played_at: `2026-11-${String(30 - n).padStart(2, "0")}T12:00:00Z`,
+    time_class: "rapid",
+    user_color: "white",
+    result: "win",
+    user_rating: 850,
+    opponent_rating: 872,
+    analysis_status: "none",
+    analysis_error: null,
+    counts: null,
+  };
+}
+
+test("reaching the daily limit far down the list keeps the page and the focus where they were", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  const games = Array.from({ length: 20 }, (_, n) => aGame(n + 1));
+  await signedInOn(page, {
+    "GET /chess-accounts": {
+      data: [{ ...ACCOUNT, last_synced_at: "2026-12-08T10:00:00Z" }],
+    },
+    "GET /goals": { data: [GOAL] },
+    "GET /syncs/latest": { data: null },
+    "GET /games": { data: games, meta: { next_cursor: null } },
+    [`POST /games/${games[14].id}/analysis`]: {
+      status: 429,
+      data: null,
+      error: "daily_review_limit_reached",
+    },
+  });
+  await page.goto("/games");
+  const review = page.getByRole("button", { name: /^Review: .*Nov 15$/ });
+  await review.scrollIntoViewIfNeeded();
+  const scrolled = await page.evaluate(() => window.scrollY);
+  expect(scrolled).toBeGreaterThan(0);
+
+  await review.click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "review limit" }),
+  ).toHaveText(/Reviews start again tomorrow \(UTC\)\./);
+  await afterTwoFrames(page);
+
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await expect(page.getByRole("link", { name: /Nov 15$/ })).toBeFocused();
+});

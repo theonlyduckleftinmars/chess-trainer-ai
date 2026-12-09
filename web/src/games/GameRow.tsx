@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { Button } from "@/components/ui/button";
-import { reviewFailureMessage } from "@/lib/apiMessages";
+import { apiMessage, reviewFailureMessage } from "@/lib/apiMessages";
 import { isReviewing, type Game } from "@/lib/endpoints";
 import { countsText, describeGame } from "./describe";
 import { REVIEW_LIMIT_REACHED, useReview } from "./useReview";
@@ -71,6 +71,9 @@ export function GameRow({
           </Button>
         )}
       </div>
+      {paused && review.error?.code === REVIEW_LIMIT_REACHED && (
+        <p className="mt-2 text-sm">{apiMessage(REVIEW_LIMIT_REACHED)}</p>
+      )}
       {review.error && review.error.code !== REVIEW_LIMIT_REACHED && (
         <div className="mt-2">
           <FailureNotice error={review.error} />
