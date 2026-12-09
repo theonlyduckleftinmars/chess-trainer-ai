@@ -284,6 +284,34 @@ test("the settings page opens every dialog, downloads the data and deletes the a
   await expectNoViolations(page, violations);
 });
 
+test("dialogs keep a margin at the sides on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await signInLocally(page);
+  await answerApi(page, {
+    "GET /chess-accounts": {
+      data: [{ site: "chesscom", username: "rook_roller" }],
+    },
+    "GET /goals": { data: [] },
+  });
+  await page.goto("/settings");
+
+  for (const [button, title] of [
+    ["Unlink chess.com", "Unlink chess.com?"],
+    ["Delete my account", "Delete your account?"],
+  ]) {
+    await page.getByRole("button", { name: button }).click();
+    const dialog = page.getByRole("dialog", { name: title });
+    await expect(dialog).toBeVisible();
+    const box = await dialog.boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(16);
+    expect(375 - ((box?.x ?? 0) + (box?.width ?? 0))).toBeGreaterThanOrEqual(
+      16,
+    );
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  }
+});
+
 const goalOf = (token: string | undefined) => ({
   site: "chesscom",
   time_class: "rapid",

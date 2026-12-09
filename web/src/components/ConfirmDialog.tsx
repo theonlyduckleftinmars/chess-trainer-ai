@@ -34,7 +34,7 @@ export function ConfirmDialog({
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="m-auto w-full max-w-md rounded-lg border bg-background p-6 text-foreground backdrop:bg-black/50"
+      className="m-auto w-full max-w-[min(28rem,calc(100%_-_3rem))] rounded-lg border bg-background p-6 text-foreground backdrop:bg-black/50"
     >
       {open && (
         <div className="grid gap-4">
