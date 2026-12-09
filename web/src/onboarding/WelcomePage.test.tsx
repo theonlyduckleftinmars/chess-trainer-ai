@@ -634,60 +634,70 @@ test("step 2 checks the ratings and saves the goal, then lists the games", async
   });
 });
 
-test("the games page opens with the goal and the import time that onboarding just made, not the old ones", async () => {
-  let linked: unknown[] = [];
-  let saved = false;
-  let release = () => {};
-  const reread = new Promise<void>((resolve) => (release = resolve));
-  const goal = {
-    site: "chesscom",
-    time_class: "rapid",
-    current_rating: 850,
-    goal_rating: 1000,
-  };
-  const server = fakeServer({
-    "GET /chess-accounts": async () => {
-      if (saved) await reread;
-      return reply(
-        linked.map((account) => ({
-          ...(account as object),
-          last_synced_at: saved ? new Date().toISOString() : null,
-        })),
-      );
-    },
-    "GET /goals": async () => {
-      if (saved) await reread;
-      return reply(saved ? [goal] : []);
-    },
-    "GET /syncs/latest": () =>
-      reply(aSync({ status: "done", imported_count: 4 })),
-    "GET /games": () => page([]),
-    "PUT /chess-accounts/chesscom": () => {
-      linked = [chesscomAccount];
-      return reply(chesscomAccount);
-    },
-    "POST /syncs": () => reply(aSync(), 202),
-    "PUT /goals/chesscom/rapid": () => {
-      saved = true;
-      return reply(goal);
-    },
-  });
-  const router = await openWelcome();
-  linkFrom("rook_roller");
-  await screen.findByText("Imported 4 games from rook_roller on chess.com.");
-  type("Rating now", "850");
-  type("Goal rating", "1000");
+test.each([
+  ["goals", "GET /goals"],
+  ["accounts", "GET /chess-accounts"],
+])(
+  "the games page opens with the goal and the import time that onboarding just made, not the old ones, while the %s are read again",
+  async (_, held) => {
+    let linked: unknown[] = [];
+    let saved = false;
+    let release = () => {};
+    const reread = new Promise<void>((resolve) => (release = resolve));
+    const goal = {
+      site: "chesscom",
+      time_class: "rapid",
+      current_rating: 850,
+      goal_rating: 1000,
+    };
+    const wait = async (key: string) => {
+      if (saved && key === held) await reread;
+    };
+    const server = fakeServer({
+      "GET /chess-accounts": async () => {
+        await wait("GET /chess-accounts");
+        return reply(
+          linked.map((account) => ({
+            ...(account as object),
+            last_synced_at: saved ? new Date().toISOString() : null,
+          })),
+        );
+      },
+      "GET /goals": async () => {
+        await wait("GET /goals");
+        return reply(saved ? [goal] : []);
+      },
+      "GET /syncs/latest": () =>
+        reply(aSync({ status: "done", imported_count: 4 })),
+      "GET /games": () => page([]),
+      "PUT /chess-accounts/chesscom": () => {
+        linked = [chesscomAccount];
+        return reply(chesscomAccount);
+      },
+      "POST /syncs": () => reply(aSync(), 202),
+      "PUT /goals/chesscom/rapid": () => {
+        saved = true;
+        return reply(goal);
+      },
+    });
+    const router = await openWelcome();
+    linkFrom("rook_roller");
+    await screen.findByText("Imported 4 games from rook_roller on chess.com.");
+    type("Rating now", "850");
+    type("Goal rating", "1000");
+    const before = server.count(held);
 
-  click("Save and see my games");
-  await waitFor(() => expect(server.count("GET /goals")).toBe(2));
+    click("Save and see my games");
+    await waitFor(() => expect(server.count(held)).toBeGreaterThan(before));
 
-  expect(screen.queryByText(/No goal set/)).toBeNull();
-  expect(screen.queryByText(/not imported yet/)).toBeNull();
-  release();
-  await waitFor(() => expect(router.state.location.pathname).toBe("/games"));
-  await screen.findByText(/^Goal: chess.com Rapid 850 to 1000/);
-  expect(screen.getByText("chess.com: imported just now")).toBeDefined();
-});
+    expect(screen.queryByText(/No goal set/)).toBeNull();
+    expect(screen.queryByText(/not imported yet/)).toBeNull();
+    release();
+    await waitFor(() => expect(router.state.location.pathname).toBe("/games"));
+    await screen.findByText(/^Goal: chess.com Rapid 850 to 1000/);
+    expect(screen.getByText("chess.com: imported just now")).toBeDefined();
+  },
+);
 
 test("a goal that was saved still opens the games page when reading the goals again fails", async () => {
   let saved = false;
