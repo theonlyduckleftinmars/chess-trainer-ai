@@ -101,7 +101,7 @@ def test_a_review_claimed_just_before_it_died_gets_a_fresh_twenty_minutes(
 def test_saving_stores_the_review_with_the_engine_and_node_limit_and_marks_done(
     store: AnalysisStore, user: UUID, admin_engine: Engine
 ) -> None:
-    game_id = add_game(admin_engine, user, status="queued")
+    game_id = add_game(admin_engine, user, status="queued", age_minutes=0)
     store.claim(user, game_id)
 
     store.save(user, game_id, POSITIONS)
@@ -253,7 +253,7 @@ def test_user_b_can_neither_claim_save_fail_reserve_nor_see_the_status_of_a_game
     admin_engine: Engine,
 ) -> None:
     stranger = new_user()
-    queued = add_game(admin_engine, user, number=1, status="queued")
+    queued = add_game(admin_engine, user, number=1, status="queued", age_minutes=0)
     running = add_game(admin_engine, user, number=2, status="running")
     idle = add_game(admin_engine, user, number=3)
 
