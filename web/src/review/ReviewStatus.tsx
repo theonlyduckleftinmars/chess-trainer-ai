@@ -23,6 +23,7 @@ export function ReviewStatus({ game }: { game: GameDetail }) {
         </p>
       )}
       <Button
+        className="max-md:h-11"
         disabled={start.isPending || limit.reached}
         onClick={() => start.mutate()}
       >

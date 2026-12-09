@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import reviewedGame from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi } from "./fakeApi";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
@@ -67,4 +68,44 @@ for (const [where, width, height] of [
       else expect(box.height).toBe(DESKTOP_HEIGHT);
     }
   });
+}
+
+for (const [where, width, height] of [
+  ["a phone", 375, 800],
+  ["a desktop", 1280, 900],
+] as const) {
+  for (const [status, button] of [
+    ["none", "Review this game"],
+    ["failed", "Try again"],
+  ] as const) {
+    test(`the ${button} button on a ${status} game suits ${where}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await answerApi(page, {
+        "GET /chess-accounts": { data: [] },
+        "GET /goals": { data: [] },
+        [`GET /games/${reviewedGame.id}`]: {
+          data: {
+            ...reviewedGame,
+            analysis_status: status,
+            analysis_error: status === "failed" ? "engine_failed" : null,
+            counts: null,
+            win_chances: [],
+            flagged: [],
+          },
+        },
+      });
+      await answerAuth(page, signInAs("a"));
+      await seed(page, "a");
+      await page.goto(`/games/${reviewedGame.id}`);
+
+      const box = await page
+        .getByRole("button", { name: button })
+        .boundingBox();
+      if (!box) throw new Error(`no ${button} button`);
+      if (width < 768) expect(box.height).toBeGreaterThanOrEqual(PHONE_TARGET);
+      else expect(box.height).toBe(36);
+    });
+  }
 }
