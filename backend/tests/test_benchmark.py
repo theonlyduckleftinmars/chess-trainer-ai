@@ -201,6 +201,18 @@ def test_a_reply_named_in_the_general_message_is_the_engines_best_move_after_it(
             "You missed a chance to win a free bishop on a5. Better was Nxa5.",
         ),
         (
+            5,
+            "white",
+            19,
+            "This move leaves your pawn on g4 to be taken for free. Better was h3.",
+        ),
+        (
+            3,
+            "black",
+            62,
+            "You missed a chance to win a free pawn on b2. Better was Bxb2.",
+        ),
+        (
             12,
             "white",
             93,
