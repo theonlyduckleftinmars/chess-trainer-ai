@@ -65,9 +65,9 @@ def read_admin_url() -> str:
     return url
 
 
-def set_password(admin: URL, password: str) -> None:
+def set_password(admin: URL, password: str, ca_file: Path | None = None) -> None:
     engine = create_engine(
-        admin, connect_args=connect_args(admin), hide_parameters=True
+        admin, connect_args=connect_args(admin, ca_file), hide_parameters=True
     )
     try:
         with engine.begin() as connection:
