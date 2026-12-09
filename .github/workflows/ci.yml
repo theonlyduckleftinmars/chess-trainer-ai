@@ -91,7 +91,7 @@ jobs:
         working-directory: backend
       - run: uv run --env-file ../.env pytest stack_tests
         working-directory: backend
-      # The email link flows need the stack and its mail server, so they run here and not in the web job.
+      # The stack flows need the stack, its mail server and Redis, and start the API and the worker themselves, so they run here and not in the web job.
       - run: npm ci
         working-directory: web
       - run: npm run test:e2e:stack
