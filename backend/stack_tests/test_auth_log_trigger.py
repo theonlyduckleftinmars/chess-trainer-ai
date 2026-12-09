@@ -5,7 +5,6 @@ from sqlalchemy import Engine, text
 from stack_tests.journey import Journey
 
 FUNCTION = "private.discard_auth_log_row()"
-AUTH_ROLE = "supabase_auth_admin"
 TRIGGER = text("""
     select t.tgname, t.tgtype & 1 = 1, t.tgtype & 2 = 2, t.tgtype & 4 = 4,
         t.tgtype & (8 | 16 | 32 | 64) = 0, t.tgenabled::text,
@@ -69,8 +68,8 @@ def test_the_log_function_returns_nothing_and_belongs_to_the_owner_alone(
         "postgres",
         "trigger",
     )
-    assert grantees <= {"postgres", AUTH_ROLE}, grantees
-    assert executors <= {"postgres", AUTH_ROLE}, executors
+    assert grantees == {"postgres"}
+    assert executors == {"postgres"}
     assert usable_by == dict.fromkeys(usable_by, False)
 
 
