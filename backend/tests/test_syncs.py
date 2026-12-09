@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 
+from app.syncs import SYNCS_KEPT
 from tests.support import FakeCounter, FakeDatabase, FakeQueue, user_of
 
 CANARY = "canary-8c14d"
@@ -90,7 +91,7 @@ def database(client: TestClient, session: MagicMock, events: list[str]) -> FakeD
 def starts_cleanly(session: MagicMock, linked: object = "account") -> MagicMock:
     inserted = MagicMock()
     inserted.one_or_none.return_value = ROW
-    session.execute.side_effect = [MagicMock(), inserted]
+    session.execute.side_effect = [MagicMock(), inserted, MagicMock()]
     session.scalar.return_value = linked
     return inserted
 
@@ -172,6 +173,41 @@ def test_a_dead_row_is_marked_failed_before_a_new_sync_starts(
     assert bound["now_1"].total_seconds() == 15 * 60
 
 
+def test_old_rows_of_this_user_beyond_the_newest_five_are_deleted_last(
+    client: TestClient, token: str, session: MagicMock, database: FakeDatabase
+) -> None:
+    starts_cleanly(session)
+
+    post(client, token)
+
+    prune = session.execute.call_args_list[2].args[0]
+    text = sql(prune)
+    assert text.startswith("DELETE FROM sync_jobs WHERE sync_jobs.user_id =")
+    assert "sync_jobs.id NOT IN (SELECT sync_jobs.id FROM sync_jobs" in text
+    assert "ORDER BY sync_jobs.created_at DESC, sync_jobs.id DESC" in text
+    assert "LIMIT %(param_1)s" in text
+    bound = params(prune)
+    assert bound["user_id_1"] == user_of(token)
+    assert bound["user_id_2"] == user_of(token)
+    assert bound["param_1"] == SYNCS_KEPT == 5
+    assert [call[0] for call in session.method_calls][-1] == "execute"
+
+
+def test_nothing_is_deleted_when_the_sync_is_refused(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    queue: FakeQueue,
+    database: FakeDatabase,
+) -> None:
+    inserted = starts_cleanly(session)
+    inserted.one_or_none.return_value = None
+
+    post(client, token)
+
+    assert session.execute.call_count == 2
+
+
 def test_a_running_sync_is_a_409_and_nothing_is_queued(
     client: TestClient,
     token: str,
@@ -200,6 +236,7 @@ def test_the_account_row_is_locked_after_the_insert_with_a_key_share_lock(
         "scalar",
         "execute",
         "scalar",
+        "execute",
     ]
     checked, locked = session.scalar.call_args_list
     assert "FOR" not in sql(checked.args[0])
@@ -276,7 +313,7 @@ def test_the_sixth_sync_in_an_hour_is_a_429_with_its_own_code_and_a_wait(
     assert 0 < int(results[5].headers["retry-after"]) <= 3600
     assert len(queue.queued) == 5
     assert counter.cells[sync_key][0] == 6
-    assert session.execute.call_count == 10
+    assert session.execute.call_count == 15
 
 
 def test_the_limit_is_counted_per_user_in_an_hour_window(
@@ -324,7 +361,7 @@ def test_when_queueing_fails_the_row_is_marked_failed_and_the_answer_is_a_503(
 ) -> None:
     inserted = MagicMock()
     inserted.one_or_none.return_value = ROW
-    session.execute.side_effect = [MagicMock(), inserted, MagicMock()]
+    session.execute.side_effect = [MagicMock(), inserted, MagicMock(), MagicMock()]
     queue.failure = ConnectionError(f"redis://{CANARY}@example.com is down")
 
     with caplog.at_level(logging.DEBUG):
@@ -332,7 +369,7 @@ def test_when_queueing_fails_the_row_is_marked_failed_and_the_answer_is_a_503(
 
     assert_error(response, 503, "service_unavailable")
     assert events == ["open", "close", "enqueue", "open", "close"]
-    mark = session.execute.call_args_list[2].args[0]
+    mark = session.execute.call_args_list[3].args[0]
     assert sql(mark).startswith("UPDATE sync_jobs SET status=")
     bound = params(mark)
     assert bound["status"] == "failed"
