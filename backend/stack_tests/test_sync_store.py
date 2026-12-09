@@ -1,12 +1,15 @@
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import Engine, insert, select
+from sqlalchemy import Engine, insert, select, update
 
 from app.db import Database
 from app.game_check import ImportedGame
+from app.openings import tag_game
 from app.sync_store import AccountGone, SyncGone, SyncStore
 from app.vocab import Site
 from stack_tests.data import table
@@ -307,3 +310,119 @@ def test_failing_someone_elses_sync_does_nothing(
     store.fail(new_user(), sync_id, "site_busy")
 
     assert sync_row(admin_engine, sync_id)["status"] == "running"
+
+
+TAG_COLUMNS = ("opening_eco", "opening_name", "book_exit_ply", "book_exit_by")
+
+
+def tags_of(game: Any) -> dict[str, Any]:
+    return {name: game[name] for name in TAG_COLUMNS}
+
+
+def untagged_by(admin_engine: Engine, user_id: UUID) -> int:
+    return sum(g["opening_name"] is None for g in games_of(admin_engine, user_id))
+
+
+def test_each_game_is_saved_with_the_opening_and_book_exit_the_lookup_gives(
+    store: SyncStore, user: UUID, admin_engine: Engine
+) -> None:
+    sync_id = add_sync(admin_engine, user, SITE, "running")
+    moves = ("e2e4 e7e5 g1f3 b8c6 f1b5 a7a6", "e2e4 b7b5", "g2g4")
+    games = [
+        replace(imported_game(n, START + timedelta(minutes=n)), moves=m)
+        for n, m in enumerate(moves)
+    ]
+
+    store.save(user, sync_id, SITE, games, 0)
+
+    stored = {g["moves"]: g for g in games_of(admin_engine, user)}
+    assert len(stored) == 3
+    for game in stored.values():
+        assert tags_of(game) == tag_game(game["moves"], game["user_color"])._asdict()
+    assert stored["e2e4 e7e5 g1f3 b8c6 f1b5 a7a6"]["opening_name"] == (
+        "Ruy Lopez: Morphy Defense"
+    )
+    assert stored["e2e4 b7b5"]["book_exit_ply"] == 2
+    assert stored["e2e4 b7b5"]["book_exit_by"] == "user"
+
+
+def seed_untagged(
+    admin_engine: Engine, user_id: UUID, count: int, prefix: str = "old"
+) -> None:
+    seed_games(admin_engine, user_id, SITE, count, START, prefix)
+
+
+def test_tagging_labels_the_games_that_have_no_opening_and_no_others(
+    store: SyncStore, user: UUID, admin_engine: Engine
+) -> None:
+    seed_untagged(admin_engine, user, 3)
+    games = table("games")
+    kept = {
+        "opening_eco": "A00",
+        "opening_name": "Kept as it was",
+        "book_exit_ply": 3,
+        "book_exit_by": "opponent",
+    }
+    with admin_engine.begin() as connection:
+        connection.execute(
+            update(games)
+            .where(games.c.user_id == user, games.c.external_id == "old-0")
+            .values(**kept)
+        )
+
+    store.tag_untagged(user)
+
+    stored = {g["external_id"]: g for g in games_of(admin_engine, user)}
+    assert tags_of(stored["old-0"]) == kept
+    expected = tag_game(stored["old-1"]["moves"], stored["old-1"]["user_color"])
+    for name in ("old-1", "old-2"):
+        assert tags_of(stored[name]) == expected._asdict()
+    assert untagged_by(admin_engine, user) == 0
+
+
+def test_tagging_touches_only_the_users_own_games(
+    store: SyncStore,
+    user: UUID,
+    new_user: Callable[[], UUID],
+    admin_engine: Engine,
+) -> None:
+    other = new_user()
+    with admin_engine.begin() as connection:
+        connection.execute(
+            insert(table("chess_accounts")).values(
+                user_id=other, site=SITE, username="someone_else"
+            )
+        )
+    seed_untagged(admin_engine, user, 2)
+    seed_untagged(admin_engine, other, 2)
+
+    store.tag_untagged(user)
+
+    assert untagged_by(admin_engine, user) == 0
+    assert untagged_by(admin_engine, other) == 2
+    store.tag_untagged(other)
+    assert untagged_by(admin_engine, other) == 0
+
+
+def test_tagging_twice_changes_nothing_the_second_time(
+    store: SyncStore, user: UUID, admin_engine: Engine
+) -> None:
+    seed_untagged(admin_engine, user, 4)
+    store.tag_untagged(user)
+    first = sorted(games_of(admin_engine, user), key=lambda g: g["external_id"])
+
+    store.tag_untagged(user)
+
+    second = sorted(games_of(admin_engine, user), key=lambda g: g["external_id"])
+    assert second == first
+
+
+def test_a_full_500_games_are_tagged_in_one_call(
+    store: SyncStore, user: UUID, admin_engine: Engine
+) -> None:
+    seed_untagged(admin_engine, user, 500)
+
+    store.tag_untagged(user)
+
+    assert untagged_by(admin_engine, user) == 0
+    assert len(games_of(admin_engine, user)) == 500

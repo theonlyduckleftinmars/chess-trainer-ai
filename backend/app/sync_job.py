@@ -38,6 +38,8 @@ class SiteClient(Protocol):
 class Store(Protocol):
     def claim(self, user_id: UUID, sync_id: UUID) -> Site | None: ...
 
+    def tag_untagged(self, user_id: UUID) -> None: ...
+
     def username(self, user_id: UUID, site: Site) -> str | None: ...
 
     def save(
@@ -134,6 +136,7 @@ def run(
         if backoff.active(site):
             store.fail(user_id, sync_id, SiteBusy.code)
             return
+        store.tag_untagged(user_id)
         imported = _import(store, clients[site], user_id, sync_id, site)
     except SyncGone:
         return

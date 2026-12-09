@@ -7,6 +7,7 @@ from rq.worker import SpawnWorker, Worker
 
 from app import worker
 from app.engine import EngineUnavailable
+from app.openings import BookError
 
 CANARY = "canary-5d27c"
 ENV = {
@@ -275,4 +276,46 @@ def test_a_production_worker_refuses_the_default_user_agent_naming_only_the_sett
 
     assert "IMPORT_USER_AGENT: " in str(stopped.value)
     assert "chess-coach-import" not in str(stopped.value)
+    assert FakeWorker.started == []
+
+
+def test_the_sync_worker_builds_the_opening_lookup_before_it_listens(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_env(monkeypatch)
+    built: list[str] = []
+    monkeypatch.setattr(worker, "book", lambda: built.append("built"))
+
+    worker.start("sync", pick_fake)
+
+    assert built == ["built"]
+    assert [queue.name for queue in FakeWorker.started[0].queues] == ["sync"]
+
+
+def test_the_analysis_worker_does_not_need_the_opening_lookup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_env(monkeypatch)
+    monkeypatch.setattr(worker, "check_engine", lambda: None)
+    monkeypatch.setattr(worker, "book", lambda: pytest.fail("built"))
+
+    worker.start("analysis", pick_fake)
+
+    assert len(FakeWorker.started) == 1
+
+
+def test_bad_opening_data_stops_the_sync_worker_before_it_takes_a_job(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_env(monkeypatch)
+
+    def bad() -> None:
+        raise BookError("a.tsv, line 7: a move is not legal")
+
+    monkeypatch.setattr(worker, "book", bad)
+
+    with pytest.raises(SystemExit) as stopped:
+        worker.start("sync", pick_fake)
+
+    assert str(stopped.value) == "Cannot start: a.tsv, line 7: a move is not legal"
     assert FakeWorker.started == []

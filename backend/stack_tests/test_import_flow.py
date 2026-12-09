@@ -19,6 +19,7 @@ from app.sync_job import sync_games
 from stack_tests.api import ApiProcess, WorkerProcess
 from stack_tests.data import table
 from stack_tests.people import Person, call, count, wipe
+from stack_tests.review_helpers import add_game
 from stack_tests.saved_answers import BUSY_USER
 from stack_tests.sync_helpers import (
     add_sync,
@@ -127,6 +128,25 @@ def test_a_second_sync_adds_no_duplicates(
     after = games_of(admin_engine, person_a.user_id)
     assert {g["id"] for g in after} == before
     assert len(after) == 100
+
+
+def test_a_sync_labels_the_users_old_games_on_both_sites_and_no_one_elses(
+    api: ApiProcess, admin_engine: Engine, person_a: Person, person_b: Person
+) -> None:
+    link(api, person_a, "chesscom", CHESSCOM_USER)
+    link(api, person_a, "lichess", LICHESS_USER)
+    seed_games(admin_engine, person_a.user_id, "lichess", 3, OCTOBER, "old")
+    add_game(admin_engine, person_b.user_id)
+
+    done = sync_through(api, person_a, "chesscom")
+
+    assert done["status"] == "done"
+    mine = games_of(admin_engine, person_a.user_id)
+    assert len(mine) == 103
+    assert all(g["opening_name"] is not None for g in mine)
+    assert [g["opening_name"] for g in games_of(admin_engine, person_b.user_id)] == [
+        None
+    ]
 
 
 def test_a_lichess_sync_imports_every_game_that_qualifies(

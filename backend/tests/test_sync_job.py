@@ -50,7 +50,9 @@ class FakeStore:
         username: str | None = "alice",
         on_save: Callable[[], None] | None = None,
         known: set[int] | None = None,
+        tag_error: Exception | None = None,
     ) -> None:
+        self.tag_error = tag_error
         self.site = site
         self.name = username
         self.on_save = on_save
@@ -61,6 +63,11 @@ class FakeStore:
     def claim(self, user_id: UUID, sync_id: UUID) -> Site | None:
         self.calls.append(("claim", user_id, sync_id))
         return self.site
+
+    def tag_untagged(self, user_id: UUID) -> None:
+        self.calls.append(("tag", user_id))
+        if self.tag_error is not None:
+            raise self.tag_error
 
     def username(self, user_id: UUID, site: Site) -> str | None:
         self.calls.append(("username", site))
@@ -179,7 +186,15 @@ def test_each_page_is_saved_with_its_skipped_games_and_the_sync_is_finished() ->
     store, _ = do(client)
 
     assert store.saved() == [(["g-1", "g-2", "g-3"], 1), ([], 2), (["g-4"], 0)]
-    assert store.kinds() == ["claim", "username", "save", "save", "save", "finish"]
+    assert store.kinds() == [
+        "claim",
+        "tag",
+        "username",
+        "save",
+        "save",
+        "save",
+        "finish",
+    ]
     assert store.calls[-1] == ("finish", "lichess")
     assert client.asked == ["alice"]
 
@@ -187,7 +202,7 @@ def test_each_page_is_saved_with_its_skipped_games_and_the_sync_is_finished() ->
 def test_nothing_found_still_finishes() -> None:
     store, _ = do(FakeClient([]))
 
-    assert store.kinds() == ["claim", "username", "finish"]
+    assert store.kinds() == ["claim", "tag", "username", "finish"]
 
 
 def test_at_most_100_games_a_sync_and_the_rest_of_the_page_is_not_looked_at() -> None:
@@ -239,6 +254,29 @@ def test_a_resting_site_fails_the_sync_at_once_without_extending_the_rest() -> N
     assert store.calls[1:] == [("fail", "site_busy")]
     assert client.asked == []
     assert backoff.started == []
+
+
+def test_the_users_unlabelled_games_are_labelled_before_the_site_is_asked() -> None:
+    client = FakeClient([[1]])
+
+    store, _ = do(client)
+
+    assert store.calls[:3] == [
+        ("claim", USER, SYNC),
+        ("tag", USER),
+        ("username", "lichess"),
+    ]
+    assert client.asked == ["alice"]
+
+
+def test_a_failure_to_label_fails_the_sync_and_the_site_is_never_asked() -> None:
+    client = FakeClient([[1]])
+
+    store, _ = do(client, FakeStore(tag_error=RuntimeError("database down")))
+
+    assert store.kinds() == ["claim", "tag", "fail"]
+    assert store.calls[-1] == ("fail", "internal_error")
+    assert client.asked == []
 
 
 @pytest.mark.parametrize(
@@ -303,7 +341,7 @@ def test_an_account_that_goes_away_part_way_fails_the_sync() -> None:
 
     store, _ = do(FakeClient([[1], [2]]), FakeStore(on_save=gone))
 
-    assert store.kinds() == ["claim", "username", "save", "fail"]
+    assert store.kinds() == ["claim", "tag", "username", "save", "fail"]
     assert store.calls[-1] == ("fail", "account_not_linked")
 
 
@@ -315,7 +353,7 @@ def test_a_sync_that_goes_away_part_way_stops_quietly() -> None:
 
     store, _ = do(client, FakeStore(on_save=gone))
 
-    assert store.kinds() == ["claim", "username", "save"]
+    assert store.kinds() == ["claim", "tag", "username", "save"]
     assert client.pages_read == 1
 
 
@@ -499,7 +537,7 @@ def test_a_failure_to_queue_reviews_does_not_change_the_finished_sync(
     with caplog.at_level(logging.DEBUG):
         do(FakeClient([[1, 2]]), store, reviews=reviews)
 
-    assert store.kinds() == ["claim", "username", "save", "finish"]
+    assert store.kinds() == ["claim", "tag", "username", "save", "finish"]
     assert "reviews not queued RuntimeError" in caplog.text
     assert CANARY not in caplog.text
 
