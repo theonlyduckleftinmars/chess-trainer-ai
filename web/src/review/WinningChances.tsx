@@ -55,6 +55,7 @@ export function WinningChances({
     >
       <LineChart
         responsive
+        className="pointer-events-none"
         accessibilityLayer={false}
         data={data}
         style={{ width: "100%", height: "10rem" }}

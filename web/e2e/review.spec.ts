@@ -320,6 +320,18 @@ test.describe("on a phone", () => {
     const [x2, y2] = await graphPoint(page, 10);
     await page.touchscreen.tap(x2, y2);
     await expectPosition(page, "After move 5: your opponent played a6.");
+
+    for (const [near, label] of [
+      [11, "After move 6: you played Ba4."],
+      [12, "After move 6: your opponent played b5."],
+      [10, "After move 5: your opponent played a6."],
+      [9, "After move 5: you played Nd5."],
+      [8, FIRST_MISTAKE],
+    ] as const) {
+      const [nx, ny] = await graphPoint(page, near);
+      await page.touchscreen.tap(nx, ny);
+      await expectPosition(page, label);
+    }
   });
 });
 
