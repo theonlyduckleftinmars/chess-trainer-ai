@@ -133,6 +133,7 @@ export async function holdRequest(
   method: string,
   path: string,
   data: unknown,
+  refusal?: { status: number; code: string },
 ) {
   const answerNow = deferred();
   await page.route(`${API_ORIGIN}${path}`, async (route) => {
@@ -145,12 +146,24 @@ export async function holdRequest(
     });
     await answerNow.promise;
     await route.fulfill({
-      status: 200,
+      status: refusal?.status ?? 200,
       headers: {
         "access-control-allow-origin": request.headers()["origin"] ?? "",
         "content-type": "application/json",
       },
-      body: JSON.stringify({ success: true, data, error: null }),
+      body: JSON.stringify(
+        refusal
+          ? {
+              success: false,
+              data: null,
+              error: {
+                code: refusal.code,
+                message: refusal.code,
+                request_id: "req-held",
+              },
+            }
+          : { success: true, data, error: null },
+      ),
     });
   });
   return answerNow.resolve;
