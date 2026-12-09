@@ -71,3 +71,17 @@ def test_the_build_context_is_an_allow_list_that_leaves_out_everything_else() ->
 def test_the_certificate_has_a_named_place_the_build_requires() -> None:
     assert "certs/supabase-ca.pem" in dockerfile()
     assert (BACKEND / "certs" / ".gitkeep").is_file()
+
+
+def test_stockfish_is_extracted_as_the_building_user_not_the_archives_owner() -> None:
+    [extract] = re.findall(r"^RUN tar .*$", dockerfile(), re.M)
+
+    assert "--no-same-owner" in extract
+
+
+def test_the_certificate_check_runs_as_the_app_user() -> None:
+    text = dockerfile()
+    check = text.index("RUN test -s certs/supabase-ca.pem")
+
+    assert text.rindex("USER app", 0, check) > text.index("COPY certs/")
+    assert not re.search(r"^USER root", text[:check], re.M)

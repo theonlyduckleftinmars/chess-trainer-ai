@@ -10,7 +10,7 @@ RUN uv sync --locked --no-dev
 
 FROM base AS stockfish
 ADD --checksum=sha256:9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-linux-x86-64-universal.tar.gz /stockfish.tar.gz
-RUN tar --extract --gzip --file /stockfish.tar.gz --directory /usr/local/bin --strip-components=1 stockfish/stockfish-linux-x86-64-universal \
+RUN tar --extract --gzip --no-same-owner --file /stockfish.tar.gz --directory /usr/local/bin --strip-components=1 stockfish/stockfish-linux-x86-64-universal \
  && mv /usr/local/bin/stockfish-linux-x86-64-universal /usr/local/bin/stockfish
 
 FROM base
@@ -21,8 +21,8 @@ COPY --from=packages /app/.venv /app/.venv
 COPY --from=stockfish /usr/local/bin/stockfish /usr/local/bin/stockfish
 COPY app/ /app/app/
 COPY certs/ /app/certs/
+USER app
 RUN test -s certs/supabase-ca.pem || { echo "Missing backend/certs/supabase-ca.pem: put Supabase's CA certificate there (see the README)" >&2; exit 1; } \
  && /app/.venv/bin/python -c "import ssl; ssl.create_default_context(cafile='certs/supabase-ca.pem')"
 ENV PATH=/app/.venv/bin:$PATH STOCKFISH_PATH=/usr/local/bin/stockfish
-USER app
 CMD ["/bin/sh", "-c", "exec uvicorn app.main:app_from_env --factory --host 0.0.0.0 --port ${PORT:-8000} --no-access-log --no-proxy-headers"]
