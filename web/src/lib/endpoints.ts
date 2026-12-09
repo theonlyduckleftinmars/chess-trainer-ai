@@ -101,7 +101,7 @@ const count = z.number().int().nonnegative();
 
 const repertoireRowSchema = z.object({
   opening: z.string(),
-  games: count,
+  games: z.number().int().positive(),
   wins: count,
   draws: count,
   losses: count,

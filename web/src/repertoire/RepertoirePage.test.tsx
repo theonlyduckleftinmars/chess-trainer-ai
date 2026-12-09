@@ -107,6 +107,21 @@ test("a response with no left-out count is a bad response", async () => {
   expect(screen.queryByRole("table")).toBeNull();
 });
 
+test("a row with no games is a bad response, never a NaN rate", async () => {
+  const full = aRepertoire();
+  repertoireBackend({
+    "GET /repertoire": () =>
+      reply({
+        ...full,
+        white: [{ ...full.white[0], games: 0, wins: 0, draws: 0, losses: 0 }],
+      }),
+  });
+  await openRepertoire();
+
+  expect(screen.getByRole("alert")).toBeDefined();
+  expect(document.body.textContent).not.toContain("NaN");
+});
+
 test("with no games at all it says so and points to the game list", async () => {
   repertoireBackend({
     "GET /repertoire": () =>
