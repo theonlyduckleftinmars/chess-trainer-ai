@@ -9,7 +9,7 @@ from uuid import UUID
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, SessionTransaction
 
 from app.logs import PROBLEMS, sqlstate
 
@@ -19,6 +19,15 @@ TIMEOUT_SECONDS = 30
 STATEMENT_TIMEOUT_MS = 10_000
 DEADLOCK = "40P01"
 DEADLOCK_RETRIES = 2
+SETUP = text(
+    # set_config(..., true) is SET LOCAL, so the role ends with the transaction.
+    # auth.uid() and auth.role() read the older claim settings before the claims
+    "select set_config('role', 'authenticated', true), "
+    "set_config('request.jwt.claims', :claims, true), "
+    "set_config('request.jwt.claim.sub', '', true), "
+    "set_config('request.jwt.claim.role', '', true), "
+    "set_config('statement_timeout', :timeout, true)"
+)
 
 
 class DatabaseConfigError(ValueError):
@@ -58,26 +67,38 @@ class Database:
             parsed,
             connect_args=connect_args(parsed, ca_file),
             hide_parameters=True,
-            pool_pre_ping=True,
         )
 
     @contextmanager
     def transaction(self, user_id: UUID) -> Iterator[Session]:
         claims = json.dumps({"sub": str(user_id), "role": "authenticated"})
-        with Session(self._engine) as session, session.begin():
-            # set_config(..., true) is SET LOCAL, so the role ends with the transaction.
-            # auth.uid() and auth.role() read the older claim settings before the claims
-            session.execute(
-                text(
-                    "select set_config('role', 'authenticated', true), "
-                    "set_config('request.jwt.claims', :claims, true), "
-                    "set_config('request.jwt.claim.sub', '', true), "
-                    "set_config('request.jwt.claim.role', '', true), "
-                    "set_config('statement_timeout', :timeout, true)"
-                ),
-                {"claims": claims, "timeout": str(STATEMENT_TIMEOUT_MS)},
-            )
+        session, begun = self._started(claims)
+        with session, begun:
             yield session
+
+    def _started(self, claims: str) -> tuple[Session, SessionTransaction]:
+        # A pooled connection the server has closed shows up in the first statement,
+        # before any work of the request has run, so one retry on a new connection is
+        # safe. Never retry once the caller holds the session
+        try:
+            return self._start(claims)
+        except DBAPIError as error:
+            if not error.connection_invalidated:
+                raise
+            PROBLEMS.warning("pooled connection was closed, retried once")
+            return self._start(claims)
+
+    def _start(self, claims: str) -> tuple[Session, SessionTransaction]:
+        session = Session(self._engine)
+        try:
+            begun = session.begin()
+            session.execute(
+                SETUP, {"claims": claims, "timeout": str(STATEMENT_TIMEOUT_MS)}
+            )
+        except BaseException:
+            session.close()
+            raise
+        return session, begun
 
     def dispose(self) -> None:
         self._engine.dispose()

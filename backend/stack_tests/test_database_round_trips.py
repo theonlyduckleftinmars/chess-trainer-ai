@@ -35,7 +35,7 @@ def kinds(traffic: Traffic) -> list[str]:
     return [statement.split(None, 1)[0].lower() for statement in traffic.statements]
 
 
-def test_a_warm_read_costs_11_round_trips(
+def test_a_warm_read_costs_10_round_trips(
     counted: tuple[ApiProcess, WireProxy], person_a: Person
 ) -> None:
     api, proxy = counted
@@ -44,8 +44,8 @@ def test_a_warm_read_costs_11_round_trips(
     traffic = get_goals(api, proxy, person_a)
 
     assert traffic.connections == 0
-    assert kinds(traffic) == ["begin", ";", "select", "select", "commit"]
-    assert traffic.round_trips == 11
+    assert kinds(traffic) == ["begin", "select", "select", "commit"]
+    assert traffic.round_trips == 10
 
 
 def test_a_read_after_the_connection_was_dropped_while_idle_opens_one_connection(

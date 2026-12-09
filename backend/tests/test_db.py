@@ -1,8 +1,11 @@
 import ssl
 from pathlib import Path
+from typing import Self, cast
+from uuid import uuid4
 
 import pytest
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DBAPIError
 
 from app.db import Database, DatabaseConfigError, connect_args, require_verifying
 
@@ -145,10 +148,98 @@ def test_creating_a_database_checks_the_tls_rules_before_connecting() -> None:
         Database(REMOTE_URL)
 
 
-def test_the_engine_pings_pooled_connections_before_using_them() -> None:
+def lost(*, invalidated: bool = True) -> DBAPIError:
+    return DBAPIError("select 1", None, Exception(), connection_invalidated=invalidated)
+
+
+class FakeSession:
+    def __init__(self, failure: DBAPIError | None) -> None:
+        self.failure = failure
+        self.closed = False
+
+    def begin(self) -> Self:
+        return self
+
+    def execute(self, *args: object) -> None:
+        if self.failure is not None:
+            raise self.failure
+
+    def close(self) -> None:
+        self.closed = True
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.closed = True
+
+
+def fake_sessions(
+    monkeypatch: pytest.MonkeyPatch, *failures: DBAPIError | None
+) -> list[FakeSession]:
+    sessions: list[FakeSession] = []
+
+    def make(_engine: object) -> FakeSession:
+        failure = failures[len(sessions)] if len(sessions) < len(failures) else None
+        sessions.append(FakeSession(failure))
+        return sessions[-1]
+
+    monkeypatch.setattr("app.db.Session", make)
+    return sessions
+
+
+def test_a_closed_pooled_connection_at_the_start_is_retried_once_on_a_new_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sessions = fake_sessions(monkeypatch, lost())
     database = Database(LOCAL_URL)
 
-    assert database._engine.pool._pre_ping is True
+    with database.transaction(uuid4()) as session:
+        assert cast(object, session) is sessions[1]
+
+    assert len(sessions) == 2
+    assert sessions[0].closed
+    database.dispose()
+
+
+def test_a_second_closed_connection_is_raised_and_not_retried_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sessions = fake_sessions(monkeypatch, lost(), lost(), lost())
+    database = Database(LOCAL_URL)
+
+    with pytest.raises(DBAPIError), database.transaction(uuid4()):
+        pytest.fail("The work must not run")
+
+    assert len(sessions) == 2
+    assert all(s.closed for s in sessions)
+    database.dispose()
+
+
+def test_an_error_that_is_not_a_closed_connection_is_not_retried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sessions = fake_sessions(monkeypatch, lost(invalidated=False), lost())
+    database = Database(LOCAL_URL)
+
+    with pytest.raises(DBAPIError), database.transaction(uuid4()):
+        pytest.fail("The work must not run")
+
+    assert len(sessions) == 1
+    assert sessions[0].closed
+    database.dispose()
+
+
+def test_a_closed_connection_in_the_work_after_the_start_is_never_retried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sessions = fake_sessions(monkeypatch)
+    database = Database(LOCAL_URL)
+
+    with pytest.raises(DBAPIError), database.transaction(uuid4()):
+        raise lost()
+
+    assert len(sessions) == 1
     database.dispose()
 
 
