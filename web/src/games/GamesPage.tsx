@@ -1,20 +1,9 @@
-import { useLocation } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
 import { passwordChanged } from "@/auth/messages";
 import { PageHeading } from "@/components/PageHeading";
+import { useShownOnce } from "@/lib/useShownOnce";
 
 export function GamesPage() {
-  const arrivedWith = useLocation({ select: (l) => l.state.passwordChanged });
-  const [changed] = useState(arrivedWith);
-
-  useEffect(() => {
-    if (changed) {
-      window.history.replaceState(
-        { ...window.history.state, passwordChanged: false },
-        "",
-      );
-    }
-  }, [changed]);
+  const changed = useShownOnce("passwordChanged");
 
   return (
     <>

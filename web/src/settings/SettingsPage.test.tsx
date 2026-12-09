@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { auth } from "@/auth/client";
 import {
@@ -11,6 +17,7 @@ import {
 import {
   click,
   getQueryClient,
+  mountRouter,
   renderAt,
   session,
   type,
@@ -495,6 +502,45 @@ test("downloads the data the API answered, in a file the page names", async () =
   } finally {
     vi.useRealTimers();
   }
+});
+
+const accountDeleted = "Your account and data were deleted.";
+const landingTitle = "Review your games against your own goal";
+
+async function deleteTheAccount() {
+  const { router } = await openSettings({
+    "DELETE /account": () => reply(null),
+  });
+  click("Delete my account");
+  type("Type DELETE to confirm", "DELETE");
+  fireEvent.click(
+    within(dialogNamed("Delete your account?")).getByRole("button", {
+      name: "Delete my account",
+    }),
+  );
+  await screen.findByText(accountDeleted);
+  return router;
+}
+
+test("says the account was deleted once, not again after a reload", async () => {
+  await deleteTheAccount();
+  cleanup();
+
+  mountRouter();
+
+  await screen.findByRole("heading", { level: 1, name: landingTitle });
+  expect(screen.queryByText(accountDeleted)).toBeNull();
+});
+
+test("says the account was deleted once, not again after going Back to the landing page", async () => {
+  const router = await deleteTheAccount();
+  await router.navigate({ to: "/forgot-password" });
+  await screen.findByRole("heading", { name: "Forgot your password?" });
+
+  window.history.back();
+
+  await screen.findByRole("heading", { level: 1, name: landingTitle });
+  expect(screen.queryByText(accountDeleted)).toBeNull();
 });
 
 test.each([

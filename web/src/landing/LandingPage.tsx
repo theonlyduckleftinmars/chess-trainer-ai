@@ -1,11 +1,12 @@
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { PageHeading } from "@/components/PageHeading";
 import { Button } from "@/components/ui/button";
+import { useShownOnce } from "@/lib/useShownOnce";
 
 const accountDeleted = "Your account and data were deleted.";
 
 export function LandingPage() {
-  const deleted = useLocation({ select: (l) => l.state.accountDeleted });
+  const deleted = useShownOnce("accountDeleted");
 
   return (
     <>
