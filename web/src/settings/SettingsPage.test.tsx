@@ -9,9 +9,11 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { auth } from "@/auth/client";
 import {
   aGoal,
+  aSync,
   chesscomAccount,
   failure,
   fakeServer,
+  page,
   reply,
 } from "@/test/fakeServer";
 import {
@@ -154,6 +156,46 @@ test("linking an account says what happens next and links to the games page", as
   expect(note?.textContent).toBe(
     "Linked. Go to Games and press Sync to import.",
   );
+});
+
+test("the games page the note points to has a Sync button that starts the import", async () => {
+  let linked: unknown[] = [];
+  const lichess = {
+    site: "lichess",
+    username: "rook_roller",
+    last_synced_at: null,
+  };
+  const { server } = await openSettings({
+    "GET /chess-accounts": () => reply(linked),
+    "PUT /chess-accounts/lichess": () => {
+      linked = [lichess];
+      return reply(lichess);
+    },
+    "GET /syncs/latest": () => reply(null),
+    "GET /games": () => page([]),
+    "POST /syncs": () => reply(aSync({ site: "lichess" }), 202),
+  });
+  type("Lichess username", "rook_roller");
+  fireEvent.click(screen.getAllByRole("button", { name: "Link" })[1]);
+  fireEvent.click(await screen.findByRole("link", { name: "Go to Games" }));
+  await screen.findByRole("heading", { level: 1, name: "Your games" });
+  await waitFor(() =>
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Sync Lichess",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false),
+  );
+
+  click("Sync Lichess");
+
+  await waitFor(() => expect(server.count("POST /syncs")).toBe(1));
+  expect(server.calls.find((call) => call.key === "POST /syncs")?.body).toEqual(
+    { site: "lichess" },
+  );
+  await screen.findByText("Waiting to start.");
 });
 
 test("the note about what happens after linking goes away when the account is unlinked", async () => {
