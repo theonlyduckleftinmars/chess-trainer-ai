@@ -424,3 +424,29 @@ def test_the_host_that_is_checked_is_the_host_the_redis_client_connects_to(
 
     connection = Redis.from_url(url).connection_pool.connection_kwargs
     assert connection["host"] == "redis.railway.internal"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "redis://default:pw@example.com%00.railway.internal:6379/0",
+        "redis://default:pw@fable-valkey%00.railway.internal:6379/0",
+        "redis://:pw@example.com%2F.railway.internal:6379/0",
+        "redis://:pw@example.com%2f.railway.internal:6379/0",
+        "redis://:pw@example.com%23.railway.internal:6379/0",
+        "redis://:pw@example.com%20.railway.internal:6379/0",
+        "redis://:pw@example.com%40.railway.internal:6379/0",
+        "redis://:pw@example.com%5C.railway.internal:6379/0",
+        "redis://:pw@example.com%2500.railway.internal:6379/0",
+        "redis://:pw@[::1%25.railway.internal]:6379/0",
+        "redis://:pw@redis_1.railway.internal:6379/0",
+        "redis://:pw@redis..railway.internal:6379/0",
+        "redis://:pw@.railway.internal:6379/0",
+        "redis://:pw@-.railway.internal:6379/0",
+        "redis://:pw@é.railway.internal:6379/0",
+    ],
+)
+def test_a_host_that_the_redis_client_decodes_into_another_name_is_refused(
+    url: str,
+) -> None:
+    assert "REDIS_URL: " in refusal({**PRODUCTION, "REDIS_URL": url})

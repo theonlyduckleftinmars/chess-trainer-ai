@@ -3,7 +3,7 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import jwt
 from pydantic import (
@@ -27,6 +27,8 @@ USER_AGENT = re.compile(r"[\x20-\x7e]{1,200}")
 SECRET_KEY_PREFIX = "sb_secret_"  # noqa: S105 - the prefix that is refused, not a key
 DEFAULT_IMPORT_USER_AGENT = "chess-coach-import/1.0"
 RAILWAY_PRIVATE_SUFFIX = ".railway.internal"
+DNS_LABEL = r"[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?"
+DNS_NAME = re.compile(rf"{DNS_LABEL}(\.{DNS_LABEL})*")
 
 
 class SettingsError(Exception):
@@ -154,8 +156,8 @@ class Settings(BaseModel):
         what = "a redis:// or rediss:// URL with no query parameters"
         parts = _parts(value.get_secret_value(), ("redis", "rediss"), what, True)
         development = info.data.get("environment") == "development"
-        host = parts.hostname or ""
-        private = host.endswith(RAILWAY_PRIVATE_SUFFIX)
+        host = unquote(parts.hostname or "")  # redis-py connects to the decoded host
+        private = DNS_NAME.fullmatch(host) and host.endswith(RAILWAY_PRIVATE_SUFFIX)
         if parts.scheme == "redis" and not (
             host in LOCAL_HOSTS if development else private
         ):
