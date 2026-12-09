@@ -260,10 +260,14 @@ The build stops unless `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and 
 ```sh
 cd web
 npm ci
-VITE_SUPABASE_URL=https://<project ref>.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=<publishable key> VITE_API_URL=https://<the api's Railway domain> npm run build
+export VITE_SUPABASE_URL=https://<project ref>.supabase.co
+export VITE_SUPABASE_PUBLISHABLE_KEY=<publishable key>
+export VITE_API_URL=https://<the api's Railway domain>
 npx wrangler@4.168.0 login
-npx wrangler@4.168.0 deploy
+npm run build && npx wrangler@4.168.0 deploy
 ```
+
+A failed build leaves the previous `dist/` in place, so always join the two commands with `&&`, as above. Wrangler is pinned through `npx`, at a release that was more than two weeks old when it was chosen.
 
 Wrangler prints the `*.workers.dev` address. That is the `WEB_ORIGIN` of step 3 and of the Railway services. The Worker is named `chess-coach` in `web/wrangler.jsonc`: change the name there if you want another address.
 
