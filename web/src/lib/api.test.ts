@@ -1,9 +1,10 @@
 import { QueryClient } from "@tanstack/react-query";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { auth } from "@/auth/client";
 import { currentUserId, watchSession } from "@/auth/session";
 import { failure, fakeServer, plain, reply } from "@/test/fakeServer";
+import { otherTab } from "@/test/otherTab";
 import { ApiError, BAD_RESPONSE, NETWORK_ERROR, request } from "./api";
 
 vi.unmock("@/auth/client");
@@ -55,6 +56,10 @@ async function storedAccessToken() {
 
 beforeEach(() => {
   localStorage.clear();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 test("sends the token and the body to the API and returns the checked data", async () => {
@@ -390,4 +395,45 @@ test("gives up on a request nobody answers after 30 seconds", async () => {
   timeout.abort();
 
   expect(await pending).toMatchObject({ code: NETWORK_ERROR });
+});
+
+function holdTheNextReadOfTheSession() {
+  const read = Storage.prototype.getItem;
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let started = () => {};
+  const begun = new Promise<void>((resolve) => (started = resolve));
+  let held = false;
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
+    this: Storage,
+    key: string,
+  ) {
+    const value = read.call(this, key);
+    if (key !== mainKey || held) return value;
+    held = true;
+    started();
+    return gate.then(() => value) as never;
+  });
+  return { begun, release };
+}
+
+test("a read that began before another tab signed out does not sign this tab back in", async () => {
+  const server = fakeServer({
+    "GET /goals": () => reply([]),
+    "POST /auth/v1/logout": () => new Response(null, { status: 204 }),
+  });
+  await startSignedIn("user-1", "access-a");
+  const read = holdTheNextReadOfTheSession();
+  const pending = request("GET", "/goals", goals).catch((e: unknown) => e);
+  await read.begun;
+  const tab = otherTab();
+  await tab.client.signOut({ scope: "local" });
+  await vi.waitFor(() => expect(currentUserId()).toBeNull());
+
+  read.release();
+
+  expect(await pending).toMatchObject({ code: "unauthorized" });
+  tab.storageCatchesUp();
+  expect(currentUserId()).toBeNull();
+  expect(server.count("GET /goals")).toBe(0);
 });

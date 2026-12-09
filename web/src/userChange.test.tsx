@@ -8,12 +8,14 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { beforeEach, expect, test, vi } from "vitest";
-import { watchSession } from "@/auth/session";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { auth } from "@/auth/client";
+import { currentUserId, watchSession } from "@/auth/session";
 import { createQueryClient } from "@/lib/queryClient";
 import { createAppRouter } from "@/router";
 import { aGoal, aSync, failure, fakeServer, reply } from "@/test/fakeServer";
 import { click, type } from "@/test/helpers";
+import { otherTab } from "@/test/otherTab";
 
 vi.unmock("@/auth/client");
 
@@ -122,6 +124,10 @@ function puts(server: ReturnType<typeof backend>) {
 
 beforeEach(() => {
   localStorage.clear();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 test("a goal typed for one account is gone, with its data, when another tab signs in as someone else", async () => {
@@ -298,4 +304,118 @@ test("a 401 that no refresh can fix signs this device out for good", async () =>
 
   await screen.findByRole("heading", { level: 1, name: "You are signed out" });
   await waitFor(() => expect(localStorage.getItem(mainKey)).toBeNull());
+});
+
+function apiCallsSince(server: ReturnType<typeof backend>, count: number) {
+  return server.calls
+    .slice(count)
+    .filter((call) => !call.url.pathname.startsWith("/auth"));
+}
+
+async function readOfTheStoredUser(reads: ReturnType<typeof readsOfSession>) {
+  await vi.waitFor(() => expect(reads).toHaveBeenCalled());
+  const { data } = await reads.mock.results[0].value;
+  return data.session?.user.id ?? null;
+}
+
+function readsOfSession() {
+  return vi.spyOn(auth, "getSession");
+}
+
+async function signInAsBInATabWhoseStorageIsBehind() {
+  const tab = otherTab();
+  await tab.client.signInWithPassword({
+    email: "b@example.com",
+    password: "placeholder",
+  });
+  return tab;
+}
+
+test("a switch that reaches this tab before its stored session shows nothing of the old account and ends on the new one", async () => {
+  const server = backend();
+  await openAs("/settings");
+  await screen.findByText("chess.com Rapid: 850 to 1000");
+  const before = server.calls.length;
+  const reads = readsOfSession();
+
+  const tab = await signInAsBInATabWhoseStorageIsBehind();
+
+  expect(await readOfTheStoredUser(reads)).toBe("user-a");
+  expect(screen.queryByText("chess.com Rapid: 850 to 1000")).toBeNull();
+  expect(apiCallsSince(server, before)).toEqual([]);
+  tab.storageCatchesUp();
+
+  await screen.findByText("chess.com Rapid: 1500 to 2000");
+  expect(screen.queryByText("chess.com Rapid: 850 to 1000")).toBeNull();
+  const tokens = apiCallsSince(server, before).map((call) =>
+    bearer(call.headers),
+  );
+  expect(tokens.length).toBeGreaterThan(0);
+  expect(new Set(tokens)).toEqual(new Set(["Bearer access-b"]));
+  expect(currentUserId()).toBe("user-b");
+});
+
+test("signing in from another tab while signed out loads the new account once its stored session can be read", async () => {
+  const server = backend();
+  await openAs("/settings");
+  await screen.findByText("chess.com Rapid: 850 to 1000");
+  const tab = otherTab();
+  await tab.client.signOut({ scope: "local" });
+  tab.storageCatchesUp();
+  await screen.findByRole("heading", { level: 1, name: "You are signed out" });
+  const before = server.calls.length;
+  const reads = readsOfSession();
+
+  await tab.client.signInWithPassword({
+    email: "b@example.com",
+    password: "placeholder",
+  });
+
+  expect(await readOfTheStoredUser(reads)).toBeNull();
+  expect(apiCallsSince(server, before)).toEqual([]);
+  tab.storageCatchesUp();
+
+  await screen.findByText("chess.com Rapid: 1500 to 2000");
+  const tokens = apiCallsSince(server, before).map((call) =>
+    bearer(call.headers),
+  );
+  expect(new Set(tokens)).toEqual(new Set(["Bearer access-b"]));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a storage event that still shows the old account does not bring it back", async () => {
+  const server = backend();
+  await openAs("/settings");
+  await screen.findByText("chess.com Rapid: 850 to 1000");
+  const before = server.calls.length;
+  const reads = readsOfSession();
+  const tab = await signInAsBInATabWhoseStorageIsBehind();
+  expect(await readOfTheStoredUser(reads)).toBe("user-a");
+
+  window.dispatchEvent(new StorageEvent("storage", { key: mainKey }));
+
+  await vi.waitFor(() => expect(reads.mock.calls.length).toBeGreaterThan(1));
+  await reads.mock.results[1].value;
+  expect(screen.queryByText("chess.com Rapid: 850 to 1000")).toBeNull();
+  expect(apiCallsSince(server, before)).toEqual([]);
+  tab.storageCatchesUp();
+
+  await screen.findByText("chess.com Rapid: 1500 to 2000");
+  expect(currentUserId()).toBe("user-b");
+});
+
+test("a switch whose message never arrives is picked up from the storage event alone", async () => {
+  const server = backend();
+  await openAs("/settings");
+  await screen.findByText("chess.com Rapid: 850 to 1000");
+  const before = server.calls.length;
+
+  theSecondTabSwitchesWithoutTellingUs();
+  window.dispatchEvent(new StorageEvent("storage", { key: mainKey }));
+
+  await screen.findByText("chess.com Rapid: 1500 to 2000");
+  const tokens = apiCallsSince(server, before).map((call) =>
+    bearer(call.headers),
+  );
+  expect(new Set(tokens)).toEqual(new Set(["Bearer access-b"]));
 });

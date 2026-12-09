@@ -2,7 +2,7 @@ import { isAuthRetryableFetchError, type Session } from "@supabase/auth-js";
 import { z } from "zod";
 import { auth } from "@/auth/client";
 import { errorCodeOf } from "@/auth/errorCode";
-import { adoptUser, currentUserId } from "@/auth/session";
+import { currentUserId, storedSessionOf } from "@/auth/session";
 import { env } from "@/env";
 
 export const NETWORK_ERROR = "network_error";
@@ -95,14 +95,10 @@ export async function request<T>(
   schema: z.ZodType<T>,
   body?: unknown,
 ) {
-  if (currentUserId() === null) throw new ApiError(UNAUTHORIZED);
-  const { data } = await auth.getSession();
-  const session = data.session;
+  const asking = currentUserId();
+  if (asking === null) throw new ApiError(UNAUTHORIZED);
+  const session = await storedSessionOf(asking);
   if (!session) throw new ApiError(UNAUTHORIZED);
-  if (session.user.id !== currentUserId()) {
-    adoptUser(session.user.id);
-    throw new ApiError(UNAUTHORIZED);
-  }
 
   let response = await send(method, path, body, session.access_token);
   if (response.status === 401) {
