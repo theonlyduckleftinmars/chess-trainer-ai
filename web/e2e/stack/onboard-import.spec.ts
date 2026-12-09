@@ -15,7 +15,7 @@ test.describe.configure({ timeout: 90_000 });
 const PLAYER = "rook_roller";
 const UNKNOWN_PLAYER = "nobody_here";
 const IMPORTED =
-  "Imported 100 games. 6 skipped: no rating or not standard chess.";
+  "Imported 100 games from rook_roller on chess.com. 6 skipped: no rating or not standard chess.";
 const IMPORT_WAIT = { timeout: 30_000 };
 
 type Exported = {
@@ -141,7 +141,7 @@ test("an unknown username can be changed to one that exists", async ({
 
   await linkAndImport(page, UNKNOWN_PLAYER);
   await expect(page.getByRole("alert")).toContainText(
-    "We couldn't find that username.",
+    "We couldn't find nobody_here on chess.com.",
     IMPORT_WAIT,
   );
   await page.getByRole("button", { name: "Change username" }).click();

@@ -107,7 +107,9 @@ test.each([
 
     linkFrom("  Rook_Roller  ");
 
-    await screen.findByText("Waiting to start.");
+    await screen.findByText(
+      `Waiting to import rook_roller's games from ${name}.`,
+    );
     expect(bodyOf(server, `PUT /chess-accounts/${site}`)).toEqual({
       username: "Rook_Roller",
     });
@@ -192,7 +194,9 @@ test("linking works but starting the import fails: step 2 says so and can try ag
   linked = [chesscomAccount];
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
-  await screen.findByText("Waiting to start.");
+  await screen.findByText(
+    "Waiting to import rook_roller's games from chess.com.",
+  );
   expect(server.keys()).toContain("POST /syncs");
   expect(server.keys()).not.toContain("PUT /chess-accounts/chesscom");
 });
@@ -214,7 +218,9 @@ test("starting an import that is already running shows its progress instead of a
 
   linkFrom("rook_roller");
 
-  await screen.findByText("Importing... 12 games so far.");
+  await screen.findByText(
+    "Importing rook_roller's games from chess.com: 12 games so far.",
+  );
   expect(screen.queryByRole("alert")).toBeNull();
   expect(server.keys()).toContain("POST /syncs");
 });
@@ -249,7 +255,9 @@ test("skipping goes to step 2 without an import line and with chess.com and Rapi
 
   await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
   expect(server.keys()).not.toContain("GET /syncs/latest");
-  expect(screen.queryByText("Waiting to start.")).toBeNull();
+  expect(
+    screen.queryByText("Waiting to import rook_roller's games from chess.com."),
+  ).toBeNull();
   expect((screen.getByLabelText("Site") as HTMLSelectElement).value).toBe(
     "chesscom",
   );
@@ -264,21 +272,30 @@ test("skipping goes to step 2 without an import line and with chess.com and Rapi
 });
 
 test.each([
-  [aSync({ status: "queued" }), "Waiting to start."],
+  [
+    aSync({ status: "queued" }),
+    "Waiting to import rook_roller's games from chess.com.",
+  ],
   [
     aSync({ status: "running", imported_count: 34 }),
-    "Importing... 34 games so far.",
+    "Importing rook_roller's games from chess.com: 34 games so far.",
   ],
   [
     aSync({ status: "running", imported_count: 1 }),
-    "Importing... 1 game so far.",
+    "Importing rook_roller's games from chess.com: 1 game so far.",
   ],
   [
     aSync({ status: "done", imported_count: 40, skipped_count: 6 }),
-    "Imported 40 games. 6 skipped: no rating or not standard chess.",
+    "Imported 40 games from rook_roller on chess.com. 6 skipped: no rating or not standard chess.",
   ],
-  [aSync({ status: "done", imported_count: 12 }), "Imported 12 games."],
-  [aSync({ status: "done" }), "No rated standard games were found."],
+  [
+    aSync({ status: "done", imported_count: 12 }),
+    "Imported 12 games from rook_roller on chess.com.",
+  ],
+  [
+    aSync({ status: "done" }),
+    "No rated standard games were found for rook_roller on chess.com.",
+  ],
 ])("the import line for %j reads %s", async (sync, text) => {
   linkedAccount(sync);
   await openWelcome();
@@ -295,7 +312,9 @@ test("an import line that has not started offers to start it", async () => {
 
   click("Start the import");
 
-  await screen.findByText("Waiting to start.");
+  await screen.findByText(
+    "Waiting to import rook_roller's games from chess.com.",
+  );
   expect(bodyOf(server, "POST /syncs")).toEqual({ site: "chesscom" });
 });
 
@@ -341,7 +360,9 @@ test.each([
     ).toBeNull();
     click("Try again");
 
-    await screen.findByText("Waiting to start.");
+    await screen.findByText(
+      "Waiting to import rook_roller's games from chess.com.",
+    );
     expect(server.keys()).toContain("POST /syncs");
   },
 );
@@ -360,7 +381,9 @@ test("an unknown username offers Change username, which unlinks and returns to s
   });
   await openWelcome();
   const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain("We couldn't find that username.");
+  expect(alert.textContent).toContain(
+    "We couldn't find rook_roller on chess.com.",
+  );
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
 
   click("Change username");
@@ -471,7 +494,9 @@ test("a refused goal stays on step 2 with the message and request ID", async () 
 test("leaving after step 1 for the games page keeps the import going", async () => {
   linkedAccount(aSync({ status: "running", imported_count: 3 }));
   const router = await openWelcome();
-  await screen.findByText("Importing... 3 games so far.");
+  await screen.findByText(
+    "Importing rook_roller's games from chess.com: 3 games so far.",
+  );
 
   screen.getByRole("link", { name: "Games" }).click();
 

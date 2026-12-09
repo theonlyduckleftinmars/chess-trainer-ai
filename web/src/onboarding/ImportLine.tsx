@@ -8,6 +8,7 @@ import {
   type Account,
   type Sync,
 } from "@/lib/endpoints";
+import { siteNames } from "@/lib/vocab";
 
 const UNKNOWN_USERNAME = "unknown_username";
 
@@ -15,17 +16,24 @@ function games(count: number) {
   return count === 1 ? "1 game" : `${count} games`;
 }
 
-function progress(sync: Sync) {
-  if (sync.status === "queued") return "Waiting to start.";
+function waiting(account: Account) {
+  return `Waiting to import ${account.username}'s games from ${siteNames[account.site]}.`;
+}
+
+function progress(sync: Sync, account: Account) {
+  const site = siteNames[account.site];
+  if (sync.status === "queued") return waiting(account);
   if (sync.status === "running") {
-    return `Importing... ${games(sync.imported_count)} so far.`;
+    return `Importing ${account.username}'s games from ${site}: ${games(sync.imported_count)} so far.`;
   }
-  if (sync.imported_count === 0) return "No rated standard games were found.";
+  if (sync.imported_count === 0) {
+    return `No rated standard games were found for ${account.username} on ${site}.`;
+  }
   const skipped =
     sync.skipped_count > 0
       ? ` ${sync.skipped_count} skipped: no rating or not standard chess.`
       : "";
-  return `Imported ${games(sync.imported_count)}.${skipped}`;
+  return `Imported ${games(sync.imported_count)} from ${account.username} on ${site}.${skipped}`;
 }
 
 function announcement(sync: Sync | null) {
@@ -67,12 +75,15 @@ export function ImportLine({
   if (startError) {
     line = <FailureNotice error={startError} onRetry={onStart} />;
   } else if (starting) {
-    line = <p>Waiting to start.</p>;
+    line = <p>{waiting(account)}</p>;
   } else if (sync?.status === "failed") {
     const error = new ApiError(sync.error_code ?? "internal_error");
     line =
       error.code === UNKNOWN_USERNAME ? (
-        <FailureNotice error={error}>
+        <FailureNotice
+          error={error}
+          message={`We couldn't find ${account.username} on ${siteNames[account.site]}. Check the spelling and the site, then try again.`}
+        >
           <Button variant="outline" size="sm" onClick={onChangeUsername}>
             Change username
           </Button>
@@ -81,7 +92,7 @@ export function ImportLine({
         <FailureNotice error={error} onRetry={onStart} />
       );
   } else if (sync) {
-    line = <p>{progress(sync)}</p>;
+    line = <p>{progress(sync, account)}</p>;
   } else {
     line = (
       <div className="grid justify-items-start gap-2">

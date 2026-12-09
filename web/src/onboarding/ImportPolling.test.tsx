@@ -60,16 +60,20 @@ test("polls every 3 seconds while the import runs and stops when it is done", as
     ),
   );
   await open();
-  await screen.findByText("Importing... 0 games so far.");
+  await screen.findByText(
+    "Importing rook_roller's games from chess.com: 0 games so far.",
+  );
   expect(polls(s)).toBe(1);
 
   imported = 3;
   await advance(3000);
   expect(polls(s)).toBe(2);
-  await screen.findByText("Importing... 3 games so far.");
+  await screen.findByText(
+    "Importing rook_roller's games from chess.com: 3 games so far.",
+  );
   imported = 9;
   await advance(3000);
-  await screen.findByText("Imported 9 games.");
+  await screen.findByText("Imported 9 games from rook_roller on chess.com.");
   expect(polls(s)).toBe(3);
 
   await advance(30_000);
@@ -100,18 +104,22 @@ test("announces the start and the end of the import, not every poll", async () =
     ),
   );
   await open();
-  await screen.findByText("Importing... 0 games so far.");
+  await screen.findByText(
+    "Importing rook_roller's games from chess.com: 0 games so far.",
+  );
   const readings = [announcement()];
 
   for (const count of [3, 5, 7]) {
     imported = count;
     await advance(3000);
-    await screen.findByText(`Importing... ${count} games so far.`);
+    await screen.findByText(
+      `Importing rook_roller's games from chess.com: ${count} games so far.`,
+    );
     readings.push(announcement());
   }
   imported = 9;
   await advance(3000);
-  await screen.findByText("Imported 9 games.");
+  await screen.findByText("Imported 9 games from rook_roller on chess.com.");
   readings.push(announcement());
 
   expect(readings).toEqual([
@@ -121,7 +129,9 @@ test("announces the start and the end of the import, not every poll", async () =
     "Importing your games.",
     "Import finished: 9 games imported.",
   ]);
-  const visible = screen.getByText("Imported 9 games.");
+  const visible = screen.getByText(
+    "Imported 9 games from rook_roller on chess.com.",
+  );
   expect(
     visible.closest("[aria-live], [role=status], [role=alert]"),
   ).toBeNull();
@@ -130,7 +140,9 @@ test("announces the start and the end of the import, not every poll", async () =
 test("pauses in a hidden tab and fetches once when the tab is shown again", async () => {
   const s = server(() => reply(aSync({ status: "running" })));
   await open();
-  await screen.findByText("Importing... 0 games so far.");
+  await screen.findByText(
+    "Importing rook_roller's games from chess.com: 0 games so far.",
+  );
   expect(polls(s)).toBe(1);
 
   act(() => focusManager.setFocused(false));
@@ -153,7 +165,9 @@ test("gives up after three failed polls in a row and polls again after Try again
       : failure(503, "service_unavailable", "req-poll"),
   );
   await open();
-  await screen.findByText("Importing... 2 games so far.");
+  await screen.findByText(
+    "Importing rook_roller's games from chess.com: 2 games so far.",
+  );
   up = false;
 
   await advance(3000);
@@ -171,7 +185,9 @@ test("gives up after three failed polls in a row and polls again after Try again
 
   up = true;
   click("Try again");
-  await screen.findByText("Importing... 2 games so far.");
+  await screen.findByText(
+    "Importing rook_roller's games from chess.com: 2 games so far.",
+  );
   await advance(3000);
   expect(polls(s)).toBe(attempts + 2);
 });
@@ -186,14 +202,19 @@ test("a poll that fails once and then works does not count against the three", a
   });
   await open();
   await screen.findByText(
-    "Importing... 1 games so far.".replace("1 games", "1 game"),
+    "Importing rook_roller's games from chess.com: 1 games so far.".replace(
+      "1 games",
+      "1 game",
+    ),
   );
 
   await advance(3000);
   await advance(3000);
   await advance(3000);
 
-  await screen.findByText("Importing... 4 games so far.");
+  await screen.findByText(
+    "Importing rook_roller's games from chess.com: 4 games so far.",
+  );
   expect(screen.queryByRole("alert")).toBeNull();
   expect(polls(s)).toBe(4);
 });
@@ -218,5 +239,5 @@ test("a first load that keeps failing shows the failure after three tries", asyn
   expect(polls(s)).toBe(3);
   up = true;
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await screen.findByText("Imported 3 games.");
+  await screen.findByText("Imported 3 games from rook_roller on chess.com.");
 });

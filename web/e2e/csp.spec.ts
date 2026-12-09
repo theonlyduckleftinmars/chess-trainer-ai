@@ -194,7 +194,11 @@ test("the welcome page links an account, shows the import and saves a goal under
   await expect(
     page.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
   ).toBeVisible();
-  await expect(page.getByText("Importing... 5 games so far.")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Importing rook_roller's games from chess.com: 5 games so far.",
+    ),
+  ).toBeVisible();
   await page.getByLabel("Rating now").fill("850");
   await page.getByLabel("Goal rating").fill("1000");
   await page.getByRole("button", { name: "Save and see my games" }).click();

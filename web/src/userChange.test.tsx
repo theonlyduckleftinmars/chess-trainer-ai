@@ -247,7 +247,7 @@ test("a username typed on the welcome page for one account is not linked to anot
   await aDifferentAccountSignsInInTheSecondTab();
 
   await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
-  await screen.findByText("Imported 4 games.");
+  await screen.findByText("Imported 4 games from bee on Lichess.");
   expect(puts(server)).toEqual([]);
   expect(screen.queryByDisplayValue("alice")).toBeNull();
 });
