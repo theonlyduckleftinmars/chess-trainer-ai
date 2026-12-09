@@ -11,7 +11,10 @@ from tests.games import END_TIME, FOOLS_UCI, lichess_entry
 from tests.site_server import SiteServer, lines_reply, reply, site_server
 
 AGENT = "test-agent/1.0"
-QUERY = "max=100&moves=true&tags=false&clocks=false&evals=false&opening=false"
+QUERY = (
+    "max=100&moves=true&tags=false&clocks=false&evals=false&opening=false"
+    "&perfType=ultraBullet,bullet,blitz,rapid,classical,correspondence"
+)
 
 
 def pages_from(

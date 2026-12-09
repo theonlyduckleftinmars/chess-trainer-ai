@@ -17,10 +17,6 @@ from app.vocab import Color, TimeClass
 API_PREFIX = "https://lichess.org/api/"
 USERNAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_-]{0,28}[A-Za-z0-9])")
 GAME_ID = re.compile(r"[A-Za-z0-9]{8}")
-GAMES_QUERY = (
-    f"max={MAX_GAMES_PER_SYNC}&moves=true&tags=false&clocks=false&evals=false"
-    "&opening=false"
-)
 FINISHED = ("mate", "resign", "stalemate", "timeout", "draw", "outoftime", "cheat")
 SPEEDS: dict[str, TimeClass] = {
     "ultraBullet": "bullet",
@@ -30,6 +26,10 @@ SPEEDS: dict[str, TimeClass] = {
     "classical": "classical",
     "correspondence": "correspondence",
 }
+GAMES_QUERY = (
+    f"max={MAX_GAMES_PER_SYNC}&moves=true&tags=false&clocks=false&evals=false"
+    f"&opening=false&perfType={','.join(SPEEDS)}"
+)
 OTHER: dict[Color, Color] = {"white": "black", "black": "white"}
 MILLISECONDS = 1000
 
