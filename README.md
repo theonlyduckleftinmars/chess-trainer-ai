@@ -170,10 +170,12 @@ The first version goes online privately: the three parts below have public addre
 
 Run every command below in your own terminal. Nothing here prints a secret, and you never need `--yes`, `SUPABASE_YES` or `supabase projects api-keys`.
 
+`railway` below is the pinned Railway CLI, `npx --yes @railway/cli@5.75.0`. Define it once in each terminal with `alias railway='npx --yes @railway/cli@5.75.0'`, then run `railway login`. That release was more than two weeks old when it was chosen, and its `--help` lists `variable set --stdin` and `up --path-as-root`. The password script runs the same pinned command by itself, so it needs Node.js and your sign-in, but not the alias.
+
 ### Your steps, in order
 
 1. **Download the database certificate and copy the publishable key.**
-   - In the Supabase dashboard, open the project's database settings and download the SSL certificate. Save it as `backend/certs/supabase-ca.pem`. The image build stops with a message that names this path if the file is missing or is not a PEM certificate. Put it in a small pull request of its own, and write its fingerprint in the description: `shasum -a 256 backend/certs/supabase-ca.pem`. CI makes a throwaway certificate only while the real one is not committed.
+   - In the Supabase dashboard, open the project's database settings and download the SSL certificate. Save it as `backend/certs/supabase-ca.pem`. The image build stops with a message that names this path if the file is missing or is not a PEM certificate. Put it in a small pull request of its own, and write its fingerprint in the description: `openssl x509 -noout -fingerprint -sha256 -in backend/certs/supabase-ca.pem`. CI makes a throwaway certificate only while the real one is not committed.
    - On the dashboard's API keys page, copy the **publishable** key. Never copy the secret key.
 2. **Link the project and apply the migrations.** Without `--remote`, `db push` changes the local database. You type no database password: with none given, the CLI makes a temporary login through your signed-in account. Each command that changes anything lists what it will do and asks once. Answer there.
 
@@ -188,20 +190,22 @@ Run every command below in your own terminal. Nothing here prints a secret, and 
    ```sh
    export WEB_ORIGIN=https://chess-coach.<your subdomain>.workers.dev
    export SUPABASE_REMOTES_PRODUCTION_PROJECT_ID=<project ref>
-   npx supabase@3.5.0 config validate --resolve-env   # local only: stops if either value is missing
+   npx supabase@3.5.0 config validate --resolve-env   # local only: a syntax and value check, not proof that both values are right
    npx supabase@3.5.0 config diff                     # read-only: have the output reviewed before you push
    npx supabase@3.5.0 config push
    ```
 
-   `config push` must print `Loading config override: [remotes.production]` before it asks. If it doesn't, or if it prints a price, answer no. After the push, run `config diff` again. The push also turns off the hosted S3 protocol and vector storage, which the local config already has off. Any setting the hosted project refuses or leaves unchanged is set by hand in the dashboard.
-4. **Make the passwords.** The `redis`, `api`, `sync-worker` and `analysis-worker` services must exist in the Railway project first (see "The Railway services"), and `railway link` must point at that project. From `backend/`:
+   `config validate` passes without `SUPABASE_REMOTES_PRODUCTION_PROJECT_ID`, and if `WEB_ORIGIN` is not exported the CLI can take it from a `.env` file instead, which may hold `http://localhost:5173`. So before `config push`, read the `site_url` line of the `config diff` output: it must show your `*.workers.dev` address and not `http://localhost:5173`. Then `config push` must print `Loading config override: [remotes.production]` before it asks. If it doesn't, or if it prints a price, answer no. After the push, run `config diff` again. The push also turns off the hosted S3 protocol and vector storage, which the local config already has off. Any setting the hosted project refuses or leaves unchanged is set by hand in the dashboard.
+4. **Make the passwords.** The `redis`, `api`, `sync-worker` and `analysis-worker` services must exist in the Railway project first (see "The Railway services"). Link the project from the repo root, not from `backend/`. The CLI finds a link only in the folder you run it in and the folders above it, so a link made in `backend/` is not seen by `railway up` at the root, and `railway up` in an unlinked folder creates a new project and uploads everything. The script run from `backend/` finds the link at the root.
 
    ```sh
-   railway link
+   railway link                  # in the repo root: choose your project and its production environment
+   railway status                # check that it names that project and environment
+   cd backend
    uv run python -m scripts.set_production_passwords --project-ref <project ref> --host <session pooler host>
    ```
 
-   The host is the session pooler's host name from the dashboard's connect page, not the direct database host: the pooler has IPv4. The script asks for the `postgres` password without showing it, gives the `app_api` role a new random password through the pooler with the same verified TLS as the app, sets `DATABASE_URL` on the three Python services, and sets `REDIS_PASSWORD` on `redis`. It sets variables from stdin, with `--skip-deploys`, hides the Railway CLI's own output, prints no password and no address, and writes nothing to disk. It changes the database last, then checks that the new login works and cannot bypass row security. Run it again at any time: each run makes new passwords. Redeploy all four services afterwards.
+   The host is the session pooler's host name from the dashboard's connect page, not the direct database host: the pooler has IPv4. The script asks for the `postgres` password without showing it. Before it touches Railway it connects as `postgres` through the pooler, with the same verified TLS as the app, and tries the `app_api` password change inside a transaction it rolls back, so a missing `app_api` role (run `db push --remote` first) or a refused change stops it before anything is set. Then it sets `DATABASE_URL` on the three Python services and `REDIS_PASSWORD` on `redis`, changes the `app_api` password last, and checks that the new login works and cannot bypass row security. It sets variables from stdin, with `--skip-deploys`, hides the Railway CLI's own output, prints no password and no address, and writes nothing to disk. If a step fails after Railway was touched, it says which variables Railway now holds and whether the database has the new password: run the script again, and do not redeploy until it finishes. Each run makes new passwords for both. Afterwards redeploy `redis` first, then `api`, `sync-worker` and `analysis-worker`, with `railway redeploy --service <name>` or in the dashboard.
 5. **Check the JWT signing keys.** In the dashboard's JWT signing keys page the project must sign with an ES256 key. A new project may still sign with the legacy secret: if so, rotate to the new signing keys first. `https://<project ref>.supabase.co/auth/v1/.well-known/jwks.json` must list an ES256 key, or the API refuses every request.
 6. **Flip two dashboard switches:** turn **off** "Write audit logs to the database" and turn **on** "Enforce SSL on incoming connections".
 
@@ -244,10 +248,11 @@ The build needs a PEM certificate at `backend/certs/supabase-ca.pem`. For a chec
 
 ### Deploy the API and the workers
 
-From a clean checkout of `main`, after a merge whose pull request's CI run was green. A deploy stops a running job and leaves its row dead, which the user can start again. Do not deploy the sync worker while a sync runs.
+From a clean checkout of `main`, after a merge whose pull request's CI run was green, in the folder you linked (the repo root). Check `railway status` before every `railway up`: it must name your project and its production environment. In an unlinked folder `railway up` creates a new project and uploads the whole repo, without asking anything when `CLAUDECODE` or `AI_AGENT` is set. A deploy stops a running job and leaves its row dead, which the user can start again. Do not deploy the sync worker while a sync runs.
 
 ```sh
 git switch main && git pull && git status   # nothing to commit
+railway status                              # your project, the production environment
 railway up backend --path-as-root --service api
 railway up backend --path-as-root --service sync-worker
 railway up backend --path-as-root --service analysis-worker
