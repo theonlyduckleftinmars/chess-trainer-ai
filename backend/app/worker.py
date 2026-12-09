@@ -13,6 +13,7 @@ from app.engine import EngineError
 from app.engine import check as check_engine
 from app.jobs import SERIALIZER, analysis_queue, sync_queue
 from app.logs import configure_logging
+from app.maia_files import ModelsMissing, check_models
 from app.settings import SettingsError, load_settings
 
 QUEUES: dict[str, Callable[[Redis], Queue]] = {
@@ -44,12 +45,14 @@ def start(queue_name: str, pick: Callable[[str], type[Worker]] = worker_class) -
         ).dispose()
         if queue_name == "analysis":
             check_engine()
+            check_models(settings.environment)
     except (
         SettingsError,
         WorkerPlatformError,
         DatabaseConfigError,
         ssl.SSLError,
         EngineError,
+        ModelsMissing,
     ) as error:
         raise SystemExit(f"Cannot start: {error}") from None
     configure_logging()

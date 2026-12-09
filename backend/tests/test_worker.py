@@ -1,11 +1,12 @@
 import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
 from redis import Redis
 from rq.worker import SpawnWorker, Worker
 
-from app import worker
+from app import maia_files, worker
 from app.engine import EngineUnavailable
 
 CANARY = "canary-5d27c"
@@ -246,6 +247,7 @@ def test_a_production_worker_on_linux_is_given_the_default_worker_class(
     set_env(monkeypatch, **PRODUCTION_ENV)
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(worker, "check_engine", lambda: None)
+    monkeypatch.setattr(worker, "check_models", lambda environment: None)
     picked: list[type] = []
 
     def pick(environment: str) -> Any:
@@ -276,3 +278,49 @@ def test_a_production_worker_refuses_the_default_user_agent_naming_only_the_sett
     assert "IMPORT_USER_AGENT: " in str(stopped.value)
     assert "chess-coach-import" not in str(stopped.value)
     assert FakeWorker.started == []
+
+
+def test_the_analysis_worker_checks_the_models_for_its_environment_after_the_engine(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_env(monkeypatch)
+    steps: list[str] = []
+    monkeypatch.setattr(worker, "check_engine", lambda: steps.append("engine"))
+    monkeypatch.setattr(
+        worker, "check_models", lambda environment: steps.append(environment)
+    )
+
+    worker.start("analysis", pick_fake)
+
+    assert steps == ["engine", "development"]
+    assert len(FakeWorker.started) == 1
+
+
+def test_a_production_analysis_worker_refuses_to_start_without_both_models(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    set_env(monkeypatch, **PRODUCTION_ENV)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(worker, "check_engine", lambda: None)
+    monkeypatch.setattr(maia_files, "MODELS_DIR", tmp_path)
+    (tmp_path / "blitz.onnx").write_bytes(b"model")
+    monkeypatch.setattr(Redis, "from_url", lambda url: pytest.fail("connected"))
+
+    with pytest.raises(SystemExit) as stopped:
+        worker.start("analysis", pick_fake)
+
+    assert str(stopped.value) == "Cannot start: Missing Maia-2 model files: rapid"
+    assert FakeWorker.started == []
+
+
+def test_the_sync_worker_does_not_need_the_models(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_env(monkeypatch)
+    monkeypatch.setattr(
+        worker, "check_models", lambda environment: pytest.fail("checked")
+    )
+
+    worker.start("sync", pick_fake)
+
+    assert len(FakeWorker.started) == 1
