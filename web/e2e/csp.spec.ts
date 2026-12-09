@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
+import { answerApi, answerSignIn, aSession } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
+import { padBeforeSessionWrites, SESSION_KEY } from "./storage";
 
 const expectedHeaders = {
   "content-security-policy": [
     "default-src 'self'",
-    "connect-src 'self' http://localhost:54399",
+    "connect-src 'self' http://localhost:54399 http://localhost:54398",
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'none'",
@@ -124,4 +126,264 @@ test("every page loads under the content security policy when signed in", async 
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 
   await expectNoViolations(page, violations);
+});
+
+async function signInLocally(page: Page) {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "supabase.auth.token",
+      JSON.stringify({
+        access_token: "access",
+        refresh_token: "refresh",
+        token_type: "bearer",
+        expires_in: 3600,
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: {
+          id: "00000000-0000-4000-8000-000000000001",
+          aud: "authenticated",
+          app_metadata: {},
+          user_metadata: {},
+          created_at: "2026-12-08T00:00:00Z",
+          email: "someone@example.com",
+        },
+      }),
+    ),
+  );
+}
+
+const sync = {
+  id: "00000000-0000-4000-8000-0000000000aa",
+  site: "chesscom",
+  status: "running",
+  imported_count: 5,
+  skipped_count: 0,
+  error_code: null,
+};
+
+test("the welcome page links an account, shows the import and saves a goal under the content security policy", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await signInLocally(page);
+  let linked: unknown[] = [];
+  const calls = await answerApi(page, {
+    "GET /chess-accounts": () => ({ data: linked }),
+    "GET /goals": { data: [] },
+    "GET /syncs/latest": { data: sync },
+    "PUT /chess-accounts/chesscom": () => {
+      linked = [
+        { site: "chesscom", username: "rook_roller", last_synced_at: null },
+      ];
+      return { data: linked[0] };
+    },
+    "POST /syncs": { status: 202, data: sync },
+    "PUT /goals/chesscom/rapid": {
+      data: {
+        site: "chesscom",
+        time_class: "rapid",
+        current_rating: 850,
+        goal_rating: 1000,
+      },
+    },
+  });
+
+  await visit(page, "/welcome", "Welcome");
+  await expect(
+    page.getByRole("heading", { name: "Step 1 of 2: Link your games" }),
+  ).toBeVisible();
+  await page.getByLabel("Username").fill("Rook_Roller");
+  await page.getByRole("button", { name: "Link and import" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Importing rook_roller's games from chess.com: 5 games so far.",
+    ),
+  ).toBeVisible();
+  await page.getByLabel("Rating now").fill("850");
+  await page.getByLabel("Goal rating").fill("1000");
+  await page.getByRole("button", { name: "Save and see my games" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Your games",
+  );
+
+  expect(calls.map((call) => call.key)).toEqual(
+    expect.arrayContaining([
+      "PUT /chess-accounts/chesscom",
+      "POST /syncs",
+      "PUT /goals/chesscom/rapid",
+    ]),
+  );
+  expect(
+    calls.find((c) => c.key === "PUT /goals/chesscom/rapid")?.body,
+  ).toEqual({ current_rating: 850, goal_rating: 1000 });
+  await expectNoViolations(page, violations);
+});
+
+test("the settings page opens every dialog, downloads the data and deletes the account under the content security policy", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await signInLocally(page);
+  const calls = await answerApi(page, {
+    "GET /chess-accounts": {
+      data: [
+        { site: "chesscom", username: "rook_roller", last_synced_at: null },
+      ],
+    },
+    "GET /goals": {
+      data: [
+        {
+          site: "chesscom",
+          time_class: "rapid",
+          current_rating: 850,
+          goal_rating: 1000,
+        },
+      ],
+    },
+    "GET /account/export": { data: { goals: [{ goal_rating: 1000 }] } },
+    "DELETE /account": { data: null },
+  });
+
+  await visit(page, "/settings", "Settings");
+  await expect(page.getByText("chess.com Rapid: 850 to 1000")).toBeVisible();
+
+  await page.getByRole("button", { name: "Unlink chess.com" }).click();
+  const unlinkDialog = page.getByRole("dialog", { name: "Unlink chess.com?" });
+  await expect(unlinkDialog).toBeVisible();
+  await expect(
+    unlinkDialog.getByRole("button", { name: "Cancel" }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(unlinkDialog).toBeHidden();
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download my data" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(
+    /^chess-coach-export-\d{4}-\d{2}-\d{2}\.json$/,
+  );
+
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  const deleteDialog = page.getByRole("dialog", {
+    name: "Delete your account?",
+  });
+  await expect(deleteDialog).toBeVisible();
+  const confirm = deleteDialog.getByRole("button", {
+    name: "Delete my account",
+  });
+  await expect(confirm).toBeDisabled();
+  await deleteDialog.getByLabel("Type DELETE to confirm").fill("DELETE");
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Review your games against your own goal",
+  );
+  await expect(
+    page.getByText("Your account and data were deleted."),
+  ).toBeVisible();
+  expect(calls.map((call) => call.key)).toContain("DELETE /account");
+  await expectNoViolations(page, violations);
+});
+
+test("dialogs keep a margin at the sides on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await signInLocally(page);
+  await answerApi(page, {
+    "GET /chess-accounts": {
+      data: [
+        { site: "chesscom", username: "rook_roller", last_synced_at: null },
+      ],
+    },
+    "GET /goals": { data: [] },
+  });
+  await page.goto("/settings");
+
+  for (const [button, title] of [
+    ["Unlink chess.com", "Unlink chess.com?"],
+    ["Delete my account", "Delete your account?"],
+  ]) {
+    await page.getByRole("button", { name: button }).click();
+    const dialog = page.getByRole("dialog", { name: title });
+    await expect(dialog).toBeVisible();
+    const box = await dialog.boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(16);
+    expect(375 - ((box?.x ?? 0) + (box?.width ?? 0))).toBeGreaterThanOrEqual(
+      16,
+    );
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  }
+});
+
+test("the page declares an icon that loads", async ({ page }) => {
+  const violations = await watchForViolations(page);
+
+  await page.goto("/");
+
+  const icon = page.locator('link[rel="icon"]');
+  await expect(icon).toHaveAttribute("href", /\.svg$/);
+  const href = (await icon.getAttribute("href")) ?? "";
+  const response = await page.request.get(new URL(href, page.url()).href);
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toContain("image/svg+xml");
+  await expectNoViolations(page, violations);
+});
+
+const goalOf = (token: string | undefined) => ({
+  site: "chesscom",
+  time_class: "rapid",
+  current_rating: token === "access-b" ? 1500 : 850,
+  goal_rating: token === "access-b" ? 2000 : 1000,
+});
+
+test("a tab ends on the new user's data and nothing of the old one when another tab replaces the stored session", async ({
+  context,
+}) => {
+  const violations: string[] = [];
+  const first = await context.newPage();
+  const second = await context.newPage();
+  await watchForViolations(first, violations);
+  await watchForViolations(second, violations);
+  await padBeforeSessionWrites(second);
+  const answers = {
+    "GET /chess-accounts": { data: [] },
+    "GET /goals": (_body: unknown, token: string | undefined) => ({
+      data: [goalOf(token)],
+    }),
+  };
+  const firstCalls = await answerApi(first, answers);
+  await answerApi(second, answers);
+  await answerSignIn(second, aSession("user-b", "b@example.com", "access-b"));
+  await second.goto("/sign-in");
+  await first.addInitScript(
+    ([key, session]) => localStorage.setItem(key, session),
+    [
+      SESSION_KEY,
+      JSON.stringify(aSession("user-a", "a@example.com", "access-a")),
+    ],
+  );
+  await first.goto("/settings");
+  await expect(first.getByText("chess.com Rapid: 850 to 1000")).toBeVisible();
+  const before = firstCalls.length;
+
+  await second.getByLabel("Email").fill("b@example.com");
+  await second.getByLabel("Password").fill("a long enough password");
+  await second.getByRole("button", { name: "Sign in" }).click();
+
+  await expect(first.getByText("chess.com Rapid: 1500 to 2000")).toBeVisible();
+  await expect(first.getByText("chess.com Rapid: 850 to 1000")).toHaveCount(0);
+  const stored = await first.evaluate(
+    (key) => localStorage.getItem(key),
+    SESSION_KEY,
+  );
+  expect(
+    (JSON.parse(stored ?? "null") as { user: { id: string } }).user.id,
+  ).toBe("user-b");
+  const tokens = firstCalls.slice(before).map((call) => call.token);
+  expect(tokens.length).toBeGreaterThan(0);
+  expect(new Set(tokens)).toEqual(new Set(["access-b"]));
+  await expectNoViolations(first, violations);
 });

@@ -1,5 +1,4 @@
-import { GoTrueClient } from "@supabase/auth-js";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import {
   act,
@@ -9,8 +8,10 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { auth } from "@/auth/client";
+import { currentUserId, watchSession } from "@/auth/session";
+import { createQueryClient } from "@/lib/queryClient";
 import { createAppRouter } from "@/router";
+import { otherTab } from "@/test/otherTab";
 
 vi.unmock("@/auth/client");
 
@@ -62,10 +63,12 @@ function sent(fetchMock: ReturnType<typeof serverAnswers>) {
 }
 
 async function open(path: string) {
+  const queryClient = createQueryClient();
+  await watchSession(queryClient);
   window.history.pushState(null, "", path);
   render(
-    <QueryClientProvider client={new QueryClient()}>
-      <RouterProvider router={createAppRouter()} />
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={createAppRouter(queryClient)} />
     </QueryClientProvider>,
   );
   await screen.findByRole("heading", { level: 1 });
@@ -200,48 +203,6 @@ function storeSession(id: string, email: string, accessToken: string) {
   );
 }
 
-function otherTab() {
-  const waiting: (() => void)[] = [];
-  function visibleLater(key: string, value: string | null) {
-    waiting.push(() => {
-      if (value === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, value);
-      window.dispatchEvent(
-        new StorageEvent("storage", {
-          key,
-          newValue: value,
-          storageArea: localStorage,
-        }),
-      );
-    });
-  }
-  const client = new GoTrueClient({
-    url: "http://localhost:54321/auth/v1",
-    headers: { apikey: "test-publishable-key" },
-    detectSessionInUrl: false,
-    flowType: "pkce",
-    storage: {
-      getItem: (key) => localStorage.getItem(key),
-      setItem: (key, value) => visibleLater(key, value),
-      removeItem: (key) => visibleLater(key, null),
-    },
-  });
-  return {
-    client,
-    storageCatchesUp: () => waiting.splice(0).forEach((write) => write()),
-  };
-}
-
-async function userTheReadStillFinds(reads: ReturnType<typeof readsOfSession>) {
-  await vi.waitFor(() => expect(reads).toHaveBeenCalled());
-  const { data } = await reads.mock.results[0].value;
-  return data.session?.user.id;
-}
-
-function readsOfSession() {
-  return vi.spyOn(auth, "getSession");
-}
-
 const savedUser = () =>
   json(200, {
     id: "user-2",
@@ -274,11 +235,11 @@ test("the reset page follows another tab that signs in as someone else", async (
   expect(screen.getByText("me@example.com")).toBeDefined();
   typePassword("typed for the first account");
 
-  const reads = readsOfSession();
   const tab = otherTab();
   await tab.client.verifyOtp({ type: "recovery", token_hash: "placeholder" });
-  expect(await userTheReadStillFinds(reads)).toBe("user-1");
-  expect(screen.getByText("me@example.com")).toBeDefined();
+  await vi.waitFor(() => expect(currentUserId()).toBeUndefined());
+  expect(screen.queryByText("me@example.com")).toBeNull();
+  expect(screen.queryByLabelText("New password")).toBeNull();
   tab.storageCatchesUp();
 
   await screen.findByText("them@example.com");
@@ -317,11 +278,10 @@ test("the reset page sends a visitor who signed out in another tab to forgot-pas
   await open("/reset-password");
   typePassword("typed for the first account");
 
-  const reads = readsOfSession();
   const tab = otherTab();
   await tab.client.signOut({ scope: "local" });
-  expect(await userTheReadStillFinds(reads)).toBe("user-1");
-  expect(screen.getByLabelText("New password")).toBeDefined();
+  await vi.waitFor(() => expect(currentUserId()).toBeUndefined());
+  expect(screen.queryByLabelText("New password")).toBeNull();
   tab.storageCatchesUp();
 
   await screen.findByRole("heading", { name: "Forgot your password?" });
@@ -349,22 +309,6 @@ test("the reset page keeps what was typed when the same user's session is refres
     (screen.getByLabelText("New password") as HTMLInputElement).value,
   ).toBe("still typing");
   expect(screen.getByText("me@example.com")).toBeDefined();
-});
-
-test("the reset page ignores storage changes that are not the session", async () => {
-  storeSession("user-1", "me@example.com", "my-access");
-  serverAnswers({});
-  await open("/reset-password");
-  const reads = readsOfSession();
-
-  window.dispatchEvent(
-    new StorageEvent("storage", { key: "other", newValue: "1" }),
-  );
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  });
-
-  expect(reads).not.toHaveBeenCalled();
 });
 
 test("signing out from the top bar of the reset page ends on the landing page", async () => {

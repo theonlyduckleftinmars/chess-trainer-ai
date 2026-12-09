@@ -1,5 +1,5 @@
 import { cleanup } from "@testing-library/react";
-import { afterEach, vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 
 vi.mock("@/auth/client", () => ({
   storageKey: "supabase.auth.token",
@@ -15,6 +15,7 @@ vi.mock("@/auth/client", () => ({
     signOut: vi.fn(),
     verifyOtp: vi.fn(),
     updateUser: vi.fn(),
+    refreshSession: vi.fn(),
   },
   confirmationAuth: {
     verifyOtp: vi.fn(),
@@ -24,4 +25,20 @@ vi.mock("@/auth/client", () => ({
 
 window.scrollTo = () => undefined;
 
-afterEach(cleanup);
+HTMLDialogElement.prototype.showModal = function showModal() {
+  this.setAttribute("open", "");
+};
+HTMLDialogElement.prototype.close = function close() {
+  this.removeAttribute("open");
+  this.dispatchEvent(new Event("close"));
+};
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", () => Promise.reject(new TypeError("no network")));
+});
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});

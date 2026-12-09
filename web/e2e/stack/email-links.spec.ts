@@ -1,20 +1,23 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoViolations, watchForViolations } from "../policy";
+import { padBeforeSessionWrites, SESSION_KEY } from "../storage";
+import {
+  confirmEmail,
+  confirmWithLink,
+  expectWelcome,
+  heading,
+  newAccount,
+  openLink,
+  signIn,
+  signUp,
+  SIGN_UP_EMAIL,
+  submitSignIn,
+  type Account,
+} from "./account";
 import { backdateSignUpEmail } from "./database";
 import { linkIn, waitForEmail, waitForEmails, type Mail } from "./mail";
 
-const SIGN_UP_EMAIL = /^Confirm your email for Chess Coach$/;
 const RESET_EMAIL = /^Choose a new password for Chess Coach$/;
-const SESSION_KEY = "supabase.auth.token";
-
-type Account = { email: string; password: string };
-
-function newAccount(): Account {
-  return {
-    email: `flow-${crypto.randomUUID()}@example.com`,
-    password: `pw-${crypto.randomUUID()}`,
-  };
-}
 
 async function freshPage(
   browser: Browser,
@@ -24,29 +27,6 @@ async function freshPage(
   const page = await (await browser.newContext({ baseURL })).newPage();
   await watchForViolations(page, violations);
   return page;
-}
-
-async function padBeforeSessionWrites(page: Page) {
-  await page.addInitScript((key) => {
-    const { setItem, removeItem } = Storage.prototype;
-    function pad(storage: Storage) {
-      for (let i = 0; i < 2; i++) {
-        setItem.call(
-          storage,
-          `padding-${i}`,
-          "x".repeat(200_000) + crypto.randomUUID(),
-        );
-      }
-    }
-    Storage.prototype.setItem = function (this: Storage, name, value) {
-      if (name === key) pad(this);
-      setItem.call(this, name, value);
-    };
-    Storage.prototype.removeItem = function (this: Storage, name) {
-      if (name === key) pad(this);
-      removeItem.call(this, name);
-    };
-  }, SESSION_KEY);
 }
 
 async function twoTabs(
@@ -61,57 +41,6 @@ async function twoTabs(
   await watchForViolations(second, violations);
   await padBeforeSessionWrites(second);
   return { first, second };
-}
-
-function heading(page: Page, name: string) {
-  return page.getByRole("heading", { level: 1, name });
-}
-
-async function signUp(page: Page, account: Account) {
-  await page.goto("/sign-up");
-  await page.getByLabel("Email").fill(account.email);
-  await page.getByLabel("Password").fill(account.password);
-  const [response] = await Promise.all([
-    page.waitForResponse(
-      (candidate) =>
-        candidate.request().method() === "POST" &&
-        new URL(candidate.url()).pathname === "/auth/v1/signup",
-    ),
-    page.getByRole("button", { name: "Create account" }).click(),
-  ]);
-  expect(response.status()).toBe(200);
-  await expect(heading(page, "Check your email")).toBeVisible();
-}
-
-async function submitSignIn(page: Page, account: Account) {
-  await page.getByLabel("Email").fill(account.email);
-  await page.getByLabel("Password").fill(account.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-}
-
-async function signIn(page: Page, account: Account) {
-  await page.goto("/sign-in");
-  await submitSignIn(page, account);
-  await expect(heading(page, "Your games")).toBeVisible();
-}
-
-async function openLink(page: Page, link: string, title: string) {
-  await page.goto(link);
-  await expect(heading(page, title)).toBeVisible();
-  expect(page.url()).toBe("http://localhost:5173/auth/callback");
-}
-
-async function confirmWithLink(page: Page, link: string) {
-  await openLink(page, link, "Confirm your email");
-  await page.getByRole("button", { name: "Confirm my email" }).click();
-  await expect(
-    page.getByText("Your email is confirmed. Sign in to continue."),
-  ).toBeVisible();
-}
-
-async function confirmEmail(page: Page, account: Account) {
-  const mail = await waitForEmail(account.email, SIGN_UP_EMAIL);
-  await confirmWithLink(page, linkIn(mail, "signup"));
 }
 
 function linkOtherThan(mails: Mail[], known: string) {
@@ -199,7 +128,7 @@ test("sign up, confirm the email, then sign in", async ({
   const response = await page.goto(linkIn(mail, "signup"));
 
   expect(response?.headers()["content-security-policy"]).toContain(
-    `connect-src 'self' ${process.env.SUPABASE_API_URL}`,
+    `connect-src 'self' ${process.env.SUPABASE_API_URL} ${process.env.API_URL}`,
   );
   await expect(heading(page, "Confirm your email")).toBeVisible();
   expect(page.url()).toBe("http://localhost:5173/auth/callback");
@@ -212,7 +141,7 @@ test("sign up, confirm the email, then sign in", async ({
 
   await page.getByRole("main").getByRole("link", { name: "Sign in" }).click();
   await submitSignIn(page, account);
-  await expect(heading(page, "Your games")).toBeVisible();
+  await expectWelcome(page);
   await expectNoViolations(page, violations);
 });
 

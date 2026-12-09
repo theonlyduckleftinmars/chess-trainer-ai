@@ -7,6 +7,7 @@ import {
   renderAt,
   session,
   type,
+  withSession,
 } from "@/test/helpers";
 import { auth } from "./client";
 import { generalMessage, messageFor } from "./messages";
@@ -39,10 +40,7 @@ test("shows field errors tied to their fields and sends nothing", async () => {
 
 test("sends the credentials and lands on /games", async () => {
   vi.mocked(auth.signInWithPassword).mockImplementation(async () => {
-    vi.mocked(auth.getSession).mockResolvedValue({
-      data: { session },
-      error: null,
-    });
+    withSession(session);
     return { data: { user: session.user, session }, error: null };
   });
   const router = await renderAt("/sign-in");

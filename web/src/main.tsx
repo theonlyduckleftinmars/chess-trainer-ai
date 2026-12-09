@@ -1,9 +1,10 @@
 import "@/lib/zodConfig";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { clearCacheOnUserChange } from "@/auth/session";
+import { watchSession } from "@/auth/session";
+import { createQueryClient } from "@/lib/queryClient";
 import { createAppRouter } from "@/router";
 import "./index.css";
 
@@ -12,13 +13,14 @@ if (!root) {
   throw new Error("Missing #root element in index.html");
 }
 
-const queryClient = new QueryClient();
-clearCacheOnUserChange(queryClient);
+const queryClient = createQueryClient();
 
-createRoot(root).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={createAppRouter()} />
-    </QueryClientProvider>
-  </StrictMode>,
+void watchSession(queryClient).then(() =>
+  createRoot(root).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={createAppRouter(queryClient)} />
+      </QueryClientProvider>
+    </StrictMode>,
+  ),
 );

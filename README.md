@@ -24,7 +24,7 @@ npm ci
 npm run dev            # dev server on http://localhost:5173
 ```
 
-`web/.env` is git-ignored. It holds `VITE_SUPABASE_URL` (the local stack is `http://127.0.0.1:54321`) and `VITE_SUPABASE_PUBLISHABLE_KEY`, which the app checks when it starts. Both values end up in the browser, so never put a secret key there.
+`web/.env` is git-ignored. It holds `VITE_SUPABASE_URL` (the local stack is `http://127.0.0.1:54321`), `VITE_SUPABASE_PUBLISHABLE_KEY` and `VITE_API_URL` (the API's origin, `http://127.0.0.1:8000` locally), which the app checks when it starts. The Content Security Policy lets the page connect only to those two origins. All three values end up in the browser, so never put a secret key there.
 
 `npm run preview` serves the production build from `dist/` on http://localhost:4173 with the Content Security Policy and the other security headers from `web/security-headers.ts`. Run `npm run build` first.
 
@@ -36,17 +36,19 @@ npm run format:check   # npm run format fixes formatting
 npm run typecheck
 npm run test:coverage  # fails below 80% coverage; npm test skips coverage
 npm run build
-npm run test:e2e       # builds, serves it with `vite preview`, and fails on any Content Security Policy violation; needs Google Chrome and no Supabase stack
+npm run test:e2e       # builds, serves it with `vite preview`, and fails on any Content Security Policy violation; needs Google Chrome, no Supabase stack and no API: Playwright answers the API's requests itself
 npm audit
 ```
 
-The flows that open the links in the sign-up and reset emails need the local Supabase stack and its mail server, so `npm run test:e2e:stack` is a separate command (CI runs it in the `supabase` job). Start the stack from this repo's settings (see "Supabase"), then:
+The flows that need the local Supabase stack and its mail server are a separate command, `npm run test:e2e:stack` (CI runs it in the `supabase` job). They open the links in the sign-up and reset emails, and they onboard a new user, import games and manage the account in settings against the real API. So they also need what the API needs: Redis, `uv`, the backend's packages (`uv sync` in `backend/`) and the git-ignored `.env` in the repo root with `DATABASE_URL` (see "The app_api login") and `REDIS_URL`, which can also come from the environment. Start the stack and Redis (see "Run the API" and "Supabase"), then:
 
 ```sh
-npm run test:e2e:stack   # builds with the stack's URL and key from `supabase status`, serves the build on http://localhost:5173 (the Site URL the emails link to), and drives Google Chrome through sign-up, confirmation, reset and expired links
+npm run test:e2e:stack   # starts the API on http://127.0.0.1:54398 and a worker that reads saved answers of invented players instead of the chess sites, builds the web app with the stack's URL and key from `supabase status`, serves it on http://localhost:5173 (the Site URL the emails link to), and drives Google Chrome through sign-up, confirmation, reset, expired links, the onboarding import and the settings page
 ```
 
-Each flow also fails on a Content Security Policy violation. They sign up new `@example.com` addresses and leave them in the stack, and they need port 5173 free, so stop `npm run dev` first. One flow signs the same address up twice, so it needs `psql` on your PATH to move the first email's sent time back in the stack's database, past Supabase's 60 second limit.
+Playwright starts the API, the worker and the web server in that order and stops them when the run ends, also after a failure. The API and the worker take the Supabase URL, the publishable key and the web origin from `supabase status` and everything else from `.env` through `uv run --env-file ../.env`, so no secret is printed. A missing setting stops the run with the message that names it. Stop any other worker that listens to the same Redis first, or it takes the import jobs and calls the real chess sites.
+
+Each flow also fails on a Content Security Policy violation. They sign up new `@example.com` addresses and leave them in the stack, except the flow that deletes its account. They need ports 5173 and 54398 free, so stop `npm run dev` and any API on 54398 first. One flow signs the same address up twice, so it needs `psql` on your PATH to move the first email's sent time back in the stack's database, past Supabase's 60 second limit.
 
 ## Backend
 
@@ -160,4 +162,4 @@ The review tests start an analysis worker on the real `analysis` queue. `test_an
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every pull request: the web checks, the backend checks, the Supabase stack tests and the email link flows (with `supabase db lint` failing on warnings, and a Redis service container pinned by digest), and a Gitleaks scan of the full git history.
+`.github/workflows/ci.yml` runs on every pull request: the web checks, the backend checks, the Supabase stack tests and the browser flows for the email links and for onboarding with an import (with `supabase db lint` failing on warnings, and a Redis service container pinned by digest), and a Gitleaks scan of the full git history.

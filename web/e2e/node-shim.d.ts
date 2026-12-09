@@ -13,3 +13,7 @@ declare module "node:child_process" {
     },
   ): string;
 }
+
+declare module "node:fs/promises" {
+  export function readFile(path: string, encoding: "utf8"): Promise<string>;
+}

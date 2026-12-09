@@ -1,9 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { auth } from "@/auth/client";
-import { errorCodeOf } from "@/auth/errorCode";
 import { generalMessage } from "@/auth/messages";
-import { isSignedIn } from "@/auth/session";
+import { signOutHere, useUserId } from "@/auth/session";
 import { Button } from "@/components/ui/button";
 import { textLink } from "@/lib/utils";
 
@@ -13,11 +11,10 @@ function SignOutButton() {
 
   async function signOut() {
     setFailed(false);
-    await errorCodeOf(auth.signOut({ scope: "local" }));
-    if (await isSignedIn()) {
-      setFailed(true);
-    } else {
+    if (await signOutHere()) {
       await navigate({ to: "/" });
+    } else {
+      setFailed(true);
     }
   }
 
@@ -35,7 +32,31 @@ function SignOutButton() {
   );
 }
 
-export function TopBar({ signedIn }: { signedIn: boolean }) {
+function Actions({ userId }: { userId: string | null | undefined }) {
+  if (userId === undefined) return <span className="text-sm">Loading...</span>;
+  if (userId === null) {
+    return (
+      <Button asChild variant="outline" size="sm">
+        <Link to="/sign-in">Sign in</Link>
+      </Button>
+    );
+  }
+  return (
+    <>
+      <Link to="/games" className={textLink}>
+        Games
+      </Link>
+      <Link to="/settings" className={textLink}>
+        Settings
+      </Link>
+      <SignOutButton />
+    </>
+  );
+}
+
+export function TopBar() {
+  const userId = useUserId();
+
   return (
     <header className="border-b">
       <nav
@@ -46,18 +67,7 @@ export function TopBar({ signedIn }: { signedIn: boolean }) {
           Chess Coach
         </Link>
         <div className="flex items-center gap-4">
-          {signedIn ? (
-            <>
-              <Link to="/games" className={textLink}>
-                Games
-              </Link>
-              <SignOutButton />
-            </>
-          ) : (
-            <Button asChild variant="outline" size="sm">
-              <Link to="/sign-in">Sign in</Link>
-            </Button>
-          )}
+          <Actions userId={userId} />
         </div>
       </nav>
     </header>

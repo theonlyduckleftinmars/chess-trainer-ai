@@ -1,20 +1,22 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  Link,
-  useNavigate,
-  useRouteContext,
-  useRouter,
-} from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { PageHeading } from "@/components/PageHeading";
 import { Button } from "@/components/ui/button";
+import { UserChanging } from "@/components/UserChanging";
 import { textLink } from "@/lib/utils";
-import { auth, storageKey } from "./client";
+import { auth } from "./client";
 import { errorCodeOf, sessionExpired } from "./errorCode";
 import { linkMessageFor, messageFor } from "./messages";
 import { passwordRule } from "./passwordRule";
+import {
+  adoptStoredUser,
+  currentUserId,
+  useUserEmail,
+  useUserId,
+} from "./session";
 import { TextField } from "./TextField";
 
 const schema = z.object({ password: passwordRule });
@@ -24,29 +26,17 @@ type Values = z.infer<typeof schema>;
 type Account = { id: string; email: string };
 
 export function ResetPasswordPage() {
-  const { user } = useRouteContext({ from: "/reset-password" });
-  const router = useRouter();
+  const userId = useUserId();
+  const email = useUserEmail();
 
-  useEffect(() => {
-    const { data } = auth.onAuthStateChange((_event, session) => {
-      if (session?.user.id !== user.id) void router.invalidate();
-    });
-    // Chrome can deliver the auth event before the new session can be read in this tab.
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === storageKey) void router.invalidate();
-    };
-    window.addEventListener("storage", onStorage);
-    return () => {
-      data.subscription.unsubscribe();
-      window.removeEventListener("storage", onStorage);
-    };
-  }, [router, user.id]);
-
-  return <NewPasswordForm key={user.id} user={user} />;
+  if (userId === undefined) return <UserChanging />;
+  if (userId === null || !email) {
+    return <Navigate to="/forgot-password" replace />;
+  }
+  return <NewPasswordForm key={userId} user={{ id: userId, email }} />;
 }
 
 function NewPasswordForm({ user }: { user: Account }) {
-  const router = useRouter();
   const navigate = useNavigate();
   const [shown, setShown] = useState(false);
   const [expiredCode, setExpiredCode] = useState<string>();
@@ -61,8 +51,9 @@ function NewPasswordForm({ user }: { user: Account }) {
   async function onSubmit({ password }: Values) {
     setFormError(undefined);
     const { data, error } = await auth.getSession();
-    if (!error && data.session?.user.id !== user.id) {
-      await router.invalidate();
+    const switched = !error && data.session?.user.id !== user.id;
+    if (currentUserId() !== user.id || switched) {
+      adoptStoredUser();
       return;
     }
     const code = await errorCodeOf(auth.updateUser({ password }));
