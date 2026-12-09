@@ -47,11 +47,11 @@ async function send(
   }
 }
 
-async function read<T>(response: Response, schema: z.ZodType<T>) {
+async function read<T>(response: Response, envelope: z.ZodType<T>) {
   const json: unknown = await response.json().catch(() => undefined);
   if (response.ok) {
-    const parsed = z.object({ data: schema }).safeParse(json);
-    if (parsed.success) return parsed.data.data;
+    const parsed = envelope.safeParse(json);
+    if (parsed.success) return parsed.data;
     throw new ApiError(BAD_RESPONSE);
   }
   const parsed = failure.safeParse(json);
@@ -114,10 +114,10 @@ export function assertShown(userId: string) {
   if (currentUserId() !== userId) throw new ApiError(UNAUTHORIZED);
 }
 
-export async function request<T>(
+async function exchange<T>(
   method: Method,
   path: string,
-  schema: z.ZodType<T>,
+  envelope: z.ZodType<T>,
   body?: unknown,
   asking = currentUserId(),
 ) {
@@ -132,5 +132,39 @@ export async function request<T>(
       if (response.status === 401) endSessionOf(session.user.id);
     }
   }
-  return read(response, schema);
+  return read(response, envelope);
+}
+
+export async function request<T>(
+  method: Method,
+  path: string,
+  schema: z.ZodType<T>,
+  body?: unknown,
+  asking = currentUserId(),
+) {
+  const { data } = await exchange(
+    method,
+    path,
+    z.object({ data: schema }),
+    body,
+    asking,
+  );
+  return data;
+}
+
+const pageMeta = z.object({ next_cursor: z.string().nullable() });
+
+export async function requestPage<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  asking = currentUserId(),
+) {
+  const { data, meta } = await exchange(
+    "GET",
+    path,
+    z.object({ data: schema, meta: pageMeta }),
+    undefined,
+    asking,
+  );
+  return { data, next: meta.next_cursor };
 }
