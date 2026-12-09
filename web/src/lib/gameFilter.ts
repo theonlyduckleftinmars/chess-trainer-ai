@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { colors, sites, timeClasses } from "./vocab";
 
-export const MAX_OPENING_LENGTH = 120;
+const MAX_OPENING_LENGTH = 120;
 
 export const gameFilterSchema = z.object({
   opening: z

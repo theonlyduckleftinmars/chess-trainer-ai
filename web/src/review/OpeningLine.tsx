@@ -2,7 +2,7 @@ import type { GameDetail } from "@/lib/endpoints";
 import { namedLinesMeaning } from "@/lib/vocab";
 import { moveNumber } from "./labels";
 
-export function exitText(exit: GameDetail["book_exit"]) {
+function exitText(exit: GameDetail["book_exit"]) {
   if (!exit) return "The game ended inside the named lines.";
   const move = moveNumber(exit.ply);
   if (exit.by === "user") return `You left the named lines on move ${move}.`;

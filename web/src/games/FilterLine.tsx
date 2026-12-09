@@ -3,7 +3,7 @@ import type { GameFilter } from "@/lib/gameFilter";
 import { textLink } from "@/lib/utils";
 import { colorNames, siteNames, timeClassLabel } from "@/lib/vocab";
 
-export function openingFamily(name: string) {
+function openingFamily(name: string) {
   return name.split(":")[0];
 }
 
