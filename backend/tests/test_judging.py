@@ -6,11 +6,14 @@ import pytest
 
 from app.evals import Position
 from app.judging import (
+    GOAL_BANDS,
     Cutoffs,
     Flag,
+    bucket,
     chances,
     cutoffs_for,
     judge,
+    lichess_rating,
     severity,
     white_score,
     win_chance,
@@ -350,3 +353,68 @@ def test_the_engine_and_the_importer_write_every_move_in_the_same_form() -> None
             promotion += len(uci) == 5 and position.best == uci
             board.push(played)
     assert castling and promotion
+
+
+@pytest.mark.parametrize(
+    ("site", "rating", "converted"),
+    [
+        ("lichess", 1500, 1500),
+        ("lichess", 100, 100),
+        ("chesscom", 1000, 1400),
+        ("chesscom", 1001, 1401),
+        ("chesscom", 1600, 1800),
+        ("chesscom", 100, 800),
+        ("chesscom", 3500, 3067),
+    ],
+)
+def test_a_rating_is_put_on_the_lichess_scale_that_maia_was_trained_on(
+    site: Site, rating: int, converted: int
+) -> None:
+    assert lichess_rating(site, rating) == converted
+
+
+def test_the_conversion_maps_the_chesscom_band_edges_onto_the_lichess_ones() -> None:
+    chesscom, lichess = GOAL_BANDS["chesscom"], GOAL_BANDS["lichess"]
+
+    assert [lichess_rating("chesscom", edge) for edge in chesscom] == list(
+        (lichess[0], lichess[1])
+    )
+
+
+@pytest.mark.parametrize(
+    ("rating", "expected"),
+    [
+        (100, 0),
+        (999, 0),
+        (1099, 0),
+        (1100, 1),
+        (1199, 1),
+        (1200, 2),
+        (1999, 9),
+        (2000, 10),
+        (3500, 10),
+    ],
+)
+def test_a_rating_falls_in_one_of_the_eleven_maia_buckets(
+    rating: int, expected: int
+) -> None:
+    assert bucket(rating) == expected
+
+
+def test_the_high_cutoffs_flag_every_drop_that_any_lower_row_flags() -> None:
+    for tenth in range(0, 1001):
+        drop = tenth / 10
+        for lower in (LOW, MIDDLE):
+            if severity(drop, lower) is not None:
+                assert severity(drop, HIGH) is not None, drop
+
+
+@pytest.mark.parametrize("color", ["white", "black"])
+def test_in_every_benchmark_game_the_high_row_flags_every_move_a_lower_row_does(
+    color: Color,
+) -> None:
+    for game in games():
+        high = {f.half_move for f in judge(game.evals, game.moves, color, HIGH)}
+        for lower in (LOW, MIDDLE):
+            found = {f.half_move for f in judge(game.evals, game.moves, color, lower)}
+            assert found <= high
