@@ -1,7 +1,14 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { failure, page, reply } from "@/test/fakeServer";
-import { click } from "@/test/helpers";
+import {
+  aGoal,
+  chesscomAccount,
+  failure,
+  fakeServer,
+  page,
+  reply,
+} from "@/test/fakeServer";
+import { click, renderAt, session } from "@/test/helpers";
 import {
   announcements,
   boardLabel,
@@ -325,11 +332,6 @@ test("Review this game cannot be pressed twice while its request is out", async 
 });
 
 test.each([
-  [
-    429,
-    "daily_review_limit_reached",
-    "You've reached today's review limit. Reviews start again tomorrow (UTC).",
-  ],
   [409, "already_reviewed", "This game has already been reviewed."],
   [409, "analysis_in_progress", "This game is already waiting for a review"],
   [503, "service_unavailable", "The service is unavailable."],
@@ -356,14 +358,84 @@ test.each([
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(false);
-    const reloads = code === "daily_review_limit_reached" ? 1 : 2;
     await waitFor(() =>
-      expect(callsTo(server, `GET /games/${REVIEWED_ID}`)).toHaveLength(
-        reloads,
-      ),
+      expect(callsTo(server, `GET /games/${REVIEWED_ID}`)).toHaveLength(2),
     );
   },
 );
+
+const LIMIT_LINE =
+  "You've reached today's review limit. Reviews start again tomorrow (UTC).";
+
+function announced() {
+  return screen
+    .getAllByRole("status")
+    .map((node) => node.textContent)
+    .filter((text) => text === LIMIT_LINE);
+}
+
+test.each([
+  { status: "none", error: null, button: "Review this game" },
+  { status: "failed", error: "engine_failed", button: "Try again" },
+] as const)(
+  "a $status game refused for the daily limit says so in a quiet line and disables $button",
+  async ({ status, error, button }) => {
+    const server = reviewBackend(
+      aGameWithoutReview({ analysis_status: status, analysis_error: error }),
+      {
+        [`POST /games/${REVIEWED_ID}/analysis`]: () =>
+          failure(429, "daily_review_limit_reached", "req-start"),
+      },
+    );
+    await openReview();
+
+    click(button);
+
+    await waitFor(() => expect(announced()).toEqual([LIMIT_LINE]));
+    expect(screen.getByText(LIMIT_LINE)).toBeDefined();
+    expect(document.body.textContent).not.toContain("Request ID");
+    expect(
+      (screen.getByRole("button", { name: button }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(callsTo(server, `GET /games/${REVIEWED_ID}`)).toHaveLength(1);
+    expect(screen.queryByRole("alert")?.textContent ?? "").not.toContain(
+      "limit",
+    );
+  },
+);
+
+test("a limit reached on the list is already shown on the game page, with its button disabled", async () => {
+  const game = aGameWithoutReview();
+  const server = fakeServer({
+    "GET /chess-accounts": () => reply([chesscomAccount]),
+    "GET /goals": () => reply([aGoal()]),
+    "GET /syncs/latest": () => reply(null),
+    "GET /games": () => page([game]),
+    [`GET /games/${REVIEWED_ID}`]: () => reply(game),
+    [`POST /games/${REVIEWED_ID}/analysis`]: () =>
+      failure(429, "daily_review_limit_reached"),
+  });
+  await renderAt("/games", session);
+  await screen.findByRole("button", { name: `Review: ${REVIEWED_TITLE}` });
+  click(`Review: ${REVIEWED_TITLE}`);
+  await waitFor(() => expect(announced()).toEqual([LIMIT_LINE]));
+
+  fireEvent.click(screen.getByRole("link", { name: REVIEWED_TITLE }));
+
+  await screen.findByRole("button", { name: "Review this game" });
+  expect(announced()).toEqual([LIMIT_LINE]);
+  expect(
+    (
+      screen.getByRole("button", {
+        name: "Review this game",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  expect(callsTo(server, `POST /games/${REVIEWED_ID}/analysis`)).toHaveLength(
+    1,
+  );
+});
 
 test("a game that is not there says so with a link to the list", async () => {
   const server = reviewBackend(undefined, {
