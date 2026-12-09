@@ -1,6 +1,7 @@
 import { focusManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { POLL_MS } from "@/lib/polling";
 import { failure, reply } from "@/test/fakeServer";
 import { click } from "@/test/helpers";
 import {
@@ -75,6 +76,21 @@ test("polls every 3 seconds while the review runs, shows the review when it is d
 
   await advance(30_000);
   expect(callsTo(server, GET)).toHaveLength(3);
+});
+
+test("a review that keeps running is the only thing polled, once every 3 seconds, so the page stays within one page's share of the API's read limit", async () => {
+  const server = reviewBackend(undefined, {
+    [GET]: () => reply(aGameWithoutReview({ analysis_status: "running" })),
+  });
+  await openReview();
+  const before = server.calls.length;
+
+  await advance(60_000);
+
+  const reads = server.calls.slice(before);
+  expect(reads.every((call) => call.key === GET)).toBe(true);
+  expect(reads.length).toBeLessThanOrEqual(60_000 / POLL_MS);
+  expect(reads.length).toBeGreaterThan(60_000 / POLL_MS / 2);
 });
 
 test("a position the player picked while the review ran stays when the review arrives", async () => {
