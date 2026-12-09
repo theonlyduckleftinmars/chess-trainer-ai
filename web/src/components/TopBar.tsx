@@ -32,8 +32,30 @@ function SignOutButton() {
   );
 }
 
+function Actions({ userId }: { userId: string | null | undefined }) {
+  if (userId === undefined) return <span className="text-sm">Loading...</span>;
+  if (userId === null) {
+    return (
+      <Button asChild variant="outline" size="sm">
+        <Link to="/sign-in">Sign in</Link>
+      </Button>
+    );
+  }
+  return (
+    <>
+      <Link to="/games" className={textLink}>
+        Games
+      </Link>
+      <Link to="/settings" className={textLink}>
+        Settings
+      </Link>
+      <SignOutButton />
+    </>
+  );
+}
+
 export function TopBar() {
-  const signedIn = useUserId() !== null;
+  const userId = useUserId();
 
   return (
     <header className="border-b">
@@ -45,21 +67,7 @@ export function TopBar() {
           Chess Coach
         </Link>
         <div className="flex items-center gap-4">
-          {signedIn ? (
-            <>
-              <Link to="/games" className={textLink}>
-                Games
-              </Link>
-              <Link to="/settings" className={textLink}>
-                Settings
-              </Link>
-              <SignOutButton />
-            </>
-          ) : (
-            <Button asChild variant="outline" size="sm">
-              <Link to="/sign-in">Sign in</Link>
-            </Button>
-          )}
+          <Actions userId={userId} />
         </div>
       </nav>
     </header>

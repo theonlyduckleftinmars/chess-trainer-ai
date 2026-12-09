@@ -28,6 +28,7 @@ export function otherTab() {
   });
   return {
     client,
-    storageCatchesUp: () => waiting.splice(0).forEach((write) => write()),
+    storageCatchesUp: (writes = waiting.length) =>
+      waiting.splice(0, writes).forEach((write) => write()),
   };
 }

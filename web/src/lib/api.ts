@@ -2,7 +2,7 @@ import { isAuthRetryableFetchError, type Session } from "@supabase/auth-js";
 import { z } from "zod";
 import { auth } from "@/auth/client";
 import { errorCodeOf } from "@/auth/errorCode";
-import { currentUserId, storedSessionOf } from "@/auth/session";
+import { adoptStoredUser, currentUserId } from "@/auth/session";
 import { env } from "@/env";
 
 export const NETWORK_ERROR = "network_error";
@@ -69,6 +69,7 @@ function endSessionOf(userId: string) {
 
 async function renewSession(stale: Session) {
   const { data } = await auth.getSession();
+  if (currentUserId() !== stale.user.id) return null;
   if (data.session?.user.id !== stale.user.id) return null;
   if (data.session.access_token !== stale.access_token) return data.session;
   const { data: renewed, error } = await auth.refreshSession();
@@ -89,6 +90,15 @@ function renew(stale: Session) {
   return pending;
 }
 
+async function sessionOf(asking: string) {
+  const { data } = await auth.getSession();
+  if (data.session?.user.id === asking && currentUserId() === asking) {
+    return data.session;
+  }
+  adoptStoredUser();
+  throw new ApiError(UNAUTHORIZED);
+}
+
 export async function request<T>(
   method: Method,
   path: string,
@@ -96,9 +106,8 @@ export async function request<T>(
   body?: unknown,
 ) {
   const asking = currentUserId();
-  if (asking === null) throw new ApiError(UNAUTHORIZED);
-  const session = await storedSessionOf(asking);
-  if (!session) throw new ApiError(UNAUTHORIZED);
+  if (!asking) throw new ApiError(UNAUTHORIZED);
+  const session = await sessionOf(asking);
 
   let response = await send(method, path, body, session.access_token);
   if (response.status === 401) {

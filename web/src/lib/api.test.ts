@@ -428,7 +428,7 @@ test("a read that began before another tab signed out does not sign this tab bac
   await read.begun;
   const tab = otherTab();
   await tab.client.signOut({ scope: "local" });
-  await vi.waitFor(() => expect(currentUserId()).toBeNull());
+  await vi.waitFor(() => expect(currentUserId()).toBeUndefined());
 
   read.release();
 
@@ -436,6 +436,50 @@ test("a read that began before another tab signed out does not sign this tab bac
   tab.storageCatchesUp();
   expect(currentUserId()).toBeNull();
   expect(server.count("GET /goals")).toBe(0);
+});
+
+test("sends nothing while another tab's change waits for storage", async () => {
+  const server = fakeServer({
+    "GET /goals": () => reply([]),
+    "POST /auth/v1/logout": () => new Response(null, { status: 204 }),
+  });
+  await startSignedIn("user-1", "access-a");
+  const tab = otherTab();
+  await tab.client.signOut({ scope: "local" });
+  await vi.waitFor(() => expect(currentUserId()).toBeUndefined());
+
+  await expect(request("GET", "/goals", goals)).rejects.toMatchObject({
+    code: "unauthorized",
+  });
+  expect(server.count("GET /goals")).toBe(0);
+  tab.storageCatchesUp();
+});
+
+test("a 401 that arrives while another tab's change waits for storage neither refreshes nor sends again", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const server = fakeServer({
+    "GET /goals": async () => {
+      await held;
+      return failure(401, "unauthorized");
+    },
+    "POST /auth/v1/token": () => authReply(authSession("user-1", "access-a2")),
+    "POST /auth/v1/logout": () => new Response(null, { status: 204 }),
+  });
+  await startSignedIn("user-1", "access-a");
+  const old = request("GET", "/goals", goals).catch((e: unknown) => e);
+  await vi.waitFor(() => expect(server.count("GET /goals")).toBe(1));
+  const tab = otherTab();
+  await tab.client.signOut({ scope: "local" });
+  await vi.waitFor(() => expect(currentUserId()).toBeUndefined());
+
+  release();
+
+  expect(await old).toMatchObject({ code: "unauthorized" });
+  await settle();
+  expect(server.count("GET /goals")).toBe(1);
+  expect(refreshes(server)).toBe(0);
+  tab.storageCatchesUp();
 });
 
 test("a stored session that cannot be renewed while the network is down does not sign this tab out", async () => {

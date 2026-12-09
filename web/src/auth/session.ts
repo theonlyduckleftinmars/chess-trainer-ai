@@ -1,54 +1,66 @@
-import type { Session } from "@supabase/auth-js";
+import type { AuthChangeEvent, Session } from "@supabase/auth-js";
 import type { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
+import { z } from "zod";
 import { auth, storageKey } from "./client";
 import { errorCodeOf } from "./errorCode";
 
-let userId: string | null = null;
+// string: signed in. null: signed out. undefined: another tab changed the user and this tab cannot read it yet.
+let userId: string | null | undefined = null;
 let userEmail: string | undefined;
+let announced: string | null = null;
 let cache: QueryClient | undefined;
 const listeners = new Set<() => void>();
-const waiting = new Set<() => void>();
-// Users this tab left because of an event whose session may not be readable here yet: a read that still shows one is late, not news.
-const left = new Set<string | null>();
 
-function adoptUser(next: string | null, email?: string) {
+const storedSession = z.object({
+  user: z.object({
+    id: z.string(),
+    email: z.string().optional().catch(undefined),
+  }),
+});
+
+// localStorage decides who this tab shows: auth-js writes it before it announces a change, and the browser sends a storage event once another tab's write can be read here.
+function storedUser() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(storageKey) ?? "");
+    const parsed = storedSession.safeParse(stored);
+    return parsed.success ? parsed.data.user : null;
+  } catch {
+    return null;
+  }
+}
+
+function show(next: string | null | undefined, email?: string) {
   if (next === userId) return;
   userId = next;
   userEmail = email;
   cache?.clear();
   for (const listener of listeners) listener();
-  wakeReaders();
 }
 
-function wakeReaders() {
-  const readers = [...waiting];
-  waiting.clear();
-  for (const resume of readers) resume();
+function adopt(user: ReturnType<typeof storedUser>) {
+  show(user?.id ?? null, user?.email);
 }
 
-async function readStorage() {
-  const { data, error } = await auth.getSession();
-  const stored = data.session?.user.id ?? null;
-  if (stored === userId) left.clear();
-  else if (!left.has(stored) && !error) {
-    adoptUser(stored, data.session?.user.email);
-  }
-  return data.session;
-}
-
-export async function storedSessionOf(id: string): Promise<Session | null> {
-  for (;;) {
-    const stored = await readStorage();
-    if (userId !== id) return null;
-    if (stored?.user.id === id) return stored;
-    if (!left.has(stored?.user.id ?? null)) return null;
-    await new Promise<void>((resume) => waiting.add(resume));
+function onAuthEvent(event: AuthChangeEvent, session: Session | null) {
+  const user = storedUser();
+  const said = session?.user.id ?? null;
+  if (event === "INITIAL_SESSION" || (user?.id ?? null) === said) {
+    adopt(user);
+  } else {
+    announced = said;
+    show(undefined);
   }
 }
 
 function onStorage(event: StorageEvent) {
-  if (event.key === storageKey) void readStorage().then(wakeReaders);
+  if (event.key !== storageKey && event.key !== null) return;
+  const user = storedUser();
+  if (userId !== undefined || (user?.id ?? null) === announced) adopt(user);
+}
+
+export function adoptStoredUser() {
+  if (userId !== undefined) adopt(storedUser());
 }
 
 export function watchSession(queryClient: QueryClient) {
@@ -56,9 +68,7 @@ export function watchSession(queryClient: QueryClient) {
   window.addEventListener("storage", onStorage);
   return new Promise<void>((known) => {
     auth.onAuthStateChange((event, session) => {
-      const next = session?.user.id ?? null;
-      if (next !== userId && event !== "INITIAL_SESSION") left.add(userId);
-      adoptUser(next, session?.user.email);
+      onAuthEvent(event, session);
       known();
     });
   });

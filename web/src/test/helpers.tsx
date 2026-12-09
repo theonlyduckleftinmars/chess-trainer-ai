@@ -5,7 +5,7 @@ import type { AuthChangeEvent, Session } from "@supabase/auth-js";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { vi } from "vitest";
-import { auth } from "@/auth/client";
+import { auth, storageKey } from "@/auth/client";
 import { watchSession } from "@/auth/session";
 import { createQueryClient } from "@/lib/queryClient";
 import { createAppRouter } from "@/router";
@@ -49,8 +49,14 @@ export function getQueryClient() {
   return client;
 }
 
+export function storeSession(current: Session | null) {
+  if (current) localStorage.setItem(storageKey, JSON.stringify(current));
+  else localStorage.removeItem(storageKey);
+}
+
 export function emitAuth(event: AuthChangeEvent, current: Session | null) {
   latest = current;
+  storeSession(current);
   act(() => {
     for (const listener of listeners) listener(event, current);
   });
@@ -77,6 +83,7 @@ export function mountRouter() {
 export async function renderAt(path: string, current: Session | null = null) {
   listeners.clear();
   latest = current;
+  storeSession(current);
   vi.mocked(auth.onAuthStateChange).mockImplementation((callback) => {
     listeners.add(callback as Listener);
     void callback("INITIAL_SESSION", latest);
