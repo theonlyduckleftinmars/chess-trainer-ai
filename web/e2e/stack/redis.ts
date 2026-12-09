@@ -4,9 +4,18 @@ import { storedUser } from "../signedIn";
 
 const SWEEP = `
 import os
+import time
+
 from redis import Redis
+from rq import Queue
 
 redis = Redis.from_url(os.environ["REDIS_URL"])
+queues = [Queue(name, connection=redis) for name in ("sync", "analysis")]
+for queue in queues:
+    queue.empty()
+deadline = time.monotonic() + 60
+while time.monotonic() < deadline and any(q.started_job_registry.count for q in queues):
+    time.sleep(0.5)
 for pattern in ("rl:*", "rq:*"):
     for key in redis.scan_iter(pattern):
         redis.delete(key)
