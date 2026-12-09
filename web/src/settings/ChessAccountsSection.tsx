@@ -63,34 +63,39 @@ export function ChessAccountsSection() {
       <ul className="grid gap-6">
         {sites.map((site) => {
           const account = accounts.data.find((a) => a.site === site);
+          const asked = link.variables?.site === site;
+          const linkError = asked ? link.error : null;
           return (
             <li key={site}>
               {account ? (
-                <div className="flex items-center justify-between gap-4">
-                  <p>
-                    {siteNames[site]}: <strong>{account.username}</strong>
-                  </p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Unlink ${siteNames[site]}`}
-                    onClick={() => {
-                      unlink.reset();
-                      setUnlinking(account);
-                    }}
-                  >
-                    Unlink
-                  </Button>
-                </div>
+                <>
+                  <div className="flex items-center justify-between gap-4">
+                    <p>
+                      {siteNames[site]}: <strong>{account.username}</strong>
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Unlink ${siteNames[site]}`}
+                      onClick={() => {
+                        unlink.reset();
+                        setUnlinking(account);
+                      }}
+                    >
+                      Unlink
+                    </Button>
+                  </div>
+                  {linkError && <FailureNotice error={linkError} />}
+                </>
               ) : (
                 <>
                   <p className="mb-2">{siteNames[site]}: not linked.</p>
                   <LinkForm
                     fixedSite={site}
                     submitLabel="Link"
-                    pendingLabel="Linking..."
+                    pendingLabel={asked ? "Linking..." : "Link"}
                     pending={link.isPending}
-                    error={link.variables?.site === site ? link.error : null}
+                    error={linkError}
                     onLink={(values) => link.mutate(values)}
                   />
                 </>

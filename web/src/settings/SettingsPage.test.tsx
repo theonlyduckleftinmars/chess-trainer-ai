@@ -225,6 +225,51 @@ test.each([
   },
 );
 
+test("only the form that is linking says Linking...", async () => {
+  const held = heldDeletion();
+  await openSettings({
+    "PUT /chess-accounts/lichess": async () => {
+      await held.held;
+      return failure(503, "service_unavailable");
+    },
+  });
+  type("Lichess username", "rook_roller");
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Link" })[1]);
+
+  const linking = await screen.findByRole("button", { name: "Linking..." });
+  expect(screen.getAllByRole("button", { name: "Linking..." })).toHaveLength(1);
+  expect(linking.closest("li")).toBe(
+    screen.getByLabelText("Lichess username").closest("li"),
+  );
+  const other = screen.getByRole("button", { name: "Link" });
+  expect((other as HTMLButtonElement).disabled).toBe(true);
+  held.open();
+  await screen.findByRole("alert");
+});
+
+test("a link refused because another tab linked first keeps its message when the list refreshes", async () => {
+  let linked: unknown[] = [];
+  await openSettings({
+    "GET /chess-accounts": () => reply(linked),
+    "PUT /chess-accounts/lichess": () => {
+      linked = [
+        { site: "lichess", username: "someone_else", last_synced_at: null },
+      ];
+      return failure(409, "different_username_linked", "req-link");
+    },
+  });
+  type("Lichess username", "rook_roller");
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Link" })[1]);
+
+  await screen.findByText("someone_else");
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toContain("A different username is already linked");
+  expect(alert.textContent).toContain("Request ID: req-link");
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+});
+
 test("unlinking opens a dialog that says what is lost and Cancel sends nothing", async () => {
   const { server } = await openSettings({
     "GET /chess-accounts": () => reply([chesscomAccount]),
