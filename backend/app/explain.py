@@ -190,9 +190,24 @@ def _left(m: _Move, victims: frozenset[int]) -> str | None:
     return m.better(f"This move leaves {where} to be taken by a {taker}.")
 
 
+def _took_back(board: chess.Board, capture: _Capture) -> bool:
+    if not board.move_stack:
+        return False
+    earlier = board.copy()
+    last = earlier.pop()
+    lost = _taken(earlier, last)
+    return (
+        last.to_square == capture.square
+        and lost is not None
+        and VALUES[capture.victim] <= VALUES[lost]
+    )
+
+
 def _missed(m: _Move, victims: frozenset[int]) -> str | None:
     capture = None if m.best is None else _capture(m.board, m.best)
     if capture is None or capture.victim not in victims or not _wins(capture, m):
+        return None
+    if _took_back(m.board, capture):
         return None
     victim = chess.piece_name(capture.victim)
     if not capture.retaken:
@@ -219,7 +234,9 @@ def explain(
     """Why the move played, from `board`, cost winning chances. `before` and `after`
     are what the engine said about the position before and after the move. The first
     template whose situation is there and checks out on the board decides, and if
-    none does the answer is the general message. Every move named is legal.
+    none does the answer is the general message. Every move named is legal. Taking
+    back what the opponent's last move took is not described as winning a piece, which
+    needs the moves before `board` to be on it.
     """
     best = before.best_move(board)
     after_board = board.copy(stack=False)

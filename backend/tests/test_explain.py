@@ -50,8 +50,16 @@ def mate(moves: int, best: str) -> Position:
     return Position(mate=moves, best=best)
 
 
-def say(fen: str, played: str, before: Position, after: Position | None = None) -> str:
+def say(
+    fen: str,
+    played: str,
+    before: Position,
+    after: Position | None = None,
+    history: tuple[str, ...] = (),
+) -> str:
     board = chess.Board(fen)
+    for earlier in history:
+        board.push_uci(earlier)
     after = after or cp(-300, "e8e7")
     return explain(board, chess.Move.from_uci(played), before, after)
 
@@ -336,6 +344,31 @@ def test_a_pawn_that_could_have_been_retaken_is_not_a_missed_win() -> None:
     text = say(PAWN_ATTACKS_DEFENDED_PAWN, "e1e2", cp(0, "d4e5"), cp(0, "e8e7"))
 
     assert text == f"{GENERAL} {REPLY} Ke7. Better was dxe5."
+
+
+TOOK_ON_D4 = "4k3/8/8/4p3/3P4/5N2/8/4K3 b - - 0 1"
+
+
+def test_taking_back_what_the_opponent_just_took_is_not_a_free_pawn() -> None:
+    text = say(TOOK_ON_D4, "e1e2", cp(0, "f3d4"), cp(-100, "e8e7"), ("e5d4",))
+
+    assert text == f"{GENERAL} {REPLY} Ke7. Better was Nxd4."
+
+
+def test_taking_the_piece_that_took_a_cheaper_one_is_still_a_free_piece() -> None:
+    fen = "4k3/8/8/3q4/3P4/5N2/8/4K3 b - - 0 1"
+
+    text = say(fen, "e1e2", cp(0, "f3d4"), cp(-100, "e8e7"), ("d5d4",))
+
+    assert text == "You missed a chance to win a free queen on d4. Better was Nxd4."
+
+
+def test_a_free_pawn_on_the_square_the_opponent_just_moved_to_is_still_named() -> None:
+    fen = "4k3/8/4p3/8/3P4/8/8/4K3 b - - 0 1"
+
+    text = say(fen, "e1e2", cp(0, "d4e5"), cp(-100, "e8e7"), ("e6e5",))
+
+    assert text == "You missed a chance to win a free pawn on e5. Better was dxe5."
 
 
 def test_a_pawn_lost_for_the_pawn_the_move_took_is_not_described() -> None:

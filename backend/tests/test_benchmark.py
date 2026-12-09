@@ -350,6 +350,13 @@ def test_a_pawn_is_named_only_where_the_engine_drop_is_under_two_pawns() -> None
             "Better was Kg1.",
         ),
         (
+            2,
+            "black",
+            26,
+            "This move made your position worse. Your opponent's best reply is g3. "
+            "Better was bxc5.",
+        ),
+        (
             1,
             "white",
             15,
