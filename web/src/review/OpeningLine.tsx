@@ -1,4 +1,5 @@
 import type { GameDetail } from "@/lib/endpoints";
+import { namedLinesMeaning } from "@/lib/vocab";
 import { moveNumber } from "./labels";
 
 export function exitText(exit: GameDetail["book_exit"]) {
@@ -18,10 +19,7 @@ export function OpeningLine({ game }: { game: GameDetail }) {
       <p>
         Opening: {game.opening.name}. {exitText(game.book_exit)}
       </p>
-      <p className="text-sm text-muted-foreground">
-        Named lines are the opening moves that have a name in Lichess's list of
-        openings.
-      </p>
+      <p className="text-sm text-muted-foreground">{namedLinesMeaning}</p>
     </div>
   );
 }

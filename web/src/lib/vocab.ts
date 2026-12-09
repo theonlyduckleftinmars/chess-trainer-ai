@@ -16,6 +16,9 @@ export const reviewWords = {
   running: "Reviewing…",
 } as const;
 
+export const namedLinesMeaning =
+  "Named lines are the opening moves that have a name in Lichess's list of openings.";
+
 export type Color = (typeof colors)[number];
 export type Site = (typeof sites)[number];
 export type TimeClass = (typeof timeClasses)[number];

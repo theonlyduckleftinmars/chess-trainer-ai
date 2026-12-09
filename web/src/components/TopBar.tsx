@@ -46,6 +46,9 @@ function Actions({ userId }: { userId: string | null | undefined }) {
       <Link to="/games" className={textLink}>
         Games
       </Link>
+      <Link to="/repertoire" className={textLink}>
+        Repertoire
+      </Link>
       <Link to="/settings" className={textLink}>
         Settings
       </Link>
