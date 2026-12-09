@@ -14,6 +14,7 @@ const row = {
 };
 const repertoire = {
   untagged_games: 2,
+  left_out: { white: 12, black: 0 },
   white: [row],
   black: [],
 };
@@ -74,6 +75,9 @@ test("the repertoire page filters and opens a filtered game list under the conte
   await expect(page.getByRole("table", { name: "As White" })).toBeVisible();
   await expect(
     page.getByText("2 games aren't labelled yet. Press Sync."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("12 more openings with fewer games aren't shown."),
   ).toBeVisible();
   await expect(page.getByText("No games as Black.")).toBeVisible();
 

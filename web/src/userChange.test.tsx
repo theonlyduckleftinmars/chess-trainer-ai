@@ -933,6 +933,7 @@ test.each([
 function repertoireOf(opening: string) {
   return {
     untagged_games: 0,
+    left_out: { white: 0, black: 0 },
     white: [
       {
         opening,

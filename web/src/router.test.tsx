@@ -114,6 +114,7 @@ test.each([
       "GET /repertoire": () =>
         reply({
           untagged_games: 0,
+          left_out: { white: 0, black: 0 },
           white: [],
           black: [],
         }),

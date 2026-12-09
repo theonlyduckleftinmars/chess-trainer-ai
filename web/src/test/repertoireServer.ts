@@ -27,6 +27,7 @@ export function aRepertoireRow(overrides: Record<string, unknown> = {}) {
 export function aRepertoire(overrides: Record<string, unknown> = {}) {
   return {
     untagged_games: 0,
+    left_out: { white: 0, black: 0 },
     white: [
       aRepertoireRow(),
       aRepertoireRow({

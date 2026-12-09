@@ -112,6 +112,7 @@ const repertoireRowSchema = z.object({
 const repertoireSchema = z.object({
   white: z.array(repertoireRowSchema),
   black: z.array(repertoireRowSchema),
+  left_out: z.object({ white: count, black: count }),
   untagged_games: count,
 });
 

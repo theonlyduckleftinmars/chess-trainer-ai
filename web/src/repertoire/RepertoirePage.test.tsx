@@ -5,7 +5,6 @@ import { failure, reply } from "@/test/fakeServer";
 import { click, renderAt, session } from "@/test/helpers";
 import {
   aRepertoire,
-  aRepertoireRow,
   askedFor,
   openRepertoire,
   repertoireBackend,
@@ -45,7 +44,7 @@ test("two tables, as White and as Black, give each opening's games, win rate, le
     header,
     ["Queen's Gambit", "8", "38%", "50%", "5"],
   ]);
-  expect(screen.queryByText(/^This table shows at most/)).toBeNull();
+  expect(screen.queryByText(/with fewer games/)).toBeNull();
   expect(
     screen.getByText(
       `${namedLinesMeaning} "Left named lines first" is how often you played the first move that left them.`,
@@ -91,6 +90,16 @@ test("a rate outside 0 to 1 is a bad response and shows the failed state, not a 
         ...full,
         white: [{ ...full.white[0], left_book_first: 40 }],
       }),
+  });
+  await openRepertoire();
+
+  expect(screen.getByRole("alert")).toBeDefined();
+  expect(screen.queryByRole("table")).toBeNull();
+});
+
+test("a response with no left-out count is a bad response", async () => {
+  repertoireBackend({
+    "GET /repertoire": () => reply({ ...aRepertoire(), left_out: undefined }),
   });
   await openRepertoire();
 
@@ -166,24 +175,39 @@ test("with every game unlabelled it asks for a Sync and not for games", async ()
   expect(screen.queryByText("There are no games to show yet.")).toBeNull();
 });
 
-test("a table at the 50 row cap says it shows at most 50 openings, and a shorter one says nothing", async () => {
+test.each([
+  [12, "12 more openings with fewer games aren't shown."],
+  [1, "1 more opening with fewer games isn't shown."],
+])("a table cut at its cap with %i left out says %s", async (count, text) => {
   const full = aRepertoire();
-  const fifty = Array.from({ length: 50 }, (_, index) =>
-    aRepertoireRow({ opening: `Opening ${index}` }),
-  );
   repertoireBackend({
-    "GET /repertoire": () => reply({ ...full, white: fifty }),
+    "GET /repertoire": () =>
+      reply({ ...full, left_out: { white: count, black: 0 } }),
   });
   await openRepertoire();
 
+  expect(screen.getAllByText(/with fewer games/)).toHaveLength(1);
+  const note = screen.getByText(text);
   expect(
-    screen.getAllByText(
-      "This table shows at most 50 openings, the ones with the most games.",
-    ),
-  ).toHaveLength(1);
+    screen.getByRole("table", { name: "As White" }).parentElement
+      ?.parentElement,
+  ).toBe(note.parentElement);
+});
+
+test("each color says its own count, and a count of 0 says nothing", async () => {
+  const full = aRepertoire();
+  repertoireBackend({
+    "GET /repertoire": () =>
+      reply({ ...full, left_out: { white: 0, black: 3 } }),
+  });
+  await openRepertoire();
+
+  const black = screen.getByRole("table", { name: "As Black" });
+  expect(screen.getAllByText(/with fewer games/)).toHaveLength(1);
   expect(
-    within(screen.getByRole("table", { name: "As White" })).getAllByRole("row"),
-  ).toHaveLength(51);
+    screen.getByText("3 more openings with fewer games aren't shown.")
+      .parentElement,
+  ).toBe(black.parentElement?.parentElement);
 });
 
 test("a color with no games says so in place of an empty table", async () => {

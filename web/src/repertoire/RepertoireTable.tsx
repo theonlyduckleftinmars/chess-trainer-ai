@@ -8,13 +8,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { unit } from "@/games/describe";
 import type { RepertoireRow } from "@/lib/endpoints";
 import type { RepertoireFilter } from "@/lib/gameFilter";
 import { cn, textLink } from "@/lib/utils";
 import { colorNames, type Color } from "@/lib/vocab";
 import { exitMove, percent } from "./format";
 
-const MAX_ROWS = 50;
 const NOT_AVAILABLE = "n/a";
 const wrapped = "whitespace-normal";
 const columns = [
@@ -28,10 +28,12 @@ const columns = [
 export function RepertoireTable({
   color,
   rows,
+  leftOut,
   filter,
 }: {
   color: Color;
   rows: readonly RepertoireRow[];
+  leftOut: number;
   filter: RepertoireFilter;
 }) {
   const headingId = useId();
@@ -83,10 +85,9 @@ export function RepertoireTable({
           ))}
         </TableBody>
       </Table>
-      {rows.length >= MAX_ROWS && (
+      {leftOut > 0 && (
         <p className="text-sm">
-          This table shows at most {MAX_ROWS} openings, the ones with the most
-          games.
+          {`${unit(leftOut, "more opening")} with fewer games ${leftOut === 1 ? "isn't" : "aren't"} shown.`}
         </p>
       )}
     </section>

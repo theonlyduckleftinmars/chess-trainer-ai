@@ -51,8 +51,18 @@ function Results({
         ))
       ) : (
         <>
-          <RepertoireTable color="white" rows={data.white} filter={filter} />
-          <RepertoireTable color="black" rows={data.black} filter={filter} />
+          <RepertoireTable
+            color="white"
+            rows={data.white}
+            leftOut={data.left_out.white}
+            filter={filter}
+          />
+          <RepertoireTable
+            color="black"
+            rows={data.black}
+            leftOut={data.left_out.black}
+            filter={filter}
+          />
         </>
       )}
     </>
