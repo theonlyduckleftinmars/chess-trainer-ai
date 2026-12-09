@@ -20,7 +20,7 @@ from app.vocab import Site, SyncStatus
 router = APIRouter(prefix="/syncs")
 
 SYNCS_PER_HOUR = 5
-SYNCS_KEPT = SYNCS_PER_HOUR
+SYNCS_KEPT = 5
 HOUR_SECONDS = 3600
 QUEUE_UNAVAILABLE = "queue_unavailable"
 COLUMNS = (
