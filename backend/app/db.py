@@ -2,11 +2,12 @@ import json
 import ssl
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, SessionTransaction
@@ -60,6 +61,12 @@ def connect_args(url: URL, ca_file: Path | None = None) -> dict[str, Any]:
     return {"ssl_context": tls, "timeout": TIMEOUT_SECONDS}
 
 
+def commit_in_one_round_trip(dbapi_connection: Any, _record: object) -> None:
+    # pg8000 sends COMMIT through the extended protocol, which takes three round
+    # trips. The simple protocol takes one and reports the same errors
+    dbapi_connection.commit = partial(dbapi_connection.execute_simple, "commit")
+
+
 class Database:
     def __init__(self, url: str, ca_file: Path | None = None) -> None:
         parsed = make_url(url)
@@ -68,6 +75,7 @@ class Database:
             connect_args=connect_args(parsed, ca_file),
             hide_parameters=True,
         )
+        event.listen(self._engine, "connect", commit_in_one_round_trip)
 
     @contextmanager
     def transaction(self, user_id: UUID) -> Iterator[Session]:

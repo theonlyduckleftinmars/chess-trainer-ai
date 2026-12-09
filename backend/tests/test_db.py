@@ -1,13 +1,20 @@
 import ssl
 from pathlib import Path
 from typing import Self, cast
+from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
 
-from app.db import Database, DatabaseConfigError, connect_args, require_verifying
+from app.db import (
+    Database,
+    DatabaseConfigError,
+    commit_in_one_round_trip,
+    connect_args,
+    require_verifying,
+)
 
 LOCAL_URL = "postgresql+pg8000://app_api:secret@127.0.0.1:54322/postgres"
 REMOTE_URL = "postgresql+pg8000://app_api:secret@db.example.com:5432/postgres"
@@ -247,3 +254,12 @@ def test_the_statement_timeout_is_below_the_socket_timeout() -> None:
     from app.db import STATEMENT_TIMEOUT_MS, TIMEOUT_SECONDS
 
     assert 0 < STATEMENT_TIMEOUT_MS < TIMEOUT_SECONDS * 1000
+
+
+def test_a_new_connection_commits_with_one_simple_query() -> None:
+    connection = MagicMock()
+
+    commit_in_one_round_trip(connection, None)
+    connection.commit()
+
+    connection.execute_simple.assert_called_once_with("commit")
