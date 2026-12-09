@@ -1,7 +1,7 @@
 import { Chess } from "chess.js";
 import { describe, expect, test } from "vitest";
 import type { FlaggedMove } from "@/lib/endpoints";
-import reviewed from "@/test/fixtures/reviewedGame.json";
+import { reviewedGame as reviewed } from "@/test/reviewedGame";
 import {
   boardView,
   clampPosition,
