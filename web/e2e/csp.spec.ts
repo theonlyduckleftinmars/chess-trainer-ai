@@ -483,7 +483,7 @@ test("the game list with no account and with an import in progress loads under t
 
   await expect(
     page.getByText(
-      "Importing... 34 games so far. 6 skipped: no rating, not standard chess, not finished, or not readable.",
+      "Importing... 34 games so far. 6 skipped: no rating or not standard chess.",
     ),
   ).toBeVisible();
   await expect(

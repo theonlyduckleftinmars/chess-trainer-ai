@@ -5,7 +5,7 @@ const REVIEWS_PER_SYNC = 10;
 
 function skipped(sync: Sync) {
   return sync.skipped_count > 0
-    ? ` ${sync.skipped_count} skipped: no rating, not standard chess, not finished, or not readable.`
+    ? ` ${sync.skipped_count} skipped: no rating or not standard chess.`
     : "";
 }
 

@@ -214,7 +214,7 @@ test.each([
   [aSync({ status: "queued" }), "Waiting to start."],
   [
     aSync({ status: "running", imported_count: 34, skipped_count: 6 }),
-    "Importing... 34 games so far. 6 skipped: no rating, not standard chess, not finished, or not readable.",
+    "Importing... 34 games so far. 6 skipped: no rating or not standard chess.",
   ],
   [
     aSync({ status: "running", imported_count: 1 }),
@@ -222,7 +222,7 @@ test.each([
   ],
   [
     aSync({ status: "done", imported_count: 100, skipped_count: 2 }),
-    "Imported your newest 100 games. 2 skipped: no rating, not standard chess, not finished, or not readable.",
+    "Imported your newest 100 games. 2 skipped: no rating or not standard chess.",
   ],
   [
     aSync({ status: "done" }),

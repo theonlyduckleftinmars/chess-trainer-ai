@@ -22,12 +22,12 @@ test.each([
   [
     { status: "running", imported_count: 34, skipped_count: 6 },
     false,
-    "Importing... 34 games so far. 6 skipped: no rating, not standard chess, not finished, or not readable.",
+    "Importing... 34 games so far. 6 skipped: no rating or not standard chess.",
   ],
   [
     { status: "done", imported_count: 100, skipped_count: 6 },
     true,
-    "Imported your newest 100 games. The newest 10 are being reviewed. 6 skipped: no rating, not standard chess, not finished, or not readable.",
+    "Imported your newest 100 games. The newest 10 are being reviewed. 6 skipped: no rating or not standard chess.",
   ],
   [
     { status: "done", imported_count: 100 },
@@ -52,7 +52,7 @@ test.each([
   [
     { status: "done", imported_count: 0, skipped_count: 2 },
     false,
-    "No new rated standard games found. Play one, then press Sync. 2 skipped: no rating, not standard chess, not finished, or not readable.",
+    "No new rated standard games found. Play one, then press Sync. 2 skipped: no rating or not standard chess.",
   ],
 ])("%j reads: %s", (overrides, reviewing, text) => {
   expect(syncText(sync(overrides), reviewing)).toBe(text);
