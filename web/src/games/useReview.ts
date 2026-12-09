@@ -1,5 +1,7 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { ApiError, assertShown } from "@/lib/api";
 import { gamesPageQuery, startReview, type GamesPage } from "@/lib/endpoints";
+import { useUserMutation } from "@/lib/userMutation";
 
 export const REVIEW_LIMIT_REACHED = "daily_review_limit_reached";
 
@@ -22,16 +24,19 @@ export function useReview(
   const queryClient = useQueryClient();
   const { queryKey } = gamesPageQuery(cursor);
 
-  return useMutation({
-    mutationFn: () => startReview(gameId),
+  return useUserMutation({
+    mutationFn: (_: void, owner) =>
+      startReview(gameId, owner).catch((error: unknown) => {
+        assertShown(owner);
+        if (error instanceof ApiError && error.code === REVIEW_LIMIT_REACHED) {
+          onLimitReached();
+        } else void queryClient.invalidateQueries({ queryKey });
+        throw error;
+      }),
     onSuccess: () =>
       queryClient.setQueryData(
         queryKey,
         (page) => page && markQueued(page, gameId),
       ),
-    onError: (error) => {
-      if (error.code === REVIEW_LIMIT_REACHED) onLimitReached();
-      else void queryClient.invalidateQueries({ queryKey });
-    },
   });
 }

@@ -116,8 +116,14 @@ export const gamesPageQuery = (cursor: string | null) =>
       cursor === null || anyReviewing(query.state.data),
   });
 
-export const startReview = (gameId: string) =>
-  request("POST", `/games/${gameId}/analysis`, queuedReviewSchema);
+export const startReview = (gameId: string, owner: string) =>
+  request(
+    "POST",
+    `/games/${gameId}/analysis`,
+    queuedReviewSchema,
+    undefined,
+    owner,
+  );
 
 export const linkAccount = (site: Site, username: string, owner: string) =>
   request("PUT", `/chess-accounts/${site}`, accountSchema, { username }, owner);

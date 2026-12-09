@@ -753,3 +753,50 @@ test("a goal saved for one user is not followed by a refresh for another who too
   expect(server.count("GET /goals")).toBe(before);
   expect(screen.queryByText(/Saved the/)).toBeNull();
 });
+
+test("a Sync started for one account is not written into the page of another who took over before it was answered", async () => {
+  const answer = gate();
+  const server = gamesBackend({
+    "POST /syncs": async () => {
+      await answer.opened;
+      return reply(aSync({ status: "running", imported_count: 77 }), 202);
+    },
+  });
+  await openAs("/games");
+  await screen.findByText(textOfA);
+  click("Sync chess.com");
+  await waitFor(() => expect(server.count("POST /syncs")).toBe(1));
+
+  await aDifferentAccountSignsInInTheSecondTab();
+  await screen.findByText(textOfB);
+  const before = server.count("GET /chess-accounts");
+  answer.open();
+  await settle();
+
+  expect(screen.queryByText(/77 games/)).toBeNull();
+  expect(server.count("GET /chess-accounts")).toBe(before);
+});
+
+test("a review that fails for one account is not followed by a refresh for another who took over before the answer", async () => {
+  const answer = gate();
+  const server = gamesBackend({
+    [`POST /games/${gameOfA.id}/analysis`]: async () => {
+      await answer.opened;
+      return failure(503, "service_unavailable");
+    },
+  });
+  await openAs("/games");
+  await screen.findByText(textOfA);
+  click(`Review: ${textOfA}`);
+  await waitFor(() =>
+    expect(server.count(`POST /games/${gameOfA.id}/analysis`)).toBe(1),
+  );
+
+  await aDifferentAccountSignsInInTheSecondTab();
+  await screen.findByText(textOfB);
+  const before = server.count("GET /games");
+  answer.open();
+  await settle();
+
+  expect(server.count("GET /games")).toBe(before);
+});
