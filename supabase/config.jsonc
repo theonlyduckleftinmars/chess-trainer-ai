@@ -145,7 +145,7 @@
 
     // Allow connections via S3 compatible clients
     "s3_protocol": {
-      "enabled": true
+      "enabled": false
     },
 
     // Image transformation API is available to Supabase Pro plan.
@@ -169,7 +169,7 @@
 
     // Store vector embeddings in S3 for large and durable datasets
     "vector": {
-      "enabled": true,
+      "enabled": false,
       "max_buckets": 10,
       "max_indexes": 5,
 
@@ -504,6 +504,20 @@
       // formatted with uppercase keywords, indent 2, max width 180, trailing commas,
       // and column/key alignment. Set to "null" to emit raw, unformatted SQL.
       // "format_options": "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":180,\"commaStyle\":\"trailing\"}",
+    }
+  },
+
+  // The hosted project. As written it matches no real project, so local work and CI keep
+  // http://localhost:5173. `config diff` and `config push` select this block only when
+  // SUPABASE_REMOTES_PRODUCTION_PROJECT_ID is the linked project's ref, and WEB_ORIGIN is
+  // the hosted web origin (see "Deploy" in the README).
+  "remotes": {
+    "production": {
+      "project_id": "aaaaaaaaaaaaaaaaaaaa",
+      "auth": {
+        "site_url": "env(WEB_ORIGIN)",
+        "additional_redirect_urls": ["env(WEB_ORIGIN)"]
+      }
     }
   }
 }

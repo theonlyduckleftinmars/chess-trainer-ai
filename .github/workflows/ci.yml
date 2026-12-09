@@ -100,6 +100,7 @@ jobs:
           echo "STOCKFISH_PATH=$RUNNER_TEMP/stockfish-linux-x86-64-universal" >> "$GITHUB_ENV"
       - run: uv sync --locked
         working-directory: backend
+      - run: npx --yes supabase@3.5.0 config validate
       # Leaves out only services the tests never use. The Data API is not excluded, so
       # supabase/config.jsonc alone decides whether it runs, and the tests check that.
       - run: npx --yes supabase@3.5.0 start --exclude studio,postgres-meta,logflare,vector,imgproxy,supavisor
