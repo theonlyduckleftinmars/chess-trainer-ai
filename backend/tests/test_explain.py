@@ -34,6 +34,8 @@ PAWN_TAKES_PAWN_AND_IS_TAKEN = "4k3/8/3p4/4p3/3P4/8/8/4K3 w - - 0 1"
 EN_PASSANT_AVAILABLE = "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1"
 FREE_KNIGHT_AND_FREE_PAWN = "4k3/8/8/4n3/2PP4/8/8/4K3 w - - 0 1"
 KNIGHT_HANGS_BESIDE_FREE_PAWN = "4k3/8/7p/4p3/3P4/5N2/8/4K3 w - - 0 1"
+QUEEN_CAN_MATE_OR_STALEMATE = "7k/8/5K2/6Q1/8/8/8/8 w - - 0 1"
+KNIGHT_TAKES_THE_LAST_PAWN = "4k3/8/8/8/8/5N2/3p4/4K3 w - - 0 1"
 KINGS_AND_TWO_PAWNS = "4k3/8/8/8/2p5/8/2P5/4K3 w - - 0 1"
 OTHER_PIECE_TAKES_PAWN_WHILE_BISHOP_HANGS = "4k3/8/1p6/2P5/B2r4/8/8/4K3 w - - 0 1"
 
@@ -452,3 +454,47 @@ def test_a_piece_left_to_be_taken_comes_before_a_free_pawn_that_was_missed() -> 
     assert text == (
         "This move leaves your knight on g5 to be taken for free. Better was dxe5."
     )
+
+
+def test_a_move_that_stalemates_the_opponent_says_so_before_a_missed_mate() -> None:
+    text = say(
+        QUEEN_CAN_MATE_OR_STALEMATE, "g5g6", mate(1, "g5g7"), Position(end="draw")
+    )
+
+    assert text == "This move is stalemate, so the game is a draw. Better was Qg7#."
+
+
+def test_a_stalemate_is_said_before_a_longer_missed_mate_too() -> None:
+    text = say(
+        QUEEN_CAN_MATE_OR_STALEMATE, "g5g6", mate(3, "g5g7"), Position(end="draw")
+    )
+
+    assert text == "This move is stalemate, so the game is a draw. Better was Qg7#."
+
+
+def test_a_stalemate_with_no_legal_better_move_names_none() -> None:
+    text = say(
+        QUEEN_CAN_MATE_OR_STALEMATE, "g5g6", cp(900, "a1a1"), Position(end="draw")
+    )
+
+    assert text == "This move is stalemate, so the game is a draw."
+
+
+def test_a_stalemate_is_found_on_the_board_not_in_the_engine_s_answer() -> None:
+    text = say(QUEEN_CAN_MATE_OR_STALEMATE, "g5g6", cp(900, "g5g7"), cp(0, "h8h7"))
+
+    assert text == "This move is stalemate, so the game is a draw. Better was Qg7#."
+
+
+def test_a_draw_that_is_not_a_stalemate_keeps_the_general_message() -> None:
+    text = say(
+        KNIGHT_TAKES_THE_LAST_PAWN, "f3d2", cp(100, "e1d2"), Position(end="draw")
+    )
+
+    assert text == f"{GENERAL} Better was Kxd2."
+
+
+def test_a_move_that_leaves_the_opponent_a_legal_move_is_not_a_stalemate() -> None:
+    text = say(QUEEN_CAN_MATE_OR_STALEMATE, "g5g4", mate(1, "g5g7"), cp(0, "h8g8"))
+
+    assert text == "You could have given checkmate. Better was Qg7#."

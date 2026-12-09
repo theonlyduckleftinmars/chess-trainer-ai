@@ -118,6 +118,12 @@ def _wins(capture: _Capture, m: _Move) -> bool:
     return capture.free and capture.net > _gain(m.board, m.played)
 
 
+def _stalemate(m: _Move) -> str | None:
+    if not m.after_board.is_stalemate():
+        return None
+    return m.better("This move is stalemate, so the game is a draw.")
+
+
 def _missed_mate(m: _Move) -> str | None:
     moves = _mate_for(m.before, m.user)
     if moves is None or moves <= 0:
@@ -169,6 +175,7 @@ def _missed(m: _Move, victims: frozenset[int]) -> str | None:
 
 
 TEMPLATES = (
+    _stalemate,
     _missed_mate,
     _allowed_mate,
     partial(_left, victims=PIECES),

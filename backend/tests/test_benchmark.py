@@ -16,6 +16,7 @@ SENTENCES = (
     "This move made your position worse.",
     "You could have given checkmate.",
     "You had a forced checkmate in ",
+    "This move is stalemate, so the game is a draw.",
     "This move lets your opponent give checkmate next move.",
     "This move lets your opponent force checkmate in ",
     "This move leaves your ",
@@ -198,6 +199,12 @@ def test_a_reply_named_in_the_general_message_is_the_engines_best_move_after_it(
             "black",
             24,
             "You missed a chance to win a free bishop on a5. Better was Nxa5.",
+        ),
+        (
+            12,
+            "white",
+            93,
+            "This move is stalemate, so the game is a draw. Better was Kf6.",
         ),
         (
             1,
