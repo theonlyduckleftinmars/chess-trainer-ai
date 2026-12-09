@@ -6,7 +6,7 @@ import { useUserMutation } from "@/lib/userMutation";
 
 const QUEUED = { analysis_status: "queued", analysis_error: null } as const;
 
-export function useStartReview(gameId: string) {
+export function useStartReview(gameId: string, onLimitReached: () => void) {
   const queryClient = useQueryClient();
   const { queryKey } = gameQuery(gameId);
 
@@ -14,9 +14,9 @@ export function useStartReview(gameId: string) {
     mutationFn: (_: void, owner) =>
       startReview(gameId, owner).catch((error: unknown) => {
         assertShown(owner);
-        const limit =
-          error instanceof ApiError && error.code === REVIEW_LIMIT_REACHED;
-        if (!limit) void queryClient.invalidateQueries({ queryKey });
+        if (error instanceof ApiError && error.code === REVIEW_LIMIT_REACHED) {
+          onLimitReached();
+        } else void queryClient.invalidateQueries({ queryKey });
         throw error;
       }),
     onSuccess: () =>
