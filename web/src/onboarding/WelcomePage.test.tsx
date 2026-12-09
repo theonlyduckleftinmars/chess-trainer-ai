@@ -197,6 +197,50 @@ test("linking works but starting the import fails: step 2 says so and can try ag
   expect(server.keys()).not.toContain("PUT /chess-accounts/chesscom");
 });
 
+test("starting an import that is already running shows its progress instead of an error", async () => {
+  let linked: unknown[] = [];
+  const server = fakeServer({
+    "GET /chess-accounts": () => reply(linked),
+    "GET /goals": () => reply([]),
+    "GET /syncs/latest": () =>
+      reply(aSync({ status: "running", imported_count: 12 })),
+    "PUT /chess-accounts/chesscom": () => {
+      linked = [chesscomAccount];
+      return reply(chesscomAccount);
+    },
+    "POST /syncs": () => failure(409, "sync_already_running", "req-running"),
+  });
+  await openWelcome();
+
+  linkFrom("rook_roller");
+
+  await screen.findByText("Importing... 12 games so far.");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(server.keys()).toContain("POST /syncs");
+});
+
+test("an import already running for another site still tells the user to wait", async () => {
+  let linked: unknown[] = [];
+  fakeServer({
+    "GET /chess-accounts": () => reply(linked),
+    "GET /goals": () => reply([]),
+    "GET /syncs/latest": () =>
+      reply(aSync({ site: "lichess", status: "running" })),
+    "PUT /chess-accounts/chesscom": () => {
+      linked = [chesscomAccount];
+      return reply(chesscomAccount);
+    },
+    "POST /syncs": () => failure(409, "sync_already_running", "req-other"),
+  });
+  await openWelcome();
+
+  linkFrom("rook_roller");
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("An import is already running");
+  expect(alert.textContent).toContain("Request ID: req-other");
+});
+
 test("skipping goes to step 2 without an import line and with chess.com and Rapid", async () => {
   const server = emptyAccount();
   await openWelcome();

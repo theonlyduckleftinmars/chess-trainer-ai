@@ -6,9 +6,11 @@ import { GoalForm } from "@/components/GoalForm";
 import { LinkForm } from "@/components/LinkForm";
 import { PageHeading } from "@/components/PageHeading";
 import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api";
 import {
   accountsQuery,
   goalsQuery,
+  isRunning,
   latestSyncQuery,
   saveGoal,
   startSync,
@@ -17,6 +19,8 @@ import {
 } from "@/lib/endpoints";
 import type { Site } from "@/lib/vocab";
 import { ImportLine } from "./ImportLine";
+
+const ALREADY_RUNNING = "sync_already_running";
 
 function StepHeading({ children }: { children: string }) {
   const ref = useRef<HTMLHeadingElement>(null);
@@ -51,7 +55,17 @@ export function WelcomePage() {
       username?: string;
     }) => {
       if (username !== undefined) await linkAccount(site, username);
-      return startSync(site);
+      return startSync(site).catch(async (error: unknown) => {
+        if (!(error instanceof ApiError) || error.code !== ALREADY_RUNNING) {
+          throw error;
+        }
+        const running = await queryClient.fetchQuery({
+          ...latestSyncQuery,
+          staleTime: 0,
+        });
+        if (running?.site === site && isRunning(running)) return running;
+        throw error;
+      });
     },
     onSuccess: (sync) =>
       queryClient.setQueryData(latestSyncQuery.queryKey, sync),
