@@ -59,12 +59,12 @@ uv sync
 
 ### Run the API
 
-The API needs a running Supabase stack (see below), a Redis, and the settings in `.env.example`. Start Redis on the loopback address only, with the same image CI uses:
+The API needs a running Supabase stack (see below), a Redis-compatible server, and the settings in `.env.example`. The project runs [Valkey](https://valkey.io), the BSD-licensed copy of Redis, locally, in CI and in production (D49). Start it on the loopback address only, with the same image CI uses:
 
 ```sh
-docker run -d --name chess-coach-redis -p 127.0.0.1:6379:6379 \
-  redis:8.2.12-alpine@sha256:5e9ef054b1f251c142f0a53df4e3dba564aa7add60039bade65cf7e53cb8faa0
-docker stop chess-coach-redis && docker rm chess-coach-redis   # when you are done
+docker run -d --name chess-coach-valkey -p 127.0.0.1:6379:6379 \
+  valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+docker stop chess-coach-valkey && docker rm chess-coach-valkey   # when you are done
 ```
 
 Then, with the values from `.env.example` in the git-ignored `.env` in the repo root, run the API:
@@ -162,4 +162,4 @@ The review tests start an analysis worker on the real `analysis` queue. `test_an
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every pull request: the web checks, the backend checks, the Supabase stack tests and the browser flows for the email links and for onboarding with an import (with `supabase db lint` failing on warnings, and a Redis service container pinned by digest), and a Gitleaks scan of the full git history.
+`.github/workflows/ci.yml` runs on every pull request: the web checks, the backend checks, the Supabase stack tests and the browser flows for the email links and for onboarding with an import (with `supabase db lint` failing on warnings, and a Valkey service container pinned by digest), and a Gitleaks scan of the full git history.
