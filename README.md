@@ -48,7 +48,7 @@ npm run test:e2e:stack   # starts the API on http://127.0.0.1:54398 and a worker
 
 Playwright starts the API, the worker and the web server in that order and stops them when the run ends, also after a failure. The API and the worker take the Supabase URL, the publishable key and the web origin from `supabase status` and everything else from `.env` through `uv run --env-file ../.env`, so no secret is printed. A missing setting stops the run with the message that names it. Stop any other worker that listens to the same Redis first, or it takes the import jobs and calls the real chess sites.
 
-Each flow also fails on a Content Security Policy violation. They sign up new `@example.com` addresses and leave them in the stack, except the flow that deletes its account. They need ports 5173 and 54398 free, so stop `npm run dev` and any API on 54398 first. One flow signs the same address up twice, so it needs `psql` on your PATH to move the first email's sent time back in the stack's database, past Supabase's 60 second limit.
+When the run ends, it deletes every `rl:` and `rq:` key from its Redis, so use one that holds nothing else. RQ keeps a stopped worker's record for 60 seconds, so one `rq:worker:` key can outlive the run. Each flow also fails on a Content Security Policy violation. They sign up new `@example.com` addresses and leave them in the stack, except the flow that deletes its account. They need ports 5173 and 54398 free, so stop `npm run dev` and any API on 54398 first. One flow signs the same address up twice, so it needs `psql` on your PATH to move the first email's sent time back in the stack's database, past Supabase's 60 second limit.
 
 ## Backend
 
