@@ -81,7 +81,7 @@ It listens on http://127.0.0.1:8000 and answers `GET /health` without a token. E
 - `--no-proxy-headers` keeps Uvicorn from replacing the client address with `X-Forwarded-For` on its own. The app takes the address from that header only when the direct peer is in `TRUSTED_PROXIES`, which is empty by default.
 - `--reload` is for development only. The rate limits live in Redis, so more than one process is safe.
 
-Settings are read from environment variables (`.env.example` lists them). `SUPABASE_PUBLISHABLE_KEY` is the project's publishable key, which the API sends when it asks the Auth server whether a session is still live (data export and account deletion). Locally it is the `PUBLISHABLE_KEY` that `supabase status` prints. The API refuses a value that is not a plain key, that starts with `sb_secret_`, or that is a JWT for any role but `anon` (the older `service_role` key), because it must never hold the secret key. The defaults are the production ones: `ENVIRONMENT=development` is what allows `http://` for Supabase and the web origin and `redis://` without TLS (all on localhost only), and it turns the API docs pages (`/docs`, `/redoc`, `/openapi.json`) on. In production the Redis URL must use `rediss://` with a password, and the Supabase URL and web origin must be `https://`. The Content Security Policy the API sends is `default-src 'none'`, so the Swagger page at `/docs` does not render under it. Use `/openapi.json` instead.
+Settings are read from environment variables (`.env.example` lists them). `SUPABASE_PUBLISHABLE_KEY` is the project's publishable key, which the API sends when it asks the Auth server whether a session is still live (data export and account deletion). Locally it is the `PUBLISHABLE_KEY` that `supabase status` prints. The API refuses a value that is not a plain key, that starts with `sb_secret_`, or that is a JWT for any role but `anon` (the older `service_role` key), because it must never hold the secret key. The defaults are the production ones: `ENVIRONMENT=development` is what allows `http://` for Supabase and the web origin and `redis://` without TLS (all on localhost only), and it turns the API docs pages (`/docs`, `/redoc`, `/openapi.json`) on. In production the Redis URL must include a password and use `rediss://`, except on Railway's private network, where `redis://` is allowed for a host that ends in `.railway.internal`. The Supabase URL and web origin must be `https://`, and `IMPORT_USER_AGENT` must be set to a value that names the app and its web address: the API and both workers refuse to start with the default. The Content Security Policy the API sends is `default-src 'none'`, so the Swagger page at `/docs` does not render under it. Use `/openapi.json` instead.
 
 ### Run the workers
 
@@ -97,11 +97,11 @@ The same commands work on macOS and Linux. Each checks the settings like the API
 
 A review searches every position with 250,000 nodes, one thread and a 64 MB hash, in one Stockfish process that ends with the job. A position that takes more than 10 seconds, or a game that takes more than 15 minutes, fails the review and stores nothing. Each user can start 30 reviews a UTC day, counting the ones a sync queues for its newest 10 games.
 
-- On macOS the worker starts each job in a new process (`rq.worker.SpawnWorker`), because RQ's default worker forks and a forked process crashes at its first request. Never use that class in production: it puts the Redis password on the job process's command line. Everywhere else the command uses RQ's default `Worker`.
+- On macOS the worker starts each job in a new process (`rq.worker.SpawnWorker`), because RQ's default worker forks and a forked process crashes at its first request. Never use that class in production: it puts the Redis password on the job process's command line. Everywhere else the command uses RQ's default `Worker`. In production the worker refuses to start anywhere but Linux, and always uses the default `Worker`.
 - Run one sync worker only. That single process is what keeps the app to one request at a time to each chess site.
 - Run one analysis worker. It reviews one game at a time, with one single-threaded engine.
-- Redis needs a password, TLS and no public access, because a job names the function to run and anyone who can write to Redis can run code in the worker.
-- `IMPORT_USER_AGENT` is the User-Agent sent to chess.com and Lichess (`.env.example`). It defaults to a generic value that is fine for local work. Lichess requires a value that names the app, its website or a contact email, so set it before the deployed app imports from Lichess.
+- Redis needs a password and no public access, because a job names the function to run and anyone who can write to Redis can run code in the worker. In production it also needs TLS, except on Railway's private network.
+- `IMPORT_USER_AGENT` is the User-Agent sent to chess.com and Lichess (`.env.example`). It defaults to a generic value that is fine for local work. Lichess requires a value that names the app, its website or a contact email, so production refuses the default and stops at startup until you set it.
 
 Checks (the same ones CI runs):
 
@@ -160,6 +160,113 @@ The import tests also start a worker, `python -m stack_tests.saved_worker`, whic
 
 The review tests start an analysis worker on the real `analysis` queue. `test_analysis_flow.py` runs it on the real Stockfish, so `STOCKFISH_PATH` must point at Stockfish 19. `test_analysis_interruptions.py` runs it on a stand-in engine (`tests/fake_engine.py`) that a test can hold in the middle of a search. Both put jobs on the real queue, so run them against a Redis that no other analysis worker is listening to.
 
+## Deploy
+
+The first version goes online privately: the three parts below have public addresses, but Supabase's built-in email only sends to members of the project's team, so only the project owner can finish a sign-up.
+
+- **Web app:** Cloudflare Workers with static assets, on a free `*.workers.dev` address (`web/wrangler.jsonc`).
+- **API, workers and Valkey:** one Railway project with four services: `api`, `sync-worker`, `analysis-worker` and `redis`. The first three run one image, built from `backend/Dockerfile`.
+- **Sign-in and database:** the existing hosted Supabase project.
+
+Run every command below in your own terminal. Nothing here prints a secret, and you never need `--yes`, `SUPABASE_YES` or `supabase projects api-keys`.
+
+### Your steps, in order
+
+1. **Download the database certificate and copy the publishable key.**
+   - In the Supabase dashboard, open the project's database settings and download the SSL certificate. Save it as `backend/certs/supabase-ca.pem`. The image build stops with a message that names this path if the file is missing or is not a PEM certificate. Put it in a small pull request of its own, and write its fingerprint in the description: `shasum -a 256 backend/certs/supabase-ca.pem`. CI makes a throwaway certificate only while the real one is not committed.
+   - On the dashboard's API keys page, copy the **publishable** key. Never copy the secret key.
+2. **Link the project and apply the migrations.** Without `--remote`, `db push` changes the local database. You type no database password: with none given, the CLI makes a temporary login through your signed-in account. Each command that changes anything lists what it will do and asks once. Answer there.
+
+   ```sh
+   npx supabase@3.5.0 link <project ref>
+   npx supabase@3.5.0 db push --remote --dry-run
+   npx supabase@3.5.0 db push --remote
+   ```
+
+3. **Push the auth settings.** This needs the address the web app will have, so deploy the web app first (see "Deploy the web app"). The hosted project gets its site URL and its one allowed return address from the `remotes` block in `supabase/config.jsonc`, which matches no project until you name yours. Set both values in the same terminal:
+
+   ```sh
+   export WEB_ORIGIN=https://chess-coach.<your subdomain>.workers.dev
+   export SUPABASE_REMOTES_PRODUCTION_PROJECT_ID=<project ref>
+   npx supabase@3.5.0 config validate --resolve-env   # local only: stops if either value is missing
+   npx supabase@3.5.0 config diff                     # read-only: have the output reviewed before you push
+   npx supabase@3.5.0 config push
+   ```
+
+   `config push` must print `Loading config override: [remotes.production]` before it asks. If it doesn't, or if it prints a price, answer no. After the push, run `config diff` again. The push also turns off the hosted S3 protocol and vector storage, which the local config already has off. Any setting the hosted project refuses or leaves unchanged is set by hand in the dashboard.
+4. **Make the passwords.** The `redis`, `api`, `sync-worker` and `analysis-worker` services must exist in the Railway project first (see "The Railway services"), and `railway link` must point at that project. From `backend/`:
+
+   ```sh
+   railway link
+   uv run python -m scripts.set_production_passwords --project-ref <project ref> --host <session pooler host>
+   ```
+
+   The host is the session pooler's host name from the dashboard's connect page, not the direct database host: the pooler has IPv4. The script asks for the `postgres` password without showing it, gives the `app_api` role a new random password through the pooler with the same verified TLS as the app, sets `DATABASE_URL` on the three Python services, and sets `REDIS_PASSWORD` on `redis`. It sets variables from stdin, with `--skip-deploys`, hides the Railway CLI's own output, prints no password and no address, and writes nothing to disk. It changes the database last, then checks that the new login works and cannot bypass row security. Run it again at any time: each run makes new passwords. Redeploy all four services afterwards.
+5. **Check the JWT signing keys.** In the dashboard's JWT signing keys page the project must sign with an ES256 key. A new project may still sign with the legacy secret: if so, rotate to the new signing keys first. `https://<project ref>.supabase.co/auth/v1/.well-known/jwks.json` must list an ES256 key, or the API refuses every request.
+6. **Flip two dashboard switches:** turn **off** "Write audit logs to the database" and turn **on** "Enforce SSL on incoming connections".
+
+### The Railway services
+
+All four sit in one Railway project. Start commands are set per service in Railway, not in the repo. Railway runs a Dockerfile service's start command without a shell, so the API's command wraps `uvicorn` in `sh -c`, which also lets it read `$PORT`.
+
+| Service | Source | Start command | Other settings |
+| --- | --- | --- | --- |
+| `api` | `railway up backend --path-as-root --service api` | `/bin/sh -c "exec uvicorn app.main:app_from_env --factory --host 0.0.0.0 --port $PORT --no-access-log --no-proxy-headers"` | Healthcheck path `/health`. Public domain on. |
+| `sync-worker` | `railway up backend --path-as-root --service sync-worker` | `python -m app.worker sync` | One replica only, no overlap or draining time, no public domain. |
+| `analysis-worker` | `railway up backend --path-as-root --service analysis-worker` | `python -m app.worker analysis` | One replica, no public domain. |
+| `redis` | Docker image `valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a` | `/bin/sh -c "exec docker-entrypoint.sh valkey-server --requirepass $REDIS_PASSWORD --appendonly yes"` | A small volume at `/data`. No public domain and no TCP proxy. |
+
+The three Python services use Linux's default forking worker, as CI does, and never the spawning one. The `docker-entrypoint.sh` in the Valkey command makes Valkey fix the volume's owner and run as its own user.
+
+Variables on `api`, `sync-worker` and `analysis-worker` (set non-secret ones with `railway variable set --service <name> --skip-deploys NAME=value`, or in the dashboard):
+
+| Variable | Value |
+| --- | --- |
+| `ENVIRONMENT` | `production` |
+| `DATABASE_URL` | set by the password script |
+| `DATABASE_CA_FILE` | `/app/certs/supabase-ca.pem` |
+| `SUPABASE_URL` | `https://<project ref>.supabase.co` |
+| `SUPABASE_PUBLISHABLE_KEY` | the publishable key from step 1 |
+| `WEB_ORIGIN` | the `*.workers.dev` address, with no path |
+| `REDIS_URL` | the Railway reference `${{redis.REDIS_URL}}`, never a copied value |
+| `IMPORT_USER_AGENT` | the app's name and its web address, such as `chess-coach/1.0 (+https://chess-coach.<your subdomain>.workers.dev)` |
+| `TRUSTED_PROXIES` | on `api` only, and only after the proxy check shows which address and header Railway's proxy really sends. Leave it unset until then |
+
+The `STOCKFISH_PATH` is already set in the image. On the `redis` service, `REDIS_PASSWORD` comes from the password script, and `REDIS_URL` is `redis://default:${{REDIS_PASSWORD}}@${{RAILWAY_PRIVATE_DOMAIN}}:6379/0`. Plain `redis://` is allowed in production only for a host that ends in `.railway.internal`, and only with a password.
+
+### Build and check the image locally
+
+```sh
+docker build --platform linux/amd64 --tag chess-coach-api:local backend
+```
+
+The build needs a PEM certificate at `backend/certs/supabase-ca.pem`. For a check on your own machine any certificate will do, but never commit one that is not Supabase's. The image is `linux/amd64`, because the Stockfish file it holds is the x86-64 build. It runs as a non-root user and holds `app/`, the virtual environment, Stockfish 19 and the certificate, and nothing of `tests/`, `stack_tests/`, `scripts/` or `.env`. Its default command is the API's start command. CI builds it, checks that it holds only what it should, and checks that `/health` answers, and pushes it nowhere.
+
+### Deploy the API and the workers
+
+From a clean checkout of `main`, after a merge whose pull request's CI run was green. A deploy stops a running job and leaves its row dead, which the user can start again. Do not deploy the sync worker while a sync runs.
+
+```sh
+git switch main && git pull && git status   # nothing to commit
+railway up backend --path-as-root --service api
+railway up backend --path-as-root --service sync-worker
+railway up backend --path-as-root --service analysis-worker
+```
+
+### Deploy the web app
+
+The build stops unless `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `VITE_API_URL` are set, so it can't ship a blank page. It writes `dist/_headers` from `web/security-headers.ts`, plus HSTS, and `wrangler.jsonc` serves `dist/` with a single-page-app fallback and no preview addresses.
+
+```sh
+cd web
+npm ci
+VITE_SUPABASE_URL=https://<project ref>.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=<publishable key> VITE_API_URL=https://<the api's Railway domain> npm run build
+npx wrangler@4.168.0 login
+npx wrangler@4.168.0 deploy
+```
+
+Wrangler prints the `*.workers.dev` address. That is the `WEB_ORIGIN` of step 3 and of the Railway services. The Worker is named `chess-coach` in `web/wrangler.jsonc`: change the name there if you want another address.
+
 ## CI
 
-`.github/workflows/ci.yml` runs on every pull request: the web checks, the backend checks, the Supabase stack tests and the browser flows for the email links and for onboarding with an import (with `supabase db lint` failing on warnings, and a Valkey service container pinned by digest), and a Gitleaks scan of the full git history.
+`.github/workflows/ci.yml` runs on every pull request: the web checks (the build also needs placeholder values for the three `VITE_` settings and must write `dist/_headers`), the backend checks, a check that builds the backend image and that `/health` answers inside it (with placeholder production settings and a throwaway certificate until the real one is committed), `supabase config validate`, the Supabase stack tests and the browser flows for the email links and for onboarding with an import (with `supabase db lint` failing on warnings, and a Valkey service container pinned by digest), and a Gitleaks scan of the full git history.
