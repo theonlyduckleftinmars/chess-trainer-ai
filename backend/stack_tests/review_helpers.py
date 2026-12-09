@@ -10,7 +10,7 @@ from uuid import UUID
 
 import httpx2
 from redis import Redis
-from sqlalchemy import Engine, func, insert, select, update
+from sqlalchemy import Engine, func, insert, null, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from stack_tests.api import ApiProcess
@@ -95,7 +95,7 @@ def add_review(
                 engine=engine,
                 node_limit=250_000,
                 evals=evals,
-                human_moves=None if human_moves is None else list(human_moves),
+                human_moves=null() if human_moves is None else list(human_moves),
             )
         )
         connection.execute(
@@ -161,6 +161,24 @@ def wait_for_review(
             return data
         time.sleep(POLL_SECONDS)
     raise AssertionError(f"The review did not reach {wanted}: {data}")
+
+
+def wait_for_status(
+    admin_engine: Engine,
+    game_id: UUID | str,
+    seconds: float = WAIT_SECONDS,
+    wanted: tuple[str, ...] = ("done", "failed"),
+) -> str:
+    """Looks at the database, for a long review that would use up the API's rate limit
+    if it were polled through the API."""
+    deadline = time.monotonic() + seconds
+    status = ""
+    while time.monotonic() < deadline:
+        status = game_row(admin_engine, game_id)["analysis_status"]
+        if status in wanted:
+            return str(status)
+        time.sleep(POLL_SECONDS)
+    raise AssertionError(f"The review did not reach {wanted}: {status}")
 
 
 def descendants(pid: int) -> set[int]:
