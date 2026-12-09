@@ -113,7 +113,9 @@ test("links an account and then shows it with an Unlink button", async () => {
   const { server } = await openSettings({
     "GET /chess-accounts": () => reply(linked),
     "PUT /chess-accounts/lichess": () => {
-      linked = [{ site: "lichess", username: "rook_roller" }];
+      linked = [
+        { site: "lichess", username: "rook_roller", last_synced_at: null },
+      ];
       return reply(linked[0]);
     },
   });
@@ -136,7 +138,9 @@ test("linking an account says what happens next and links to the games page", as
   await openSettings({
     "GET /chess-accounts": () => reply(linked),
     "PUT /chess-accounts/lichess": () => {
-      linked = [{ site: "lichess", username: "rook_roller" }];
+      linked = [
+        { site: "lichess", username: "rook_roller", last_synced_at: null },
+      ];
       return reply(linked[0]);
     },
   });
@@ -157,7 +161,9 @@ test("the note about what happens after linking goes away when the account is un
   await openSettings({
     "GET /chess-accounts": () => reply(linked),
     "PUT /chess-accounts/lichess": () => {
-      linked = [{ site: "lichess", username: "rook_roller" }];
+      linked = [
+        { site: "lichess", username: "rook_roller", last_synced_at: null },
+      ];
       return reply(linked[0]);
     },
     "DELETE /chess-accounts/lichess": () => {
@@ -665,7 +671,9 @@ beforeEach(() => {
 });
 
 const exported = {
-  chess_accounts: [{ site: "chesscom", username: "rook_roller" }],
+  chess_accounts: [
+    { site: "chesscom", username: "rook_roller", last_synced_at: null },
+  ],
   games: [],
 };
 

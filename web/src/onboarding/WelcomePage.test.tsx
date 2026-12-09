@@ -1,5 +1,5 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, test } from "vitest";
 import {
   aSync,
   chesscomAccount,
@@ -91,7 +91,7 @@ test.each([
   "links %s with the trimmed username, asks for a sync and moves to step 2",
   async (site, name) => {
     let linked: unknown[] = [];
-    const account = { site, username: "rook_roller" };
+    const account = { site, username: "rook_roller", last_synced_at: null };
     const server = fakeServer({
       "GET /chess-accounts": () => reply(linked),
       "GET /goals": () => reply([]),
@@ -395,6 +395,97 @@ test("an unknown username offers Change username, which unlinks and returns to s
       screen.getByRole("heading", { name: "Step 1 of 2: Link your games" }),
     ),
   );
+});
+
+test("Change username unlinks without asking when nothing was ever imported", async () => {
+  linkedAccount(aSync({ status: "failed", error_code: "unknown_username" }), {
+    "DELETE /chess-accounts/chesscom": () => reply(null),
+  });
+  await openWelcome();
+
+  click("Change username");
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+describe("Change username after games were imported", () => {
+  const imported = {
+    ...chesscomAccount,
+    last_synced_at: "2026-12-01T10:00:00Z",
+  };
+
+  function importedAccount(overrides: Parameters<typeof fakeServer>[0] = {}) {
+    let linked = true;
+    return fakeServer({
+      "GET /chess-accounts": () => reply(linked ? [imported] : []),
+      "GET /goals": () => reply([]),
+      "GET /syncs/latest": () =>
+        reply(aSync({ status: "failed", error_code: "unknown_username" })),
+      "DELETE /chess-accounts/chesscom": () => {
+        linked = false;
+        return reply(null);
+      },
+      ...overrides,
+    });
+  }
+
+  test("asks first, says what is lost and sends nothing on Cancel", async () => {
+    const server = importedAccount();
+    await openWelcome();
+    await screen.findByRole("button", { name: "Change username" });
+
+    click("Change username");
+
+    const dialog = screen.getByRole("dialog", { name: "Unlink chess.com?" });
+    expect(dialog.textContent).toContain(
+      "deletes the games imported from rook_roller",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(server.keys()).not.toContain("DELETE /chess-accounts/chesscom");
+    expect(
+      screen.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+    ).toBeDefined();
+  });
+
+  test("unlinks and returns to step 1 once confirmed", async () => {
+    const server = importedAccount();
+    await openWelcome();
+    await screen.findByRole("button", { name: "Change username" });
+    click("Change username");
+
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Unlink",
+      }),
+    );
+
+    await screen.findByRole("heading", {
+      name: "Step 1 of 2: Link your games",
+    });
+    expect(server.keys()).toContain("DELETE /chess-accounts/chesscom");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("a refused unlink closes the dialog and says why", async () => {
+    importedAccount({
+      "DELETE /chess-accounts/chesscom": () =>
+        failure(409, "sync_in_progress", "req-del"),
+    });
+    await openWelcome();
+    await screen.findByRole("button", { name: "Change username" });
+    click("Change username");
+
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Unlink",
+      }),
+    );
+
+    await screen.findByText(/An import is running for this site/);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("Request ID: req-del")).toBeDefined();
+  });
 });
 
 test("Change username refused during a sync shows why", async () => {

@@ -171,7 +171,9 @@ test("the welcome page links an account, shows the import and saves a goal under
     "GET /goals": { data: [] },
     "GET /syncs/latest": { data: sync },
     "PUT /chess-accounts/chesscom": () => {
-      linked = [{ site: "chesscom", username: "rook_roller" }];
+      linked = [
+        { site: "chesscom", username: "rook_roller", last_synced_at: null },
+      ];
       return { data: linked[0] };
     },
     "POST /syncs": { status: 202, data: sync },
@@ -226,7 +228,9 @@ test("the settings page opens every dialog, downloads the data and deletes the a
   await signInLocally(page);
   const calls = await answerApi(page, {
     "GET /chess-accounts": {
-      data: [{ site: "chesscom", username: "rook_roller" }],
+      data: [
+        { site: "chesscom", username: "rook_roller", last_synced_at: null },
+      ],
     },
     "GET /goals": {
       data: [
@@ -289,7 +293,9 @@ test("dialogs keep a margin at the sides on a phone", async ({ page }) => {
   await signInLocally(page);
   await answerApi(page, {
     "GET /chess-accounts": {
-      data: [{ site: "chesscom", username: "rook_roller" }],
+      data: [
+        { site: "chesscom", username: "rook_roller", last_synced_at: null },
+      ],
     },
     "GET /goals": { data: [] },
   });

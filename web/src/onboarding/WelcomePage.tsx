@@ -6,6 +6,7 @@ import { GoalForm } from "@/components/GoalForm";
 import { LinkForm } from "@/components/LinkForm";
 import { PageHeading } from "@/components/PageHeading";
 import { Button } from "@/components/ui/button";
+import { UnlinkDialog } from "@/components/UnlinkDialog";
 import { ApiError, assertShown } from "@/lib/api";
 import {
   accountsQuery,
@@ -17,6 +18,7 @@ import {
   startSync,
   linkAccount,
   unlinkAccount,
+  type Account,
 } from "@/lib/endpoints";
 import { useUserMutation } from "@/lib/userMutation";
 import type { Site } from "@/lib/vocab";
@@ -47,6 +49,7 @@ export function WelcomePage() {
   const navigate = useNavigate();
   const accounts = useQuery(accountsQuery);
   const [skipped, setSkipped] = useState(false);
+  const [unlinking, setUnlinking] = useState<Account | null>(null);
 
   const begin = useUserMutation({
     mutationFn: async (
@@ -76,8 +79,10 @@ export function WelcomePage() {
 
   const unlink = useUserMutation({
     mutationFn: unlinkAccount,
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey }),
+    onSettled: async () => {
+      setUnlinking(null);
+      await queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey });
+    },
   });
 
   const save = useUserMutation({
@@ -145,11 +150,21 @@ export function WelcomePage() {
             starting={begin.isPending}
             startError={begin.error}
             onStart={() => begin.mutate({ site: account.site })}
-            onChangeUsername={() => unlink.mutate(account.site)}
+            onChangeUsername={() =>
+              account.last_synced_at === null
+                ? unlink.mutate(account.site)
+                : setUnlinking(account)
+            }
           />
-          {unlink.error && <FailureNotice error={unlink.error} />}
+          {unlink.error && !unlinking && <FailureNotice error={unlink.error} />}
         </div>
       )}
+      <UnlinkDialog
+        account={unlinking}
+        pending={unlink.isPending}
+        onConfirm={(linked) => unlink.mutate(linked.site)}
+        onClose={() => setUnlinking(null)}
+      />
       <GoalForm
         defaults={{ site: account?.site ?? "chesscom", time_class: "rapid" }}
         submitLabel="Save and see my games"

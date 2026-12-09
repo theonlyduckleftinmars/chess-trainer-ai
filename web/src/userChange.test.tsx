@@ -223,7 +223,7 @@ test("a username typed on the welcome page for one account is not linked to anot
     "GET /chess-accounts": (call) =>
       reply(
         bearer(call.headers) === "Bearer access-b"
-          ? [{ site: "lichess", username: "bee" }]
+          ? [{ site: "lichess", username: "bee", last_synced_at: null }]
           : [],
       ),
     "GET /syncs/latest": () =>
@@ -487,6 +487,7 @@ function settle() {
 const aliceLinked = {
   site: "lichess",
   username: "alice",
+  last_synced_at: null,
 };
 
 function bAlreadyLinkedLichess(extra: Handlers = {}) {
@@ -494,7 +495,7 @@ function bAlreadyLinkedLichess(extra: Handlers = {}) {
     "GET /chess-accounts": (call) =>
       reply(
         bearer(call.headers) === "Bearer access-b"
-          ? [{ site: "lichess", username: "bee" }]
+          ? [{ site: "lichess", username: "bee", last_synced_at: null }]
           : [],
       ),
     "GET /goals": () => reply([]),

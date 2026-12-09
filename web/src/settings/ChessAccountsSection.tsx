@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FailureNotice } from "@/components/FailureNotice";
 import { LinkForm } from "@/components/LinkForm";
 import { Button } from "@/components/ui/button";
+import { UnlinkDialog } from "@/components/UnlinkDialog";
 import {
   accountsQuery,
   linkAccount,
@@ -125,21 +125,12 @@ export function ChessAccountsSection() {
         )}
       </p>
       {unlink.error && !unlinking && <FailureNotice error={unlink.error} />}
-      <ConfirmDialog
-        open={unlinking !== null}
-        title={`Unlink ${unlinking ? siteNames[unlinking.site] : ""}?`}
-        confirmLabel="Unlink"
-        pendingLabel="Unlinking..."
+      <UnlinkDialog
+        account={unlinking}
         pending={unlink.isPending}
-        onConfirm={() => unlinking && unlink.mutate(unlinking.site)}
+        onConfirm={(account) => unlink.mutate(account.site)}
         onClose={() => setUnlinking(null)}
-      >
-        <p>
-          This deletes the games imported from {unlinking?.username} on{" "}
-          {unlinking ? siteNames[unlinking.site] : ""}, and their reviews. Your
-          goals stay. You can link the account again and import again.
-        </p>
-      </ConfirmDialog>
+      />
     </section>
   );
 }

@@ -7,6 +7,7 @@ import { sites, timeClasses, type Site, type TimeClass } from "./vocab";
 const accountSchema = z.object({
   site: z.enum(sites),
   username: z.string(),
+  last_synced_at: z.string().nullable(),
 });
 
 const goalSchema = z.object({
