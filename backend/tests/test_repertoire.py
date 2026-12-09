@@ -185,7 +185,7 @@ def test_every_opening_is_listed_even_one_with_a_single_game_most_games_first(
     ]
 
 
-def test_at_most_fifty_rows_a_color_and_the_rest_are_not_counted(
+def test_at_most_fifty_rows_a_color_and_the_openings_cut_are_counted(
     client: TestClient, token: str, session: MagicMock
 ) -> None:
     rows = [played("white", "win", f"Opening {n:02d}") for n in range(60)]
@@ -198,7 +198,35 @@ def test_at_most_fifty_rows_a_color_and_the_rest_are_not_counted(
     assert data["white"][0]["opening"] == "Opening 59"
     assert data["white"][0]["games"] == 3
     assert len(data["black"]) == 50
-    assert set(data) == {"white", "black", "untagged_games"}
+    assert data["left_out"] == {"white": 10, "black": 1}
+    assert set(data) == {"white", "black", "left_out", "untagged_games"}
+
+
+@pytest.mark.parametrize("families", [0, 1, 49, 50])
+def test_nothing_is_left_out_with_fifty_openings_or_fewer(
+    client: TestClient, token: str, session: MagicMock, families: int
+) -> None:
+    rows = [played("white", "win", f"Opening {n:02d}") for n in range(families)]
+    rows += [played("black", "win", f"Defense {n:02d}") for n in range(families)]
+
+    data = repertoire(client, token, session, rows)
+
+    assert len(data["white"]) == len(data["black"]) == families
+    assert data["left_out"] == {"white": 0, "black": 0}
+
+
+def test_left_out_counts_openings_not_games(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    rows = [played("white", "win", f"Opening {n:02d}") for n in range(51)]
+    rows += [played("white", "loss", "Opening 00: Variation")] * 40
+    rows += [played("white", "loss", "Opening 50: Variation")] * 7
+
+    data = repertoire(client, token, session, rows)
+
+    assert data["left_out"] == {"white": 1, "black": 0}
+    assert {r["opening"] for r in data["white"]}.isdisjoint({"Opening 49"})
+    assert sum(r["games"] for r in data["white"]) == 98 - 1
 
 
 def test_games_with_no_opening_are_counted_and_stay_out_of_the_tables(
@@ -226,6 +254,7 @@ def test_no_games_is_two_empty_tables_and_no_untagged_games(
     assert repertoire(client, token, session, []) == {
         "white": [],
         "black": [],
+        "left_out": {"white": 0, "black": 0},
         "untagged_games": 0,
     }
 

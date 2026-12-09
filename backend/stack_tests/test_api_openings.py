@@ -335,6 +335,7 @@ def test_a_user_with_no_games_gets_empty_tables_and_a_bad_filter_is_a_422(
     assert repertoire(api, person_b) == {
         "white": [],
         "black": [],
+        "left_out": {"white": 0, "black": 0},
         "untagged_games": 0,
     }
     for query in ("?site=other", "?time_class=daily", "?site=%00"):
@@ -363,3 +364,49 @@ def test_the_export_holds_the_opening_columns_of_the_users_own_games_only(
         "book_exit_by": "opponent",
     }
     assert ITALIAN not in response.text
+
+
+def bulk_families(admin_engine: Engine, person: Person, white: int, black: int) -> None:
+    add_game(admin_engine, person.user_id, number=0)
+    base = datetime(2026, 1, 1, tzinfo=UTC)
+    colors = ["white"] * white + ["black"] * black
+    with admin_engine.begin() as connection:
+        connection.execute(
+            insert(table("games")),
+            [
+                {
+                    "user_id": person.user_id,
+                    "site": "chesscom",
+                    "external_id": f"family-{n}",
+                    "played_at": base + timedelta(minutes=n),
+                    "time_class": "blitz",
+                    "user_color": color,
+                    "result": "win",
+                    "user_rating": 1000,
+                    "opponent_rating": 1000,
+                    "moves": SOME_MOVES,
+                    "opening_eco": "C50",
+                    "opening_name": f"Family {n:03d}: Variation",
+                }
+                for n, color in enumerate(colors)
+            ],
+        )
+
+
+def test_the_repertoire_says_how_many_openings_were_cut_for_the_user_who_has_them(
+    api: ApiProcess, admin_engine: Engine, person_a: Person, person_b: Person
+) -> None:
+    bulk_families(admin_engine, person_a, white=57, black=51)
+    opened(admin_engine, person_b, 1, ITALIAN)
+
+    mine = repertoire(api, person_a)
+    theirs = repertoire(api, person_b)
+
+    assert (len(mine["white"]), len(mine["black"])) == (50, 50)
+    assert mine["left_out"] == {"white": 7, "black": 1}
+    assert [r["opening"] for r in theirs["white"]] == [ITALIAN]
+    assert theirs["left_out"] == {"white": 0, "black": 0}
+    assert repertoire(api, person_a, "?site=lichess")["left_out"] == {
+        "white": 0,
+        "black": 0,
+    }

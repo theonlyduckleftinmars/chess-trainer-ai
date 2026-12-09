@@ -29,9 +29,15 @@ class OpeningRow(BaseModel):
     average_exit_ply: float | None
 
 
+class LeftOut(BaseModel):
+    white: int
+    black: int
+
+
 class Repertoire(BaseModel):
     white: list[OpeningRow]
     black: list[OpeningRow]
+    left_out: LeftOut
     untagged_games: int
 
 
@@ -61,15 +67,21 @@ def build(games: Sequence[Any]) -> Repertoire:
             untagged += 1
         else:
             grouped[(game.user_color, family(game.opening_name))].append(game)
-    tables = {
+    ranked = {
         color: sorted(
             (_row(name, found) for (c, name), found in grouped.items() if c == color),
             key=lambda row: (-row.games, row.opening),
-        )[:REPERTOIRE_ROWS]
+        )
         for color in COLORS
     }
     return Repertoire(
-        white=tables["white"], black=tables["black"], untagged_games=untagged
+        white=ranked["white"][:REPERTOIRE_ROWS],
+        black=ranked["black"][:REPERTOIRE_ROWS],
+        left_out=LeftOut(
+            white=max(0, len(ranked["white"]) - REPERTOIRE_ROWS),
+            black=max(0, len(ranked["black"]) - REPERTOIRE_ROWS),
+        ),
+        untagged_games=untagged,
     )
 
 
