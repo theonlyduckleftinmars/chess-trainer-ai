@@ -15,6 +15,7 @@ import { originalGameUrl } from "./gameLink";
 import { positionLabel, unplayedMessage } from "./labels";
 import { MistakePanel } from "./MistakePanel";
 import { MoveList } from "./MoveList";
+import { OpeningLine } from "./OpeningLine";
 import {
   boardView,
   clampPosition,
@@ -97,6 +98,7 @@ export function GameReview({
           </Button>
         )}
       </div>
+      <OpeningLine game={game} />
       {reviewed && <JudgedLine game={game} />}
       {problem && <p role="alert">{problem}</p>}
       {failure && <FailureNotice error={failure} onRetry={onRetry} />}
