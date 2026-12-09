@@ -36,7 +36,13 @@ export function FilterLine({
       {empty
         ? "No games match this filter."
         : `Filtered by: ${description(filter, openingName)}`}{" "}
-      <Link to="/games" className={textLink}>
+      <Link
+        to="/games"
+        className={textLink}
+        onClick={(event) =>
+          event.currentTarget.closest("main")?.querySelector("h1")?.focus()
+        }
+      >
         Show all games
       </Link>
     </p>

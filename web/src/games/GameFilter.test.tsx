@@ -127,6 +127,22 @@ test("the unfiltered list shows no filter line", async () => {
   expect(screen.queryByRole("link", { name: "Show all games" })).toBeNull();
 });
 
+test("Show all games by keyboard leaves the focus on the page heading", async () => {
+  gamesBackend({ "GET /games": () => page([aGame({ opening: najdorf })]) });
+  await openGames("/games?color=white");
+  const link = screen.getByRole("link", { name: "Show all games" });
+  link.focus();
+
+  fireEvent.click(link);
+
+  await waitFor(() =>
+    expect(screen.queryByRole("link", { name: "Show all games" })).toBeNull(),
+  );
+  expect(document.activeElement).toBe(
+    screen.getByRole("heading", { level: 1, name: "Your games" }),
+  );
+});
+
 test("Show all games clears the filter", async () => {
   const server = gamesBackend({
     "GET /games": () => page([aGame({ opening: najdorf })]),
