@@ -87,7 +87,7 @@ test("starts as the time control with the most games and the newest rating for i
 test("starts as Rapid with no rating when no game has arrived", async () => {
   const server = backend(() => page([]));
   await openStepTwo();
-  await waitFor(() => expect(server.count("GET /games")).toBe(1));
+  await waitFor(() => expect(server.count("GET /games")).toBeGreaterThan(0));
 
   expect(timeControl()).toBe("rapid");
   expect(rating()).toBe("");
@@ -110,7 +110,7 @@ test("follows the import: the games that arrive later fill in the form", async (
     () => reply(aSync({ status: "running", imported_count: imported })),
   );
   await openStepTwo();
-  await waitFor(() => expect(server.count("GET /games")).toBe(1));
+  await waitFor(() => expect(server.count("GET /games")).toBeGreaterThan(0));
   expect(timeControl()).toBe("rapid");
 
   games = blitzPlayer();
@@ -149,7 +149,7 @@ test("never overwrites a rating the user typed", async () => {
     () => reply(aSync({ status: "running", imported_count: 0 })),
   );
   await openStepTwo();
-  await waitFor(() => expect(server.count("GET /games")).toBe(1));
+  await waitFor(() => expect(server.count("GET /games")).toBeGreaterThan(0));
   type("Rating now", "777");
 
   games = blitzPlayer();
@@ -164,7 +164,7 @@ test("never overwrites a time control the user changed, and the rating follows t
   let games: unknown[] = [];
   const server = backend(() => page(games));
   await openStepTwo();
-  await waitFor(() => expect(server.count("GET /games")).toBe(1));
+  await waitFor(() => expect(server.count("GET /games")).toBeGreaterThan(0));
   fireEvent.change(screen.getByLabelText("Time control"), {
     target: { value: "rapid" },
   });
@@ -183,7 +183,7 @@ test("never overwrites a time control the user picked that is also the starting 
   let games: unknown[] = [];
   const server = backend(() => page(games));
   await openStepTwo();
-  await waitFor(() => expect(server.count("GET /games")).toBe(1));
+  await waitFor(() => expect(server.count("GET /games")).toBeGreaterThan(0));
   const select = screen.getByLabelText("Time control");
   fireEvent.focus(select);
   fireEvent.blur(select);

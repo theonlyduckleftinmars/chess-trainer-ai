@@ -6,6 +6,7 @@ import {
   chesscomAccount,
   failure,
   fakeServer,
+  page,
   reply,
 } from "@/test/fakeServer";
 import { click, getQueryClient, renderAt, session, type } from "@/test/helpers";
@@ -15,6 +16,7 @@ function server(accounts: unknown[], goals: unknown[]) {
     "GET /chess-accounts": () => reply(accounts),
     "GET /goals": () => reply(goals),
     "GET /syncs/latest": () => reply(aSync({ status: "done" })),
+    "GET /games": () => page([]),
   });
 }
 
@@ -45,6 +47,7 @@ test("a goals list that cannot be loaded does not lock the user out of /welcome"
     "GET /chess-accounts": () => reply([chesscomAccount]),
     "GET /goals": () => failure(503, "service_unavailable"),
     "GET /syncs/latest": () => reply(aSync({ status: "done" })),
+    "GET /games": () => page([]),
   });
 
   await renderAt("/welcome", session);
@@ -58,6 +61,7 @@ test("a refresh in the background does not send someone in the middle of step 2 
     "GET /chess-accounts": () => reply([chesscomAccount]),
     "GET /goals": () => reply(goals),
     "GET /syncs/latest": () => reply(aSync({ status: "done" })),
+    "GET /games": () => page([]),
   });
   const router = await renderAt("/welcome", session);
   await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
@@ -79,6 +83,7 @@ test("going Back to /welcome after saving the goal lands on /games again", async
     "GET /chess-accounts": () => reply([chesscomAccount]),
     "GET /goals": () => reply(goals),
     "GET /syncs/latest": () => reply(aSync({ status: "done" })),
+    "GET /games": () => page([]),
     "PUT /goals/chesscom/rapid": (call) => {
       goals = [aGoal(call.body as Record<string, unknown>)];
       return reply(goals[0]);

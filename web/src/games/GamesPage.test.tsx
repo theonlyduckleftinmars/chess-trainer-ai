@@ -386,11 +386,35 @@ test.each([
   },
 );
 
-test("a Sync refused because one is already running reads the running sync and disables the buttons", async () => {
+test("a Sync refused because this site is already importing reads the running sync and disables the buttons", async () => {
   let running = false;
   gamesBackend({
     "GET /syncs/latest": () =>
       reply(running ? aSync({ status: "running", imported_count: 3 }) : null),
+    "POST /syncs": () => {
+      running = true;
+      return failure(409, "sync_already_running");
+    },
+  });
+  await openGames();
+
+  click("Sync chess.com");
+
+  await waitFor(() => expect(syncButton("Sync chess.com").disabled).toBe(true));
+  expect(screen.getByText(/Importing\.\.\. 3 games so far/)).toBeDefined();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a Sync refused because another site is importing says so and disables the buttons", async () => {
+  let running = false;
+  gamesBackend({
+    "GET /chess-accounts": () => reply([chesscomAccount, lichessAccount]),
+    "GET /syncs/latest": () =>
+      reply(
+        running
+          ? aSync({ site: "lichess", status: "running", imported_count: 3 })
+          : null,
+      ),
     "POST /syncs": () => {
       running = true;
       return failure(409, "sync_already_running");
