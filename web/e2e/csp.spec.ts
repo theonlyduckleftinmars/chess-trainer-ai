@@ -312,6 +312,20 @@ test("dialogs keep a margin at the sides on a phone", async ({ page }) => {
   }
 });
 
+test("the page declares an icon that loads", async ({ page }) => {
+  const violations = await watchForViolations(page);
+
+  await page.goto("/");
+
+  const icon = page.locator('link[rel="icon"]');
+  await expect(icon).toHaveAttribute("href", /\.svg$/);
+  const href = (await icon.getAttribute("href")) ?? "";
+  const response = await page.request.get(new URL(href, page.url()).href);
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toContain("image/svg+xml");
+  await expectNoViolations(page, violations);
+});
+
 const goalOf = (token: string | undefined) => ({
   site: "chesscom",
   time_class: "rapid",
