@@ -131,6 +131,55 @@ test("links an account and then shows it with an Unlink button", async () => {
   expect(server.keys()).not.toContain("POST /syncs");
 });
 
+test("linking an account says what happens next and links to the games page", async () => {
+  let linked: unknown[] = [];
+  await openSettings({
+    "GET /chess-accounts": () => reply(linked),
+    "PUT /chess-accounts/lichess": () => {
+      linked = [{ site: "lichess", username: "rook_roller" }];
+      return reply(linked[0]);
+    },
+  });
+
+  type("Lichess username", "rook_roller");
+  fireEvent.click(screen.getAllByRole("button", { name: "Link" })[1]);
+
+  const link = await screen.findByRole("link", { name: "Go to Games" });
+  expect(link.getAttribute("href")).toBe("/games");
+  const note = link.closest("[role=status]");
+  expect(note?.textContent).toBe(
+    "Linked. Go to Games and press Sync to import.",
+  );
+});
+
+test("the note about what happens after linking goes away when the account is unlinked", async () => {
+  let linked: unknown[] = [];
+  await openSettings({
+    "GET /chess-accounts": () => reply(linked),
+    "PUT /chess-accounts/lichess": () => {
+      linked = [{ site: "lichess", username: "rook_roller" }];
+      return reply(linked[0]);
+    },
+    "DELETE /chess-accounts/lichess": () => {
+      linked = [];
+      return reply(null);
+    },
+  });
+  type("Lichess username", "rook_roller");
+  fireEvent.click(screen.getAllByRole("button", { name: "Link" })[1]);
+  await screen.findByRole("link", { name: "Go to Games" });
+
+  click("Unlink Lichess");
+  fireEvent.click(
+    within(dialogNamed("Unlink Lichess?")).getByRole("button", {
+      name: "Unlink",
+    }),
+  );
+
+  await screen.findByLabelText("Lichess username");
+  expect(screen.queryByRole("link", { name: "Go to Games" })).toBeNull();
+});
+
 test("checks the username before linking", async () => {
   const { server } = await openSettings();
 

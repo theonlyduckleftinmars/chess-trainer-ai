@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FailureNotice } from "@/components/FailureNotice";
@@ -10,6 +11,7 @@ import {
   unlinkAccount,
   type Account,
 } from "@/lib/endpoints";
+import { textLink } from "@/lib/utils";
 import { siteNames, sites, type Site } from "@/lib/vocab";
 
 export function ChessAccountsSection() {
@@ -28,6 +30,7 @@ export function ChessAccountsSection() {
     mutationFn: unlinkAccount,
     onSettled: async () => {
       setUnlinking(null);
+      link.reset();
       await refresh();
     },
   });
@@ -92,6 +95,17 @@ export function ChessAccountsSection() {
         Chess accounts
       </h2>
       {content}
+      <p role="status" className="mt-4 text-sm">
+        {link.isSuccess && (
+          <>
+            Linked.{" "}
+            <Link to="/games" className={textLink}>
+              Go to Games
+            </Link>{" "}
+            and press Sync to import.
+          </>
+        )}
+      </p>
       {unlink.error && !unlinking && <FailureNotice error={unlink.error} />}
       <ConfirmDialog
         open={unlinking !== null}
