@@ -102,3 +102,11 @@ def test_the_opening_files_sit_inside_the_app_folder_which_the_image_copies_whol
     ]
     assert "!app/" in ignored_lines()
     assert not [line for line in ignored_lines() if "openings" in line or "tsv" in line]
+
+
+def test_the_ci_image_check_builds_the_opening_lookup_inside_the_image() -> None:
+    check = CI.read_text().split("The image holds only what it should", 1)[1]
+    check = check.split("/health answers", 1)[0]
+
+    assert 'python -c "from app.openings import book; book()"' in check
+    assert "/app/app/openings_data/NOTICE.txt" in check
