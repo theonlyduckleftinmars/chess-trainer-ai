@@ -16,7 +16,6 @@ const repertoire = {
   untagged_games: 2,
   white: [row],
   black: [],
-  left_out: { white: 3, black: 0 },
 };
 const game = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -76,7 +75,6 @@ test("the repertoire page filters and opens a filtered game list under the conte
   await expect(
     page.getByText("2 games aren't labelled yet. Press Sync."),
   ).toBeVisible();
-  await expect(page.getByText("3 more openings aren't shown.")).toBeVisible();
   await expect(page.getByText("No games as Black.")).toBeVisible();
 
   await page.getByLabel("Site").selectOption("lichess");

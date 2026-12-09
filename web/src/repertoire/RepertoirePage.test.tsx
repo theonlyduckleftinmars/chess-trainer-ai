@@ -5,6 +5,7 @@ import { failure, reply } from "@/test/fakeServer";
 import { click, renderAt, session } from "@/test/helpers";
 import {
   aRepertoire,
+  aRepertoireRow,
   askedFor,
   openRepertoire,
   repertoireBackend,
@@ -44,7 +45,7 @@ test("two tables, as White and as Black, give each opening's games, win rate, le
     header,
     ["Queen's Gambit", "8", "38%", "50%", "5"],
   ]);
-  expect(screen.queryByText(/more openings? (isn't|aren't) shown/)).toBeNull();
+  expect(screen.queryByText(/^This table shows at most/)).toBeNull();
   expect(
     screen.getByText(
       `${namedLinesMeaning} "Left named lines first" is how often you played the first move that left them.`,
@@ -165,19 +166,24 @@ test("with every game unlabelled it asks for a Sync and not for games", async ()
   expect(screen.queryByText("There are no games to show yet.")).toBeNull();
 });
 
-test("a table cut at its cap says how many openings are left out", async () => {
+test("a table at the 50 row cap says it shows at most 50 openings, and a shorter one says nothing", async () => {
   const full = aRepertoire();
+  const fifty = Array.from({ length: 50 }, (_, index) =>
+    aRepertoireRow({ opening: `Opening ${index}` }),
+  );
   repertoireBackend({
-    "GET /repertoire": () =>
-      reply({
-        ...full,
-        left_out: { white: 7, black: 1 },
-      }),
+    "GET /repertoire": () => reply({ ...full, white: fifty }),
   });
   await openRepertoire();
 
-  expect(screen.getByText("7 more openings aren't shown.")).toBeDefined();
-  expect(screen.getByText("1 more opening isn't shown.")).toBeDefined();
+  expect(
+    screen.getAllByText(
+      "This table shows at most 50 openings, the ones with the most games.",
+    ),
+  ).toHaveLength(1);
+  expect(
+    within(screen.getByRole("table", { name: "As White" })).getAllByRole("row"),
+  ).toHaveLength(51);
 });
 
 test("a color with no games says so in place of an empty table", async () => {

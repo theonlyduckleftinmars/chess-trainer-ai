@@ -113,7 +113,6 @@ const repertoireSchema = z.object({
   white: z.array(repertoireRowSchema),
   black: z.array(repertoireRowSchema),
   untagged_games: count,
-  left_out: z.object({ white: count, black: count }).optional(),
 });
 
 const exportSchema = z.record(
