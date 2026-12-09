@@ -68,7 +68,7 @@ async function open(path: string) {
   window.history.pushState(null, "", path);
   render(
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={createAppRouter()} />
+      <RouterProvider router={createAppRouter(queryClient)} />
     </QueryClientProvider>,
   );
   await screen.findByRole("heading", { level: 1 });

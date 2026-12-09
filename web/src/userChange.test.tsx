@@ -83,7 +83,7 @@ async function openAs(path: string) {
   const queryClient = createQueryClient();
   await watchSession(queryClient);
   window.history.pushState(null, "", path);
-  const router = createAppRouter();
+  const router = createAppRouter(queryClient);
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />

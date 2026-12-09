@@ -1,5 +1,6 @@
+import type { QueryClient } from "@tanstack/react-query";
 import {
-  createRootRoute,
+  createRootRouteWithContext,
   createRoute,
   createRouter,
   Outlet,
@@ -18,6 +19,7 @@ import { SignedInOnly } from "@/components/SignedInOnly";
 import { TopBar } from "@/components/TopBar";
 import { GamesPage } from "@/games/GamesPage";
 import { LandingPage } from "@/landing/LandingPage";
+import { hasAccountAndGoal } from "@/onboarding/firstPage";
 import { WelcomePage } from "@/onboarding/WelcomePage";
 import { SettingsPage } from "@/settings/SettingsPage";
 
@@ -32,7 +34,9 @@ function RootLayout() {
   );
 }
 
-const rootRoute = createRootRoute({ component: RootLayout });
+const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  component: RootLayout,
+});
 
 function sendSignedInToGames() {
   if (isSignedIn()) throw redirect({ to: "/games" });
@@ -102,6 +106,11 @@ const gamesRoute = createRoute({
 const welcomeRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/welcome",
+  beforeLoad: async ({ context }) => {
+    if (await hasAccountAndGoal(context.queryClient)) {
+      throw redirect({ to: "/games" });
+    }
+  },
   component: WelcomePage,
 });
 
@@ -121,9 +130,10 @@ const routeTree = rootRoute.addChildren([
   signedInRoute.addChildren([gamesRoute, welcomeRoute, settingsRoute]),
 ]);
 
-export function createAppRouter() {
+export function createAppRouter(queryClient: QueryClient) {
   return createRouter({
     routeTree,
+    context: { queryClient },
     defaultNotFoundComponent: NotFoundPage,
     defaultErrorComponent: ErrorPage,
   });

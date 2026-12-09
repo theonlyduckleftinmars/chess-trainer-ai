@@ -71,7 +71,7 @@ export function withSession(current: Session | null) {
 }
 
 export function mountRouter() {
-  const router = createAppRouter();
+  const router = createAppRouter(client);
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
