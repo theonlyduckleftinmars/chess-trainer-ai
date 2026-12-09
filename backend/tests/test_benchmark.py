@@ -160,6 +160,27 @@ def test_every_flagged_move_gets_a_known_sentence_that_names_a_legal_move_once()
         assert board.parse_san(better).uci() == game.evals[half_move - 1].best, text
 
 
+def test_a_reply_named_in_the_general_message_is_the_engines_best_move_after_it() -> (
+    None
+):
+    named = 0
+    for number, _, half_move, text in explanations():
+        game = GAMES[number]
+        after = game.evals[half_move]
+        if "best reply is " not in text:
+            assert not text.startswith(SENTENCES[0]) or after.best is None, text
+            continue
+        board = chess.Board()
+        for uci in game.moves[:half_move]:
+            board.push_uci(uci)
+        reply = text.split("best reply is ", 1)[1].split(". ", 1)[0].removesuffix(".")
+        assert board.parse_san(reply).uci() == after.best, text
+        assert text.startswith(SENTENCES[0]), text
+        named += 1
+
+    assert named > 200
+
+
 @pytest.mark.parametrize(
     ("number", "color", "half_move", "text"),
     [

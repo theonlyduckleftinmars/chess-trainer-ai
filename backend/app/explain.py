@@ -41,6 +41,7 @@ class _Move:
     before: Position
     after: Position
     after_board: chess.Board
+    reply: chess.Move | None
     user: chess.Color
 
     def better(self, sentence: str) -> str:
@@ -52,7 +53,10 @@ class _Move:
 
     @property
     def general(self) -> str:
-        return self.better(GENERAL)
+        if self.reply is None:
+            return self.better(GENERAL)
+        reply = self.after_board.san(self.reply)
+        return self.better(f"{GENERAL} Your opponent's best reply is {reply}.")
 
 
 def _legal(board: chess.Board, uci: str | None) -> chess.Move | None:
@@ -117,16 +121,14 @@ def _allowed_mate(m: _Move) -> str | None:
     if mate is None or mate >= 0:
         return None
     if mate == -1:
-        reply = _legal(m.after_board, m.after.best)
-        if not _gives_mate(m.after_board, reply):
+        if not _gives_mate(m.after_board, m.reply):
             return m.general
         return m.better("This move lets your opponent give checkmate next move.")
     return m.better(f"This move lets your opponent force checkmate in {-mate} moves.")
 
 
 def _left_piece(m: _Move) -> str | None:
-    reply = _legal(m.after_board, m.after.best)
-    capture = None if reply is None else _capture(m.after_board, reply)
+    capture = None if m.reply is None else _capture(m.after_board, m.reply)
     if capture is None:
         return None
     if not capture.free or capture.net <= _gain(m.board, m.played):
@@ -175,6 +177,7 @@ def explain(
         before=before,
         after=after,
         after_board=after_board,
+        reply=_legal(after_board, after.best),
         user=board.turn,
     )
     for template in TEMPLATES:

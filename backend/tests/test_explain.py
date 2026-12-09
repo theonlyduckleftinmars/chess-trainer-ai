@@ -5,6 +5,7 @@ from app.evals import Position
 from app.explain import explain
 
 GENERAL = "This move made your position worse."
+REPLY = "Your opponent's best reply is"
 BACK_RANK = "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"
 BACK_RANK_BLACK = "r5k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1"
 OPEN_BACK_RANK = "3r2k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"
@@ -108,7 +109,7 @@ def test_a_move_that_allows_a_longer_mate_says_how_many_moves() -> None:
 def test_an_allowed_mate_in_one_that_the_reply_does_not_deliver_is_general() -> None:
     text = say(OPEN_BACK_RANK, "a1a4", cp(0, "h2h3"), mate(-1, "d8d2"))
 
-    assert text == f"{GENERAL} Better was h3."
+    assert text == f"{GENERAL} {REPLY} Rd2. Better was h3."
 
 
 def test_a_mate_the_player_was_already_facing_is_not_allowed_by_the_move() -> None:
@@ -136,7 +137,7 @@ def test_a_defended_piece_that_a_cheaper_piece_can_take_is_still_lost_value() ->
 def test_a_defended_piece_taken_by_an_equal_piece_is_only_a_trade() -> None:
     text = say(KNIGHT_JUMPS_IN_TO_EQUAL, "f3e5", cp(0, "h2h3"), cp(-30, "f7e5"))
 
-    assert text == f"{GENERAL} Better was h3."
+    assert text == f"{GENERAL} {REPLY} Nxe5. Better was h3."
 
 
 def test_a_piece_whose_only_defender_is_pinned_is_free() -> None:
@@ -182,32 +183,37 @@ def test_capturing_a_piece_and_losing_the_capturer_for_nothing_extra_is_a_trade(
 ):
     text = say(KNIGHT_TAKES_KNIGHT, "f3e5", cp(0, "h2h3"), cp(-300, "d6e5"))
 
-    assert text == f"{GENERAL} Better was h3."
+    assert text == f"{GENERAL} {REPLY} dxe5. Better was h3."
 
 
 def test_a_pawn_left_to_be_taken_is_not_a_piece() -> None:
     text = say(BISHOP_HITS_PAWN, "h2h3", cp(0, "b2b3"), cp(-100, "c4a2"))
 
-    assert text == f"{GENERAL} Better was b3."
+    assert text == f"{GENERAL} {REPLY} Bxa2. Better was b3."
 
 
 def test_a_capture_that_also_promotes_is_not_described_as_a_piece_for_free() -> None:
     text = say(PAWN_ABOUT_TO_PROMOTE, "g1f1", cp(0, "c1d1"), cp(-900, "d2c1q"))
 
-    assert text == f"{GENERAL} Better was Rd1."
+    assert text == f"{GENERAL} {REPLY} dxc1=Q+. Better was Rd1."
 
 
 def test_an_en_passant_capture_is_not_described_as_a_piece_for_free() -> None:
     text = say(EN_PASSANT, "e2e4", cp(0, "e1f2"), cp(-100, "d4e3"))
 
-    assert text == f"{GENERAL} Better was Kf2."
+    assert text == f"{GENERAL} {REPLY} dxe3. Better was Kf2."
+
+
+def test_a_reply_that_is_not_a_capture_is_named_in_the_general_message() -> None:
+    text = say(KNIGHT_JUMPS_IN, "f3e5", cp(0, "h2h3"), cp(-300, "d6d5"))
+
+    assert text == f"{GENERAL} {REPLY} d5. Better was h3."
 
 
 def test_a_reply_that_is_not_legal_names_nothing() -> None:
-    text = say(KNIGHT_JUMPS_IN, "f3e5", cp(0, "h2h3"), cp(-300, "d6d5"))
+    text = say(KNIGHT_JUMPS_IN, "f3e5", cp(0, "h2h3"), cp(-300, "a1a2"))
 
     assert text == f"{GENERAL} Better was h3."
-    assert say(KNIGHT_JUMPS_IN, "f3e5", cp(0, "h2h3"), cp(-300, "a1a2")) == text
 
 
 def test_a_free_piece_that_was_there_to_win_and_was_missed_is_named() -> None:
@@ -225,19 +231,19 @@ def test_a_defended_piece_that_a_pawn_could_have_taken_is_won_for_the_pawn() -> 
 def test_a_trade_of_equal_pieces_that_was_missed_is_not_a_missed_win() -> None:
     text = say(KNIGHT_ATTACKS_DEFENDED_KNIGHT, "e1e2", cp(30, "f3e5"), cp(0, "e8e7"))
 
-    assert text == f"{GENERAL} Better was Nxe5."
+    assert text == f"{GENERAL} {REPLY} Ke7. Better was Nxe5."
 
 
 def test_a_free_piece_is_not_missed_when_the_move_played_took_one_as_good() -> None:
     text = say(TWO_KNIGHTS_HANG, "d4c5", cp(300, "d4e5"), cp(0, "e8e7"))
 
-    assert text == f"{GENERAL} Better was dxe5."
+    assert text == f"{GENERAL} {REPLY} Ke7. Better was dxe5."
 
 
 def test_a_capture_that_promotes_is_not_described_as_a_free_piece() -> None:
     text = say(ROOK_ON_THE_CORNER, "e1e2", cp(900, "b7a8q"), cp(0, "e8e7"))
 
-    assert text == f"{GENERAL} Better was bxa8=Q+."
+    assert text == f"{GENERAL} {REPLY} Ke7. Better was bxa8=Q+."
 
 
 def test_a_piece_whose_defender_is_pinned_is_free_to_take() -> None:
@@ -260,7 +266,7 @@ def test_a_move_with_nothing_special_gets_the_general_message_and_the_better_mov
 ):
     text = say(BACK_RANK, "g1h1", cp(200, "g1f1"), cp(100, "g8f8"))
 
-    assert text == f"{GENERAL} Better was Kf1."
+    assert text == f"{GENERAL} {REPLY} Kf8. Better was Kf1."
 
 
 def test_the_better_move_is_written_as_the_position_needs_it() -> None:
@@ -268,17 +274,60 @@ def test_the_better_move_is_written_as_the_position_needs_it() -> None:
 
     text = say(castling, "e1d1", cp(100, "e1g1"))
 
-    assert text == f"{GENERAL} Better was O-O."
+    assert text == f"{GENERAL} {REPLY} Ke7. Better was O-O."
 
 
 @pytest.mark.parametrize("best", ["e2e5", "a1a1", "h8h7"])
 def test_a_better_move_that_is_not_legal_is_not_named(best: str) -> None:
     text = say(BACK_RANK, "g1h1", cp(200, best), cp(100, "g8f8"))
 
-    assert text == GENERAL
+    assert text == f"{GENERAL} {REPLY} Kf8."
 
 
 def test_the_move_that_ended_the_game_has_no_reply_to_look_at() -> None:
+    text = say(BACK_RANK, "g1h1", cp(200, "g1f1"), Position(end="draw"))
+
+    assert text == f"{GENERAL} Better was Kf1."
+
+
+def test_the_reply_is_named_from_the_side_of_the_opponent() -> None:
+    text = say(OPEN_BACK_RANK_BLACK, "g8h8", cp(-200, "h7h6"), cp(300, "d1d8"))
+
+    assert text == f"{GENERAL} {REPLY} Rd8+. Better was h6."
+
+
+def test_a_reply_that_castles_or_promotes_is_written_the_way_the_game_needs_it() -> (
+    None
+):
+    castles = "r3k2r/8/8/8/8/8/8/4K3 w kq - 0 1"
+
+    assert say(castles, "e1d1", cp(100, "e1e2"), cp(-100, "e8g8")) == (
+        f"{GENERAL} {REPLY} O-O. Better was Ke2."
+    )
+    assert say(PAWN_ABOUT_TO_PROMOTE, "g1f1", cp(0, "c1d1"), cp(-900, "d2d1q")) == (
+        f"{GENERAL} {REPLY} d1=Q+. Better was Rd1."
+    )
+
+
+def test_the_reply_is_named_without_a_better_move_when_that_is_not_legal() -> None:
+    text = say(BACK_RANK, "g1h1", cp(200, "a1a1"), cp(100, "g8f8"))
+
+    assert text == f"{GENERAL} {REPLY} Kf8."
+
+
+def test_a_reply_is_named_when_a_template_that_did_not_check_out_falls_back() -> None:
+    text = say(BACK_RANK, "g1h1", mate(1, "a1a7"), cp(100, "g8f8"))
+
+    assert text == f"{GENERAL} {REPLY} Kf8. Better was Ra7."
+
+
+def test_the_specific_messages_do_not_name_the_reply() -> None:
+    text = say(KNIGHT_JUMPS_IN, "f3e5", cp(0, "h2h3"), cp(-300, "d6e5"))
+
+    assert "reply" not in text
+
+
+def test_a_move_after_which_the_game_is_a_draw_has_no_reply_to_name() -> None:
     text = say(BACK_RANK, "g1h1", cp(200, "g1f1"), Position(end="draw"))
 
     assert text == f"{GENERAL} Better was Kf1."
