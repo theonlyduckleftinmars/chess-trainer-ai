@@ -130,6 +130,17 @@ test("a reviewed game loads with its board and graph, and every control works, u
   await expectNoViolations(page, violations);
 });
 
+test("the graph line is drawn whole at once, not drawn in by an animation", async ({
+  page,
+}) => {
+  await openReview(page);
+
+  const line = page.locator("svg.recharts-surface path.recharts-line-curve");
+  await expect(line).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await line.getAttribute("stroke-dasharray")).toBeNull();
+});
+
 test("the board and the graph take no focus and no arrow keys of their own", async ({
   page,
 }) => {
