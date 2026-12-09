@@ -25,6 +25,20 @@ vi.mock("@/auth/client", () => ({
 
 window.scrollTo = () => undefined;
 
+window.matchMedia = (query) =>
+  ({
+    matches: false,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }) as unknown as MediaQueryList;
+
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 HTMLDialogElement.prototype.showModal = function showModal() {
   this.setAttribute("open", "");
 };

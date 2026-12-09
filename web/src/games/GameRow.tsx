@@ -4,12 +4,13 @@ import { FailureNotice } from "@/components/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { apiMessage, reviewFailureMessage } from "@/lib/apiMessages";
 import { isReviewing, type Game } from "@/lib/endpoints";
+import { reviewWords } from "@/lib/vocab";
 import { countsText, describeGame } from "./describe";
 import { REVIEW_LIMIT_REACHED, useReview } from "./useReview";
 
 function reviewLine(game: Game) {
-  if (game.analysis_status === "queued") return "Waiting for review";
-  if (game.analysis_status === "running") return "Reviewing...";
+  if (game.analysis_status === "queued") return reviewWords.queued;
+  if (game.analysis_status === "running") return reviewWords.running;
   if (game.analysis_status === "failed") {
     return `Review failed. ${reviewFailureMessage(game.analysis_error)}`;
   }

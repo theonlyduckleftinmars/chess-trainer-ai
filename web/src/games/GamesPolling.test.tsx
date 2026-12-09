@@ -161,7 +161,7 @@ test("a review that is running is polled every 3 seconds, updates its row when d
   let game = aGame(REVIEWING);
   const server = gamesBackend({ "GET /games": () => page([game]) });
   await openGames();
-  expect(screen.getByText("Reviewing...")).toBeDefined();
+  expect(screen.getByText("Reviewing…")).toBeDefined();
   expect(server.count("GET /games")).toBe(1);
 
   await advance(3000);
@@ -170,7 +170,7 @@ test("a review that is running is polled every 3 seconds, updates its row when d
   await advance(3000);
 
   await screen.findByText("2 mistakes, 1 blunder");
-  expect(screen.queryByText("Reviewing...")).toBeNull();
+  expect(screen.queryByText("Reviewing…")).toBeNull();
   const polls = server.count("GET /games");
   expect(polls).toBe(3);
   await advance(30_000);
@@ -237,6 +237,39 @@ test("a review in progress is polled when a Review is pressed, without reloading
   expect(server.count("GET /games")).toBe(2);
 });
 
+test("a reread asked before a Review was pressed does not undo it, and the row is polled", async () => {
+  const game = aGame();
+  let release = () => {};
+  const old = new Promise<void>((resolve) => (release = resolve));
+  let reads = 0;
+  let status = "none";
+  const server = gamesBackend({
+    "GET /games": async () => {
+      reads += 1;
+      if (reads !== 2) return page([{ ...game, analysis_status: status }]);
+      await old;
+      return page([game]);
+    },
+    [`POST /games/${game.id}/analysis`]: () => {
+      status = "queued";
+      return reply({ id: game.id, analysis_status: "queued" }, 202);
+    },
+  });
+  await openGames();
+  act(() => focusManager.setFocused(false));
+  act(() => focusManager.setFocused(true));
+  await waitFor(() => expect(server.count("GET /games")).toBe(2));
+  click("Review: Won as White, Rapid, 850 vs 872, Dec 7");
+  await screen.findByText("Waiting for review");
+
+  release();
+  await advance(100);
+
+  expect(screen.getByText("Waiting for review")).toBeDefined();
+  await advance(3000);
+  expect(server.count("GET /games")).toBe(3);
+});
+
 test("polling the reviews pauses in a hidden tab and the first page is fetched once when it is shown again", async () => {
   const server = gamesBackend({
     "GET /games": () => page([aGame(REVIEWING)]),
@@ -288,7 +321,7 @@ test("gives up on the reviews after three failed polls, keeps the rows and polls
 
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("Request ID: req-reviews");
-  expect(screen.getByText("Reviewing...")).toBeDefined();
+  expect(screen.getByText("Reviewing…")).toBeDefined();
   const attempts = server.count("GET /games");
   expect(attempts).toBe(4);
   await advance(30_000);
@@ -546,7 +579,7 @@ test("announces when reviews start and when they all end, not every poll", async
     counts: MISTAKES,
   }));
   await advance(3000);
-  await waitFor(() => expect(screen.queryByText("Reviewing...")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("Reviewing…")).toBeNull());
   readings.push(statuses());
 
   expect(readings).toEqual([

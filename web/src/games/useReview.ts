@@ -1,4 +1,8 @@
-import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import {
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { ApiError, assertShown } from "@/lib/api";
 import { gamesQuery, startReview, type GamesPage } from "@/lib/endpoints";
 import { useUserMutation } from "@/lib/userMutation";
@@ -22,6 +26,18 @@ function markQueued<Param>(
   };
 }
 
+export async function markQueuedInList(
+  queryClient: QueryClient,
+  gameId: string,
+) {
+  const { queryKey } = gamesQuery;
+  await queryClient.cancelQueries({ queryKey });
+  queryClient.setQueryData(
+    queryKey,
+    (data) => data && markQueued(data, gameId),
+  );
+}
+
 export function useReview(gameId: string, onLimitReached: () => void) {
   const queryClient = useQueryClient();
   const { queryKey } = gamesQuery;
@@ -35,10 +51,6 @@ export function useReview(gameId: string, onLimitReached: () => void) {
         } else void queryClient.invalidateQueries({ queryKey });
         throw error;
       }),
-    onSuccess: () =>
-      queryClient.setQueryData(
-        queryKey,
-        (data) => data && markQueued(data, gameId),
-      ),
+    onSuccess: () => markQueuedInList(queryClient, gameId),
   });
 }

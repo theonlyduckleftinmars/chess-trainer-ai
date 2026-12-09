@@ -52,7 +52,7 @@ test("a row says who won, with which color, the time control, both ratings and t
 test.each([
   [{ analysis_status: "none" }, "Not reviewed", "Review"],
   [{ analysis_status: "queued" }, "Waiting for review", null],
-  [{ analysis_status: "running" }, "Reviewing...", null],
+  [{ analysis_status: "running" }, "Reviewing…", null],
   [
     { analysis_status: "done", counts: MISTAKES },
     "2 mistakes, 1 blunder",

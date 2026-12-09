@@ -44,6 +44,7 @@ export function plain(status: number, body: string) {
 export function fakeServer(handlers: Record<string, Handler>) {
   const calls: Call[] = [];
   const mock = vi.fn(async (input: URL | string, init?: RequestInit) => {
+    init?.signal?.throwIfAborted();
     const url = new URL(String(input));
     const call: Call = {
       key: `${init?.method ?? "GET"} ${url.pathname}`,
@@ -54,7 +55,16 @@ export function fakeServer(handlers: Record<string, Handler>) {
     calls.push(call);
     const handler = handlers[call.key];
     if (!handler) return json(500, { msg: `unexpected ${call.key}` });
-    return handler(call);
+    const signal = init?.signal;
+    if (!signal) return handler(call);
+    return Promise.race([
+      handler(call),
+      new Promise<never>((_, reject) =>
+        signal.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        }),
+      ),
+    ]);
   });
   vi.stubGlobal("fetch", mock);
   return {

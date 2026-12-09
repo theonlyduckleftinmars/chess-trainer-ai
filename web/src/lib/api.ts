@@ -32,7 +32,9 @@ async function send(
   path: string,
   body: unknown,
   token: string,
+  signal: AbortSignal | undefined,
 ) {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   try {
@@ -40,7 +42,7 @@ async function send(
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
   } catch {
     throw new ApiError(NETWORK_ERROR);
@@ -120,15 +122,16 @@ async function exchange<T>(
   envelope: z.ZodType<T>,
   body?: unknown,
   asking = currentUserId(),
+  signal?: AbortSignal,
 ) {
   if (!asking) throw new ApiError(UNAUTHORIZED);
   const session = await sessionOf(asking);
 
-  let response = await send(method, path, body, session.access_token);
+  let response = await send(method, path, body, session.access_token, signal);
   if (response.status === 401) {
     const renewed = await renew(session);
     if (renewed && currentUserId() === asking) {
-      response = await send(method, path, body, renewed.access_token);
+      response = await send(method, path, body, renewed.access_token, signal);
       if (response.status === 401) endSessionOf(session.user.id);
     }
   }
@@ -141,6 +144,7 @@ export async function request<T>(
   schema: z.ZodType<T>,
   body?: unknown,
   asking = currentUserId(),
+  signal?: AbortSignal,
 ) {
   const { data } = await exchange(
     method,
@@ -148,6 +152,7 @@ export async function request<T>(
     z.object({ data: schema }),
     body,
     asking,
+    signal,
   );
   return data;
 }
@@ -158,6 +163,7 @@ export async function requestPage<T>(
   path: string,
   schema: z.ZodType<T>,
   asking = currentUserId(),
+  signal?: AbortSignal,
 ) {
   const { data, meta } = await exchange(
     "GET",
@@ -165,6 +171,7 @@ export async function requestPage<T>(
     z.object({ data: schema, meta: pageMeta }),
     undefined,
     asking,
+    signal,
   );
   return { data, next: meta.next_cursor };
 }

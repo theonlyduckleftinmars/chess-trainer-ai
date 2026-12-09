@@ -1,14 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoViolations, watchForViolations } from "../policy";
-import {
-  confirmEmail,
-  heading,
-  newAccount,
-  signIn,
-  signUp,
-  submitSignIn,
-} from "./account";
+import { heading, submitSignIn } from "./account";
+import { linkAndImport, signedUpAtWelcome } from "./welcome";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -30,22 +24,6 @@ type Exported = {
   sync_jobs: { site: string; status: string; imported_count: number }[];
 };
 
-async function signedUpAtWelcome(page: Page) {
-  const account = newAccount();
-  await signUp(page, account);
-  await confirmEmail(page, account);
-  await signIn(page, account);
-  return account;
-}
-
-async function linkAndImport(page: Page, username: string) {
-  await page.getByLabel("Username").fill(username);
-  await page.getByRole("button", { name: "Link and import" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
-  ).toBeVisible();
-}
-
 async function downloadedData(page: Page) {
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download my data" }).click();
@@ -60,7 +38,7 @@ test("onboard, import, set a goal, then change, download, unlink and delete in s
   page,
 }) => {
   const violations = await watchForViolations(page);
-  const account = await signedUpAtWelcome(page);
+  const account = await signedUpAtWelcome(page, 0);
 
   await linkAndImport(page, PLAYER);
   await expect(page.getByText(IMPORTED)).toBeVisible(IMPORT_WAIT);
@@ -143,7 +121,7 @@ test("an unknown username can be changed to one that exists", async ({
   page,
 }) => {
   const violations = await watchForViolations(page);
-  await signedUpAtWelcome(page);
+  await signedUpAtWelcome(page, 0);
 
   await linkAndImport(page, UNKNOWN_PLAYER);
   await expect(page.getByRole("alert")).toContainText(
@@ -165,7 +143,7 @@ test("a double click on Link and import shows the running import, not an error",
   page,
 }) => {
   const violations = await watchForViolations(page);
-  await signedUpAtWelcome(page);
+  await signedUpAtWelcome(page, 0);
 
   await page.getByLabel("Username").fill(PLAYER);
   await page.getByRole("button", { name: "Link and import" }).dblclick();

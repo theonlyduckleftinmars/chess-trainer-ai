@@ -1,0 +1,207 @@
+import { rm, writeFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+import { expectNoViolations, watchForViolations } from "../policy";
+import { heading } from "./account";
+import { linkAndImport, signedUpAtWelcome } from "./welcome";
+
+test.describe.configure({ timeout: 150_000 });
+
+const PLAYER = "rook_roller";
+const GATE = process.env.SYNC_GATE ?? "";
+const WAIT = { timeout: 30_000 };
+const REVIEW_WAIT = { timeout: 100_000 };
+const COUNTS =
+  /\d+ (inaccuracy|inaccuracies|mistake|mistakes|blunder|blunders)/;
+const LIMIT_LINE =
+  "You've reached today's review limit. Reviews start again tomorrow (UTC).";
+
+const rows = (page: Page) =>
+  page.getByRole("region", { name: "Games" }).getByRole("listitem");
+const board = (page: Page) => page.getByRole("img", { name: /^Chess board\./ });
+const unreviewed = (page: Page) =>
+  page.getByRole("button", { name: /^Review: /, disabled: false });
+
+async function saveBlitzGoalWhileImporting(page: Page) {
+  await page.getByLabel("Time control").selectOption("blitz");
+  await page.getByLabel("Rating now").fill("950");
+  await page.getByLabel("Goal rating").fill("1700");
+  await page.getByRole("button", { name: "Save and see my games" }).click();
+  await expect(heading(page, "Your games")).toBeVisible();
+}
+
+async function expectImportingList(page: Page) {
+  await expect(page.getByText("chess.com: not imported yet")).toBeVisible();
+  await expect(page.getByText("Importing... 0 games so far.")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Sync chess.com" }),
+  ).toBeDisabled();
+  await expect(page.getByText("No games yet.")).toBeVisible();
+  await expect(
+    page.getByText("Goal: chess.com Blitz 950 to 1700"),
+  ).toBeVisible();
+}
+
+async function expectReviewingList(page: Page) {
+  await expect(page.getByText(/^Imported your newest 100 games\./)).toBeVisible(
+    WAIT,
+  );
+  await expect(page.getByText("chess.com: imported just now")).toBeVisible();
+  await expect(rows(page)).toHaveCount(20);
+  await expect(rows(page).first()).toContainText(
+    /Waiting for review|Reviewing…/,
+  );
+  await expect(rows(page).nth(1)).toContainText("Not reviewed");
+  await expect(unreviewed(page)).toHaveCount(19);
+}
+
+async function showMore(page: Page) {
+  await page.getByRole("button", { name: "Show more" }).click();
+  await expect(rows(page)).toHaveCount(40);
+  await expect(rows(page).nth(20).getByRole("link")).toBeFocused();
+  await expect(page.getByRole("button", { name: "Show more" })).toBeVisible();
+}
+
+const limitLine = (page: Page) =>
+  page.getByRole("status").filter({ hasText: LIMIT_LINE });
+
+async function hitTheDailyLimit(page: Page) {
+  await unreviewed(page).first().click();
+  await expect(limitLine(page)).toBeVisible();
+  await expect(unreviewed(page)).toHaveCount(0);
+  await expect(rows(page).nth(1).getByRole("link")).toBeFocused();
+}
+
+async function expectTheLimitOnAnUnreviewedGame(page: Page) {
+  await rows(page).nth(1).getByRole("link").click();
+  await expect(limitLine(page)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Review this game" }),
+  ).toBeDisabled();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+}
+
+const labelOf = async (page: Page) =>
+  (await board(page).getAttribute("aria-label")) ?? "";
+
+async function expectLabel(page: Page, label: string) {
+  await expect(board(page)).toHaveAttribute("aria-label", label);
+}
+
+async function mistakesOpenOnTheFirst(page: Page) {
+  const panel = page.getByRole("region", { name: /^Your mistakes/ });
+  const count = Number(
+    /\((\d+)\)/.exec(await panel.getByRole("heading").innerText())?.[1],
+  );
+  expect(count).toBeGreaterThan(1);
+  await expect(panel).toContainText(`1 of ${count}`);
+  const next = /Your next move, (\S+), was/.exec(await labelOf(page))?.[1];
+  await expect(panel).toContainText(`you played ${next}`);
+  await expect(page.locator("[data-piece]")).not.toHaveCount(0);
+  await expect(page.locator("svg.recharts-surface")).toBeVisible();
+  await expect(page.locator(".recharts-reference-dot")).toHaveCount(count);
+  return { panel, count };
+}
+
+async function stepThroughMistakes(page: Page, count: number) {
+  const panel = page.getByRole("region", { name: /^Your mistakes/ });
+  const first = await labelOf(page);
+  await page.getByRole("button", { name: "Next mistake" }).click();
+  await expect(panel).toContainText(`2 of ${count}`);
+  expect(await labelOf(page)).not.toBe(first);
+  await page.getByRole("button", { name: "Previous mistake" }).click();
+  await expect(panel).toContainText(`1 of ${count}`);
+  await expectLabel(page, first);
+}
+
+async function moveWithTheMoveListAndTheArrowKeys(page: Page) {
+  const moves = page.getByRole("region", { name: "Moves" }).getByRole("button");
+  await moves.nth(0).click();
+  const afterOne = await labelOf(page);
+  await moves.nth(1).click();
+  const afterTwo = await labelOf(page);
+  expect(afterOne).toMatch(/^Chess board\. After move 1:/);
+
+  await page.getByRole("button", { name: "Go to the start" }).click();
+  await expectLabel(page, "Chess board. Starting position.");
+  await page.keyboard.press("ArrowRight");
+  await expectLabel(page, afterOne);
+  await page.keyboard.press("ArrowRight");
+  await expectLabel(page, afterTwo);
+  await page.keyboard.press("ArrowLeft");
+  await expectLabel(page, afterOne);
+}
+
+async function moveWithTheGraphAndTheEndButtons(page: Page) {
+  await page.getByRole("button", { name: "Go to the end" }).click();
+  const end = await labelOf(page);
+  await page.getByRole("button", { name: "Go to the start" }).click();
+  const surface = page.locator("svg.recharts-surface");
+  const box = await surface.boundingBox();
+  if (!box) throw new Error("the graph has no size");
+  await page.mouse.click(box.x + box.width - 1, box.y + box.height / 2);
+  await expectLabel(page, end);
+  await page.mouse.click(box.x + 1, box.y + box.height / 2);
+  await expectLabel(page, "Chess board. Starting position.");
+}
+
+async function flipTheBoard(page: Page) {
+  const corner = () =>
+    page.locator("[data-square]").first().getAttribute("data-square");
+  const before = await corner();
+  await page.getByRole("button", { name: "Flip" }).click();
+  expect(await corner()).not.toBe(before);
+  await page.getByRole("button", { name: "Flip" }).click();
+  expect(await corner()).toBe(before);
+}
+
+async function useTheReviewPage(page: Page, title: string) {
+  await expect(heading(page, title)).toBeVisible();
+  await expect(
+    page.getByText("Judged against your goal of 1700"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /^View on chess\.com/ }),
+  ).toHaveAttribute(
+    "href",
+    /^https:\/\/www\.chess\.com\/game\/(live|daily)\/[0-9]+$/,
+  );
+  const { count } = await mistakesOpenOnTheFirst(page);
+  await stepThroughMistakes(page, count);
+  await moveWithTheMoveListAndTheArrowKeys(page);
+  await moveWithTheGraphAndTheEndButtons(page);
+  await flipTheBoard(page);
+}
+
+test("open a review: import, wait for one review, then use the game list and the review page", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await writeFile(GATE, "");
+  try {
+    await signedUpAtWelcome(page, 1);
+    await linkAndImport(page, PLAYER);
+    await saveBlitzGoalWhileImporting(page);
+    await expectImportingList(page);
+  } finally {
+    await rm(GATE, { force: true });
+  }
+
+  await expectReviewingList(page);
+  await showMore(page);
+  await hitTheDailyLimit(page);
+
+  const first = rows(page).first();
+  await expect(first).toContainText(COUNTS, REVIEW_WAIT);
+  const counts = await first.getByText(COUNTS).innerText();
+  const title = await first.getByRole("link").innerText();
+  await first.getByRole("link").click();
+  await useTheReviewPage(page, title);
+
+  await page.getByText("< Games").click();
+  await expect(rows(page).first()).toContainText(counts);
+  await expectTheLimitOnAnUnreviewedGame(page);
+  expect(errors).toEqual([]);
+  await expectNoViolations(page, violations);
+});

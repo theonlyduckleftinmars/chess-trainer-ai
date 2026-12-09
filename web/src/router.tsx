@@ -3,8 +3,10 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   Outlet,
   redirect,
+  useMatches,
 } from "@tanstack/react-router";
 import { z } from "zod";
 import { CallbackPage } from "@/auth/CallbackPage";
@@ -19,16 +21,25 @@ import { SignedInOnly } from "@/components/SignedInOnly";
 import { TopBar } from "@/components/TopBar";
 import { GamesPage } from "@/games/GamesPage";
 import { LandingPage } from "@/landing/LandingPage";
+import { cn } from "@/lib/utils";
 import { hasAccountAndGoal } from "@/onboarding/firstPage";
 import { WelcomePage } from "@/onboarding/WelcomePage";
-import { ReviewPage } from "@/review/ReviewPage";
 import { SettingsPage } from "@/settings/SettingsPage";
 
+declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    wide?: boolean;
+  }
+}
+
 function RootLayout() {
+  const wide = useMatches({
+    select: (matches) => matches.some((match) => match.staticData.wide),
+  });
   return (
     <>
-      <TopBar />
-      <main className="mx-auto max-w-2xl p-6">
+      <TopBar wide={wide} />
+      <main className={cn("mx-auto p-6", wide ? "max-w-5xl" : "max-w-2xl")}>
         <Outlet />
       </main>
     </>
@@ -107,7 +118,12 @@ const gamesRoute = createRoute({
 const reviewRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/games/$gameId",
-  component: ReviewPage,
+  staticData: { wide: true },
+  component: lazyRouteComponent(
+    () => import("@/review/ReviewPage"),
+    "ReviewPage",
+  ),
+  pendingComponent: () => <p role="status">Loading...</p>,
 });
 
 const welcomeRoute = createRoute({

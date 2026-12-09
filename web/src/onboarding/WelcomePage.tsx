@@ -80,7 +80,11 @@ export function WelcomePage() {
   const save = useUserMutation({
     mutationFn: saveGoal,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: goalsQuery.queryKey });
+      await Promise.all(
+        [goalsQuery, accountsQuery].map(({ queryKey }) =>
+          queryClient.refetchQueries({ queryKey }),
+        ),
+      );
       await navigate({ to: "/games" });
     },
   });
@@ -93,14 +97,17 @@ export function WelcomePage() {
       </>
     );
   }
-  if (accounts.isError) {
+  const failed = accounts.isError && (
+    <FailureNotice
+      error={accounts.error}
+      onRetry={() => void accounts.refetch()}
+    />
+  );
+  if (accounts.data === undefined) {
     return (
       <>
         <PageHeading>Welcome</PageHeading>
-        <FailureNotice
-          error={accounts.error}
-          onRetry={() => void accounts.refetch()}
-        />
+        {failed}
       </>
     );
   }
@@ -109,6 +116,7 @@ export function WelcomePage() {
     return (
       <>
         <PageHeading>Welcome</PageHeading>
+        {failed}
         <StepHeading>Step 1 of 2: Link your games</StepHeading>
         <LinkForm
           submitLabel="Link and import"
@@ -132,6 +140,7 @@ export function WelcomePage() {
   return (
     <>
       <PageHeading>Welcome</PageHeading>
+      {failed}
       <StepHeading>Step 2 of 2: Set a goal</StepHeading>
       {account && (
         <div className="mb-4">

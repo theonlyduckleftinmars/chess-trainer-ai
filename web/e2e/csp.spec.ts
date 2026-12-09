@@ -418,7 +418,7 @@ test("the game list shows every review state, more games, the daily limit and a 
   ).toBeVisible();
   for (const text of [
     "1 inaccuracy, 2 mistakes, 1 blunder",
-    "Reviewing...",
+    "Reviewing…",
     "Waiting for review",
     "Review failed. The review engine stopped partway. Try again.",
     "Not reviewed",

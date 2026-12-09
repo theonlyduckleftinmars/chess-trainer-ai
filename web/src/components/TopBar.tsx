@@ -3,7 +3,7 @@ import { useState } from "react";
 import { generalMessage } from "@/auth/messages";
 import { signOutHere, useUserId } from "@/auth/session";
 import { Button } from "@/components/ui/button";
-import { textLink } from "@/lib/utils";
+import { cn, textLink } from "@/lib/utils";
 
 function SignOutButton() {
   const navigate = useNavigate();
@@ -54,14 +54,17 @@ function Actions({ userId }: { userId: string | null | undefined }) {
   );
 }
 
-export function TopBar() {
+export function TopBar({ wide = false }: { wide?: boolean }) {
   const userId = useUserId();
 
   return (
     <header className="border-b">
       <nav
         aria-label="Main"
-        className="mx-auto flex max-w-2xl items-center justify-between gap-4 p-4"
+        className={cn(
+          "mx-auto flex items-center justify-between gap-4 p-4",
+          wide ? "max-w-5xl" : "max-w-2xl",
+        )}
       >
         <Link to="/" className="font-semibold">
           Chess Coach
