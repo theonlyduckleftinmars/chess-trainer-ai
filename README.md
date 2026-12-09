@@ -12,7 +12,7 @@ A free chess trainer that adapts to each player. It reviews your chess.com and L
 
 - Node.js 26 LTS (24 LTS also works) and npm
 - [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you)
-- [Stockfish](https://stockfishchess.org/) (`brew install stockfish` or `apt install stockfish`), for the backend engine tests. If it is not on your `PATH`, set `STOCKFISH_PATH` to the binary (see `.env.example`; nothing loads `.env` files by itself, so export the variable in your shell or run commands with `uv run --env-file ../.env`)
+- [Stockfish](https://stockfishchess.org/) 19, exactly: reviews and the engine tests refuse any other version. `brew install stockfish` gives 19 while Homebrew still ships it. After that, or on Linux, download the official release from the `sf_19` tag of the Stockfish repository on GitHub (`stockfish-macos-universal.tar.gz` or `stockfish-linux-x86-64-universal.tar.gz`) and check it against the SHA-256 that `.github/workflows/ci.yml` pins for the Linux file. If it is not on your `PATH`, set `STOCKFISH_PATH` to the binary (see `.env.example`; nothing loads `.env` files by itself, so export the variable in your shell or run commands with `uv run --env-file ../.env`)
 - Docker, only to run the local Supabase stack
 
 ## Web
@@ -81,19 +81,23 @@ It listens on http://127.0.0.1:8000 and answers `GET /health` without a token. E
 
 Settings are read from environment variables (`.env.example` lists them). `SUPABASE_PUBLISHABLE_KEY` is the project's publishable key, which the API sends when it asks the Auth server whether a session is still live (data export and account deletion). Locally it is the `PUBLISHABLE_KEY` that `supabase status` prints. The API refuses a value that is not a plain key, that starts with `sb_secret_`, or that is a JWT for any role but `anon` (the older `service_role` key), because it must never hold the secret key. The defaults are the production ones: `ENVIRONMENT=development` is what allows `http://` for Supabase and the web origin and `redis://` without TLS (all on localhost only), and it turns the API docs pages (`/docs`, `/redoc`, `/openapi.json`) on. In production the Redis URL must use `rediss://` with a password, and the Supabase URL and web origin must be `https://`. The Content Security Policy the API sends is `default-src 'none'`, so the Swagger page at `/docs` does not render under it. Use `/openapi.json` instead.
 
-### Run the worker
+### Run the workers
 
-Syncing games runs in a background job, so the API needs a worker process next to it, with the same settings and the same Redis. Start it from `backend/`:
+Syncing games and reviewing them run as background jobs, so the API needs two worker processes next to it, one for each queue, with the same settings and the same Redis. Start each from `backend/`, in its own terminal:
 
 ```sh
 cd backend
-uv run --env-file ../.env python -m app.worker
+uv run --env-file ../.env python -m app.worker sync
+uv run --env-file ../.env python -m app.worker analysis
 ```
 
-The same command works on macOS and Linux. It checks the settings like the API does and stops with a message that names the setting, never its value. It listens on the `sync` queue and reads the Redis address from `REDIS_URL` in the environment, never from the command line. The jobs use RQ's JSON serializer, never pickle.
+The same commands work on macOS and Linux. Each checks the settings like the API does and stops with a message that names the setting, never its value. The analysis worker also starts Stockfish once and refuses to run unless it answers `Stockfish 19`. Each listens on its own queue and reads the Redis address from `REDIS_URL` in the environment, never from the command line. The jobs use RQ's JSON serializer, never pickle.
+
+A review searches every position with 250,000 nodes, one thread and a 64 MB hash, in one Stockfish process that ends with the job. A position that takes more than 10 seconds, or a game that takes more than 15 minutes, fails the review and stores nothing. Each user can start 30 reviews a UTC day, counting the ones a sync queues for its newest 10 games.
 
 - On macOS the worker starts each job in a new process (`rq.worker.SpawnWorker`), because RQ's default worker forks and a forked process crashes at its first request. Never use that class in production: it puts the Redis password on the job process's command line. Everywhere else the command uses RQ's default `Worker`.
 - Run one sync worker only. That single process is what keeps the app to one request at a time to each chess site.
+- Run one analysis worker. It reviews one game at a time, with one single-threaded engine.
 - Redis needs a password, TLS and no public access, because a job names the function to run and anyone who can write to Redis can run code in the worker.
 - `IMPORT_USER_AGENT` is the User-Agent sent to chess.com and Lichess (`.env.example`). It defaults to a generic value that is fine for local work. Lichess requires a value that names the app, its website or a contact email, so set it before the deployed app imports from Lichess.
 
@@ -150,7 +154,9 @@ They read the URLs and keys from `supabase status`, so nothing is stored in the 
 
 The API tests also need a running Redis and `REDIS_URL` in `.env` (see "Run the API"). They start the API themselves with the Uvicorn flags above, as a separate process on a free port, and only remove their own `rl:*` rate-limit keys from Redis.
 
-The import tests also start a worker, `python -m stack_tests.saved_worker`, which reads saved answers from `backend/stack_tests/saved/` instead of calling chess.com and Lichess. The files hold invented players and games and nothing from the real sites. The deployed worker has no such option: its hosts are fixed in the code. The worker tests put jobs on the real `sync` queue, so run them against a Redis that no other worker is listening to. `stack_tests/test_sync_worker.py` needs only Redis, not the Supabase stack.
+The import tests also start a worker, `python -m stack_tests.saved_worker`, which reads saved answers from `backend/stack_tests/saved/` instead of calling chess.com and Lichess. The files hold invented players and games and nothing from the real sites. The deployed worker has no such option: its hosts are fixed in the code. The worker tests put jobs on the real `sync` queue, so run them against a Redis that no other worker is listening to. `stack_tests/test_sync_worker.py`, `test_analysis_worker.py` and `test_review_limit.py` need only Redis, not the Supabase stack.
+
+The review tests start an analysis worker on the real `analysis` queue. `test_analysis_flow.py` runs it on the real Stockfish, so `STOCKFISH_PATH` must point at Stockfish 19. `test_analysis_interruptions.py` runs it on a stand-in engine (`tests/fake_engine.py`) that a test can hold in the middle of a search. Both put jobs on the real queue, so run them against a Redis that no other analysis worker is listening to.
 
 ## CI
 

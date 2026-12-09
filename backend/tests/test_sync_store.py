@@ -1,14 +1,14 @@
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 
 from app.game_check import ImportedGame
-from app.sync_store import AccountGone, SyncGone, SyncStore
+from app.sync_store import AccountGone, NewGame, SyncGone, SyncStore
 from tests.support import FakeDatabase
 
 USER = uuid4()
@@ -99,20 +99,29 @@ def test_the_username_is_the_one_linked_for_that_user_and_site(
     assert "chess_accounts.username" in sql(statement)
 
 
+def stored(session: MagicMock, added: list[NewGame], dropped: list[UUID]) -> None:
+    session.execute.return_value.all.return_value = added
+    session.scalars.return_value.all.return_value = dropped
+
+
+def new(n: int = 0) -> NewGame:
+    return NewGame(uuid4(), datetime(2026, 1, n + 1, tzinfo=UTC))
+
+
 def test_saving_inserts_the_games_ignoring_duplicates_then_trims_to_500(
     store: SyncStore, session: MagicMock
 ) -> None:
-    ids = [uuid4(), uuid4(), uuid4()]
-    session.scalars.return_value.all.side_effect = [ids, []]
+    stored(session, [new(0), new(1), new(2)], [])
     session.scalar.return_value = SYNC
 
     store.save(USER, SYNC, "chesscom", [game(0), game(1), game(2)], 4)
 
-    insert, delete = (call.args[0] for call in session.scalars.call_args_list)
+    insert = session.execute.call_args.args[0]
+    delete = session.scalars.call_args.args[0]
     insert_sql = sql(insert)
     assert insert_sql.startswith("INSERT INTO games")
     assert "ON CONFLICT (user_id, site, external_id) DO NOTHING" in insert_sql
-    assert "RETURNING games.id" in insert_sql
+    assert "RETURNING games.id, games.played_at" in insert_sql
     assert len(params(insert)) == 3 * 10
     delete_sql = sql(delete)
     assert delete_sql.startswith("DELETE FROM games")
@@ -124,12 +133,12 @@ def test_saving_inserts_the_games_ignoring_duplicates_then_trims_to_500(
 def test_the_values_stored_are_only_what_the_design_lists(
     store: SyncStore, session: MagicMock
 ) -> None:
-    session.scalars.return_value.all.side_effect = [[uuid4()], []]
+    stored(session, [new()], [])
     session.scalar.return_value = SYNC
 
     store.save(USER, SYNC, "lichess", [game(0)], 0)
 
-    bound = params(session.scalars.call_args_list[0].args[0])
+    bound = params(session.execute.call_args.args[0])
     assert {k.rsplit("_m0", 1)[0] for k in bound} == {
         "user_id",
         "site",
@@ -151,11 +160,13 @@ def test_the_values_stored_are_only_what_the_design_lists(
 def test_the_counts_add_what_was_really_stored_not_what_was_sent(
     store: SyncStore, session: MagicMock
 ) -> None:
-    kept, dropped = uuid4(), uuid4()
-    session.scalars.return_value.all.side_effect = [[kept, dropped], [dropped, uuid4()]]
+    kept, dropped = new(0), new(1)
+    stored(session, [kept, dropped], [dropped.id, uuid4()])
     session.scalar.return_value = SYNC
 
-    store.save(USER, SYNC, "lichess", [game(0), game(1), game(2)], 7)
+    result = store.save(USER, SYNC, "lichess", [game(0), game(1), game(2)], 7)
+
+    assert result == [kept]
 
     counts = session.scalar.call_args.args[0]
     text = sql(counts)
@@ -175,6 +186,7 @@ def test_a_page_with_no_valid_games_only_adds_to_the_skipped_count(
 
     store.save(USER, SYNC, "lichess", [], 3)
 
+    session.execute.assert_not_called()
     session.scalars.assert_not_called()
     assert params(session.scalar.call_args.args[0])["imported_count_1"] == 0
     assert params(session.scalar.call_args.args[0])["skipped_count_1"] == 3
@@ -183,7 +195,7 @@ def test_a_page_with_no_valid_games_only_adds_to_the_skipped_count(
 def test_a_sync_that_is_gone_or_no_longer_running_stops_the_save(
     store: SyncStore, session: MagicMock
 ) -> None:
-    session.scalars.return_value.all.side_effect = [[uuid4()], []]
+    stored(session, [new()], [])
     session.scalar.return_value = None
 
     with pytest.raises(SyncGone):
@@ -194,7 +206,7 @@ def test_a_sync_that_is_gone_or_no_longer_running_stops_the_save(
 def test_a_foreign_key_violation_means_the_account_is_gone(
     store: SyncStore, session: MagicMock, kind: type[DBAPIError]
 ) -> None:
-    session.scalars.side_effect = kind("insert", None, Exception({"C": "23503"}))
+    session.execute.side_effect = kind("insert", None, Exception({"C": "23503"}))
 
     with pytest.raises(AccountGone):
         store.save(USER, SYNC, "lichess", [game(0)], 0)
@@ -204,7 +216,7 @@ def test_any_other_database_error_is_not_hidden(
     store: SyncStore, session: MagicMock
 ) -> None:
     error = ProgrammingError("insert", None, Exception({"C": "42501"}))
-    session.scalars.side_effect = error
+    session.execute.side_effect = error
 
     with pytest.raises(ProgrammingError) as caught:
         store.save(USER, SYNC, "lichess", [game(0)], 0)
@@ -253,3 +265,24 @@ def test_failing_records_the_code_only_on_a_queued_or_running_sync(
     assert bound["error_code"] == "site_busy"
     assert (bound["id_1"], bound["user_id_1"]) == (SYNC, USER)
     assert sorted(bound["status_1"]) == ["queued", "running"]
+
+
+def test_saving_gives_back_the_games_that_are_new_and_still_kept_with_their_time(
+    store: SyncStore, session: MagicMock
+) -> None:
+    older, newer, trimmed = new(0), new(1), new(2)
+    stored(session, [older, newer, trimmed], [trimmed.id])
+    session.scalar.return_value = SYNC
+
+    result = store.save(USER, SYNC, "lichess", [game(0), game(1), game(2)], 0)
+
+    assert result == [older, newer]
+    assert params(session.scalar.call_args.args[0])["imported_count_1"] == 2
+
+
+def test_a_page_with_no_valid_games_gives_back_nothing(
+    store: SyncStore, session: MagicMock
+) -> None:
+    session.scalar.return_value = SYNC
+
+    assert store.save(USER, SYNC, "lichess", [], 3) == []
