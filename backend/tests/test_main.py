@@ -1,3 +1,5 @@
+import threading
+import time
 from pathlib import Path
 from typing import Any, cast
 
@@ -154,3 +156,20 @@ def test_the_sync_queue_is_built_from_the_redis_setting_and_closed_at_shutdown(
 
     assert urls == ["redis://127.0.0.1:1/0"]
     assert closed == [True]
+
+
+def keep_warm_threads() -> list[threading.Thread]:
+    return [t for t in threading.enumerate() if t.name == "database-keep-warm"]
+
+
+def test_the_database_is_kept_warm_while_the_app_runs_and_not_after_shutdown() -> None:
+    app = create_app(settings_for("http://127.0.0.1:1"), FakeCounter())
+    before = len(keep_warm_threads())
+
+    with TestClient(app):
+        assert len(keep_warm_threads()) == before + 1
+
+    deadline = time.monotonic() + 5
+    while len(keep_warm_threads()) > before and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert len(keep_warm_threads()) == before

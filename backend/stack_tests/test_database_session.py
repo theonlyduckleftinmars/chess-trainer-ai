@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 import pytest
-from sqlalchemy import Connection, Engine, select, text
+from sqlalchemy import Connection, Engine, event, select, text
 from sqlalchemy.exc import DBAPIError, InvalidRequestError
 
 from app.db import Database
@@ -184,6 +184,40 @@ def test_a_user_transaction_cannot_switch_to_another_role(
     assert pg_error(caught.value)["C"] == INSUFFICIENT_PRIVILEGE
 
 
+CURRENT_ROLE = text("select current_user, session_user, pg_backend_pid()")
+SET_ROLE_LOCALLY = text("select set_config('role', :role, true)")
+
+
+@pytest.mark.parametrize("finish", ["commit", "rollback"])
+def test_a_role_set_with_set_config_ends_with_the_transaction_like_set_local_role(
+    fresh_database: Database, finish: str
+) -> None:
+    with raw_connection(fresh_database) as connection:
+        with connection.begin():
+            connection.execute(SET_ROLE_LOCALLY, {"role": "authenticated"})
+            inside = connection.execute(CURRENT_ROLE).one()
+            if finish == "rollback":
+                connection.rollback()
+        with connection.begin():
+            after = connection.execute(CURRENT_ROLE).one()
+
+    assert inside[:2] == ("authenticated", "app_api")
+    assert after[:2] == ("app_api", "app_api")
+    assert after[2] == inside[2], (
+        "A different connection was used, so nothing was proven"
+    )
+
+
+@pytest.mark.parametrize("role", ["anon", "service_role", "postgres", "supabase_admin"])
+def test_set_config_cannot_switch_to_a_role_app_api_may_not_use(
+    database: Database, world: World, role: str
+) -> None:
+    with pytest.raises(DBAPIError) as caught, raw_connection(database) as connection:
+        connection.execute(SET_ROLE_LOCALLY, {"role": role})
+
+    assert pg_error(caught.value)["C"] == INSUFFICIENT_PRIVILEGE
+
+
 def test_each_transaction_has_a_statement_timeout_that_ends_with_it(
     fresh_database: Database, world: World
 ) -> None:
@@ -236,6 +270,58 @@ def test_a_connection_the_server_closed_is_replaced_instead_of_failing_a_request
 
     assert new_pid != old_pid
     assert owners == {world.a.user_id}
+
+
+def setups_run(database: Database) -> list[str]:
+    seen: list[str] = []
+
+    def record(
+        _connection: Connection, _cursor: object, statement: str, *_rest: object
+    ) -> None:
+        if "set_config('role'" in statement:
+            seen.append(statement)
+
+    event.listen(database._engine, "before_cursor_execute", record)
+    return seen
+
+
+def kill(admin_engine: Engine, pid: int) -> None:
+    with admin_engine.begin() as admin:
+        admin.execute(text("select pg_terminate_backend(:pid)"), {"pid": pid})
+
+
+def test_a_closed_connection_is_found_by_the_first_statement_and_retried_once(
+    fresh_database: Database, world: World, admin_engine: Engine
+) -> None:
+    setups = setups_run(fresh_database)
+    with fresh_database.transaction(world.a.user_id) as session:
+        old_pid = session.execute(text("select pg_backend_pid()")).scalar_one()
+    kill(admin_engine, old_pid)
+
+    with fresh_database.transaction(world.a.user_id) as session:
+        new_pid = session.execute(text("select pg_backend_pid()")).scalar_one()
+
+    assert new_pid != old_pid
+    assert len(setups) == 3
+
+
+def test_a_connection_closed_after_the_work_began_is_not_retried(
+    fresh_database: Database, world: World, admin_engine: Engine
+) -> None:
+    setups = setups_run(fresh_database)
+    with (
+        pytest.raises(DBAPIError),
+        fresh_database.transaction(world.a.user_id) as session,
+    ):
+        pid = session.execute(text("select pg_backend_pid()")).scalar_one()
+        kill(admin_engine, pid)
+        session.execute(text("select 1"))
+
+    assert len(setups) == 1
+    with fresh_database.transaction(world.a.user_id) as session:
+        assert session.execute(text("select auth.uid()::text")).scalar_one() == str(
+            world.a.user_id
+        )
 
 
 def test_sqlalchemy_logs_no_parameter_values_even_when_its_logging_is_on(
