@@ -5,9 +5,12 @@ import { z } from "zod";
 import { auth, storageKey } from "./client";
 import { errorCodeOf } from "./errorCode";
 
-// string: signed in. null: signed out. undefined: another tab changed the user and this tab cannot read it yet.
-let userId: string | null | undefined = null;
-let userEmail: string | undefined;
+// id is a string when signed in, null when signed out and undefined while another tab's change cannot be read here yet.
+type Shown = { id: string | null | undefined; email?: string };
+
+const nobody: Shown = { id: null };
+const changing: Shown = { id: undefined };
+let shown = nobody;
 let announced: string | null = null;
 let cache: QueryClient | undefined;
 const listeners = new Set<() => void>();
@@ -20,47 +23,41 @@ const storedSession = z.object({
 });
 
 // localStorage decides who this tab shows: auth-js writes it before it announces a change, and the browser sends a storage event once another tab's write can be read here.
-function storedUser() {
+function storedUser(): Shown {
   try {
     const stored = JSON.parse(localStorage.getItem(storageKey) ?? "");
-    const parsed = storedSession.safeParse(stored);
-    return parsed.success ? parsed.data.user : null;
+    return storedSession.safeParse(stored).data?.user ?? nobody;
   } catch {
-    return null;
+    return nobody;
   }
 }
 
-function show(next: string | null | undefined, email?: string) {
-  if (next === userId) return;
-  userId = next;
-  userEmail = email;
+function show(next: Shown) {
+  if (next.id === shown.id) return;
+  shown = next;
   cache?.clear();
   for (const listener of listeners) listener();
 }
 
-function adopt(user: ReturnType<typeof storedUser>) {
-  show(user?.id ?? null, user?.email);
-}
-
 function onAuthEvent(event: AuthChangeEvent, session: Session | null) {
-  const user = storedUser();
+  const stored = storedUser();
   const said = session?.user.id ?? null;
-  if (event === "INITIAL_SESSION" || (user?.id ?? null) === said) {
-    adopt(user);
+  if (event === "INITIAL_SESSION" || stored.id === said) {
+    show(stored);
   } else {
     announced = said;
-    show(undefined);
+    show(changing);
   }
 }
 
 function onStorage(event: StorageEvent) {
   if (event.key !== storageKey && event.key !== null) return;
-  const user = storedUser();
-  if (userId !== undefined || (user?.id ?? null) === announced) adopt(user);
+  const stored = storedUser();
+  if (shown.id !== undefined || stored.id === announced) show(stored);
 }
 
 export function adoptStoredUser() {
-  if (userId !== undefined) adopt(storedUser());
+  if (shown.id !== undefined) show(storedUser());
 }
 
 export function watchSession(queryClient: QueryClient) {
@@ -80,11 +77,11 @@ function subscribe(listener: () => void) {
 }
 
 export function currentUserId() {
-  return userId;
+  return shown.id;
 }
 
 export function isSignedIn() {
-  return userId !== null;
+  return shown.id !== null;
 }
 
 export function useUserId() {
@@ -92,13 +89,13 @@ export function useUserId() {
 }
 
 export function useUserEmail() {
-  return useSyncExternalStore(subscribe, () => userEmail);
+  return useSyncExternalStore(subscribe, () => shown.email);
 }
 
 function whenSignedOut() {
   return new Promise<void>((resolve) => {
     const check = () => {
-      if (userId === null) {
+      if (shown.id === null) {
         listeners.delete(check);
         resolve();
       }
@@ -113,5 +110,5 @@ export async function signOutHere() {
     whenSignedOut(),
     errorCodeOf(auth.signOut({ scope: "local" })),
   ]);
-  return userId === null;
+  return shown.id === null;
 }
