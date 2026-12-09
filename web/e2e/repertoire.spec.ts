@@ -15,7 +15,19 @@ const row = {
 const repertoire = {
   untagged_games: 2,
   left_out: { white: 12, black: 0 },
-  white: [row],
+  white: [
+    row,
+    {
+      ...row,
+      opening: "Scandinavian Defense",
+      games: 100,
+      wins: 100,
+      draws: 0,
+      losses: 0,
+      left_book_first: 1,
+      average_exit_ply: 20.3,
+    },
+  ],
   black: [],
 };
 const game = {
@@ -91,7 +103,7 @@ test("the repertoire page filters and opens a filtered game list under the conte
     "Your games",
   );
   await expect(
-    page.getByText("Filtered by: Sicilian Defense, as White"),
+    page.getByText("Filtered by: Sicilian Defense, playing White"),
   ).toBeVisible();
   expect(asked).toContain("/games?opening=Sicilian+Defense&color=white");
   await expectNoViolations(page, violations);
@@ -107,6 +119,11 @@ test("on a phone the repertoire fits the page and its links are big enough to pr
   await expect(link).toBeVisible();
   const box = await link.boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
+  const table = page.locator('[data-slot="table-container"]').first();
+  const fits = await table.evaluate(
+    (node) => node.scrollWidth <= node.clientWidth,
+  );
+  expect(fits).toBe(true);
   const widths = await page.evaluate(() => ({
     page: document.documentElement.scrollWidth,
     window: window.innerWidth,
