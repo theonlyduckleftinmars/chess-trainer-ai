@@ -2,8 +2,14 @@ import type { Page } from "@playwright/test";
 
 export const API_ORIGIN = "http://localhost:54398";
 
-type Answer = { status?: number; data: unknown };
-type Answerer = Answer | ((body: unknown, token: string | undefined) => Answer);
+type Answer = {
+  status?: number;
+  data: unknown;
+  meta?: unknown;
+  error?: string;
+};
+type Answerer =
+  Answer | ((body: unknown, token: string | undefined, url: URL) => Answer);
 
 export async function answerApi(page: Page, answers: Record<string, Answerer>) {
   const calls: { key: string; body: unknown; token: string | undefined }[] = [];
@@ -18,19 +24,32 @@ export async function answerApi(page: Page, answers: Record<string, Answerer>) {
       await route.fulfill({ status: 204, headers: cors });
       return;
     }
-    const key = `${request.method()} ${new URL(request.url()).pathname}`;
+    const url = new URL(request.url());
+    const key = `${request.method()} ${url.pathname}`;
     const body: unknown = request.postDataJSON();
     const token = request.headers()["authorization"]?.replace("Bearer ", "");
     calls.push({ key, body, token });
     const answer = answers[key];
-    const { status = 200, data } =
-      typeof answer === "function"
-        ? answer(body, token)
-        : (answer ?? { status: 500, data: null });
+    const {
+      status = 200,
+      data,
+      meta,
+      error,
+    } = typeof answer === "function"
+      ? answer(body, token, url)
+      : (answer ?? { status: 500, data: null });
     await route.fulfill({
-      status,
+      status: error && status === 200 ? 500 : status,
       headers: { ...cors, "content-type": "application/json" },
-      body: JSON.stringify({ success: true, data, error: null }),
+      body: JSON.stringify(
+        error
+          ? {
+              success: false,
+              data: null,
+              error: { code: error, message: error, request_id: "req-e2e" },
+            }
+          : { success: true, data, error: null, meta },
+      ),
     });
   });
   return calls;
