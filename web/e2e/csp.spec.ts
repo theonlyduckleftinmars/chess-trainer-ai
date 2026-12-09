@@ -359,6 +359,7 @@ function game(n: number, overrides: Record<string, unknown> = {}) {
     analysis_status: "none",
     analysis_error: null,
     counts: null,
+    opening: null,
     ...overrides,
   };
 }

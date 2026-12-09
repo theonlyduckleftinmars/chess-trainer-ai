@@ -234,6 +234,7 @@ function gameOf(user: UserName) {
     analysis_status: "none",
     analysis_error: null,
     counts: null,
+    opening: null,
   };
 }
 
