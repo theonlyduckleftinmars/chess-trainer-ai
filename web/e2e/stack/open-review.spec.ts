@@ -48,7 +48,7 @@ async function expectReviewingList(page: Page) {
   await expect(page.getByText("chess.com: imported just now")).toBeVisible();
   await expect(rows(page)).toHaveCount(20);
   await expect(rows(page).first()).toContainText(
-    /Waiting for review|Reviewing\.\.\./,
+    /Waiting for review|Reviewing…/,
   );
   await expect(rows(page).nth(1)).toContainText("Not reviewed");
   await expect(unreviewed(page)).toHaveCount(19);

@@ -161,7 +161,7 @@ test("a review that is running is polled every 3 seconds, updates its row when d
   let game = aGame(REVIEWING);
   const server = gamesBackend({ "GET /games": () => page([game]) });
   await openGames();
-  expect(screen.getByText("Reviewing...")).toBeDefined();
+  expect(screen.getByText("Reviewing…")).toBeDefined();
   expect(server.count("GET /games")).toBe(1);
 
   await advance(3000);
@@ -170,7 +170,7 @@ test("a review that is running is polled every 3 seconds, updates its row when d
   await advance(3000);
 
   await screen.findByText("2 mistakes, 1 blunder");
-  expect(screen.queryByText("Reviewing...")).toBeNull();
+  expect(screen.queryByText("Reviewing…")).toBeNull();
   const polls = server.count("GET /games");
   expect(polls).toBe(3);
   await advance(30_000);
@@ -321,7 +321,7 @@ test("gives up on the reviews after three failed polls, keeps the rows and polls
 
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("Request ID: req-reviews");
-  expect(screen.getByText("Reviewing...")).toBeDefined();
+  expect(screen.getByText("Reviewing…")).toBeDefined();
   const attempts = server.count("GET /games");
   expect(attempts).toBe(4);
   await advance(30_000);
@@ -579,7 +579,7 @@ test("announces when reviews start and when they all end, not every poll", async
     counts: MISTAKES,
   }));
   await advance(3000);
-  await waitFor(() => expect(screen.queryByText("Reviewing...")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("Reviewing…")).toBeNull());
   readings.push(statuses());
 
   expect(readings).toEqual([

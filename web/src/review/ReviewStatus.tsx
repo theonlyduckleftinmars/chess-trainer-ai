@@ -5,6 +5,7 @@ import { useReviewLimit } from "@/games/useReviewLimit";
 import { REVIEW_LIMIT_REACHED } from "@/games/useReview";
 import { reviewFailureMessage } from "@/lib/apiMessages";
 import { isReviewing, type GameDetail } from "@/lib/endpoints";
+import { reviewWords } from "@/lib/vocab";
 import { useStartReview } from "./useStartReview";
 
 export function ReviewStatus({ game }: { game: GameDetail }) {
@@ -13,7 +14,13 @@ export function ReviewStatus({ game }: { game: GameDetail }) {
   const failed = game.analysis_status === "failed";
 
   if (isReviewing(game)) {
-    return <p>Reviewing... this usually takes under a minute.</p>;
+    return (
+      <p>
+        {game.analysis_status === "queued"
+          ? reviewWords.queued
+          : `${reviewWords.running} this takes a minute or two`}
+      </p>
+    );
   }
   return (
     <div className="grid content-start justify-items-start gap-3">

@@ -9,6 +9,11 @@ export const timeClasses = [
 
 export const severities = ["inaccuracy", "mistake", "blunder"] as const;
 
+export const reviewWords = {
+  queued: "Waiting for review",
+  running: "Reviewing…",
+} as const;
+
 export type Site = (typeof sites)[number];
 export type TimeClass = (typeof timeClasses)[number];
 export type Severity = (typeof severities)[number];

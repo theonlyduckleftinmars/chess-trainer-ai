@@ -213,15 +213,16 @@ test.each([
   },
 );
 
-test.each([["queued"], ["running"]] as const)(
+test.each([
+  ["queued", "Waiting for review"],
+  ["running", "Reviewing… this takes a minute or two"],
+] as const)(
   "a game that is %s says it is being reviewed and offers no button",
-  async (status) => {
+  async (status, text) => {
     reviewBackend(aGameWithoutReview({ analysis_status: status }));
     await openReview();
 
-    expect(
-      screen.getByText("Reviewing... this usually takes under a minute."),
-    ).toBeDefined();
+    expect(screen.getByText(text)).toBeDefined();
     expect(
       screen.queryByRole("button", { name: /Review this game|Try again/ }),
     ).toBeNull();
@@ -277,7 +278,7 @@ test("Review this game starts the review and the page waits for it", async () =>
 
   click("Review this game");
 
-  await screen.findByText("Reviewing... this usually takes under a minute.");
+  await screen.findByText("Waiting for review");
   expect(screen.queryByRole("button", { name: "Review this game" })).toBeNull();
   expect(callsTo(server, `POST /games/${REVIEWED_ID}/analysis`)).toHaveLength(
     1,
@@ -299,7 +300,7 @@ test("Try again on a failed review starts it again and clears the failure", asyn
 
   click("Try again");
 
-  await screen.findByText("Reviewing... this usually takes under a minute.");
+  await screen.findByText("Waiting for review");
   expect(screen.queryByText(/Review failed/)).toBeNull();
   expect(callsTo(server, `POST /games/${REVIEWED_ID}/analysis`)).toHaveLength(
     1,
@@ -325,7 +326,7 @@ test("Review this game cannot be pressed twice while its request is out", async 
   fireEvent.click(button);
   release();
 
-  await screen.findByText("Reviewing... this usually takes under a minute.");
+  await screen.findByText("Waiting for review");
   expect(callsTo(server, `POST /games/${REVIEWED_ID}/analysis`)).toHaveLength(
     1,
   );

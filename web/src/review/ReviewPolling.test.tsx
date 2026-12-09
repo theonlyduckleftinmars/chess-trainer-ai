@@ -50,14 +50,14 @@ test("polls every 3 seconds while the review runs, shows the review when it is d
   let answer: unknown = aGameWithoutReview({ analysis_status: "queued" });
   const server = reviewBackend(undefined, { [GET]: () => reply(answer) });
   await openReview();
-  screen.getByText("Reviewing... this usually takes under a minute.");
+  screen.getByText("Waiting for review");
   expect(statuses()).toContain("Reviewing this game.");
   expect(callsTo(server, GET)).toHaveLength(1);
 
   answer = aGameWithoutReview({ analysis_status: "running" });
   await advance(3000);
   await waitFor(() => expect(callsTo(server, GET)).toHaveLength(2));
-  screen.getByText("Reviewing... this usually takes under a minute.");
+  screen.getByText("Reviewing… this takes a minute or two");
   expect(screen.queryByRole("region", { name: /^Your mistakes/ })).toBeNull();
 
   answer = reviewedGame;
@@ -143,7 +143,7 @@ test("a review started on the page is followed until it is done", async () => {
   await openReview();
 
   click("Review this game");
-  await screen.findByText("Reviewing... this usually takes under a minute.");
+  await screen.findByText("Waiting for review");
   status = "done";
   await advance(3000);
 
@@ -184,14 +184,12 @@ test.each([
     act(() => focusManager.setFocused(true));
     await waitFor(() => expect(callsTo(server, GET)).toHaveLength(2));
     click(button);
-    await screen.findByText("Reviewing... this usually takes under a minute.");
+    await screen.findByText("Waiting for review");
 
     release();
     await advance(100);
 
-    expect(
-      screen.getByText("Reviewing... this usually takes under a minute."),
-    ).toBeDefined();
+    expect(screen.getByText("Waiting for review")).toBeDefined();
     await advance(3000);
     expect(callsTo(server, GET)).toHaveLength(3);
   },
