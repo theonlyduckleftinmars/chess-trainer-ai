@@ -8,6 +8,7 @@ from redis import Redis
 from app.settings import Settings, SettingsError, load_settings
 
 CANARY = "canary-7f3a9"
+DEFAULT_USER_AGENT = "chess-coach-import/1.0"
 
 PRODUCTION = {
     "DATABASE_URL": "postgresql+pg8000://app_api:pw@db.example.com:5432/postgres",
@@ -15,6 +16,7 @@ PRODUCTION = {
     "SUPABASE_PUBLISHABLE_KEY": "not-a-real-key",
     "WEB_ORIGIN": "https://app.example.com",
     "REDIS_URL": "rediss://:pw@redis.example.com:6380/0",
+    "IMPORT_USER_AGENT": "chess-coach/1.0 (+https://app.example.com)",
 }
 DEVELOPMENT = {
     "ENVIRONMENT": "development",
@@ -155,6 +157,7 @@ def test_every_problem_is_listed_at_once() -> None:
         "SUPABASE_PUBLISHABLE_KEY",
         "WEB_ORIGIN",
         "REDIS_URL",
+        "IMPORT_USER_AGENT",
     ):
         assert name in message
 
@@ -338,8 +341,30 @@ def test_a_publishable_key_that_is_a_jwt_for_another_role_is_refused(
     assert all(part not in message for part in key.split("."))
 
 
-def test_the_import_user_agent_has_a_generic_default() -> None:
-    assert load_settings(PRODUCTION).import_user_agent == "chess-coach-import/1.0"
+def test_development_keeps_the_generic_import_user_agent_by_default() -> None:
+    assert load_settings(DEVELOPMENT).import_user_agent == DEFAULT_USER_AGENT
+
+
+@pytest.mark.parametrize("value", [None, "", "  ", DEFAULT_USER_AGENT])
+def test_production_refuses_the_default_import_user_agent_without_printing_it(
+    value: str | None,
+) -> None:
+    env = {k: v for k, v in PRODUCTION.items() if k != "IMPORT_USER_AGENT"}
+    if value is not None:
+        env["IMPORT_USER_AGENT"] = value
+
+    message = refusal(env)
+
+    assert "IMPORT_USER_AGENT: " in message
+    assert DEFAULT_USER_AGENT not in message
+
+
+def test_production_accepts_a_user_agent_that_only_starts_like_the_default() -> None:
+    value = f"{DEFAULT_USER_AGENT} (+https://app.example.com)"
+
+    settings = load_settings({**PRODUCTION, "IMPORT_USER_AGENT": value})
+
+    assert settings.import_user_agent == value
 
 
 def test_the_import_user_agent_can_name_the_app_and_a_contact() -> None:

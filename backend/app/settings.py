@@ -9,6 +9,7 @@ import jwt
 from pydantic import (
     BaseModel,
     ConfigDict,
+    Field,
     SecretStr,
     ValidationError,
     ValidationInfo,
@@ -24,6 +25,7 @@ IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 PUBLISHABLE_KEY = re.compile(r"[A-Za-z0-9._-]{1,512}")
 USER_AGENT = re.compile(r"[\x20-\x7e]{1,200}")
 SECRET_KEY_PREFIX = "sb_secret_"  # noqa: S105 - the prefix that is refused, not a key
+DEFAULT_IMPORT_USER_AGENT = "chess-coach-import/1.0"
 RAILWAY_PRIVATE_SUFFIX = ".railway.internal"
 
 
@@ -75,7 +77,9 @@ class Settings(BaseModel):
     web_origin: str
     redis_url: SecretStr
     trusted_proxies: tuple[IPNetwork, ...] = ()
-    import_user_agent: str = "chess-coach-import/1.0"
+    import_user_agent: str = Field(
+        default=DEFAULT_IMPORT_USER_AGENT, validate_default=True
+    )
 
     @property
     def development(self) -> bool:
@@ -124,9 +128,15 @@ class Settings(BaseModel):
 
     @field_validator("import_user_agent")
     @classmethod
-    def _user_agent(cls, value: str) -> str:
+    def _user_agent(cls, value: str, info: ValidationInfo) -> str:
         if not USER_AGENT.fullmatch(value):
             raise ValueError("must be 1 to 200 printable ASCII characters")
+        if info.data.get("environment") != "development" and (
+            value == DEFAULT_IMPORT_USER_AGENT
+        ):
+            raise ValueError(
+                "must name the app and its web address, not the default value"
+            )
         return value
 
     @field_validator("web_origin")
