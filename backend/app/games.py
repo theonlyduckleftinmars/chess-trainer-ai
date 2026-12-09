@@ -22,6 +22,9 @@ from app.evals import EVALS, Position
 from app.explain import explain
 from app.goals import COLUMNS as GOAL_COLUMNS
 from app.goals import Goal
+from app.human_moves import HUMAN_MOVES, HumanPly
+from app.human_view import HumanMove, group_for
+from app.human_view import human_moves as human_moves_at
 from app.jobs import AnalysisQueue
 from app.limits import REVIEWS_PER_DAY
 from app.logs import PROBLEMS, describe_error
@@ -85,6 +88,7 @@ class FlaggedMove(BaseModel):
     chance_before: float
     chance_after: float
     explanation: str
+    human_moves: list[HumanMove] | None
 
 
 class GameDetail(GameSummary):
@@ -92,6 +96,8 @@ class GameDetail(GameSummary):
     goal: Goal | None
     win_chances: list[float]
     flagged: list[FlaggedMove]
+    review_outdated: bool
+    human_rating: int | None
 
 
 class Queued(BaseModel):
@@ -152,7 +158,12 @@ def _summary(row: Any, review: _Review | None) -> GameSummary:
     return GameSummary.model_validate({**row._asdict(), "counts": counts})
 
 
-def _flagged(moves: list[str], review: _Review) -> list[FlaggedMove]:
+def _flagged(
+    moves: list[str],
+    review: _Review,
+    human: Mapping[int, HumanPly],
+    group: int | None,
+) -> list[FlaggedMove]:
     wanted = {flag.half_move: flag for flag in review.flags}
     board = chess.Board()
     found = []
@@ -171,6 +182,7 @@ def _flagged(moves: list[str], review: _Review) -> list[FlaggedMove]:
                     chance_before=round(flag.chance_before, 1),
                     chance_after=round(flag.chance_after, 1),
                     explanation=explain(board, move, before, after),
+                    human_moves=human_moves_at(board, human.get(flag.half_move), group),
                 )
             )
         board.push(move)
@@ -221,7 +233,9 @@ def get_game(
     game_id: UUID, user_id: UserId, session: UserSession
 ) -> Envelope[GameDetail]:
     row = session.execute(
-        _games().where(Game.id == game_id, Game.user_id == user_id)
+        _games()
+        .add_columns(Analysis.human_moves)
+        .where(Game.id == game_id, Game.user_id == user_id)
     ).one_or_none()
     if row is None:
         raise ApiError(404)
@@ -236,6 +250,14 @@ def get_game(
     review = _review(row, None if goal is None else goal.goal_rating)
     moves = row.moves.split(" ")
     summary = _summary(row, review)
+    human = (
+        None
+        if row.human_moves is None
+        else {line.ply: line for line in HUMAN_MOVES.validate_python(row.human_moves)}
+    )
+    group = None
+    if goal is not None and human is not None:
+        group = group_for(row.site, goal.goal_rating)
     return ok(
         GameDetail(
             **summary.model_dump(),
@@ -244,7 +266,11 @@ def get_game(
             win_chances=[]
             if review is None
             else [round(chance, 1) for chance in review.chances],
-            flagged=[] if review is None else _flagged(moves, review),
+            flagged=[]
+            if review is None
+            else _flagged(moves, review, human or {}, group),
+            review_outdated=review is not None and human is None,
+            human_rating=None if group is None or goal is None else goal.goal_rating,
         )
     )
 
