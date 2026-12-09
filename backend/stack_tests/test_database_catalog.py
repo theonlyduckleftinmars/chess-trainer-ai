@@ -278,16 +278,18 @@ def test_app_api_holds_no_grants_of_its_own(admin_engine: Engine) -> None:
                 select has_schema_privilege(:role, 'private', 'usage'),
                     has_schema_privilege(:role, 'public', 'create'),
                     has_function_privilege(:role, 'private.delete_my_account()',
+                        'execute'),
+                    has_function_privilege(:role, 'private.discard_auth_log_row()',
                         'execute')
             """),
             {"role": APP_API},
         ).one()
 
     assert held == []
-    assert tuple(schema) == (False, False, False)
+    assert tuple(schema) == (False, False, False, False)
 
 
-def test_account_deletion_is_the_only_function_and_is_locked_down(
+def test_the_deletion_and_log_functions_are_the_only_ones_and_deletion_is_locked_down(
     admin_engine: Engine,
 ) -> None:
     with admin_engine.connect() as connection:
@@ -297,6 +299,7 @@ def test_account_deletion_is_the_only_function_and_is_locked_down(
                 select n.nspname || '.' || p.proname from pg_proc p
                 join pg_namespace n on n.oid = p.pronamespace
                 where n.nspname in ('public', 'private')
+                order by 1
             """)
             )
             .scalars()
@@ -334,7 +337,7 @@ def test_account_deletion_is_the_only_function_and_is_locked_down(
             """)
         ).all()
 
-    assert functions == ["private.delete_my_account"]
+    assert functions == ["private.delete_my_account", "private.discard_auth_log_row"]
     assert tuple(function) == (True, ['search_path=""'], 0, "postgres")
     assert execute_by == {
         "authenticated": (True, True),

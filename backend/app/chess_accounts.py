@@ -1,11 +1,15 @@
 from datetime import datetime
+from functools import partial
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
 
+from app.db import retry_deadlocks
 from app.deps import UserId, UserSession, user_must_exist
 from app.envelope import ApiError, Envelope, ok
 from app.models import ChessAccount, SyncJob
@@ -69,8 +73,7 @@ def link_account(
     return ok(LinkedAccount.model_validate(row))
 
 
-@router.delete("/{site}")
-def unlink_account(site: Site, user_id: UserId, session: UserSession) -> Envelope[None]:
+def _unlink(site: Site, user_id: UUID, session: Session) -> None:
     linked = session.scalar(
         select(ChessAccount.id)
         .where(ChessAccount.user_id == user_id, ChessAccount.site == site)
@@ -98,5 +101,12 @@ def unlink_account(site: Site, user_id: UserId, session: UserSession) -> Envelop
         delete(ChessAccount).where(
             ChessAccount.user_id == user_id, ChessAccount.site == site
         )
+    )
+
+
+@router.delete("/{site}")
+def unlink_account(site: Site, request: Request, user_id: UserId) -> Envelope[None]:
+    retry_deadlocks(
+        request.app.state.database, user_id, partial(_unlink, site, user_id)
     )
     return ok(None)

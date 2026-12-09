@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from app.deps import open_session
 from tests.support import (
     FakeCounter,
+    FakeDatabase,
     JwksServer,
     Signer,
     build_app,
@@ -56,5 +57,6 @@ def session(client: TestClient) -> Iterator[MagicMock]:
 
     app = cast(FastAPI, client.app)
     app.dependency_overrides[open_session] = open_stand_in
+    app.state.database = FakeDatabase(stand_in)
     yield stand_in
     app.dependency_overrides.clear()

@@ -5,76 +5,32 @@ database in between.
 """
 
 import re
-import threading
-import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import contextmanager
 from typing import Any
 from uuid import UUID
 
 import pytest
 from sqlalchemy import Engine, func, select, text
-from sqlalchemy.dialects import postgresql
 
-from app.chess_accounts import unlink_account
+from app.chess_accounts import _unlink
 from app.db import Database
 from app.envelope import ApiError
 from app.models import ChessAccount, SyncJob
 from app.syncs import _begin
 from app.vocab import Site
 from stack_tests.data import seed
+from stack_tests.pausing import (
+    WAIT_SECONDS,
+    Pause,
+    PausingDatabase,
+    wait_until_waiting,
+)
 from tests.support import FakeQueue
 
 SITE: Site = "chesscom"
-WAIT_SECONDS = 15.0
 LOCKS_ACCOUNT = re.compile(r"chess_accounts.* FOR ", re.DOTALL)
-WAITING = text(
-    "select count(*) from pg_stat_activity "
-    "where wait_event_type = 'Lock' and query ilike :query"
-)
 DELETE_ACCOUNT = text("select private.delete_my_account()")
-DIALECT = postgresql.dialect()  # type: ignore[no-untyped-call]
-
-
-class Pause:
-    def __init__(self, stop_after: re.Pattern[str] = LOCKS_ACCOUNT) -> None:
-        self.stop_after = stop_after
-        self.reached = threading.Event()
-        self.resume = threading.Event()
-
-    def after(self, statement: Any) -> None:
-        sql = str(statement.compile(dialect=DIALECT))
-        if self.stop_after.search(sql) and not self.reached.is_set():
-            self.reached.set()
-            self.resume.wait(WAIT_SECONDS)
-
-
-class PausingSession:
-    def __init__(self, session: Any, pause: Pause) -> None:
-        self._session = session
-        self._pause = pause
-
-    def execute(self, statement: Any, *args: Any, **options: Any) -> Any:
-        result = self._session.execute(statement, *args, **options)
-        self._pause.after(statement)
-        return result
-
-    def scalar(self, statement: Any, *args: Any, **options: Any) -> Any:
-        result = self._session.scalar(statement, *args, **options)
-        self._pause.after(statement)
-        return result
-
-
-class PausingDatabase:
-    def __init__(self, database: Database, pause: Pause) -> None:
-        self._database = database
-        self._pause = pause
-
-    @contextmanager
-    def transaction(self, user_id: UUID) -> Iterator[PausingSession]:
-        with self._database.transaction(user_id) as session:
-            yield PausingSession(session, self._pause)
 
 
 def start_sync(database: Any, queue: FakeQueue, user_id: UUID) -> Any:
@@ -83,23 +39,12 @@ def start_sync(database: Any, queue: FakeQueue, user_id: UUID) -> Any:
 
 def unlink(database: Any, user_id: UUID) -> None:
     with database.transaction(user_id) as session:
-        unlink_account(SITE, user_id, session)
+        _unlink(SITE, user_id, session)
 
 
 def delete_account(database: Database, user_id: UUID) -> None:
     with database.transaction(user_id) as session:
         session.execute(DELETE_ACCOUNT)
-
-
-def wait_until_waiting(admin_engine: Engine, fragment: str) -> None:
-    deadline = time.monotonic() + WAIT_SECONDS
-    while time.monotonic() < deadline:
-        with admin_engine.connect() as connection:
-            query = {"query": f"%{fragment}%"}
-            if connection.execute(WAITING, query).scalar_one():
-                return
-        time.sleep(0.05)
-    raise AssertionError(f"Nothing waits for a lock in a statement with {fragment}")
 
 
 def refusal(future: Future[Any]) -> ApiError:
@@ -135,7 +80,7 @@ def linked(database: Database, new_user: Callable[[], UUID]) -> UUID:
 
 @pytest.fixture
 def pause() -> Iterator[Pause]:
-    stop = Pause()
+    stop = Pause(LOCKS_ACCOUNT)
     yield stop
     stop.resume.set()
 

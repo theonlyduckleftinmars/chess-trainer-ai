@@ -18,6 +18,7 @@ from sqlalchemy import Engine, text
 from app.analysis_store import AnalysisStore, GameGone
 from app.db import Database
 from app.evals import Position
+from stack_tests.pausing import WAIT_SECONDS, Pause, PausingDatabase
 from stack_tests.people import count
 from stack_tests.review_helpers import (
     DROP_OF_TWELVE,
@@ -28,14 +29,7 @@ from stack_tests.review_helpers import (
     reviews_of,
     set_game,
 )
-from stack_tests.test_account_locks import (
-    WAIT_SECONDS,
-    Pause,
-    PausingDatabase,
-    delete_account,
-    unlink,
-    user_exists,
-)
+from stack_tests.test_account_locks import delete_account, unlink, user_exists
 
 UPDATE_GAME = re.compile(r"^UPDATE games")
 DELETE_REVIEW = re.compile(r"^DELETE FROM analyses")

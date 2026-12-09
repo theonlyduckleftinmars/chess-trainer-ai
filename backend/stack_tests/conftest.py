@@ -19,6 +19,7 @@ from sqlalchemy.engine import make_url
 from app.db import DRIVER, Database, connect_args
 from stack_tests.api import ApiProcess, WorkerProcess
 from stack_tests.data import FIRST_SITE, SECOND_SITE, World, seed
+from stack_tests.journey import Journey, walk
 from stack_tests.people import Person
 from stack_tests.stack import (
     Reply,
@@ -166,6 +167,34 @@ def new_person(stack: Stack, admin_engine: Engine) -> Iterator[Callable[[], Pers
     yield create
     with admin_engine.begin() as connection:
         for user_id in created:
+            connection.execute(
+                text("delete from auth.users where id = :id"), {"id": user_id}
+            )
+
+
+@pytest.fixture(scope="session")
+def new_journey(stack: Stack, admin_engine: Engine) -> Iterator[Callable[[], Journey]]:
+    """A user who signed up, confirmed, reset the password and signed in with the web
+    app's PKCE requests. Each costs 3 password sign-ins, 1 sign-up and 1 password reset
+    request, and gets one email of each kind.
+    """
+    walked: list[UUID] = []
+
+    def create() -> Journey:
+        journey = walk(stack)
+        walked.append(journey.person.user_id)
+        return journey
+
+    yield create
+    with admin_engine.begin() as connection:
+        for user_id in walked:
+            connection.execute(
+                text(
+                    "delete from auth.flow_state "
+                    "where user_id = :id or linking_target_id = :id"
+                ),
+                {"id": user_id},
+            )
             connection.execute(
                 text("delete from auth.users where id = :id"), {"id": user_id}
             )
