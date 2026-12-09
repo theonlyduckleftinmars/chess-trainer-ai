@@ -172,6 +172,35 @@ async function useTheReviewPage(page: Page, title: string) {
   await flipTheBoard(page);
 }
 
+async function openTheRepertoireAndAnOpeningsGames(page: Page) {
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Repertoire" })
+    .click();
+  await expect(heading(page, "Your repertoire")).toBeVisible();
+  const table = page.getByRole("table", { name: "As White" });
+  await expect(table).toBeVisible(WAIT);
+  const row = table.getByRole("row").last();
+  const [opening, games] = await row.getByRole("cell").allInnerTexts();
+  expect(Number(games)).toBeGreaterThan(0);
+
+  await row.getByRole("link").click();
+
+  await expect(heading(page, "Your games")).toBeVisible();
+  await expect(
+    page.getByText(`Filtered by: ${opening}, playing White`),
+  ).toBeVisible(WAIT);
+  const more = page.getByRole("button", { name: "Show more" });
+  await expect(rows(page).first()).toBeVisible(WAIT);
+  while (await more.isVisible()) {
+    const shown = await rows(page).count();
+    await more.click();
+    await expect(rows(page)).not.toHaveCount(shown);
+  }
+  await expect(rows(page)).toHaveCount(Number(games));
+  await expect(rows(page).filter({ hasNotText: opening })).toHaveCount(0);
+}
+
 test("open a review: import, wait for one review, then use the game list and the review page", async ({
   page,
 }) => {
@@ -202,6 +231,7 @@ test("open a review: import, wait for one review, then use the game list and the
   await page.getByText("< Games").click();
   await expect(rows(page).first()).toContainText(counts);
   await expectTheLimitOnAnUnreviewedGame(page);
+  await openTheRepertoireAndAnOpeningsGames(page);
   expect(errors).toEqual([]);
   await expectNoViolations(page, violations);
 });
