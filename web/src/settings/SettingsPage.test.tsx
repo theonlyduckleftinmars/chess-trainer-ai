@@ -568,6 +568,30 @@ test("saving a goal confirms it to screen readers and returns the form to Add a 
   );
 });
 
+test("saving a goal from the keyboard leaves the focus on the Goals heading, not on the page", async () => {
+  let goal = aGoal();
+  await openSettings({
+    "GET /goals": () => reply([goal]),
+    "PUT /goals/chesscom/rapid": (call) => {
+      goal = aGoal(call.body as Record<string, unknown>);
+      return reply(goal);
+    },
+  });
+  click("Change chess.com Rapid goal");
+  type("Goal rating", "1100");
+  const save = screen.getByRole("button", { name: "Save goal" });
+  save.focus();
+
+  fireEvent.click(save);
+
+  await screen.findByText("Saved the chess.com Rapid goal: 850 to 1100.");
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Goals" }),
+    ),
+  );
+});
+
 test("the goal confirmation goes away when another goal is chosen to change", async () => {
   let goal = aGoal();
   await openSettings({

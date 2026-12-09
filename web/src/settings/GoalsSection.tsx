@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { GoalForm } from "@/components/GoalForm";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,13 @@ export function GoalsSection() {
     queryClient.invalidateQueries({ queryKey: goalsQuery.queryKey });
 
   const [formKey, setFormKey] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (formKey > 0 && document.activeElement === document.body) {
+      heading.current?.focus();
+    }
+  }, [formKey]);
 
   const save = useUserMutation({
     mutationFn: saveGoal,
@@ -86,7 +93,12 @@ export function GoalsSection() {
 
   return (
     <section aria-labelledby="goals-heading">
-      <h2 id="goals-heading" className="mb-4 text-lg font-semibold">
+      <h2
+        id="goals-heading"
+        ref={heading}
+        tabIndex={-1}
+        className="mb-4 text-lg font-semibold outline-none"
+      >
         Goals
       </h2>
       {content}
