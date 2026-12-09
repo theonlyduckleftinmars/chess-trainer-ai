@@ -112,13 +112,17 @@ def _capture(board: chess.Board, move: chess.Move) -> _Capture | None:
     return _Capture(victim, attacker, move.to_square, retaken)
 
 
+def _wins(capture: _Capture, m: _Move) -> bool:
+    return capture.free and capture.net > _gain(m.board, m.played)
+
+
 def _missed_mate(m: _Move) -> str | None:
     moves = _mate_for(m.before, m.user)
     if moves is None or moves <= 0:
         return None
     if moves == 1:
         if not _gives_mate(m.board, m.best):
-            return m.general
+            return None
         return m.better("You could have given checkmate.")
     return m.better(f"You had a forced checkmate in {moves} moves.")
 
@@ -129,17 +133,15 @@ def _allowed_mate(m: _Move) -> str | None:
         return None
     if mate == -1:
         if not _gives_mate(m.after_board, m.reply):
-            return m.general
+            return None
         return m.better("This move lets your opponent give checkmate next move.")
     return m.better(f"This move lets your opponent force checkmate in {-mate} moves.")
 
 
 def _left_piece(m: _Move) -> str | None:
     capture = None if m.reply is None else _capture(m.after_board, m.reply)
-    if capture is None:
+    if capture is None or not _wins(capture, m):
         return None
-    if not capture.free or capture.net <= _gain(m.board, m.played):
-        return m.general
     piece = chess.piece_name(capture.victim)
     where = f"your {piece} on {chess.square_name(capture.square)}"
     if not capture.retaken:
@@ -154,10 +156,8 @@ def _left_piece(m: _Move) -> str | None:
 
 def _missed_piece(m: _Move) -> str | None:
     capture = None if m.best is None else _capture(m.board, m.best)
-    if capture is None:
+    if capture is None or not _wins(capture, m):
         return None
-    if not capture.free or capture.net <= _gain(m.board, m.played):
-        return m.general
     victim = chess.piece_name(capture.victim)
     if not capture.retaken:
         where = chess.square_name(capture.square)
@@ -174,8 +174,8 @@ def explain(
 ) -> str:
     """Why the move played, from `board`, cost winning chances. `before` and `after`
     are what the engine said about the position before and after the move. The first
-    template whose situation is there decides, and if what it claims does not check
-    out on the board, the answer is the general message. Every move named is legal.
+    template whose situation is there and checks out on the board decides, and if
+    none does the answer is the general message. Every move named is legal.
     """
     best = _legal(board, before.best)
     after_board = board.copy(stack=False)
