@@ -22,6 +22,7 @@ const status = JSON.parse(
 process.env.MAILPIT_URL = status.MAILPIT_URL;
 process.env.DB_URL = status.DB_URL;
 process.env.SUPABASE_API_URL = status.API_URL;
+process.env.API_URL = API_URL;
 
 const backend = {
   cwd: "../backend",

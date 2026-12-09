@@ -128,7 +128,7 @@ test("sign up, confirm the email, then sign in", async ({
   const response = await page.goto(linkIn(mail, "signup"));
 
   expect(response?.headers()["content-security-policy"]).toContain(
-    `connect-src 'self' ${process.env.SUPABASE_API_URL}`,
+    `connect-src 'self' ${process.env.SUPABASE_API_URL} ${process.env.API_URL}`,
   );
   await expect(heading(page, "Confirm your email")).toBeVisible();
   expect(page.url()).toBe("http://localhost:5173/auth/callback");
