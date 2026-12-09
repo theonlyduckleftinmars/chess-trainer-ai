@@ -437,3 +437,33 @@ test("a read that began before another tab signed out does not sign this tab bac
   expect(currentUserId()).toBeNull();
   expect(server.count("GET /goals")).toBe(0);
 });
+
+test("a stored session that cannot be renewed while the network is down does not sign this tab out", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+  try {
+    const server = fakeServer({
+      "GET /goals": () => reply([]),
+      [token]: () => {
+        throw new TypeError("Failed to fetch");
+      },
+    });
+    await startSignedIn();
+    const stored = JSON.parse(localStorage.getItem(mainKey) as string);
+    localStorage.setItem(
+      mainKey,
+      JSON.stringify({
+        ...stored,
+        expires_at: Math.floor(Date.now() / 1000) - 60,
+      }),
+    );
+    const pending = request("GET", "/goals", goals).catch((e: unknown) => e);
+
+    await vi.advanceTimersByTimeAsync(40_000);
+
+    expect(await pending).toMatchObject({ code: "unauthorized" });
+    expect(server.count("GET /goals")).toBe(0);
+    expect(currentUserId()).toBe("user-1");
+  } finally {
+    vi.useRealTimers();
+  }
+});
