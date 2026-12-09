@@ -62,6 +62,7 @@ export function AccountLines({
             <Button
               variant="outline"
               size="sm"
+              className="max-md:h-11"
               aria-label={`Sync ${siteNames[account.site]}`}
               disabled={busy}
               onClick={() => begin.mutate({ site: account.site })}

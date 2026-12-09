@@ -59,7 +59,7 @@ export function GameRow({
           <Button
             variant="outline"
             size="sm"
-            className="relative shrink-0"
+            className="relative shrink-0 max-md:h-11"
             aria-label={`${label}: ${summary}`}
             disabled={paused || review.isPending}
             onClick={() => {
