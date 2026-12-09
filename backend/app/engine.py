@@ -123,8 +123,6 @@ def _search(
 def _evaluate(
     simple: chess.engine.SimpleEngine, board: chess.Board, deadline: float
 ) -> Position:
-    if board.is_game_over():
-        return Position(end="checkmate" if board.is_checkmate() else "draw")
     left = deadline - time.monotonic()
     if left <= 0:
         raise GameTooSlow
@@ -133,13 +131,25 @@ def _evaluate(
     return _search(simple, board, POSITION_SECONDS, PositionTooSlow)
 
 
-def evaluate_game(moves: Sequence[str]) -> list[Position]:
+def _ending(board: chess.Board, drawn: bool) -> Position | None:
+    if board.is_checkmate():
+        return Position(end="checkmate")
+    stuck = board.is_stalemate() or board.is_insufficient_material()
+    claimed = drawn and (board.is_repetition(3) or board.is_fifty_moves())
+    return Position(end="draw") if stuck or claimed else None
+
+
+def evaluate_game(moves: Sequence[str], drawn: bool) -> list[Position]:
+    """Every position of the game, from the start. Only the last one can be an ending.
+    A repetition or the fifty-move rule is one only if the game was a draw, because a
+    game can go on past a repetition.
+    """
     deadline = time.monotonic() + GAME_SECONDS
     board = chess.Board()
     positions: list[Position] = []
     with started() as simple:
-        positions.append(_evaluate(simple, board, deadline))
         for move in moves:
-            board.push_uci(move)
             positions.append(_evaluate(simple, board, deadline))
+            board.push_uci(move)
+        positions.append(_ending(board, drawn) or _evaluate(simple, board, deadline))
     return positions

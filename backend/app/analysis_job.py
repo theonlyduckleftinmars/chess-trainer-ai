@@ -6,7 +6,7 @@ from uuid import UUID
 from rq.timeouts import JobTimeoutException
 
 from app.analysis_state import TIMED_OUT
-from app.analysis_store import AnalysisStore, GameGone
+from app.analysis_store import AnalysisStore, Claimed, GameGone
 from app.db import Database
 from app.engine import EngineError, evaluate_game
 from app.evals import Position
@@ -17,7 +17,7 @@ INTERNAL_ERROR = "internal_error"
 
 
 class Store(Protocol):
-    def claim(self, user_id: UUID, game_id: UUID) -> str | None: ...
+    def claim(self, user_id: UUID, game_id: UUID) -> Claimed | None: ...
 
     def save(
         self, user_id: UUID, game_id: UUID, positions: Sequence[Position]
@@ -27,15 +27,16 @@ class Store(Protocol):
 
 
 class Evaluate(Protocol):
-    def __call__(self, moves: Sequence[str]) -> list[Position]: ...
+    def __call__(self, moves: Sequence[str], drawn: bool) -> list[Position]: ...
 
 
 def run(game_id: UUID, user_id: UUID, store: Store, evaluate: Evaluate) -> None:
-    moves = store.claim(user_id, game_id)
-    if moves is None:
+    claimed = store.claim(user_id, game_id)
+    if claimed is None:
         return
     try:
-        store.save(user_id, game_id, evaluate(moves.split(" ")))
+        positions = evaluate(claimed.moves.split(" "), claimed.drawn)
+        store.save(user_id, game_id, positions)
     except GameGone:
         return
     except EngineError as error:

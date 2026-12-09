@@ -45,6 +45,7 @@ def add_game(
     played_at: datetime | None = None,
     time_class: str = "rapid",
     user_color: str = "white",
+    result: str = "win",
 ) -> UUID:
     accounts, games = table("chess_accounts"), table("games")
     with admin_engine.begin() as connection:
@@ -65,7 +66,7 @@ def add_game(
                 played_at=played_at or START + timedelta(minutes=number),
                 time_class=time_class,
                 user_color=user_color,
-                result="win",
+                result=result,
                 user_rating=1000,
                 opponent_rating=1000,
                 moves=moves,

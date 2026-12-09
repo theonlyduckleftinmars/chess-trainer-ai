@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 
-from app.analysis_store import AnalysisStore, GameGone
+from app.analysis_store import AnalysisStore, Claimed, GameGone
 from app.evals import Position
 from tests.support import FakeDatabase
 
@@ -41,7 +41,7 @@ def store(session: MagicMock) -> AnalysisStore:
 def test_every_step_runs_as_the_user(session: MagicMock) -> None:
     database = FakeDatabase(session)
     store = AnalysisStore(database)  # type: ignore[arg-type]
-    session.scalar.return_value = "e2e4"
+    session.execute.return_value.one_or_none.return_value = ("e2e4", "win")
 
     store.claim(USER, GAME)
     store.fail(USER, GAME, "x")
@@ -56,11 +56,11 @@ def test_every_step_runs_as_the_user(session: MagicMock) -> None:
 def test_claiming_moves_only_a_live_queued_game_of_this_user_to_running(
     store: AnalysisStore, session: MagicMock
 ) -> None:
-    session.scalar.return_value = "e2e4 e7e5"
+    session.execute.return_value.one_or_none.return_value = ("e2e4 e7e5", "win")
 
-    assert store.claim(USER, GAME) == "e2e4 e7e5"
+    assert store.claim(USER, GAME) == Claimed("e2e4 e7e5", drawn=False)
 
-    [call] = session.scalar.call_args_list
+    [call] = session.execute.call_args_list
     statement = call.args[0]
     text = sql(statement)
     assert text.startswith("UPDATE games SET analysis_status=%(analysis_status)s")
@@ -68,17 +68,28 @@ def test_claiming_moves_only_a_live_queued_game_of_this_user_to_running(
     assert "games.analysis_status = %(analysis_status_1)s" in text
     assert "AND NOT (games.analysis_status = " in text
     assert "games.analysis_started_at < now() - " in text
-    assert "RETURNING games.moves" in text
+    assert "RETURNING games.moves, games.result" in text
     bound = params(statement)
     assert all(v in bound for v in (GAME, USER, "queued", "running"))
     assert timedelta(hours=6) in bound
     assert timedelta(minutes=20) in bound
 
 
+@pytest.mark.parametrize(
+    ("result", "drawn"), [("win", False), ("loss", False), ("draw", True)]
+)
+def test_a_claim_says_whether_the_game_was_a_draw(
+    store: AnalysisStore, session: MagicMock, result: str, drawn: bool
+) -> None:
+    session.execute.return_value.one_or_none.return_value = ("e2e4", result)
+
+    assert store.claim(USER, GAME) == Claimed("e2e4", drawn)
+
+
 def test_a_game_that_is_not_queued_cannot_be_claimed(
     store: AnalysisStore, session: MagicMock
 ) -> None:
-    session.scalar.return_value = None
+    session.execute.return_value.one_or_none.return_value = None
 
     assert store.claim(USER, GAME) is None
 

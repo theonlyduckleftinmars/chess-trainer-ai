@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import Engine, func
 
-from app.analysis_store import AnalysisStore, GameGone
+from app.analysis_store import AnalysisStore, Claimed, GameGone
 from app.db import Database
 from app.evals import Position
 from stack_tests.review_helpers import (
@@ -62,12 +62,29 @@ def test_only_a_live_queued_game_is_claimed_and_it_gives_back_its_moves(
 ) -> None:
     game_id = add_game(admin_engine, user, status=status, age_minutes=age)
 
-    moves = store.claim(user, game_id)
+    found = store.claim(user, game_id)
 
-    assert moves == (FOOLS_MATE if claimed else None)
+    assert found == (Claimed(FOOLS_MATE, drawn=False) if claimed else None)
     row = game_row(admin_engine, game_id)
     assert row["analysis_status"] == ("running" if claimed else status)
     assert (row["analysis_started_at"] is not None) == (claimed or age is not None)
+
+
+@pytest.mark.parametrize(
+    ("result", "drawn"), [("win", False), ("loss", False), ("draw", True)]
+)
+def test_claiming_says_whether_the_games_result_was_a_draw(
+    store: AnalysisStore,
+    user: UUID,
+    admin_engine: Engine,
+    result: str,
+    drawn: bool,
+) -> None:
+    game_id = add_game(
+        admin_engine, user, status="queued", age_minutes=0, result=result
+    )
+
+    assert store.claim(user, game_id) == Claimed(FOOLS_MATE, drawn)
 
 
 def test_a_game_is_claimed_once_and_claiming_stamps_the_start(
@@ -76,7 +93,7 @@ def test_a_game_is_claimed_once_and_claiming_stamps_the_start(
     game_id = add_game(admin_engine, user, status="queued", age_minutes=300)
     before = game_row(admin_engine, game_id)["analysis_started_at"]
 
-    assert store.claim(user, game_id) == FOOLS_MATE
+    assert store.claim(user, game_id) == Claimed(FOOLS_MATE, drawn=False)
     assert store.claim(user, game_id) is None
 
     assert game_row(admin_engine, game_id)["analysis_started_at"] > before
@@ -87,7 +104,7 @@ def test_a_review_claimed_just_before_it_died_gets_a_fresh_twenty_minutes(
 ) -> None:
     game_id = add_game(admin_engine, user, status="queued", age_minutes=359)
 
-    assert store.claim(user, game_id) == FOOLS_MATE
+    assert store.claim(user, game_id) == Claimed(FOOLS_MATE, drawn=False)
 
     assert store.status(user, game_id) == ("running", False)
     set_game(

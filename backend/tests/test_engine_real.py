@@ -30,11 +30,11 @@ def is_gone(pid: int) -> bool:
 def test_the_real_engine_gives_the_saved_evaluations_every_time(
     game: BenchmarkGame,
 ) -> None:
-    assert evaluate_game(game.moves) == game.evals
+    assert evaluate_game(game.moves, game.result == "1/2-1/2") == game.evals
 
 
 def test_the_real_engine_sees_the_mate_fools_mate_allows_and_ends_on_it() -> None:
-    positions = evaluate_game(FOOLS_MATE)
+    positions = evaluate_game(FOOLS_MATE, drawn=False)
 
     assert positions[3] == Position(mate=-1, best="d8h4")
     assert positions[4] == Position(end="checkmate")

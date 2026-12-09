@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from typing import NamedTuple
 from uuid import UUID
 
 from sqlalchemy import case, delete, exists, func, insert, or_, select, update
@@ -17,6 +18,11 @@ class GameGone(Exception):
     pass
 
 
+class Claimed(NamedTuple):
+    moves: str
+    drawn: bool
+
+
 def _current() -> Exists:
     return exists().where(
         Analysis.game_id == Game.id,
@@ -29,9 +35,9 @@ class AnalysisStore:
     def __init__(self, database: Database) -> None:
         self._database = database
 
-    def claim(self, user_id: UUID, game_id: UUID) -> str | None:
+    def claim(self, user_id: UUID, game_id: UUID) -> Claimed | None:
         with self._database.transaction(user_id) as session:
-            moves: str | None = session.scalar(
+            row = session.execute(
                 update(Game)
                 .where(
                     Game.id == game_id,
@@ -40,9 +46,9 @@ class AnalysisStore:
                     ~DEAD,
                 )
                 .values(analysis_status="running", analysis_started_at=func.now())
-                .returning(Game.moves)
-            )
-            return moves
+                .returning(Game.moves, Game.result)
+            ).one_or_none()
+            return None if row is None else Claimed(row[0], row[1] == "draw")
 
     def save(self, user_id: UUID, game_id: UUID, positions: Sequence[Position]) -> None:
         running = exists().where(

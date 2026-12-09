@@ -8,7 +8,7 @@ from rq.timeouts import JobTimeoutException
 
 from app import analysis_job
 from app.analysis_job import run
-from app.analysis_store import GameGone
+from app.analysis_store import Claimed, GameGone
 from app.engine import EngineUnavailable, GameTooSlow, PositionTooSlow
 from app.evals import Position
 
@@ -19,14 +19,16 @@ POSITIONS = [Position(cp=20, best="e2e4"), Position(cp=-18, best="e7e5")]
 
 
 class FakeStore:
-    def __init__(self, moves: str | None = "e2e4", gone: bool = False) -> None:
-        self.moves = moves
+    def __init__(
+        self, moves: str | None = "e2e4", gone: bool = False, drawn: bool = False
+    ) -> None:
+        self.claimed = None if moves is None else Claimed(moves, drawn)
         self.gone = gone
         self.calls: list[tuple[Any, ...]] = []
 
-    def claim(self, user_id: UUID, game_id: UUID) -> str | None:
+    def claim(self, user_id: UUID, game_id: UUID) -> Claimed | None:
         self.calls.append(("claim", user_id, game_id))
-        return self.moves
+        return self.claimed
 
     def save(self, user_id: UUID, game_id: UUID, positions: Sequence[Position]) -> None:
         self.calls.append(("save", user_id, game_id, list(positions)))
@@ -45,9 +47,11 @@ class FakeEngine:
         self.store = store
         self.error = error
         self.asked: list[list[str]] = []
+        self.drawn: list[bool] = []
 
-    def __call__(self, moves: Sequence[str]) -> list[Position]:
+    def __call__(self, moves: Sequence[str], drawn: bool) -> list[Position]:
         self.asked.append(list(moves))
+        self.drawn.append(drawn)
         self.store.calls.append(("engine",))
         if self.error is not None:
             raise self.error
@@ -72,6 +76,13 @@ def test_the_engine_runs_between_the_claim_and_the_save_and_nothing_else_is_open
     assert engine.asked == [["e2e4", "e7e5", "g1f3"]]
     assert store.calls[0] == ("claim", USER, GAME)
     assert store.calls[2] == ("save", USER, GAME, POSITIONS)
+
+
+@pytest.mark.parametrize("drawn", [False, True])
+def test_the_engine_is_told_whether_the_game_was_a_draw(drawn: bool) -> None:
+    _, engine = do(FakeStore(drawn=drawn))
+
+    assert engine.drawn == [drawn]
 
 
 def test_a_game_that_is_not_queued_is_left_alone() -> None:

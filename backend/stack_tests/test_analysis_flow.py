@@ -25,6 +25,7 @@ from stack_tests.review_helpers import (
 from stack_tests.sync_helpers import forget_reviews
 
 pytestmark = pytest.mark.usefixtures("clean_limits")
+THREEFOLD = " ".join(["g1f3 g8f6 f3g1 f6g8"] * 2)
 
 
 @pytest.fixture(scope="module")
@@ -87,10 +88,36 @@ def test_a_real_review_of_a_short_game_is_saved_judged_and_explained(
     assert (review["engine"], review["node_limit"]) == ("Stockfish 19", 250_000)
     assert review["evals"] == FOOLS_EVALS
     assert review["evals"] == [
-        p.model_dump(exclude_none=True) for p in evaluate_game(FOOLS_MATE.split())
+        p.model_dump(exclude_none=True)
+        for p in evaluate_game(FOOLS_MATE.split(), drawn=False)
     ]
     assert "Traceback" not in analysis_worker.output()
     assert str(person_a.user_id) not in analysis_worker.output()
+
+
+@pytest.mark.parametrize(
+    ("result", "ending"), [("draw", {"end": "draw"}), ("win", None)]
+)
+def test_a_game_ending_on_a_threefold_repetition_is_a_draw_only_if_the_site_said_so(
+    api: ApiProcess,
+    admin_engine: Engine,
+    person_a: Person,
+    analysis_worker: WorkerProcess,
+    result: str,
+    ending: dict[str, str] | None,
+) -> None:
+    game_id = add_game(admin_engine, person_a.user_id, moves=THREEFOLD, result=result)
+
+    start_review(api, person_a, game_id)
+    wait_for_review(api, person_a, game_id)
+
+    [review] = reviews_of(admin_engine, game_id)
+    assert len(review["evals"]) == len(THREEFOLD.split()) + 1
+    assert not any("end" in position for position in review["evals"][:-1])
+    if ending is None:
+        assert "end" not in review["evals"][-1]
+    else:
+        assert review["evals"][-1] == ending
 
 
 def test_no_engine_or_job_process_is_left_after_a_review(

@@ -67,7 +67,8 @@ def test_every_game_is_legal_and_every_position_has_an_entry_of_the_right_kind(
 ) -> None:
     board = chess.Board()
     for index, position in enumerate(game.evals):
-        assert (position.end is not None) == board.is_game_over(), index
+        last = index == len(game.moves)
+        assert (position.end is not None) == (last and board.is_game_over()), index
         if position.best is not None:
             assert board.is_legal(chess.Move.from_uci(position.best)), index
         if index < len(game.moves):
