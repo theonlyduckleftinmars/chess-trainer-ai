@@ -1,3 +1,4 @@
+import threading
 import time
 from collections.abc import Iterator
 from uuid import uuid4
@@ -79,17 +80,26 @@ def test_nothing_is_connected_to_keep_warm_when_the_pool_is_empty(
     database.dispose()
 
 
-def test_disposing_the_database_stops_the_pings(
+def keep_warm_threads() -> list[threading.Thread]:
+    return [t for t in threading.enumerate() if t.name == "database-keep-warm"]
+
+
+def test_disposing_the_database_ends_the_ping_thread_and_stops_the_pings(
     pooler: tuple[WireProxy, str],
 ) -> None:
     proxy, url = pooler
+    before = len(keep_warm_threads())
     database = Database(url)
     database.start_keeping_warm()
     use(database)
+    assert len(keep_warm_threads()) == before + 1
     database.dispose()
-    time.sleep(WARM_SECONDS * 2)
-    after_dispose = proxy.traffic().statements
 
+    deadline = time.monotonic() + 5
+    while len(keep_warm_threads()) > before and time.monotonic() < deadline:
+        time.sleep(0.01)
+    after_dispose = proxy.traffic().statements
     time.sleep(WARM_SECONDS * 3)
 
+    assert len(keep_warm_threads()) == before
     assert proxy.traffic().statements == after_dispose

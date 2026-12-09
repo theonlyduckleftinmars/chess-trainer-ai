@@ -1,5 +1,7 @@
 import logging
 import ssl
+import threading
+import time
 from pathlib import Path
 from typing import Self, cast
 from unittest.mock import MagicMock
@@ -302,3 +304,57 @@ def test_the_keep_warm_loop_pings_until_the_database_is_disposed(
     database._keep_warm()
 
     assert len(pings) == 3
+
+
+@pytest.mark.parametrize("failure", [OSError("canary-3d9a"), ssl.SSLEOFError()])
+def test_a_ping_that_fails_to_connect_is_logged_and_the_next_idle_connection_is_tried(
+    caplog: pytest.LogCaptureFixture, failure: Exception
+) -> None:
+    database = Database(LOCAL_URL)
+    engine = MagicMock()
+    engine.pool.checkedin.return_value = 2
+    engine.connect.side_effect = [failure, MagicMock()]
+    database._engine = engine
+
+    with caplog.at_level(logging.INFO):
+        database._ping_idle()
+
+    assert engine.connect.call_count == 2
+    lines = [r.getMessage() for r in caplog.records if r.name == "app.problems"]
+    assert len(lines) == 1
+    assert lines[0].startswith("keep-warm ping failed")
+    assert "canary-3d9a" not in caplog.text
+
+
+def test_the_keep_warm_thread_goes_on_after_a_connect_error_that_is_not_sqlalchemys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("app.db.KEEP_WARM_SECONDS", 0.01)
+    database = Database(LOCAL_URL)
+    engine = MagicMock()
+    engine.pool.checkedin.return_value = 1
+    engine.connect.side_effect = ConnectionResetError()
+    database._engine = engine
+    database.start_keeping_warm()
+
+    deadline = time.monotonic() + 5
+    while engine.connect.call_count < 3 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    thread = next(t for t in threading.enumerate() if t.name == "database-keep-warm")
+    alive = thread.is_alive()
+    database.dispose()
+
+    assert engine.connect.call_count >= 3
+    assert alive
+
+
+def test_a_ping_pass_in_flight_stops_when_the_database_is_disposed() -> None:
+    database = Database(LOCAL_URL)
+    engine = MagicMock()
+    engine.pool.checkedin.return_value = 3
+    engine.connect.side_effect = lambda: database._stopped.set()
+    database._engine = engine
+
+    database._ping_idle()
+
+    assert engine.connect.call_count == 1

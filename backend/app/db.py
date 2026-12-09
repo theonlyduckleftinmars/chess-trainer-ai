@@ -10,7 +10,7 @@ from uuid import UUID
 
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import URL, make_url
-from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, SessionTransaction
 from sqlalchemy.pool import QueuePool
 
@@ -128,11 +128,15 @@ class Database:
         # last, so one pass over its idle count pings each of them once
         pool = cast(QueuePool, self._engine.pool)
         for _ in range(pool.checkedin()):
+            if self._stopped.is_set():
+                return
             try:
                 with self._engine.connect() as connection:
                     connection.exec_driver_sql("select 1")
                     connection.commit()
-            except SQLAlchemyError as error:
+            except Exception as error:
+                # pg8000 lets OSError, TimeoutError and ssl.SSLError out of a
+                # reconnect unwrapped, and an error here must not end the thread
                 PROBLEMS.warning("keep-warm ping failed %s", describe_error(error))
 
     def dispose(self) -> None:
