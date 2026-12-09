@@ -2,7 +2,13 @@ import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { request, requestPage } from "./api";
 import { polling } from "./polling";
-import { sites, timeClasses, type Site, type TimeClass } from "./vocab";
+import {
+  severities,
+  sites,
+  timeClasses,
+  type Site,
+  type TimeClass,
+} from "./vocab";
 
 const timestamp = z.iso.datetime({ offset: true });
 
@@ -49,6 +55,23 @@ const gameSchema = z.object({
     .nullable(),
 });
 
+const flaggedMoveSchema = z.object({
+  half_move: z.number().int().positive(),
+  move: z.string(),
+  best_move: z.string().nullable(),
+  severity: z.enum(severities),
+  chance_before: z.number(),
+  chance_after: z.number(),
+  explanation: z.string(),
+});
+
+const gameDetailSchema = gameSchema.extend({
+  moves: z.array(z.string()),
+  goal: goalSchema.nullable(),
+  win_chances: z.array(z.number()),
+  flagged: z.array(flaggedMoveSchema),
+});
+
 const queuedReviewSchema = z.object({
   id: z.uuid(),
   analysis_status: z.literal("queued"),
@@ -63,6 +86,8 @@ export type Account = z.infer<typeof accountSchema>;
 export type Goal = z.infer<typeof goalSchema>;
 export type Sync = z.infer<typeof syncSchema>;
 export type Game = z.infer<typeof gameSchema>;
+export type GameDetail = z.infer<typeof gameDetailSchema>;
+export type FlaggedMove = z.infer<typeof flaggedMoveSchema>;
 export type GamesPage = { games: Game[]; next: string | null };
 
 export const accountsQuery = queryOptions({
@@ -114,6 +139,14 @@ export const gamesPageQuery = (cursor: string | null) =>
     ...polling(anyReviewing),
     refetchOnWindowFocus: (query) =>
       cursor === null || anyReviewing(query.state.data),
+  });
+
+export const gameQuery = (gameId: string) =>
+  queryOptions({
+    queryKey: ["game", gameId],
+    queryFn: () => request("GET", `/games/${gameId}`, gameDetailSchema),
+    ...polling((game: GameDetail | undefined) => !!game && isReviewing(game)),
+    retry: (failures, error) => failures < 2 && error.code !== "not_found",
   });
 
 export const startReview = (gameId: string, owner: string) =>

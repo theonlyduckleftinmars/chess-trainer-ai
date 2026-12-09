@@ -7,8 +7,11 @@ export const timeClasses = [
   "correspondence",
 ] as const;
 
+export const severities = ["inaccuracy", "mistake", "blunder"] as const;
+
 export type Site = (typeof sites)[number];
 export type TimeClass = (typeof timeClasses)[number];
+export type Severity = (typeof severities)[number];
 
 export const siteNames: Record<Site, string> = {
   chesscom: "chess.com",
