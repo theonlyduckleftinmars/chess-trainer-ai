@@ -387,6 +387,24 @@ test("one button emails a password link to the signed-in address", async () => {
   expect(document.querySelector("input[type=password]")).toBeNull();
 });
 
+test("the password link cannot be asked for when the session has no email address", async () => {
+  fakeServer({
+    "GET /chess-accounts": () => reply([]),
+    "GET /goals": () => reply([]),
+  });
+  await renderAt("/settings", {
+    ...session,
+    user: { ...session.user, id: "user-without-email", email: undefined },
+  });
+
+  const button = screen.getByRole("button", {
+    name: "Email me a link to change my password",
+  });
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(button);
+  expect(auth.resetPasswordForEmail).not.toHaveBeenCalled();
+});
+
 test("Supabase's too-many-emails answer reads as the same success line", async () => {
   vi.mocked(auth.resetPasswordForEmail).mockResolvedValue({
     data: null,

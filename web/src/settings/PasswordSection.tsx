@@ -1,16 +1,17 @@
-import { useRouteContext } from "@tanstack/react-router";
 import { useState } from "react";
 import { auth } from "@/auth/client";
 import { emailSent, errorCodeOf } from "@/auth/errorCode";
 import { forgotPasswordSent, messageFor } from "@/auth/messages";
+import { useUserEmail } from "@/auth/session";
 import { Button } from "@/components/ui/button";
 
 export function PasswordSection() {
-  const { email } = useRouteContext({ from: "/signed-in/settings" });
+  const email = useUserEmail();
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<{ text: string; failed: boolean }>();
 
   async function send() {
+    if (email === undefined) return;
     setSending(true);
     setNotice(undefined);
     const code = await errorCodeOf(auth.resetPasswordForEmail(email));
@@ -29,7 +30,7 @@ export function PasswordSection() {
       </h2>
       <Button
         variant="outline"
-        disabled={sending}
+        disabled={sending || email === undefined}
         className="justify-self-start"
         onClick={send}
       >

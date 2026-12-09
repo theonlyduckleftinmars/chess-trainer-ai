@@ -419,3 +419,21 @@ test("a switch whose message never arrives is picked up from the storage event a
   );
   expect(new Set(tokens)).toEqual(new Set(["Bearer access-b"]));
 });
+
+test("the password link goes to the account that is signed in now, not the one the page opened for", async () => {
+  const server = backend({ "POST /auth/v1/recover": () => authReply({}) });
+  await openAs("/settings");
+  await screen.findByText("chess.com Rapid: 850 to 1000");
+  await aDifferentAccountSignsInInTheSecondTab();
+  await screen.findByText("chess.com Rapid: 1500 to 2000");
+
+  click("Email me a link to change my password");
+
+  await screen.findByText("If that email has an account, we sent a link.");
+  const sent = server.calls.filter(
+    (call) => call.key === "POST /auth/v1/recover",
+  );
+  expect(sent.map((call) => call.body)).toMatchObject([
+    { email: "b@example.com" },
+  ]);
+});

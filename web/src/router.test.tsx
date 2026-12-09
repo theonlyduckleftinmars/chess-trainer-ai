@@ -201,7 +201,7 @@ test("an unexpected failure shows a plain message, not the exception", async () 
     new Error("secret internal detail"),
   );
 
-  await router.navigate({ to: "/settings" });
+  await router.navigate({ to: "/reset-password" });
 
   await screen.findByRole("heading", { name: "Something went wrong" });
   expect(document.body.textContent).not.toContain("secret internal detail");

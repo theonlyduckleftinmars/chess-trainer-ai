@@ -5,15 +5,17 @@ import { auth, storageKey } from "./client";
 import { errorCodeOf } from "./errorCode";
 
 let userId: string | null = null;
+let userEmail: string | undefined;
 let cache: QueryClient | undefined;
 const listeners = new Set<() => void>();
 const waiting = new Set<() => void>();
 // Users this tab left because of an event whose session may not be readable here yet: a read that still shows one is late, not news.
 const left = new Set<string | null>();
 
-function adoptUser(next: string | null) {
+function adoptUser(next: string | null, email?: string) {
   if (next === userId) return;
   userId = next;
+  userEmail = email;
   cache?.clear();
   for (const listener of listeners) listener();
   wakeReaders();
@@ -29,7 +31,9 @@ async function readStorage() {
   const { data, error } = await auth.getSession();
   const stored = data.session?.user.id ?? null;
   if (stored === userId) left.clear();
-  else if (!left.has(stored) && !error) adoptUser(stored);
+  else if (!left.has(stored) && !error) {
+    adoptUser(stored, data.session?.user.email);
+  }
   return data.session;
 }
 
@@ -54,7 +58,7 @@ export function watchSession(queryClient: QueryClient) {
     auth.onAuthStateChange((event, session) => {
       const next = session?.user.id ?? null;
       if (next !== userId && event !== "INITIAL_SESSION") left.add(userId);
-      adoptUser(next);
+      adoptUser(next, session?.user.email);
       known();
     });
   });
@@ -75,6 +79,10 @@ export function isSignedIn() {
 
 export function useUserId() {
   return useSyncExternalStore(subscribe, currentUserId);
+}
+
+export function useUserEmail() {
+  return useSyncExternalStore(subscribe, () => userEmail);
 }
 
 function whenSignedOut() {
