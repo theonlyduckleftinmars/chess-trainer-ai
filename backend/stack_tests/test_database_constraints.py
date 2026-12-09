@@ -143,6 +143,19 @@ CASES = [
         (None, "rate_limited"),
         ("", "Rate limited", "x" * 65),
     ),
+    *cases(
+        "games",
+        "opening_eco",
+        (None, "A00", "E99", "C20"),
+        ("", "F00", "a00", "A0", "A000", "A00\n", "00A", "A 0"),
+    ),
+    *cases(
+        "games",
+        "opening_name",
+        (None, "x", "x" * 120, "Sicilian Defense: Najdorf Variation"),
+        ("", "x" * 121),
+    ),
+    *cases("games", "book_exit_ply", (None, 1, 7, 600), (0, -1, 601)),
     *cases("analyses", "engine", ("Stockfish 19", "x" * 64), ("", "x" * 65)),
     *cases(
         "analyses",
@@ -211,6 +224,44 @@ def test_the_check_constraints(
             CHECK_VIOLATION,
             violated_constraint(name, column, value),
         )
+
+
+@pytest.mark.parametrize("by", ["user", "opponent"])
+def test_a_book_exit_names_who_left_book_and_needs_its_half_move(
+    database: Database, context: Context, by: str
+) -> None:
+    insert_row(
+        database,
+        context.user_id,
+        "games",
+        row("games", context, book_exit_ply=7, book_exit_by=by),
+    )
+    insert_row(
+        database, context.user_id, "games", row("games", context, book_exit_ply=7)
+    )
+
+    assert_rejected(
+        database,
+        context.user_id,
+        "games",
+        row("games", context, book_exit_by=by),
+        CHECK_VIOLATION,
+        "games_book_exit_by_needs_ply",
+    )
+
+
+@pytest.mark.parametrize("by", ["", "User", "other", "white"])
+def test_a_book_exit_is_by_the_user_or_the_opponent_only(
+    database: Database, context: Context, by: str
+) -> None:
+    assert_rejected(
+        database,
+        context.user_id,
+        "games",
+        row("games", context, book_exit_ply=7, book_exit_by=by),
+        CHECK_VIOLATION,
+        "games_book_exit_by_check",
+    )
 
 
 def test_only_one_sync_may_be_queued_or_running_per_user(
