@@ -3,13 +3,16 @@ game list and the repertoire.
 """
 
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import quote
 
 import pytest
 from redis import Redis
-from sqlalchemy import Engine
+from sqlalchemy import Engine, insert
 
 from stack_tests.api import ApiProcess
+from stack_tests.data import SOME_MOVES, table
 from stack_tests.people import Person, call, wipe
 from stack_tests.review_helpers import add_game, list_games, read_game, set_game
 from stack_tests.sync_helpers import forget_reviews
@@ -179,3 +182,165 @@ def test_a_user_with_no_games_gets_an_empty_filtered_list(
     api: ApiProcess, person_b: Person
 ) -> None:
     assert listed(api, person_b, "?opening=Sicilian%20Defense&color=white") == []
+
+
+def repertoire(api: ApiProcess, person: Person, query: str = "") -> dict[str, Any]:
+    response = call(api, "GET", f"/repertoire{query}", person.token)
+    assert response.status_code == 200, response.text
+    data: dict[str, Any] = response.json()["data"]
+    return data
+
+
+def rows_of(data: dict[str, Any], color: str) -> dict[str, dict[str, Any]]:
+    return {row["opening"]: row for row in data[color]}
+
+
+def test_the_repertoire_groups_games_by_color_and_family_with_the_book_figures(
+    api: ApiProcess, admin_engine: Engine, person_a: Person
+) -> None:
+    opened(admin_engine, person_a, 1, NAJDORF, 9, "opponent", result="win")
+    opened(admin_engine, person_a, 2, SICILIAN, 5, "user", result="loss")
+    opened(admin_engine, person_a, 3, SICILIAN + ": Dragon Variation", result="draw")
+    opened(admin_engine, person_a, 4, ITALIAN, 7, None, result="win")
+    opened(
+        admin_engine, person_a, 5, ITALIAN, 8, "user", result="loss", user_color="black"
+    )
+    opened(admin_engine, person_a, 6, None, result="win")
+
+    data = repertoire(api, person_a)
+
+    assert data["untagged_games"] == 1
+    assert [r["opening"] for r in data["white"]] == [SICILIAN, ITALIAN]
+    assert rows_of(data, "white")[SICILIAN] == {
+        "opening": SICILIAN,
+        "games": 3,
+        "wins": 1,
+        "draws": 1,
+        "losses": 1,
+        "win_rate": 0.333,
+        "left_book_first": 0.5,
+        "average_exit_ply": 7.0,
+    }
+    assert rows_of(data, "white")[ITALIAN]["left_book_first"] is None
+    assert rows_of(data, "white")[ITALIAN]["average_exit_ply"] == 7.0
+    assert rows_of(data, "black") == {
+        ITALIAN: {
+            "opening": ITALIAN,
+            "games": 1,
+            "wins": 0,
+            "draws": 0,
+            "losses": 1,
+            "win_rate": 0.0,
+            "left_book_first": 1.0,
+            "average_exit_ply": 8.0,
+        }
+    }
+
+
+def test_each_repertoire_row_matches_what_the_game_list_filter_finds(
+    api: ApiProcess, admin_engine: Engine, person_a: Person
+) -> None:
+    names = (NAJDORF, SICILIAN, SICILIAN + ": Dragon Variation", ITALIAN)
+    for number, name in enumerate(names):
+        opened(admin_engine, person_a, number, name)
+        opened(admin_engine, person_a, number + 10, name, user_color="black")
+
+    data = repertoire(api, person_a)
+
+    for color in ("white", "black"):
+        for row in data[color]:
+            query = f"?opening={quote(row['opening'])}&color={color}"
+            assert len(listed(api, person_a, query)) == row["games"], row["opening"]
+
+
+def test_the_site_and_time_class_filters_narrow_the_repertoire(
+    api: ApiProcess, admin_engine: Engine, person_a: Person
+) -> None:
+    opened(admin_engine, person_a, 1, ITALIAN, time_class="blitz")
+    opened(admin_engine, person_a, 2, ITALIAN, time_class="rapid", site="lichess")
+    opened(admin_engine, person_a, 3, SICILIAN, time_class="rapid")
+    opened(admin_engine, person_a, 4, None, time_class="blitz")
+
+    def counted(query: str) -> tuple[dict[str, int], int]:
+        data = repertoire(api, person_a, query)
+        return {r["opening"]: r["games"] for r in data["white"]}, data["untagged_games"]
+
+    assert counted("") == ({ITALIAN: 2, SICILIAN: 1}, 1)
+    assert counted("?site=lichess") == ({ITALIAN: 1}, 0)
+    assert counted("?time_class=blitz") == ({ITALIAN: 1}, 1)
+    assert counted("?time_class=rapid") == ({ITALIAN: 1, SICILIAN: 1}, 0)
+    assert counted("?site=chesscom&time_class=rapid") == ({SICILIAN: 1}, 0)
+    assert counted("?time_class=bullet") == ({}, 0)
+
+
+def test_only_the_newest_500_games_count(
+    api: ApiProcess, admin_engine: Engine, person_a: Person
+) -> None:
+    first = add_game(admin_engine, person_a.user_id, number=0)
+    base = datetime(2026, 1, 1, tzinfo=UTC)
+    games = table("games")
+    with admin_engine.begin() as connection:
+        connection.execute(
+            insert(games),
+            [
+                {
+                    "user_id": person_a.user_id,
+                    "site": "chesscom",
+                    "external_id": f"bulk-{n}",
+                    "played_at": base + timedelta(minutes=n),
+                    "time_class": "blitz",
+                    "user_color": "white",
+                    "result": "win",
+                    "user_rating": 1000,
+                    "opponent_rating": 1000,
+                    "moves": SOME_MOVES,
+                    "opening_eco": "C50",
+                    "opening_name": ITALIAN if n >= 3 else "Old Opening",
+                }
+                for n in range(503)
+            ],
+        )
+    set_game(admin_engine, first, played_at=base - timedelta(days=1))
+
+    data = repertoire(api, person_a)
+
+    assert {r["opening"]: r["games"] for r in data["white"]} == {ITALIAN: 500}
+    assert data["untagged_games"] == 0
+
+
+def test_user_b_gets_a_repertoire_of_only_their_own_games(
+    api: ApiProcess, admin_engine: Engine, person_a: Person, person_b: Person
+) -> None:
+    for number in range(4):
+        opened(admin_engine, person_a, number, SICILIAN, 5, "user")
+    opened(admin_engine, person_a, 4, None)
+    opened(admin_engine, person_b, 5, ITALIAN, 9, "opponent", result="loss")
+
+    mine = repertoire(api, person_a)
+    theirs = repertoire(api, person_b)
+
+    assert [(r["opening"], r["games"]) for r in mine["white"]] == [(SICILIAN, 4)]
+    assert mine["untagged_games"] == 1
+    assert [(r["opening"], r["games"]) for r in theirs["white"]] == [(ITALIAN, 1)]
+    assert theirs["black"] == []
+    assert theirs["untagged_games"] == 0
+    for query in ("?site=chesscom", "?time_class=rapid", "?time_class=blitz"):
+        assert SICILIAN not in str(repertoire(api, person_b, query))
+
+
+def test_a_user_with_no_games_gets_empty_tables_and_a_bad_filter_is_a_422(
+    api: ApiProcess, person_b: Person
+) -> None:
+    assert repertoire(api, person_b) == {
+        "white": [],
+        "black": [],
+        "untagged_games": 0,
+    }
+    for query in ("?site=other", "?time_class=daily", "?site=%00"):
+        refused = call(api, "GET", f"/repertoire{query}", person_b.token)
+        assert refused.status_code == 422, query
+        assert refused.json()["error"]["code"] == "invalid_request"
+
+
+def test_the_repertoire_needs_a_token(api: ApiProcess) -> None:
+    assert call(api, "GET", "/repertoire").status_code == 401
