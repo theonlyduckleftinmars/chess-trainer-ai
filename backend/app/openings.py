@@ -6,6 +6,7 @@ from typing import NamedTuple
 
 import chess
 
+from app.limits import MAX_OPENING_NAME
 from app.vocab import Color, ExitBy
 
 DATA = Path(__file__).parent / "openings_data"
@@ -14,7 +15,6 @@ HEADER = "eco\tname\tpgn"
 COLUMNS = 3
 ECO = re.compile(r"[A-E][0-9]{2}")
 MOVE_NUMBER = re.compile(r"[0-9]+\.")
-MAX_NAME_LENGTH = 120
 OPENING_PLIES = 40
 
 
@@ -39,10 +39,14 @@ def position_key(board: chess.Board) -> str:
     return board.epd()
 
 
+def family(name: str) -> str:
+    return name.split(":", 1)[0]
+
+
 def parse_line(eco: str, name: str, pgn: str) -> Line:
     if not ECO.fullmatch(eco):
         raise BookError("the ECO code is not a letter from A to E and two digits")
-    if not 1 <= len(name) <= MAX_NAME_LENGTH or not name.isprintable():
+    if not 1 <= len(name) <= MAX_OPENING_NAME or not name.isprintable():
         raise BookError("the name is not 1 to 120 printable characters")
     if not pgn.isascii() or not pgn.isprintable():
         raise BookError("the moves are not plain printable text")
