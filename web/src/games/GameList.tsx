@@ -16,14 +16,9 @@ export function GameList({
   if (list.pending) {
     return <p role="status">Loading your games...</p>;
   }
-  const { failed } = list;
-  if (failed && list.rows.length === 0) {
-    return (
-      <FailureNotice
-        error={failed.error}
-        onRetry={() => void failed.refetch()}
-      />
-    );
+  const { failure } = list;
+  if (failure && list.rows.length === 0) {
+    return <FailureNotice error={failure.error} onRetry={failure.retry} />;
   }
 
   return (
@@ -33,11 +28,10 @@ export function GameList({
         <p>No games yet.</p>
       ) : (
         <ul className="grid gap-3">
-          {list.rows.map(({ game, cursor, autoFocus }) => (
+          {list.rows.map(({ game, autoFocus }) => (
             <GameRow
               key={game.id}
               game={game}
-              cursor={cursor}
               paused={paused}
               autoFocus={autoFocus}
               onLimitReached={onLimitReached}
@@ -45,11 +39,8 @@ export function GameList({
           ))}
         </ul>
       )}
-      {failed && (
-        <FailureNotice
-          error={failed.error}
-          onRetry={() => void failed.refetch()}
-        />
+      {failure && (
+        <FailureNotice error={failure.error} onRetry={failure.retry} />
       )}
       {(list.hasMore || list.loadingMore) && (
         <Button

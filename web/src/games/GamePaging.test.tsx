@@ -1,5 +1,6 @@
-import { screen, waitFor } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { focusManager } from "@tanstack/react-query";
+import { act, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
 import { aGame } from "@/test/fakeServer";
 import {
   gameDatabase,
@@ -8,6 +9,11 @@ import {
   shownIds,
 } from "@/test/gamesServer";
 import { click } from "@/test/helpers";
+
+afterEach(() => {
+  focusManager.setFocused(undefined);
+  vi.useRealTimers();
+});
 
 const day = (n: number) => `2026-12-${String(n).padStart(2, "0")}T12:00:00Z`;
 const played = (n: number, overrides: Record<string, unknown> = {}) =>
@@ -91,4 +97,60 @@ test("games added between pages leave no row lost or shown twice", async () => {
   expect(shown).toContain(inTheUnseenRange.id);
   expect(shown).toEqual(db.ids().filter((id) => id !== newest.id));
   for (const id of before) expect(shown).toContain(id);
+});
+
+async function otherTabsSyncBringsInAGame(db: ReturnType<typeof gameDatabase>) {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const arrived = played(9);
+  db.add(arrived);
+  act(() => focusManager.setFocused(false));
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  act(() => focusManager.setFocused(true));
+  return arrived;
+}
+
+test("a game that another tab's sync brings in leaves no row lost or shown twice when the tab is shown again", async () => {
+  const db = gameDatabase(fiveGames(), 2);
+  gamesBackend({ "GET /games": db.handler });
+  await openGames();
+  click("Show more");
+  await waitFor(() => expect(shownIds()).toEqual(db.ids().slice(0, 4)));
+
+  const arrived = await otherTabsSyncBringsInAGame(db);
+
+  await waitFor(() => expect(shownIds()[0]).toBe(arrived.id));
+  await waitFor(() => expect(shownIds()).toEqual(db.ids().slice(0, 4)));
+});
+
+test("a game that arrives between two presses of Show more leaves no row lost or shown twice", async () => {
+  const db = gameDatabase(fiveGames(), 2);
+  gamesBackend({ "GET /games": db.handler });
+  await openGames();
+  click("Show more");
+  await waitFor(() => expect(shownIds()).toHaveLength(4));
+  const arrived = await otherTabsSyncBringsInAGame(db);
+  await waitFor(() => expect(shownIds()[0]).toBe(arrived.id));
+  await waitFor(() => expect(shownIds()).toEqual(db.ids().slice(0, 4)));
+
+  click("Show more");
+
+  await waitFor(() => expect(shownIds()).toEqual(db.ids()));
+  expect(new Set(shownIds()).size).toBe(6);
+  expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+});
+
+test("the row that took the focus for a new page does not take it again when the list is read again", async () => {
+  const db = gameDatabase(fiveGames(), 2);
+  gamesBackend({ "GET /games": db.handler });
+  await openGames();
+  click("Show more");
+  await waitFor(() => expect(shownIds()).toHaveLength(4));
+  const links = () => screen.getAllByRole("link", { name: /^Won as White/ });
+  expect(document.activeElement).toBe(links()[2]);
+  (document.activeElement as HTMLElement).blur();
+
+  const arrived = await otherTabsSyncBringsInAGame(db);
+  await waitFor(() => expect(shownIds()[0]).toBe(arrived.id));
+
+  expect(document.activeElement).toBe(document.body);
 });

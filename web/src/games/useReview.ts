@@ -1,28 +1,30 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { ApiError, assertShown } from "@/lib/api";
-import { gamesPageQuery, startReview, type GamesPage } from "@/lib/endpoints";
+import { gamesQuery, startReview, type GamesPage } from "@/lib/endpoints";
 import { useUserMutation } from "@/lib/userMutation";
 
 export const REVIEW_LIMIT_REACHED = "daily_review_limit_reached";
 
-function markQueued(page: GamesPage, gameId: string): GamesPage {
+function markQueued<Param>(
+  data: InfiniteData<GamesPage, Param>,
+  gameId: string,
+): InfiniteData<GamesPage, Param> {
   return {
-    ...page,
-    games: page.games.map((game) =>
-      game.id === gameId
-        ? { ...game, analysis_status: "queued", analysis_error: null }
-        : game,
-    ),
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      games: page.games.map((game) =>
+        game.id === gameId
+          ? { ...game, analysis_status: "queued", analysis_error: null }
+          : game,
+      ),
+    })),
   };
 }
 
-export function useReview(
-  cursor: string | null,
-  gameId: string,
-  onLimitReached: () => void,
-) {
+export function useReview(gameId: string, onLimitReached: () => void) {
   const queryClient = useQueryClient();
-  const { queryKey } = gamesPageQuery(cursor);
+  const { queryKey } = gamesQuery;
 
   return useUserMutation({
     mutationFn: (_: void, owner) =>
@@ -36,7 +38,7 @@ export function useReview(
     onSuccess: () =>
       queryClient.setQueryData(
         queryKey,
-        (page) => page && markQueued(page, gameId),
+        (data) => data && markQueued(data, gameId),
       ),
   });
 }

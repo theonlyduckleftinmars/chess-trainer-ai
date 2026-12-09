@@ -18,19 +18,17 @@ function reviewLine(game: Game) {
 
 export function GameRow({
   game,
-  cursor,
   paused,
   autoFocus,
   onLimitReached,
 }: {
   game: Game;
-  cursor: string | null;
   paused: boolean;
   autoFocus: boolean;
   onLimitReached: () => void;
 }) {
   const link = useRef<HTMLAnchorElement>(null);
-  const review = useReview(cursor, game.id, onLimitReached);
+  const review = useReview(game.id, onLimitReached);
   const summary = describeGame(game);
 
   useEffect(() => {

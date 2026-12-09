@@ -1,4 +1,8 @@
-import { queryOptions } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  queryOptions,
+  type InfiniteData,
+} from "@tanstack/react-query";
 import { z } from "zod";
 import { request, requestPage } from "./api";
 import { polling } from "./polling";
@@ -94,27 +98,28 @@ export function isReviewing(game: Game) {
   );
 }
 
-function anyReviewing(page: GamesPage | undefined) {
-  return page?.games.some(isReviewing) ?? false;
+export type GamesData = InfiniteData<GamesPage, string | null>;
+
+function anyReviewing(data: GamesData | undefined) {
+  return data?.pages.some((page) => page.games.some(isReviewing)) ?? false;
 }
 
 export const gamesKey = ["games"] as const;
 
-export const gamesPageQuery = (cursor: string | null) =>
-  queryOptions({
-    queryKey: [...gamesKey, cursor],
-    queryFn: async (): Promise<GamesPage> => {
-      const path =
-        cursor === null
-          ? "/games"
-          : `/games?${new URLSearchParams({ cursor })}`;
-      const { data, next } = await requestPage(path, z.array(gameSchema));
-      return { games: data, next };
-    },
-    ...polling(anyReviewing),
-    refetchOnWindowFocus: (query) =>
-      cursor === null || anyReviewing(query.state.data),
-  });
+export const gamesQuery = infiniteQueryOptions({
+  queryKey: gamesKey,
+  queryFn: async ({ pageParam }): Promise<GamesPage> => {
+    const path =
+      pageParam === null
+        ? "/games"
+        : `/games?${new URLSearchParams({ cursor: pageParam })}`;
+    const { data, next } = await requestPage(path, z.array(gameSchema));
+    return { games: data, next };
+  },
+  initialPageParam: null as string | null,
+  getNextPageParam: (last) => last.next,
+  ...polling(anyReviewing),
+});
 
 export const startReview = (gameId: string, owner: string) =>
   request(
