@@ -25,6 +25,7 @@ import {
 import { click, type } from "@/test/helpers";
 import { otherTab } from "@/test/otherTab";
 import { secondTab } from "@/test/secondTab";
+import { reviewedGame } from "@/test/reviewedGame";
 
 vi.unmock("@/auth/client");
 
@@ -799,4 +800,63 @@ test("a review that fails for one account is not followed by a refresh for anoth
   await settle();
 
   expect(server.count("GET /games")).toBe(before);
+});
+
+const gameWithoutReview = {
+  ...reviewedGame,
+  analysis_status: "none",
+  analysis_error: null,
+  counts: null,
+  win_chances: [],
+  flagged: [],
+};
+
+function reviewBackendOfA(game: object) {
+  return backend({
+    [`GET /games/${reviewedGame.id}`]: (call) =>
+      bearer(call.headers) === "Bearer access-b"
+        ? failure(404, "not_found")
+        : reply(game),
+    [`POST /games/${reviewedGame.id}/analysis`]: () =>
+      reply({ id: reviewedGame.id, analysis_status: "queued" }, 202),
+  });
+}
+
+async function openReviewAs(path: string) {
+  await import("@/review/ReviewPage");
+  const router = await openAs(path);
+  await screen.findByRole("img", { name: /^Chess board\./ });
+  return router;
+}
+
+test("a game of one account is gone from the page, and the next account is told it is not found, when another tab signs in as someone else", async () => {
+  const server = reviewBackendOfA(reviewedGame);
+  await openReviewAs(`/games/${reviewedGame.id}`);
+  expect(
+    screen.getByRole("heading", { name: "Your mistakes (5)" }),
+  ).toBeDefined();
+
+  await aDifferentAccountSignsInInTheSecondTab();
+
+  await screen.findByRole("heading", { level: 1, name: "Game not found" });
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(screen.queryByText(/Won as White/)).toBeNull();
+  expect(screen.queryByRole("heading", { name: /Your mistakes/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /^View on/ })).toBeNull();
+  const asked = server.calls
+    .filter((call) => call.key === `GET /games/${reviewedGame.id}`)
+    .map((call) => bearer(call.headers));
+  expect(asked).toEqual(["Bearer access-a", "Bearer access-b"]);
+});
+
+test("a review is not started for another account when the switch has not reached this tab", async () => {
+  const server = reviewBackendOfA(gameWithoutReview);
+  await openReviewAs(`/games/${reviewedGame.id}`);
+  theSecondTabSwitchesWithoutTellingUs();
+
+  click("Review this game");
+
+  await screen.findByRole("heading", { level: 1, name: "Game not found" });
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(puts(server)).toEqual([]);
 });
