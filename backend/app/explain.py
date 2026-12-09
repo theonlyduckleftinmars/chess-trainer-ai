@@ -73,13 +73,6 @@ class _Move:
         return self.better(text)
 
 
-def _legal(board: chess.Board, uci: str | None) -> chess.Move | None:
-    if uci is None:
-        return None
-    move = chess.Move.from_uci(uci)
-    return move if board.is_legal(move) else None
-
-
 def _gives_mate(board: chess.Board, move: chess.Move | None) -> bool:
     if move is None:
         return False
@@ -204,7 +197,7 @@ def explain(
     template whose situation is there and checks out on the board decides, and if
     none does the answer is the general message. Every move named is legal.
     """
-    best = _legal(board, before.best)
+    best = before.best_move(board)
     after_board = board.copy(stack=False)
     after_board.push(played)
     moment = _Move(
@@ -215,7 +208,7 @@ def explain(
         before=before,
         after=after,
         after_board=after_board,
-        reply=_legal(after_board, after.best),
+        reply=after.best_move(after_board),
         user=board.turn,
     )
     for template in TEMPLATES:

@@ -81,7 +81,7 @@ def flags_of(tier: Cutoffs) -> list[tuple[int, Color, int, str]]:
         (number, color, flag.half_move, flag.severity)
         for number, game in enumerate(GAMES)
         for color in COLORS
-        for flag in judge(chances(game.evals, color), color, tier)
+        for flag in judge(game.evals, game.moves, color, tier)
     ]
 
 
@@ -113,6 +113,13 @@ def test_a_lower_goal_flags_fewer_moves_and_never_one_a_higher_goal_does_not() -
     assert len(flagged["low"]) < len(flagged["middle"]) < len(flagged["high"])
 
 
+def test_no_flagged_move_is_the_engines_own_best_move() -> None:
+    for tier in TIERS.values():
+        for number, _, half_move, _ in flags_of(tier):
+            game = GAMES[number]
+            assert game.evals[half_move - 1].best != game.moves[half_move - 1]
+
+
 def test_the_flags_on_these_games_are_the_ones_found_when_the_rules_were_set() -> None:
     totals = {
         name: dict(Counter(severity for *_, severity in flags_of(tier)))
@@ -130,7 +137,7 @@ def explanations() -> list[tuple[int, Color, int, str]]:
     found = []
     for number, game in enumerate(GAMES):
         for color in COLORS:
-            for flag in judge(chances(game.evals, color), color, HIGH):
+            for flag in judge(game.evals, game.moves, color, HIGH):
                 board = chess.Board()
                 for uci in game.moves[: flag.half_move - 1]:
                     board.push_uci(uci)

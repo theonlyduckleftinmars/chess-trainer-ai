@@ -1,5 +1,6 @@
 from typing import Annotated, Literal, Self
 
+import chess
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -40,6 +41,17 @@ class Position(BaseModel):
         if not (scored or finished):
             raise ValueError("must be a score with a best move, or an ending")
         return self
+
+    def best_move(self, board: chess.Board) -> chess.Move | None:
+        """The best move as a legal move on `board`, with castling in its usual form,
+        or None when there is none or it does not fit the position.
+        """
+        if self.best is None:
+            return None
+        try:
+            return board.parse_uci(self.best) or None
+        except ValueError:
+            return None
 
 
 EVALS = TypeAdapter(list[Position])

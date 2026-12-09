@@ -50,6 +50,7 @@ COLUMNS = (
     Game.result,
     Game.user_rating,
     Game.opponent_rating,
+    Game.moves,
     case((DEAD, "failed"), else_=Game.analysis_status).label("analysis_status"),
     case((DEAD, TIMED_OUT), else_=Game.analysis_error).label("analysis_error"),
 )
@@ -121,9 +122,9 @@ def decode_cursor(cursor: str) -> tuple[datetime, UUID]:
         ) from None
 
 
-def _games(*extra: Any) -> Select[Any]:
+def _games() -> Select[Any]:
     return (
-        select(*COLUMNS, *extra, Analysis.evals)
+        select(*COLUMNS, Analysis.evals)
         .select_from(Game)
         .outerjoin(Analysis, Analysis.game_id == Game.id)
     )
@@ -135,7 +136,8 @@ def _review(row: Any, goal_rating: int | None) -> _Review | None:
     positions = EVALS.validate_python(row.evals)
     chances = judging.chances(positions, row.user_color)
     cutoffs = judging.cutoffs_for(row.site, goal_rating)
-    return _Review(positions, chances, judging.judge(chances, row.user_color, cutoffs))
+    flags = judging.judge(positions, row.moves.split(" "), row.user_color, cutoffs)
+    return _Review(positions, chances, flags)
 
 
 def _summary(row: Any, review: _Review | None) -> GameSummary:
@@ -159,11 +161,12 @@ def _flagged(moves: list[str], review: _Review) -> list[FlaggedMove]:
         flag = wanted.get(index + 1)
         if flag is not None:
             before, after = review.positions[index], review.positions[index + 1]
+            best = before.best_move(board)
             found.append(
                 FlaggedMove(
                     half_move=flag.half_move,
                     move=uci,
-                    best_move=before.best,
+                    best_move=None if best is None else best.uci(),
                     severity=flag.severity,
                     chance_before=round(flag.chance_before, 1),
                     chance_after=round(flag.chance_after, 1),
@@ -218,7 +221,7 @@ def get_game(
     game_id: UUID, user_id: UserId, session: UserSession
 ) -> Envelope[GameDetail]:
     row = session.execute(
-        _games(Game.moves).where(Game.id == game_id, Game.user_id == user_id)
+        _games().where(Game.id == game_id, Game.user_id == user_id)
     ).one_or_none()
     if row is None:
         raise ApiError(404)

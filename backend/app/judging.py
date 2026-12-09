@@ -3,6 +3,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+import chess
+
 from app.evals import Position
 from app.vocab import Color, Site
 
@@ -90,14 +92,25 @@ def severity(drop: float, cutoffs: Cutoffs) -> Severity | None:
     return None
 
 
-def judge(chances: Sequence[float], color: Color, cutoffs: Cutoffs) -> list[Flag]:
-    """The player's moves that cost enough winning chance. `half_move` counts from 1,
-    so the move leads from position `half_move - 1` to position `half_move`.
+def judge(
+    evals: Sequence[Position], moves: Sequence[str], color: Color, cutoffs: Cutoffs
+) -> list[Flag]:
+    """The player's moves that cost enough winning chance, never the engine's own best
+    move. `half_move` counts from 1, so the move leads from position `half_move - 1`
+    to position `half_move`.
     """
-    first = 0 if color == "white" else 1
+    chance = chances(evals, color)
+    board = chess.Board()
+    replayed = 0
     flags = []
-    for before in range(first, len(chances) - 1, 2):
-        found = severity(chances[before] - chances[before + 1], cutoffs)
-        if found is not None:
-            flags.append(Flag(before + 1, found, chances[before], chances[before + 1]))
+    for before in range(0 if color == "white" else 1, len(chance) - 1, 2):
+        found = severity(chance[before] - chance[before + 1], cutoffs)
+        if found is None:
+            continue
+        for uci in moves[replayed:before]:
+            board.push_uci(uci)
+        replayed = before
+        if evals[before].best_move(board) == board.parse_uci(moves[before]):
+            continue
+        flags.append(Flag(before + 1, found, chance[before], chance[before + 1]))
     return flags

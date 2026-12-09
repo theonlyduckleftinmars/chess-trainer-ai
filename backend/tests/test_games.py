@@ -389,6 +389,59 @@ def test_changing_the_goal_changes_what_an_old_review_flags(
     assert [f["severity"] for f in data["flagged"]] == severities
 
 
+BEST_MOVE_PLAYED = [{"cp": 0, "best": "f2f3"}, {"cp": -400, "best": "e7e5"}]
+
+
+def test_a_move_that_is_the_engines_own_best_move_is_not_counted_whatever_the_drop(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results(
+        [game_row(evals=BEST_MOVE_PLAYED, moves="f2f3")], []
+    )
+
+    body = client.get("/games", headers=auth(token)).json()
+
+    assert body["data"][0]["counts"] == {"inaccuracy": 0, "mistake": 0, "blunder": 0}
+
+
+def test_a_move_that_is_the_engines_own_best_move_is_not_flagged_whatever_the_drop(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results(
+        game_row(evals=BEST_MOVE_PLAYED, moves="f2f3"), None
+    )
+
+    data = client.get(f"/games/{GAME}", headers=auth(token)).json()["data"]
+
+    assert data["flagged"] == []
+    assert data["counts"] == {"inaccuracy": 0, "mistake": 0, "blunder": 0}
+
+
+def test_the_list_asks_for_the_moves_because_the_counts_need_them(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([], [])
+
+    client.get("/games", headers=auth(token))
+
+    assert "games.moves" in sql(session.execute.call_args_list[0].args[0])
+
+
+@pytest.mark.parametrize("best", ["e2e5", "a1a1", "e7e5"])
+def test_a_best_move_that_is_not_legal_is_neither_returned_nor_named(
+    client: TestClient, token: str, session: MagicMock, best: str
+) -> None:
+    evals = [{"cp": 0, "best": best}, {"cp": -400, "best": "e7e5"}]
+    session.execute.side_effect = results(game_row(evals=evals, moves="f2f3"), None)
+
+    [flagged] = client.get(f"/games/{GAME}", headers=auth(token)).json()["data"][
+        "flagged"
+    ]
+
+    assert flagged["best_move"] is None
+    assert "Better was" not in flagged["explanation"]
+
+
 def test_a_game_with_no_review_has_empty_chances_and_no_flags(
     client: TestClient, token: str, session: MagicMock
 ) -> None:

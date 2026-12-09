@@ -1,4 +1,5 @@
 import math
+from collections.abc import Sequence
 
 import pytest
 
@@ -30,6 +31,28 @@ def mate(moves: int) -> Position:
 
 MATED = Position(end="checkmate")
 DRAWN = Position(end="draw")
+SHUFFLE = ("g1f3", "g8f6", "f3g1", "f6g8")
+CASTLES = "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 e1g1".split()
+PROMOTES = "h2h4 g7g5 h4g5 h7h6 g5h6 f7f6 h6h7 a7a6 h7g8q".split()
+
+
+def judged(
+    evals: Sequence[Position],
+    color: Color,
+    cutoffs: Cutoffs,
+    moves: Sequence[str] | None = None,
+) -> list[Flag]:
+    played = [SHUFFLE[n % 4] for n in range(len(evals) - 1)] if moves is None else moves
+    return judge(evals, played, color, cutoffs)
+
+
+def ending_in(moves: Sequence[str], best: str) -> list[Position]:
+    """Equal scores up to the last move, which drops White's score to -400."""
+    return [
+        *[cp(0)] * (len(moves) - 1),
+        Position(cp=0, best=best),
+        Position(cp=-400, best="e7e5"),
+    ]
 
 
 def inverse(drop: float) -> float:
@@ -171,7 +194,7 @@ def test_the_flag_flips_between_two_scores_on_either_side_of_each_cutoff(
     kinds = []
     for after in (score, score + 1):
         evals = [cp(0), cp(-after)]
-        flags = judge(chances(evals, "white"), "white", cutoffs)
+        flags = judged(evals, "white", cutoffs)
         kinds.append(flags[0].severity if flags else None)
 
     assert kinds == [below, above]
@@ -180,8 +203,8 @@ def test_the_flag_flips_between_two_scores_on_either_side_of_each_cutoff(
 def test_only_the_moves_of_the_player_are_judged() -> None:
     evals = [cp(0), cp(-300), cp(300), cp(0), cp(300)]
 
-    as_white = judge(chances(evals, "white"), "white", MIDDLE)
-    as_black = judge(chances(evals, "black"), "black", MIDDLE)
+    as_white = judged(evals, "white", MIDDLE)
+    as_black = judged(evals, "black", MIDDLE)
 
     assert [f.half_move for f in as_white] == [1, 3]
     assert [f.half_move for f in as_black] == [2, 4]
@@ -191,8 +214,8 @@ def test_only_the_moves_of_the_player_are_judged() -> None:
 def test_a_flag_carries_the_chance_before_and_after_from_the_player_side() -> None:
     evals = [cp(0), cp(0), cp(300)]
 
-    assert judge(chances(evals, "white"), "white", MIDDLE) == []
-    [flag] = judge(chances(evals, "black"), "black", MIDDLE)
+    assert judged(evals, "white", MIDDLE) == []
+    [flag] = judged(evals, "black", MIDDLE)
 
     assert flag.half_move == 2
     assert flag.chance_before == 50.0
@@ -202,7 +225,7 @@ def test_a_flag_carries_the_chance_before_and_after_from_the_player_side() -> No
 def test_a_better_move_than_the_one_before_it_is_never_flagged() -> None:
     evals = [cp(-300), cp(0), cp(300)]
 
-    assert judge(chances(evals, "white"), "white", HIGH) == []
+    assert judged(evals, "white", HIGH) == []
 
 
 def test_walking_into_a_forced_mate_and_missing_one_are_judged_by_the_cap() -> None:
@@ -210,23 +233,17 @@ def test_walking_into_a_forced_mate_and_missing_one_are_judged_by_the_cap() -> N
     missed = [mate(2), cp(100)]
     already_lost = [mate(-4), mate(-2)]
 
-    assert [f.severity for f in judge(chances(walked_in, "white"), "white", LOW)] == [
-        "blunder"
-    ]
-    assert [f.severity for f in judge(chances(missed, "white"), "white", LOW)] == [
-        "blunder"
-    ]
-    assert judge(chances(already_lost, "white"), "white", HIGH) == []
+    assert [f.severity for f in judged(walked_in, "white", LOW)] == ["blunder"]
+    assert [f.severity for f in judged(missed, "white", LOW)] == ["blunder"]
+    assert judged(already_lost, "white", HIGH) == []
 
 
 def test_giving_checkmate_is_not_a_mistake_and_a_stalemate_from_a_win_is() -> None:
     mated_in_one = [cp(0), cp(100), cp(0), mate(1), MATED]
     won_then_drawn = [cp(900), DRAWN]
 
-    assert judge(chances(mated_in_one, "white"), "white", HIGH) == []
-    assert [
-        f.severity for f in judge(chances(won_then_drawn, "white"), "white", HIGH)
-    ] == ["blunder"]
+    assert judged(mated_in_one, "white", HIGH) == []
+    assert [f.severity for f in judged(won_then_drawn, "white", HIGH)] == ["blunder"]
 
 
 def test_a_draw_that_ends_the_game_counts_as_fifty_percent() -> None:
@@ -234,27 +251,75 @@ def test_a_draw_that_ends_the_game_counts_as_fifty_percent() -> None:
     thrown_away = [cp(0), DRAWN]
     lost_ground = [cp(150), DRAWN]
 
-    assert judge(chances(saved, "white"), "white", HIGH) == []
-    assert judge(chances(thrown_away, "white"), "white", HIGH) == []
-    assert [
-        f.severity for f in judge(chances(lost_ground, "white"), "white", HIGH)
-    ] == ["mistake"]
+    assert judged(saved, "white", HIGH) == []
+    assert judged(thrown_away, "white", HIGH) == []
+    assert [f.severity for f in judged(lost_ground, "white", HIGH)] == ["mistake"]
 
 
 def test_the_opponent_giving_checkmate_is_not_the_player_blundering() -> None:
     evals = [cp(0), cp(0), cp(0), mate(-1), MATED]
 
-    assert judge(chances(evals, "white"), "white", LOW) == [
+    assert judged(evals, "white", LOW) == [
         Flag(3, "blunder", 50.0, win_chance(-1000)),
     ]
-    assert judge(chances(evals, "black"), "black", LOW) == []
+    assert judged(evals, "black", LOW) == []
 
 
 def test_the_same_game_gives_the_same_flags_every_time() -> None:
     evals = [cp(n * 97 % 400 - 200) for n in range(60)]
 
-    first = judge(chances(evals, "black"), "black", HIGH)
-    second = judge(chances(evals, "black"), "black", HIGH)
+    first = judged(evals, "black", HIGH)
+    second = judged(evals, "black", HIGH)
 
     assert first == second
     assert first
+
+
+def test_the_engines_own_best_move_is_never_flagged_whatever_the_drop() -> None:
+    own_best = [Position(cp=0, best="g1f3"), cp(-400)]
+    other = [Position(cp=0, best="e2e4"), cp(-400)]
+
+    assert judged(own_best, "white", LOW) == []
+    assert [f.severity for f in judged(other, "white", LOW)] == ["blunder"]
+
+
+def test_only_the_move_played_is_excused_not_another_from_the_same_square() -> None:
+    own_best = [Position(cp=0, best="g1f3"), cp(0), Position(cp=0, best="g1f3")]
+    evals = [*own_best, cp(-400)]
+
+    assert [f.half_move for f in judged(evals, "white", HIGH)] == [3]
+
+
+@pytest.mark.parametrize(
+    ("best", "flagged"),
+    [("h7g8q", False), ("h7g8n", True), ("h7g8r", True), ("h7h8q", True)],
+)
+def test_a_promotion_is_the_same_move_only_with_the_same_piece(
+    best: str, flagged: bool
+) -> None:
+    evals = ending_in(PROMOTES, best)
+
+    found = judged(evals, "white", LOW, PROMOTES)
+
+    assert [f.half_move for f in found] == ([9] if flagged else [])
+
+
+@pytest.mark.parametrize(
+    ("best", "flagged"),
+    [("e1g1", False), ("e1h1", False), ("e1e2", True), ("e1f1", True)],
+)
+def test_castling_is_the_same_move_written_with_the_king_taking_its_rook(
+    best: str, flagged: bool
+) -> None:
+    evals = ending_in(CASTLES, best)
+
+    found = judged(evals, "white", LOW, CASTLES)
+
+    assert [f.half_move for f in found] == ([7] if flagged else [])
+
+
+@pytest.mark.parametrize("best", ["e7e5", "a1a1", "e2e5"])
+def test_a_best_move_that_is_not_legal_there_excuses_nothing(best: str) -> None:
+    evals = [Position(cp=0, best=best), cp(-400)]
+
+    assert [f.half_move for f in judged(evals, "white", LOW)] == [1]
