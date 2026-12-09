@@ -271,6 +271,106 @@ test("confirming unlinks the account and shows the link form again", async () =>
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
+function heldDeletion() {
+  let open = () => {};
+  const held = new Promise<void>((resolve) => (open = resolve));
+  return { open, held };
+}
+
+test("focus moves to the Chess accounts heading when confirming Unlink removes the button that opened the dialog", async () => {
+  let linked = true;
+  await openSettings({
+    "GET /chess-accounts": () => reply(linked ? [chesscomAccount] : []),
+    "DELETE /chess-accounts/chesscom": () => {
+      linked = false;
+      return reply(null);
+    },
+  });
+  const opener = screen.getByRole("button", { name: "Unlink chess.com" });
+  opener.focus();
+  click("Unlink chess.com");
+  const confirm = within(dialogNamed("Unlink chess.com?")).getByRole("button", {
+    name: "Unlink",
+  });
+  confirm.focus();
+
+  fireEvent.click(confirm);
+
+  await screen.findByLabelText("chess.com username");
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Chess accounts" }),
+    ),
+  );
+});
+
+test("focus is left alone when the unlink is refused", async () => {
+  await openSettings({
+    "GET /chess-accounts": () => reply([chesscomAccount]),
+    "DELETE /chess-accounts/chesscom": () => failure(409, "sync_in_progress"),
+  });
+  click("Unlink chess.com");
+
+  fireEvent.click(
+    within(dialogNamed("Unlink chess.com?")).getByRole("button", {
+      name: "Unlink",
+    }),
+  );
+
+  await screen.findByRole("alert");
+  expect(document.activeElement).not.toBe(
+    screen.getByRole("heading", { name: "Chess accounts" }),
+  );
+});
+
+test("while the unlink runs the confirm button says so and the dialog cannot be dismissed", async () => {
+  const deletion = heldDeletion();
+  await openSettings({
+    "GET /chess-accounts": () => reply([chesscomAccount]),
+    "DELETE /chess-accounts/chesscom": async () => {
+      await deletion.held;
+      return failure(409, "sync_in_progress");
+    },
+  });
+  click("Unlink chess.com");
+  const dialog = dialogNamed("Unlink chess.com?");
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Unlink" }));
+
+  const working = await within(dialog).findByRole("button", {
+    name: "Unlinking...",
+  });
+  expect((working as HTMLButtonElement).disabled).toBe(true);
+  expect(
+    (
+      within(dialog).getByRole("button", {
+        name: "Cancel",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  const escape = new Event("cancel", { cancelable: true });
+  fireEvent(dialog, escape);
+  expect(escape.defaultPrevented).toBe(true);
+  (dialog as HTMLDialogElement).close();
+  expect(dialog.hasAttribute("open")).toBe(true);
+  deletion.open();
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("Escape closes the unlink dialog when nothing is running", async () => {
+  await openSettings({ "GET /chess-accounts": () => reply([chesscomAccount]) });
+  click("Unlink chess.com");
+  const dialog = dialogNamed("Unlink chess.com?");
+
+  const escape = new Event("cancel", { cancelable: true });
+  fireEvent(dialog, escape);
+  (dialog as HTMLDialogElement).close();
+
+  expect(escape.defaultPrevented).toBe(false);
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
 test("unlinking during a sync is refused and the page says to wait", async () => {
   await openSettings({
     "GET /chess-accounts": () => reply([chesscomAccount]),
@@ -639,6 +739,36 @@ test("says the account was deleted once, not again after going Back to the landi
 
   await screen.findByRole("heading", { level: 1, name: landingTitle });
   expect(screen.queryByText(accountDeleted)).toBeNull();
+});
+
+test("while the deletion runs the confirm button says so and Escape does not close the dialog", async () => {
+  const deletion = heldDeletion();
+  const { router } = await openSettings({
+    "DELETE /account": async () => {
+      await deletion.held;
+      return reply(null);
+    },
+  });
+  click("Delete my account");
+  type("Type DELETE to confirm", "DELETE");
+  const dialog = dialogNamed("Delete your account?");
+
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Delete my account" }),
+  );
+
+  const working = await within(dialog).findByRole("button", {
+    name: "Deleting...",
+  });
+  expect((working as HTMLButtonElement).disabled).toBe(true);
+  const escape = new Event("cancel", { cancelable: true });
+  fireEvent(dialog, escape);
+  expect(escape.defaultPrevented).toBe(true);
+  (dialog as HTMLDialogElement).close();
+  expect(dialog.hasAttribute("open")).toBe(true);
+  deletion.open();
+  await screen.findByText("Your account and data were deleted.");
+  expect(router.state.location.pathname).toBe("/");
 });
 
 test.each([

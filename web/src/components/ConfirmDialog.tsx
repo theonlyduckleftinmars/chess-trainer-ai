@@ -5,6 +5,7 @@ export function ConfirmDialog({
   open,
   title,
   confirmLabel,
+  pendingLabel,
   confirmDisabled = false,
   pending,
   onConfirm,
@@ -14,6 +15,7 @@ export function ConfirmDialog({
   open: boolean;
   title: string;
   confirmLabel: string;
+  pendingLabel: string;
   confirmDisabled?: boolean;
   pending: boolean;
   onConfirm: () => void;
@@ -33,7 +35,12 @@ export function ConfirmDialog({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onClose={onClose}
+      onCancel={(event) => pending && event.preventDefault()}
+      onClose={() => {
+        if (!open) return;
+        if (pending) ref.current?.showModal();
+        else onClose();
+      }}
       className="m-auto w-full max-w-[min(28rem,calc(100%_-_3rem))] rounded-lg border bg-background p-6 text-foreground backdrop:bg-black/50"
     >
       {open && (
@@ -43,7 +50,7 @@ export function ConfirmDialog({
           </h2>
           {children}
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={onClose}>
+            <Button variant="outline" disabled={pending} onClick={onClose}>
               Cancel
             </Button>
             <Button
@@ -51,7 +58,7 @@ export function ConfirmDialog({
               disabled={confirmDisabled || pending}
               onClick={onConfirm}
             >
-              {confirmLabel}
+              {pending ? pendingLabel : confirmLabel}
             </Button>
           </div>
         </div>

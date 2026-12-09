@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FailureNotice } from "@/components/FailureNotice";
 import { LinkForm } from "@/components/LinkForm";
@@ -19,6 +19,8 @@ export function ChessAccountsSection() {
   const queryClient = useQueryClient();
   const accounts = useQuery(accountsQuery);
   const [unlinking, setUnlinking] = useState<Account | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusLost = useRef(false);
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey });
 
@@ -29,12 +31,22 @@ export function ChessAccountsSection() {
   });
   const unlink = useUserMutation({
     mutationFn: unlinkAccount,
+    onSuccess: () => {
+      focusLost.current = true;
+    },
     onSettled: async () => {
       setUnlinking(null);
       link.reset();
       await refresh();
     },
   });
+
+  useEffect(() => {
+    if (focusLost.current && document.activeElement === document.body) {
+      heading.current?.focus();
+    }
+    focusLost.current = false;
+  }, [accounts.data]);
 
   let content;
   if (accounts.isPending) {
@@ -92,7 +104,12 @@ export function ChessAccountsSection() {
 
   return (
     <section aria-labelledby="accounts-heading">
-      <h2 id="accounts-heading" className="mb-4 text-lg font-semibold">
+      <h2
+        id="accounts-heading"
+        ref={heading}
+        tabIndex={-1}
+        className="mb-4 text-lg font-semibold outline-none"
+      >
         Chess accounts
       </h2>
       {content}
@@ -112,6 +129,7 @@ export function ChessAccountsSection() {
         open={unlinking !== null}
         title={`Unlink ${unlinking ? siteNames[unlinking.site] : ""}?`}
         confirmLabel="Unlink"
+        pendingLabel="Unlinking..."
         pending={unlink.isPending}
         onConfirm={() => unlinking && unlink.mutate(unlinking.site)}
         onClose={() => setUnlinking(null)}

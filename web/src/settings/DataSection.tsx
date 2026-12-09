@@ -97,6 +97,7 @@ export function DataSection() {
         open={deleting}
         title="Delete your account?"
         confirmLabel="Delete my account"
+        pendingLabel="Deleting..."
         confirmDisabled={typed !== CONFIRMATION}
         pending={remove.isPending}
         onConfirm={() => remove.mutate()}
