@@ -25,6 +25,7 @@ ROOK_ON_THE_CORNER = "r3k3/1P6/8/8/8/8/8/4K3 w - - 0 1"
 KNIGHT_DEFENDED_BY_A_PINNED_PAWN = "4k3/8/8/3p4/2b5/3P2N1/4K3/8 w - - 0 1"
 DEFENDER_PINNED = "8/4k3/3p4/2B1n3/3P4/8/8/4K3 w - - 0 1"
 KNIGHT_TAKES_PAWN_AND_IS_LOST = "4k3/8/3p4/4p3/8/5N2/PPPP1PPP/4K3 w - - 0 1"
+KINGS_AND_TWO_PAWNS = "4k3/8/8/8/2p5/8/2P5/4K3 w - - 0 1"
 OTHER_PIECE_TAKES_PAWN_WHILE_BISHOP_HANGS = "4k3/8/1p6/2P5/B2r4/8/8/4K3 w - - 0 1"
 
 
@@ -357,3 +358,9 @@ def test_another_piece_left_to_be_taken_for_free_is_not_blamed_on_the_capture() 
     assert text == (
         "This move leaves your bishop on a4 to be taken for free. Better was Bb3."
     )
+
+
+def test_a_reply_and_a_better_move_written_the_same_say_which_one_is_yours() -> None:
+    text = say(KINGS_AND_TWO_PAWNS, "e1d1", cp(100, "c2c3"), cp(-100, "c4c3"))
+
+    assert text == f"{GENERAL} {REPLY} c3. Better was c3 for you."

@@ -157,7 +157,9 @@ def test_every_flagged_move_gets_a_known_sentence_that_names_a_legal_move_once()
         board = chess.Board()
         for uci in game.moves[: half_move - 1]:
             board.push_uci(uci)
-        better = text.rsplit("Better was ", 1)[1].removesuffix(".")
+        better = (
+            text.rsplit("Better was ", 1)[1].removesuffix(".").removesuffix(" for you")
+        )
         assert board.parse_san(better).uci() == game.evals[half_move - 1].best, text
 
 
@@ -216,6 +218,13 @@ def test_a_reply_named_in_the_general_message_is_the_engines_best_move_after_it(
             "white",
             63,
             "This move leaves your bishop on a4 to be taken for free. Better was Bb3+.",
+        ),
+        (
+            12,
+            "white",
+            29,
+            "This move made your position worse. Your opponent's best reply is c3. "
+            "Better was c3 for you.",
         ),
         (
             3,

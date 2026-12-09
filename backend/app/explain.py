@@ -56,7 +56,10 @@ class _Move:
         if self.reply is None:
             return self.better(GENERAL)
         reply = self.after_board.san(self.reply)
-        return self.better(f"{GENERAL} Your opponent's best reply is {reply}.")
+        text = f"{GENERAL} Your opponent's best reply is {reply}."
+        if reply == self.best_san:
+            return f"{text} Better was {reply} for you."
+        return self.better(text)
 
 
 def _legal(board: chess.Board, uci: str | None) -> chess.Move | None:
