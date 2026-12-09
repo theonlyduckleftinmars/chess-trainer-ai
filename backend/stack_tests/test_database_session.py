@@ -184,6 +184,40 @@ def test_a_user_transaction_cannot_switch_to_another_role(
     assert pg_error(caught.value)["C"] == INSUFFICIENT_PRIVILEGE
 
 
+CURRENT_ROLE = text("select current_user, session_user, pg_backend_pid()")
+SET_ROLE_LOCALLY = text("select set_config('role', :role, true)")
+
+
+@pytest.mark.parametrize("finish", ["commit", "rollback"])
+def test_a_role_set_with_set_config_ends_with_the_transaction_like_set_local_role(
+    fresh_database: Database, finish: str
+) -> None:
+    with raw_connection(fresh_database) as connection:
+        with connection.begin():
+            connection.execute(SET_ROLE_LOCALLY, {"role": "authenticated"})
+            inside = connection.execute(CURRENT_ROLE).one()
+            if finish == "rollback":
+                connection.rollback()
+        with connection.begin():
+            after = connection.execute(CURRENT_ROLE).one()
+
+    assert inside[:2] == ("authenticated", "app_api")
+    assert after[:2] == ("app_api", "app_api")
+    assert after[2] == inside[2], (
+        "A different connection was used, so nothing was proven"
+    )
+
+
+@pytest.mark.parametrize("role", ["anon", "service_role", "postgres", "supabase_admin"])
+def test_set_config_cannot_switch_to_a_role_app_api_may_not_use(
+    database: Database, world: World, role: str
+) -> None:
+    with pytest.raises(DBAPIError) as caught, raw_connection(database) as connection:
+        connection.execute(SET_ROLE_LOCALLY, {"role": role})
+
+    assert pg_error(caught.value)["C"] == INSUFFICIENT_PRIVILEGE
+
+
 def test_each_transaction_has_a_statement_timeout_that_ends_with_it(
     fresh_database: Database, world: World
 ) -> None:
