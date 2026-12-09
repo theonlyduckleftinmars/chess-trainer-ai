@@ -85,7 +85,7 @@ export function GameReview({
       <Link to="/games" className={textLink}>
         <span aria-hidden="true">&lt; </span>Games
       </Link>
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-2 [&>h1]:mb-0">
         <PageHeading>{describeGame(game)}</PageHeading>
         {url && (
           <Button asChild variant="outline" size="sm">
