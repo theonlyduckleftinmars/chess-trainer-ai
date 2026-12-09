@@ -61,10 +61,23 @@ async function showMore(page: Page) {
   await expect(page.getByRole("button", { name: "Show more" })).toBeVisible();
 }
 
+const limitLine = (page: Page) =>
+  page.getByRole("status").filter({ hasText: LIMIT_LINE });
+
 async function hitTheDailyLimit(page: Page) {
   await unreviewed(page).first().click();
-  await expect(page.getByText(LIMIT_LINE)).toBeFocused();
+  await expect(limitLine(page)).toBeVisible();
   await expect(unreviewed(page)).toHaveCount(0);
+  await expect(rows(page).nth(1).getByRole("link")).toBeFocused();
+}
+
+async function expectTheLimitOnAnUnreviewedGame(page: Page) {
+  await rows(page).nth(1).getByRole("link").click();
+  await expect(limitLine(page)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Review this game" }),
+  ).toBeDisabled();
+  await expect(page.getByRole("alert")).toHaveCount(0);
 }
 
 const labelOf = async (page: Page) =>
@@ -188,6 +201,7 @@ test("open a review: import, wait for one review, then use the game list and the
 
   await page.getByText("< Games").click();
   await expect(rows(page).first()).toContainText(counts);
+  await expectTheLimitOnAnUnreviewedGame(page);
   expect(errors).toEqual([]);
   await expectNoViolations(page, violations);
 });
