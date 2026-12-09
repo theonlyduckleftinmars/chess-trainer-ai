@@ -71,11 +71,15 @@ def _statement(kind: bytes, payload: bytes) -> str:
 class WireProxy:
     """Sits between the API and Postgres. A round trip is a burst from the client
     that follows something the server sent, so a client that sends several messages
-    without waiting for an answer counts once.
+    without waiting for an answer counts once. With an idle timeout, it closes a
+    connection the client has not written to for that many seconds, as a pooler does.
     """
 
-    def __init__(self, target_host: str, target_port: int) -> None:
+    def __init__(
+        self, target_host: str, target_port: int, idle_timeout: float | None = None
+    ) -> None:
         self.port = free_port()
+        self._idle_timeout = idle_timeout
         self._target = (target_host, target_port)
         self._lock = threading.Lock()
         self._round_trips = 0
@@ -167,6 +171,8 @@ class WireProxy:
         link: Link,
         stream: FrontendStream | None,
     ) -> None:
+        if sender == "client":
+            source.settimeout(self._idle_timeout)
         try:
             while data := source.recv(65536):
                 with self._lock:

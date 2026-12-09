@@ -1,18 +1,20 @@
 import json
 import ssl
+import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import URL, make_url
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.orm import Session, SessionTransaction
+from sqlalchemy.pool import QueuePool
 
-from app.logs import PROBLEMS, sqlstate
+from app.logs import PROBLEMS, describe_error, sqlstate
 
 DRIVER = "postgresql+pg8000"
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
@@ -20,6 +22,7 @@ TIMEOUT_SECONDS = 30
 STATEMENT_TIMEOUT_MS = 10_000
 DEADLOCK = "40P01"
 DEADLOCK_RETRIES = 2
+KEEP_WARM_SECONDS = 30
 SETUP = text(
     # set_config(..., true) is SET LOCAL, so the role ends with the transaction.
     # auth.uid() and auth.role() read the older claim settings before the claims
@@ -76,6 +79,7 @@ class Database:
             hide_parameters=True,
         )
         event.listen(self._engine, "connect", commit_in_one_round_trip)
+        self._stopped = threading.Event()
 
     @contextmanager
     def transaction(self, user_id: UUID) -> Iterator[Session]:
@@ -108,7 +112,31 @@ class Database:
             raise
         return session, begun
 
+    def start_keeping_warm(self) -> None:
+        # A pooler closes a client that sends nothing for a while, and the request
+        # that finds the connection closed pays for a new one
+        threading.Thread(
+            target=self._keep_warm, name="database-keep-warm", daemon=True
+        ).start()
+
+    def _keep_warm(self) -> None:
+        while not self._stopped.wait(KEEP_WARM_SECONDS):
+            self._ping_idle()
+
+    def _ping_idle(self) -> None:
+        # The pool hands out its oldest idle connection first and takes it back
+        # last, so one pass over its idle count pings each of them once
+        pool = cast(QueuePool, self._engine.pool)
+        for _ in range(pool.checkedin()):
+            try:
+                with self._engine.connect() as connection:
+                    connection.exec_driver_sql("select 1")
+                    connection.commit()
+            except SQLAlchemyError as error:
+                PROBLEMS.warning("keep-warm ping failed %s", describe_error(error))
+
     def dispose(self) -> None:
+        self._stopped.set()
         self._engine.dispose()
 
 
