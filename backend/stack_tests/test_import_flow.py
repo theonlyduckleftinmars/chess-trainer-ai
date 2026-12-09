@@ -41,6 +41,7 @@ LICHESS_ID = re.compile(r"[A-Za-z0-9]{8}")
 UCI_MOVES = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?( [a-h][1-8][a-h][1-8][qrbn]?)*")
 OCTOBER = datetime(2026, 10, 1, tzinfo=UTC)
 WAIT_SECONDS = 30.0
+TIME_LIMIT_SECONDS = 3
 
 
 @pytest.fixture(autouse=True)
@@ -313,6 +314,35 @@ def test_a_second_copy_of_a_job_changes_nothing(
     assert done["imported_count"] == 100
     assert len(games_of(admin_engine, person_a.user_id)) == 100
     assert redis_client.zscore("rq:failed:sync", copy.id) is None
+
+
+def test_a_job_that_runs_past_its_time_limit_fails_its_row_and_is_not_a_failed_job(
+    api: ApiProcess,
+    admin_engine: Engine,
+    redis_client: Redis,
+    gate: Path,
+    person_a: Person,
+) -> None:
+    link(api, person_a, "chesscom", CHESSCOM_USER)
+    sync_id = add_sync(admin_engine, person_a.user_id, "chesscom", "queued")
+    gate.touch()
+
+    sync_queue(redis_client).enqueue(
+        sync_games,
+        str(sync_id),
+        str(person_a.user_id),
+        job_id=str(sync_id),
+        job_timeout=TIME_LIMIT_SECONDS,
+        result_ttl=0,
+    )
+
+    wait_until(lambda: sync_row(admin_engine, sync_id)["status"] == "failed")
+    row = sync_row(admin_engine, sync_id)
+    assert row["error_code"] == "sync_timed_out"
+    assert (row["imported_count"], row["skipped_count"]) == (0, 0)
+    assert games_of(admin_engine, person_a.user_id) == []
+    wait_until(lambda: redis_client.exists(f"rq:job:{sync_id}") == 0)
+    assert redis_client.zscore("rq:failed:sync", str(sync_id)) is None
 
 
 def test_a_dead_row_does_not_stop_a_new_sync_and_is_marked_failed(
