@@ -84,6 +84,7 @@ const callbackRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/auth/callback",
   loader: ({ location }) => takeEmailLink(location.hash),
+  gcTime: 0,
   component: CallbackPage,
 });
 

@@ -555,3 +555,34 @@ test("links opened one after another keep only the newest", async () => {
   await pressNewestRecoveryLink();
   expect(auth.verifyOtp).toHaveBeenCalledTimes(1);
 });
+
+async function leaveAndGoBack(router: Awaited<ReturnType<typeof renderAt>>) {
+  await router.navigate({ to: "/forgot-password" });
+  await screen.findByRole("heading", { name: "Forgot your password?" });
+  window.history.back();
+  await screen.findByRole("heading", { name: "Open the link again" });
+}
+
+test("going Back to the page after leaving it does not bring an unpressed link back", async () => {
+  const router = await renderAt(signUpLink);
+  expect(
+    screen.getByRole("button", { name: "Confirm my email" }),
+  ).toBeDefined();
+
+  await leaveAndGoBack(router);
+
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(confirmationAuth.verifyOtp).not.toHaveBeenCalled();
+});
+
+test("going Back to the page after leaving it does not bring a confirmed link back", async () => {
+  confirmationReturns(null);
+  const router = await renderAt(signUpLink);
+  click("Confirm my email");
+  await screen.findByText(emailConfirmed);
+
+  await leaveAndGoBack(router);
+
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(confirmationAuth.verifyOtp).toHaveBeenCalledTimes(1);
+});
