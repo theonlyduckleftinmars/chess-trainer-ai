@@ -143,7 +143,7 @@ def test_a_header_flood_is_cheap() -> None:
         with_result("1. e4 e5", headers='[Variant "Not a variant"]'),
         with_result("1. e4 e5", headers='[Variant "Chess960"]'),
         with_result("1. e4 e5", headers=f'[Variant "Chess960"]\n{CHESS960_FEN}'),
-        with_result("1. Kb1", headers=FREE_FEN),
+        with_result("1. Ka2", headers=FREE_FEN),
         with_result("1. e4", headers='[FEN "not a fen"]'),
         "not a pgn at all",
         "",
