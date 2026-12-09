@@ -80,7 +80,11 @@ export function WelcomePage() {
   const save = useUserMutation({
     mutationFn: saveGoal,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: goalsQuery.queryKey });
+      await Promise.all(
+        [goalsQuery, accountsQuery].map(({ queryKey }) =>
+          queryClient.refetchQueries({ queryKey }),
+        ),
+      );
       await navigate({ to: "/games" });
     },
   });
