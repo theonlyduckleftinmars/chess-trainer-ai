@@ -16,6 +16,7 @@ from stack_tests.people import Person, call
 
 POLL_SECONDS = 0.4
 WAIT_SECONDS = 60.0
+RQ_FINISH_SECONDS = 10.0
 OVER = ("done", "failed")
 
 
@@ -149,6 +150,15 @@ def forget_reviews(connection: Redis, *user_ids: UUID) -> None:
             connection.zrem("rq:failed:analysis", job_id)
 
 
+def wait_for_rq(connection: Redis, job_id: str) -> None:
+    deadline = time.monotonic() + RQ_FINISH_SECONDS
+    while (
+        connection.hget(f"rq:job:{job_id}", "status") == b"started"
+        and time.monotonic() < deadline
+    ):
+        time.sleep(0.05)
+
+
 def forget_jobs(admin_engine: Engine, connection: Redis, *user_ids: UUID) -> None:
     forget_reviews(connection, *user_ids)
     sync_jobs = table("sync_jobs")
@@ -157,6 +167,7 @@ def forget_jobs(admin_engine: Engine, connection: Redis, *user_ids: UUID) -> Non
             select(sync_jobs.c.id).where(sync_jobs.c.user_id.in_(user_ids))
         ).scalars()
         for sync_id in ids:
+            wait_for_rq(connection, str(sync_id))
             connection.delete(f"rq:job:{sync_id}", f"rq:results:{sync_id}")
             connection.lrem("rq:queue:sync", 0, str(sync_id))
             connection.zrem("rq:failed:sync", str(sync_id))
