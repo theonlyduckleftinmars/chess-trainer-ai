@@ -558,6 +558,30 @@ test("adds a goal", async () => {
   ).toEqual({ current_rating: 1200, goal_rating: 1400 });
 });
 
+test("the goal form and the goal list call a chess.com correspondence goal Daily", async () => {
+  await openSettings({
+    "GET /goals": () =>
+      reply([
+        aGoal({ time_class: "correspondence" }),
+        aGoal({ site: "lichess", time_class: "correspondence" }),
+      ]),
+  });
+
+  expect(screen.getByText("chess.com Daily: 850 to 1000")).toBeDefined();
+  expect(screen.getByText("Lichess Correspondence: 850 to 1000")).toBeDefined();
+  const options = () =>
+    within(screen.getByLabelText("Time control"))
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+  expect(options()).toContain("Daily");
+  expect(options()).not.toContain("Correspondence");
+  fireEvent.change(screen.getByLabelText("Site"), {
+    target: { value: "lichess" },
+  });
+  expect(options()).toContain("Correspondence");
+  expect(options()).not.toContain("Daily");
+});
+
 test("checks the ratings before saving", async () => {
   const { server } = await openSettings();
 

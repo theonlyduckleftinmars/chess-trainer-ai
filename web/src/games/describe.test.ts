@@ -22,6 +22,10 @@ test.each([
   ],
   [
     { result: "draw", time_class: "correspondence" },
+    "Draw as White, Daily, 850 vs 872, Dec 7",
+  ],
+  [
+    { site: "lichess", result: "draw", time_class: "correspondence" },
     "Draw as White, Correspondence, 850 vs 872, Dec 7",
   ],
   [

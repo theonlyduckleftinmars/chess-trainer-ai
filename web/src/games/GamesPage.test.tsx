@@ -488,6 +488,23 @@ test("the goal line gives each goal's site, time control and ratings with a way 
   ).toBe("/settings");
 });
 
+test("the goal line names a chess.com daily goal Daily and a Lichess one Correspondence", async () => {
+  gamesBackend({
+    "GET /goals": () =>
+      reply([
+        aGoal({ time_class: "correspondence" }),
+        aGoal({ site: "lichess", time_class: "correspondence" }),
+      ]),
+  });
+  await openGames();
+
+  expect(
+    screen.getByText(
+      /Goals: chess.com Daily 850 to 1000; Lichess Correspondence 850 to 1000/,
+    ),
+  ).toBeDefined();
+});
+
 test("a single goal reads as Goal", async () => {
   gamesBackend();
   await openGames();

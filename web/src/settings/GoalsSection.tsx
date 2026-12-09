@@ -5,12 +5,12 @@ import { GoalForm } from "@/components/GoalForm";
 import { Button } from "@/components/ui/button";
 import { goalsQuery, removeGoal, saveGoal, type Goal } from "@/lib/endpoints";
 import { useUserMutation } from "@/lib/userMutation";
-import { siteNames, timeClassNames } from "@/lib/vocab";
+import { siteNames, timeClassLabel } from "@/lib/vocab";
 
 const blank = { site: "chesscom", time_class: "rapid" } as const;
 
 function name(goal: Goal) {
-  return `${siteNames[goal.site]} ${timeClassNames[goal.time_class]}`;
+  return `${siteNames[goal.site]} ${timeClassLabel(goal.site, goal.time_class)}`;
 }
 
 export function GoalsSection() {

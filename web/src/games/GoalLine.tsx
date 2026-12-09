@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { FailureNotice } from "@/components/FailureNotice";
 import { goalsQuery } from "@/lib/endpoints";
 import { textLink } from "@/lib/utils";
-import { siteNames, timeClassNames } from "@/lib/vocab";
+import { siteNames, timeClassLabel } from "@/lib/vocab";
 
 export function GoalLine() {
   const goals = useQuery(goalsQuery);
@@ -30,7 +30,7 @@ export function GoalLine() {
       {goals.data
         .map(
           (goal) =>
-            `${siteNames[goal.site]} ${timeClassNames[goal.time_class]} ${goal.current_rating} to ${goal.goal_rating}`,
+            `${siteNames[goal.site]} ${timeClassLabel(goal.site, goal.time_class)} ${goal.current_rating} to ${goal.goal_rating}`,
         )
         .join("; ")}{" "}
       <Link to="/settings" className={textLink} aria-label="Change your goals">

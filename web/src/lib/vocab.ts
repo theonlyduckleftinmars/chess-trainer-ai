@@ -23,5 +23,11 @@ export const timeClassNames: Record<TimeClass, string> = {
   correspondence: "Correspondence",
 };
 
+export function timeClassLabel(site: Site, timeClass: TimeClass) {
+  return site === "chesscom" && timeClass === "correspondence"
+    ? "Daily"
+    : timeClassNames[timeClass];
+}
+
 export const MIN_RATING = 100;
 export const MAX_RATING = 3500;

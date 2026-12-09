@@ -14,8 +14,9 @@ import {
   MIN_RATING,
   siteNames,
   sites,
-  timeClassNames,
+  timeClassLabel,
   timeClasses,
+  type Site,
 } from "@/lib/vocab";
 
 const ratingMessage = `Enter a rating from ${MIN_RATING} to ${MAX_RATING}.`;
@@ -33,10 +34,8 @@ const schema = z.object({
 });
 
 const siteOptions = sites.map((value) => ({ value, label: siteNames[value] }));
-const timeOptions = timeClasses.map((value) => ({
-  value,
-  label: timeClassNames[value],
-}));
+const timeOptions = (site: Site) =>
+  timeClasses.map((value) => ({ value, label: timeClassLabel(site, value) }));
 
 export function GoalForm({
   defaults,
@@ -96,7 +95,7 @@ export function GoalForm({
         />
         <SelectField
           label="Time control"
-          options={timeOptions}
+          options={timeOptions(site)}
           {...register("time_class", {
             onChange: () => setTimeClassIsTheirs(true),
             onBlur: () => setTimeClassIsTheirs(true),

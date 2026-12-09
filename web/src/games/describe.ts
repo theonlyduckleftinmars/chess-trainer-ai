@@ -1,5 +1,5 @@
 import type { Game } from "@/lib/endpoints";
-import { timeClassNames } from "@/lib/vocab";
+import { timeClassLabel } from "@/lib/vocab";
 
 const results = { win: "Won", loss: "Lost", draw: "Draw" } as const;
 const colors = { white: "White", black: "Black" } as const;
@@ -29,7 +29,7 @@ export function dayOf(playedAt: string, now = new Date()) {
 export function describeGame(game: Game, now = new Date()) {
   return [
     `${results[game.result]} as ${colors[game.user_color]}`,
-    timeClassNames[game.time_class],
+    timeClassLabel(game.site, game.time_class),
     `${game.user_rating} vs ${game.opponent_rating}`,
     dayOf(game.played_at, now),
   ].join(", ");
