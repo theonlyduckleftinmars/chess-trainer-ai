@@ -3,9 +3,11 @@ the chess sites. Nothing listens to the `analysis` queue, so a queued review sta
 queued and the test can look at it.
 """
 
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 from redis import Redis
@@ -25,6 +27,7 @@ from stack_tests.sync_helpers import (
 
 pytestmark = pytest.mark.usefixtures("clean_limits", "saved_worker")
 LICHESS_USER = "bishop_bender"
+JOB_SECONDS = 30.0
 
 
 @pytest.fixture(autouse=True)
@@ -43,6 +46,17 @@ def clean(
     clean_up()
     yield
     clean_up()
+
+
+def sync_and_queue(
+    api: ApiProcess, redis_client: Redis, person: Person
+) -> dict[str, Any]:
+    done = sync_through(api, person, "lichess")
+    deadline = time.monotonic() + JOB_SECONDS
+    while redis_client.exists(f"rq:job:{done['id']}"):
+        assert time.monotonic() < deadline, "The sync job never ended"
+        time.sleep(0.1)
+    return done
 
 
 def newest(admin_engine: Engine, person: Person, count: int) -> list[str]:
@@ -66,7 +80,7 @@ def test_a_sync_queues_a_review_for_each_of_the_newest_ten_games_it_imported(
 ) -> None:
     link(api, person_a, "lichess", LICHESS_USER)
 
-    done = sync_through(api, person_a, "lichess")
+    done = sync_and_queue(api, redis_client, person_a)
 
     assert (done["status"], done["imported_count"]) == ("done", 60)
     wanted = newest(admin_engine, person_a, 10)
@@ -87,9 +101,9 @@ def test_a_second_sync_that_imports_nothing_queues_nothing(
     api: ApiProcess, admin_engine: Engine, redis_client: Redis, person_a: Person
 ) -> None:
     link(api, person_a, "lichess", LICHESS_USER)
-    sync_through(api, person_a, "lichess")
+    sync_and_queue(api, redis_client, person_a)
 
-    second = sync_through(api, person_a, "lichess")
+    second = sync_and_queue(api, redis_client, person_a)
 
     assert (second["status"], second["imported_count"]) == ("done", 0)
     assert len(queued_for(redis_client, person_a)) == 10
@@ -102,7 +116,7 @@ def test_a_user_with_twenty_five_reviews_used_gets_five_and_the_sync_still_succe
     link(api, person_a, "lichess", LICHESS_USER)
     redis_client.set(day_key(person_a.user_id, datetime.now(UTC)), 25, ex=3600)
 
-    done = sync_through(api, person_a, "lichess")
+    done = sync_and_queue(api, redis_client, person_a)
 
     assert (done["status"], done["error_code"], done["imported_count"]) == (
         "done",
@@ -125,7 +139,7 @@ def test_a_user_at_the_daily_limit_gets_no_reviews_and_the_sync_still_succeeds(
     link(api, person_a, "lichess", LICHESS_USER)
     redis_client.set(day_key(person_a.user_id, datetime.now(UTC)), 30, ex=3600)
 
-    done = sync_through(api, person_a, "lichess")
+    done = sync_and_queue(api, redis_client, person_a)
 
     assert (done["status"], done["imported_count"]) == ("done", 60)
     assert set(statuses(admin_engine, person_a).values()) == {"none"}
@@ -143,8 +157,8 @@ def test_one_users_reviews_do_not_use_up_anothers(
     link(api, person_a, "lichess", LICHESS_USER)
     link(api, person_b, "lichess", LICHESS_USER)
 
-    sync_through(api, person_a, "lichess")
-    sync_through(api, person_b, "lichess")
+    sync_and_queue(api, redis_client, person_a)
+    sync_and_queue(api, redis_client, person_b)
 
     assert queued_for(redis_client, person_a) == []
     assert len(queued_for(redis_client, person_b)) == 10
@@ -158,7 +172,7 @@ def test_games_the_500_game_cap_drops_are_never_queued(
         admin_engine, person_a.user_id, "lichess", 500, datetime(2027, 1, 1, tzinfo=UTC)
     )
 
-    done = sync_through(api, person_a, "lichess")
+    done = sync_and_queue(api, redis_client, person_a)
 
     assert (done["status"], done["imported_count"]) == ("done", 0)
     assert queued_for(redis_client, person_a) == []
@@ -169,7 +183,7 @@ def test_a_sync_and_the_start_endpoint_share_one_limit_of_thirty_a_day(
     api: ApiProcess, admin_engine: Engine, redis_client: Redis, person_a: Person
 ) -> None:
     link(api, person_a, "lichess", LICHESS_USER)
-    sync_through(api, person_a, "lichess")
+    sync_and_queue(api, redis_client, person_a)
     idle = [
         game
         for game, status in statuses(admin_engine, person_a).items()
