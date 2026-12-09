@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 
 from app.analysis_store import AnalysisStore, GameGone
 from app.evals import Position
@@ -49,7 +50,7 @@ def test_every_step_runs_as_the_user(session: MagicMock) -> None:
     session.scalar.return_value = GAME
     store.save(USER, GAME, POSITIONS)
 
-    assert database.opened_for == [USER] * 5
+    assert database.opened_for == [USER] * 6
 
 
 def test_claiming_moves_only_a_live_queued_game_of_this_user_to_running(
@@ -82,7 +83,7 @@ def test_a_game_that_is_not_queued_cannot_be_claimed(
     assert store.claim(USER, GAME) is None
 
 
-def test_saving_marks_the_game_done_then_replaces_any_older_review(
+def test_saving_replaces_any_older_review_then_marks_the_game_done(
     store: AnalysisStore, session: MagicMock
 ) -> None:
     session.scalar.return_value = GAME
@@ -116,7 +117,33 @@ def test_a_game_that_is_gone_or_no_longer_running_stores_nothing(
     with pytest.raises(GameGone):
         store.save(USER, GAME, POSITIONS)
 
-    session.execute.assert_not_called()
+    [done] = (call.args[0] for call in session.scalar.call_args_list)
+    assert sql(done).startswith("UPDATE games SET analysis_status=")
+
+
+@pytest.mark.parametrize("kind", [IntegrityError, ProgrammingError, DBAPIError])
+def test_a_foreign_key_violation_on_the_review_means_the_game_is_gone(
+    store: AnalysisStore, session: MagicMock, kind: type[DBAPIError]
+) -> None:
+    session.execute.side_effect = [
+        None,
+        kind("insert", None, Exception({"C": "23503"})),
+    ]
+
+    with pytest.raises(GameGone):
+        store.save(USER, GAME, POSITIONS)
+
+    session.scalar.assert_not_called()
+
+
+def test_any_other_database_error_on_the_review_is_not_hidden(
+    store: AnalysisStore, session: MagicMock
+) -> None:
+    broken = ProgrammingError("insert", None, Exception({"C": "42501"}))
+    session.execute.side_effect = [None, broken]
+
+    with pytest.raises(ProgrammingError):
+        store.save(USER, GAME, POSITIONS)
 
 
 def test_failing_only_touches_a_review_that_is_still_queued_or_running(

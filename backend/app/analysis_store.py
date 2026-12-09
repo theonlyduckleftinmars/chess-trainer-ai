@@ -2,12 +2,14 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import case, delete, exists, func, insert, or_, select, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.sql.selectable import Exists
 
 from app.analysis_state import ACTIVE, DEAD
 from app.db import Database
 from app.engine import ENGINE_NAME, NODE_LIMIT
 from app.evals import Position
+from app.logs import FOREIGN_KEY_VIOLATION, sqlstate
 from app.models import Analysis, Game
 
 
@@ -43,7 +45,25 @@ class AnalysisStore:
             return moves
 
     def save(self, user_id: UUID, game_id: UUID, positions: Sequence[Position]) -> None:
+        # Its own transaction: waiting for the user's row while holding the old review's
+        # row deadlocks with deleting the account, which takes them the other way round
         with self._database.transaction(user_id) as session:
+            session.execute(delete(Analysis).where(Analysis.game_id == game_id))
+        with self._database.transaction(user_id) as session:
+            try:
+                session.execute(
+                    insert(Analysis).values(
+                        game_id=game_id,
+                        user_id=user_id,
+                        engine=ENGINE_NAME,
+                        node_limit=NODE_LIMIT,
+                        evals=[p.model_dump(exclude_none=True) for p in positions],
+                    )
+                )
+            except DBAPIError as error:
+                if sqlstate(error) == FOREIGN_KEY_VIOLATION:
+                    raise GameGone from None
+                raise
             done = session.scalar(
                 update(Game)
                 .where(
@@ -56,16 +76,6 @@ class AnalysisStore:
             )
             if done is None:
                 raise GameGone
-            session.execute(delete(Analysis).where(Analysis.game_id == game_id))
-            session.execute(
-                insert(Analysis).values(
-                    game_id=game_id,
-                    user_id=user_id,
-                    engine=ENGINE_NAME,
-                    node_limit=NODE_LIMIT,
-                    evals=[p.model_dump(exclude_none=True) for p in positions],
-                )
-            )
 
     def fail(self, user_id: UUID, game_id: UUID, code: str) -> None:
         with self._database.transaction(user_id) as session:
