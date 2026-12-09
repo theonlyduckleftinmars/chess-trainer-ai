@@ -38,7 +38,7 @@ function RootLayout() {
   });
   return (
     <>
-      <TopBar />
+      <TopBar wide={wide} />
       <main className={cn("mx-auto p-6", wide ? "max-w-5xl" : "max-w-2xl")}>
         <Outlet />
       </main>
