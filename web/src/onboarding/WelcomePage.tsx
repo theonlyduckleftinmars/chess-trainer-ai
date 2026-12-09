@@ -9,7 +9,10 @@ import { Button } from "@/components/ui/button";
 import { UnlinkDialog } from "@/components/UnlinkDialog";
 import {
   accountsQuery,
+  gamesKey,
+  gamesPageQuery,
   goalsQuery,
+  latestSyncQuery,
   saveGoal,
   unlinkAccount,
   type Account,
@@ -42,6 +45,23 @@ export function WelcomePage() {
   const accounts = useQuery(accountsQuery);
   const [skipped, setSkipped] = useState(false);
   const [unlinking, setUnlinking] = useState<Account | null>(null);
+  const account = accounts.data?.[0];
+  const sync = useQuery({
+    ...latestSyncQuery,
+    enabled: account !== undefined,
+  });
+  const games = useQuery({
+    ...gamesPageQuery(null),
+    refetchInterval: false,
+    enabled: account !== undefined,
+  });
+
+  useEffect(() => {
+    void queryClient.invalidateQueries(
+      { queryKey: gamesKey },
+      { cancelRefetch: false },
+    );
+  }, [queryClient, sync.data?.status, sync.data?.imported_count]);
 
   const begin = useBeginImport();
 
@@ -80,8 +100,6 @@ export function WelcomePage() {
       </>
     );
   }
-
-  const account = accounts.data[0];
 
   if (!account && !skipped) {
     return (
@@ -135,6 +153,7 @@ export function WelcomePage() {
       />
       <GoalForm
         defaults={{ site: account?.site ?? "chesscom", time_class: "rapid" }}
+        games={games.data?.games}
         submitLabel="Save and see my games"
         pendingLabel="Saving..."
         pending={save.isPending}

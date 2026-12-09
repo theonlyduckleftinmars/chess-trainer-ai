@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { FailureNotice } from "@/components/FailureNotice";
@@ -6,7 +7,8 @@ import { SelectField } from "@/components/SelectField";
 import { TextField } from "@/auth/TextField";
 import { Button } from "@/components/ui/button";
 import type { ApiError } from "@/lib/api";
-import type { Goal } from "@/lib/endpoints";
+import type { Game, Goal } from "@/lib/endpoints";
+import { mostPlayedTimeClass, newestRating } from "@/lib/startingGoal";
 import {
   MAX_RATING,
   MIN_RATING,
@@ -43,6 +45,7 @@ export function GoalForm({
   pending,
   error,
   autoFocus = false,
+  games,
   onSave,
 }: {
   defaults: Pick<Goal, "site" | "time_class"> & Partial<Goal>;
@@ -51,13 +54,36 @@ export function GoalForm({
   pending: boolean;
   error: ApiError | null;
   autoFocus?: boolean;
+  games?: readonly Game[];
   onSave: (goal: Goal) => void;
 }) {
   const {
     register,
     handleSubmit,
+    setValue,
+    resetField,
+    watch,
     formState: { errors },
   } = useForm<Goal>({ resolver: zodResolver(schema), defaultValues: defaults });
+  const [timeClassIsTheirs, setTimeClassIsTheirs] = useState(false);
+  const [ratingIsTheirs, setRatingIsTheirs] = useState(false);
+  const site = watch("site");
+  const timeClass = watch("time_class");
+
+  useEffect(() => {
+    if (!games || timeClassIsTheirs) return;
+    setValue(
+      "time_class",
+      mostPlayedTimeClass(games, site) ?? defaults.time_class,
+    );
+  }, [games, site, timeClassIsTheirs, setValue, defaults.time_class]);
+
+  useEffect(() => {
+    if (!games || ratingIsTheirs) return;
+    const rating = newestRating(games, site, timeClass);
+    if (rating === undefined) resetField("current_rating");
+    else setValue("current_rating", rating);
+  }, [games, site, timeClass, ratingIsTheirs, setValue, resetField]);
 
   return (
     <form onSubmit={handleSubmit(onSave)} noValidate className="grid gap-4">
@@ -71,14 +97,20 @@ export function GoalForm({
         <SelectField
           label="Time control"
           options={timeOptions}
-          {...register("time_class")}
+          {...register("time_class", {
+            onChange: () => setTimeClassIsTheirs(true),
+            onBlur: () => setTimeClassIsTheirs(true),
+          })}
         />
         <TextField
           label="Rating now"
           type="number"
           inputMode="numeric"
           error={errors.current_rating?.message}
-          {...register("current_rating", { valueAsNumber: true })}
+          {...register("current_rating", {
+            valueAsNumber: true,
+            onChange: () => setRatingIsTheirs(true),
+          })}
         />
         <TextField
           label="Goal rating"
