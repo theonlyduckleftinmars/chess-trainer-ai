@@ -14,7 +14,7 @@ from sqlalchemy import Engine
 from app.reviews import day_key
 from stack_tests.api import ApiProcess
 from stack_tests.people import Person, wipe
-from stack_tests.review_helpers import queued_for
+from stack_tests.review_helpers import queued_for, start_review
 from stack_tests.sync_helpers import (
     forget_jobs,
     games_of,
@@ -163,3 +163,29 @@ def test_games_the_500_game_cap_drops_are_never_queued(
     assert (done["status"], done["imported_count"]) == ("done", 0)
     assert queued_for(redis_client, person_a) == []
     assert set(statuses(admin_engine, person_a).values()) == {"none"}
+
+
+def test_a_sync_and_the_start_endpoint_share_one_limit_of_thirty_a_day(
+    api: ApiProcess, admin_engine: Engine, redis_client: Redis, person_a: Person
+) -> None:
+    link(api, person_a, "lichess", LICHESS_USER)
+    sync_through(api, person_a, "lichess")
+    idle = [
+        game
+        for game, status in statuses(admin_engine, person_a).items()
+        if status == "none"
+    ]
+
+    write_count = f"rl:user:{person_a.user_id}:write"
+    started = []
+    for game in idle[:20]:
+        redis_client.delete(write_count)
+        started.append(start_review(api, person_a, game))
+    redis_client.delete(write_count)
+    refused = start_review(api, person_a, idle[20])
+
+    assert {response.status_code for response in started} == {202}
+    assert refused.status_code == 429
+    assert refused.json()["error"]["code"] == "daily_review_limit_reached"
+    assert statuses(admin_engine, person_a)[idle[20]] == "none"
+    assert len(queued_for(redis_client, person_a)) == 30
