@@ -13,8 +13,8 @@ export function hasFilter(filter: GameFilter) {
 
 function description(filter: GameFilter, openingName: string | undefined) {
   return [
-    openingName && openingFamily(openingName),
-    filter.color && `as ${colorNames[filter.color]}`,
+    filter.opening && openingName && openingFamily(openingName),
+    filter.color && `playing ${colorNames[filter.color]}`,
     filter.site && siteNames[filter.site],
     filter.time_class && timeClassLabel(filter.site, filter.time_class),
   ]

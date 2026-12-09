@@ -33,7 +33,7 @@ test("the filter in the address goes to the API, and the page names it from the 
   ]);
   expect(
     screen.getByText(
-      "Filtered by: Sicilian Defense, as White, chess.com, Rapid",
+      "Filtered by: Sicilian Defense, playing White, chess.com, Rapid",
     ),
   ).toBeDefined();
   expect(
@@ -95,6 +95,29 @@ test("showing more keeps the filter", async () => {
     { color: "white", cursor: "next" },
   ]);
 });
+
+const queensGambit = { eco: "D20", name: "Queen's Gambit Accepted" };
+const vantKruijs = { eco: "A00", name: "Van't Kruijs Opening" };
+
+test.each([
+  ["/games?color=white", "Filtered by: playing White"],
+  ["/games?site=lichess&time_class=blitz", "Filtered by: Lichess, Blitz"],
+  ["/games?opening=%00bad&color=black", "Filtered by: playing Black"],
+])(
+  "the filter line for %s names only what the address filters by",
+  async (address, line) => {
+    gamesBackend({
+      "GET /games": () =>
+        page([
+          aGame({ opening: queensGambit }),
+          aGame({ opening: vantKruijs }),
+        ]),
+    });
+    await openGames(address);
+
+    expect(screen.getByText(/^Filtered by/).firstChild?.textContent).toBe(line);
+  },
+);
 
 test("the unfiltered list shows no filter line", async () => {
   gamesBackend({ "GET /games": () => page([aGame()]) });

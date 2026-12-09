@@ -992,7 +992,7 @@ test("a filtered game list of one account is gone when another tab signs in as s
       ]),
   });
   await openAs("/games?opening=Sicilian+Defense&color=white");
-  await screen.findByText("Filtered by: Sicilian Defense, as White");
+  await screen.findByText("Filtered by: Sicilian Defense, playing White");
   await screen.findByText(openingOfA.name);
 
   await aDifferentAccountSignsInInTheSecondTab();
@@ -1001,7 +1001,7 @@ test("a filtered game list of one account is gone when another tab signs in as s
   expect(screen.queryByText(openingOfA.name)).toBeNull();
   expect(screen.queryByText(textOfA)).toBeNull();
   expect(
-    screen.getByText("Filtered by: Queen's Gambit, as White"),
+    screen.getByText("Filtered by: Queen's Gambit, playing White"),
   ).toBeDefined();
   const asked = server.calls
     .filter((call) => call.key === "GET /games")
