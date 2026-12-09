@@ -1,4 +1,6 @@
 from collections.abc import Sequence
+from datetime import datetime
+from typing import NamedTuple
 from uuid import UUID
 
 from sqlalchemy import delete, func, select, update
@@ -15,6 +17,11 @@ from app.sync_state import ACTIVE, DEAD
 from app.vocab import Site
 
 
+class NewGame(NamedTuple):
+    id: UUID
+    played_at: datetime
+
+
 class SyncGone(Exception):
     pass
 
@@ -25,8 +32,8 @@ class AccountGone(Exception):
 
 def _insert_games(
     session: Session, user_id: UUID, site: Site, games: Sequence[ImportedGame]
-) -> int:
-    added = session.scalars(
+) -> list[NewGame]:
+    added = session.execute(
         insert(Game)
         .values(
             [
@@ -48,7 +55,7 @@ def _insert_games(
         .on_conflict_do_nothing(
             index_elements=[Game.user_id, Game.site, Game.external_id]
         )
-        .returning(Game.id)
+        .returning(Game.id, Game.played_at)
     ).all()
     oldest = (
         select(Game.id)
@@ -56,12 +63,14 @@ def _insert_games(
         .order_by(Game.played_at.desc(), Game.id.desc())
         .offset(MAX_GAMES_PER_USER)
     )
-    dropped = session.scalars(
-        delete(Game)
-        .where(Game.user_id == user_id, Game.id.in_(oldest))
-        .returning(Game.id)
-    ).all()
-    return len(set(added) - set(dropped))
+    dropped = set(
+        session.scalars(
+            delete(Game)
+            .where(Game.user_id == user_id, Game.id.in_(oldest))
+            .returning(Game.id)
+        ).all()
+    )
+    return [NewGame(row.id, row.played_at) for row in added if row.id not in dropped]
 
 
 class SyncStore:
@@ -98,10 +107,10 @@ class SyncStore:
         site: Site,
         games: Sequence[ImportedGame],
         skipped: int,
-    ) -> None:
+    ) -> list[NewGame]:
         with self._database.transaction(user_id) as session:
             try:
-                imported = _insert_games(session, user_id, site, games) if games else 0
+                kept = _insert_games(session, user_id, site, games) if games else []
             except DBAPIError as error:
                 if sqlstate(error) == FOREIGN_KEY_VIOLATION:
                     raise AccountGone from None
@@ -114,7 +123,7 @@ class SyncStore:
                     SyncJob.status == "running",
                 )
                 .values(
-                    imported_count=SyncJob.imported_count + imported,
+                    imported_count=SyncJob.imported_count + len(kept),
                     skipped_count=SyncJob.skipped_count + skipped,
                     updated_at=func.now(),
                 )
@@ -122,6 +131,7 @@ class SyncStore:
             )
             if counted is None:
                 raise SyncGone
+            return kept
 
     def finish(self, user_id: UUID, sync_id: UUID, site: Site) -> None:
         with self._database.transaction(user_id) as session:

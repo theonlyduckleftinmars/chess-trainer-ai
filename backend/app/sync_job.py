@@ -6,16 +6,19 @@ from uuid import UUID
 from redis import Redis
 from rq.timeouts import JobTimeoutException
 
+from app.analysis_store import AnalysisStore
 from app.chesscom import ChessCom
 from app.db import Database
 from app.game_check import ImportedGame
+from app.jobs import RqAnalysisQueue, analysis_queue
 from app.lichess import Lichess
-from app.limits import MAX_GAMES_PER_SYNC
+from app.limits import MAX_GAMES_PER_SYNC, REVIEWS_PER_SYNC
 from app.logs import PROBLEMS, configure_logging, describe_error
+from app.reviews import RedisReviews, Reviews
 from app.settings import load_settings
 from app.site_http import SiteBusy, SiteError, UserNotFound
 from app.sync_state import TIMED_OUT
-from app.sync_store import AccountGone, SyncGone, SyncStore
+from app.sync_store import AccountGone, NewGame, SyncGone, SyncStore
 from app.vocab import Site
 
 BUSY_SECONDS = 60
@@ -44,7 +47,7 @@ class Store(Protocol):
         site: Site,
         games: Sequence[ImportedGame],
         skipped: int,
-    ) -> None: ...
+    ) -> list[NewGame]: ...
 
     def finish(self, user_id: UUID, sync_id: UUID, site: Site) -> None: ...
 
@@ -81,13 +84,14 @@ def _import(
     user_id: UUID,
     sync_id: UUID,
     site: Site,
-) -> None:
+) -> list[NewGame]:
     username = store.username(user_id, site)
     if username is None:
         raise AccountGone
     if not client.valid_username(username):
         raise UserNotFound
     seen = 0
+    imported: list[NewGame] = []
     for page in client.pages(username):
         games: list[ImportedGame] = []
         skipped = 0
@@ -100,10 +104,19 @@ def _import(
             else:
                 games.append(game)
         seen += len(games)
-        store.save(user_id, sync_id, site, games, skipped)
+        imported += store.save(user_id, sync_id, site, games, skipped)
         if seen == MAX_GAMES_PER_SYNC:
             break
     store.finish(user_id, sync_id, site)
+    return imported
+
+
+def _review_newest(reviews: Reviews, user_id: UUID, imported: list[NewGame]) -> None:
+    newest = sorted(imported, key=lambda game: (game.played_at, game.id), reverse=True)
+    try:
+        reviews.queue(user_id, [game.id for game in newest[:REVIEWS_PER_SYNC]])
+    except Exception as error:
+        PROBLEMS.error("reviews not queued %s", describe_error(error))
 
 
 def run(
@@ -112,6 +125,7 @@ def run(
     store: Store,
     clients: Mapping[Site, SiteClient],
     backoff: Backoff,
+    reviews: Reviews,
 ) -> None:
     site = store.claim(user_id, sync_id)
     if site is None:
@@ -120,7 +134,7 @@ def run(
         if backoff.active(site):
             store.fail(user_id, sync_id, SiteBusy.code)
             return
-        _import(store, clients[site], user_id, sync_id, site)
+        imported = _import(store, clients[site], user_id, sync_id, site)
     except SyncGone:
         return
     except AccountGone:
@@ -134,6 +148,9 @@ def run(
     except Exception as error:
         PROBLEMS.error("sync failed %s", describe_error(error))
         store.fail(user_id, sync_id, INTERNAL_ERROR)
+    else:
+        if imported:
+            _review_newest(reviews, user_id, imported)
 
 
 def sync_games(sync_id: str, user_id: str) -> None:
@@ -150,6 +167,9 @@ def sync_games(sync_id: str, user_id: str) -> None:
             SyncStore(database),
             SITE_CLIENTS(settings.import_user_agent),
             RedisBackoff(redis),
+            RedisReviews(
+                AnalysisStore(database), RqAnalysisQueue(analysis_queue(redis)), redis
+            ),
         )
     finally:
         database.dispose()

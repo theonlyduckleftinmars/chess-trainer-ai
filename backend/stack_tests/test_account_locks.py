@@ -38,13 +38,14 @@ DIALECT = postgresql.dialect()  # type: ignore[no-untyped-call]
 
 
 class Pause:
-    def __init__(self) -> None:
+    def __init__(self, stop_after: re.Pattern[str] = LOCKS_ACCOUNT) -> None:
+        self.stop_after = stop_after
         self.reached = threading.Event()
         self.resume = threading.Event()
 
     def after(self, statement: Any) -> None:
         sql = str(statement.compile(dialect=DIALECT))
-        if LOCKS_ACCOUNT.search(sql) and not self.reached.is_set():
+        if self.stop_after.search(sql) and not self.reached.is_set():
             self.reached.set()
             self.resume.wait(WAIT_SECONDS)
 

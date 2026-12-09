@@ -102,6 +102,7 @@ class ApiProcess:
 class WorkerProcess:
     env: Mapping[str, str] = field(repr=False)
     module: str = "app.worker"
+    queue: str = "sync"
     _process: subprocess.Popen[bytes] | None = None
     _log: IO[bytes] | None = None
 
@@ -113,7 +114,7 @@ class WorkerProcess:
     def __enter__(self) -> "WorkerProcess":
         self._log = tempfile.TemporaryFile()  # noqa: SIM115
         self._process = subprocess.Popen(  # noqa: S603 - fixed arguments
-            [sys.executable, "-m", self.module],
+            [sys.executable, "-m", self.module, self.queue],
             cwd=BACKEND,
             env={**os.environ, **self.env},
             stdin=subprocess.DEVNULL,

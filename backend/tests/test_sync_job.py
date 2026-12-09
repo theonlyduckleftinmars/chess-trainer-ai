@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Callable, Iterator, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -18,7 +18,7 @@ from app.site_http import (
     UserNotFound,
 )
 from app.sync_job import run
-from app.sync_store import AccountGone, SyncGone
+from app.sync_store import AccountGone, NewGame, SyncGone
 from app.vocab import Site
 
 USER = uuid4()
@@ -26,10 +26,14 @@ SYNC = uuid4()
 CANARY = "canary-3b9e1"
 
 
+def played_at(n: int) -> datetime:
+    return datetime(2026, 1, 1, tzinfo=UTC) + timedelta(minutes=n)
+
+
 def game(n: int) -> ImportedGame:
     return ImportedGame(
         external_id=f"g-{n}",
-        played_at=datetime(2026, 1, 1, tzinfo=UTC),
+        played_at=played_at(n),
         time_class="blitz",
         user_color="white",
         result="win",
@@ -45,10 +49,13 @@ class FakeStore:
         site: Site | None = "lichess",
         username: str | None = "alice",
         on_save: Callable[[], None] | None = None,
+        known: set[int] | None = None,
     ) -> None:
         self.site = site
         self.name = username
         self.on_save = on_save
+        self.known = known or set()
+        self.events: list[str] = []
         self.calls: list[tuple[Any, ...]] = []
 
     def claim(self, user_id: UUID, sync_id: UUID) -> Site | None:
@@ -66,13 +73,18 @@ class FakeStore:
         site: Site,
         games: Sequence[ImportedGame],
         skipped: int,
-    ) -> None:
+    ) -> list[NewGame]:
         self.calls.append(("save", [g.external_id for g in games], skipped))
         if self.on_save is not None:
             self.on_save()
+        numbers = [int(g.external_id.removeprefix("g-")) for g in games]
+        return [
+            NewGame(game_id(n), played_at(n)) for n in numbers if n not in self.known
+        ]
 
     def finish(self, user_id: UUID, sync_id: UUID, site: Site) -> None:
         self.calls.append(("finish", site))
+        self.events.append("finish")
 
     def fail(self, user_id: UUID, sync_id: UUID, code: str) -> None:
         self.calls.append(("fail", code))
@@ -82,6 +94,23 @@ class FakeStore:
 
     def saved(self) -> list[tuple[list[str], int]]:
         return [(c[1], c[2]) for c in self.calls if c[0] == "save"]
+
+
+def game_id(n: int) -> UUID:
+    return UUID(int=n + 1)
+
+
+class FakeReviews:
+    def __init__(self, store: FakeStore, error: Exception | None = None) -> None:
+        self.store = store
+        self.error = error
+        self.queued: list[tuple[UUID, list[UUID]]] = []
+
+    def queue(self, user_id: UUID, game_ids: Sequence[UUID]) -> None:
+        self.store.events.append("reviews")
+        if self.error is not None:
+            raise self.error
+        self.queued.append((user_id, list(game_ids)))
 
 
 class FakeClient:
@@ -128,10 +157,19 @@ def do(
     client: FakeClient,
     store: FakeStore | None = None,
     backoff: FakeBackoff | None = None,
+    reviews: FakeReviews | None = None,
 ) -> tuple[FakeStore, FakeBackoff]:
     store = store or FakeStore()
     backoff = backoff or FakeBackoff()
-    run(SYNC, USER, store, {"chesscom": client, "lichess": client}, backoff)
+    reviews = reviews or FakeReviews(store)
+    run(
+        SYNC,
+        USER,
+        store,
+        {"chesscom": client, "lichess": client},
+        backoff,
+        reviews,
+    )
     return store, backoff
 
 
@@ -404,3 +442,79 @@ def test_the_queue_entry_cleans_up_even_when_the_job_blows_up(
 
     assert database.closed
     assert redis.closed
+
+
+def reviewed(client: FakeClient, store: FakeStore | None = None) -> list[UUID]:
+    store = store or FakeStore()
+    reviews = FakeReviews(store)
+    do(client, store, reviews=reviews)
+    return [game_id for _, ids in reviews.queued for game_id in ids]
+
+
+def test_a_finished_sync_queues_reviews_for_the_newest_ten_games_it_imported() -> None:
+    queued = reviewed(FakeClient([list(range(40, 15, -1))]))
+
+    assert queued == [game_id(n) for n in range(40, 30, -1)]
+
+
+def test_the_newest_ten_are_chosen_across_pages_not_page_by_page() -> None:
+    queued = reviewed(FakeClient([list(range(0, 8)), list(range(20, 28))]))
+
+    assert queued == [game_id(n) for n in (*range(27, 19, -1), 7, 6)]
+
+
+def test_games_that_were_already_stored_are_not_reviewed_again() -> None:
+    queued = reviewed(FakeClient([[1, 2, 3, 4]]), FakeStore(known={3, 4}))
+
+    assert queued == [game_id(2), game_id(1)]
+
+
+def test_a_sync_that_imported_nothing_new_queues_nothing() -> None:
+    store = FakeStore(known={1, 2})
+    reviews = FakeReviews(store)
+
+    do(FakeClient([[1, 2]]), store, reviews=reviews)
+    do(FakeClient([]), store, reviews=reviews)
+
+    assert reviews.queued == []
+    assert store.events == ["finish", "finish"]
+
+
+def test_the_reviews_are_queued_for_the_user_after_the_sync_is_finished() -> None:
+    store = FakeStore()
+    reviews = FakeReviews(store)
+
+    do(FakeClient([[1, 2]]), store, reviews=reviews)
+
+    assert store.events == ["finish", "reviews"]
+    assert [user for user, _ in reviews.queued] == [USER]
+
+
+def test_a_failure_to_queue_reviews_does_not_change_the_finished_sync(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    store = FakeStore()
+    reviews = FakeReviews(store, RuntimeError(f"down {CANARY}"))
+
+    with caplog.at_level(logging.DEBUG):
+        do(FakeClient([[1, 2]]), store, reviews=reviews)
+
+    assert store.kinds() == ["claim", "username", "save", "finish"]
+    assert "reviews not queued RuntimeError" in caplog.text
+    assert CANARY not in caplog.text
+
+
+def test_a_sync_that_fails_queues_no_reviews() -> None:
+    store = FakeStore()
+    reviews = FakeReviews(store)
+
+    do(FakeClient([[1]], valid=False), store, reviews=reviews)
+    do(FakeClient(error=SiteBusy()), store, reviews=reviews)
+
+    def gone() -> None:
+        raise SyncGone
+
+    do(FakeClient([[1], [2]]), FakeStore(on_save=gone), reviews=reviews)
+
+    assert reviews.queued == []
+    assert "reviews" not in store.events

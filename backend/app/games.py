@@ -1,0 +1,309 @@
+import re
+from collections import Counter
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Annotated, Any
+from uuid import UUID
+
+import chess
+from fastapi import APIRouter, Query, Request
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel
+from sqlalchemy import Select, and_, case, or_, select
+from sqlalchemy.orm import Session
+
+from app import judging
+from app.analysis_state import ACTIVE, DEAD, TIMED_OUT
+from app.analysis_store import AnalysisStore
+from app.deps import UserId, UserSession
+from app.envelope import ApiError, Envelope, ok
+from app.evals import EVALS, Position
+from app.explain import explain
+from app.goals import COLUMNS as GOAL_COLUMNS
+from app.goals import Goal
+from app.jobs import AnalysisQueue
+from app.limits import REVIEWS_PER_DAY
+from app.logs import PROBLEMS, describe_error
+from app.models import Analysis, Game, RatingGoal
+from app.ratelimit import RateLimited, RateLimiter
+from app.reviews import day_key, enqueue_reserved, seconds_left
+from app.vocab import AnalysisStatus, Color, GameResult, Site, TimeClass
+
+router = APIRouter(prefix="/games")
+
+DEFAULT_PAGE = 20
+MAX_PAGE = 50
+CURSOR_TIME = "%Y-%m-%dT%H:%M:%S.%fZ"
+CURSOR = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z"
+    r"_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+)
+CURSOR_LENGTH = 64
+COLUMNS = (
+    Game.id,
+    Game.site,
+    Game.external_id,
+    Game.played_at,
+    Game.time_class,
+    Game.user_color,
+    Game.result,
+    Game.user_rating,
+    Game.opponent_rating,
+    Game.moves,
+    case((DEAD, "failed"), else_=Game.analysis_status).label("analysis_status"),
+    case((DEAD, TIMED_OUT), else_=Game.analysis_error).label("analysis_error"),
+)
+
+
+class SeverityCounts(BaseModel):
+    inaccuracy: int
+    mistake: int
+    blunder: int
+
+
+class GameSummary(BaseModel):
+    id: UUID
+    site: Site
+    external_id: str
+    played_at: datetime
+    time_class: TimeClass
+    user_color: Color
+    result: GameResult
+    user_rating: int
+    opponent_rating: int
+    analysis_status: AnalysisStatus
+    analysis_error: str | None
+    counts: SeverityCounts | None
+
+
+class FlaggedMove(BaseModel):
+    half_move: int
+    move: str
+    best_move: str | None
+    severity: judging.Severity
+    chance_before: float
+    chance_after: float
+    explanation: str
+
+
+class GameDetail(GameSummary):
+    moves: list[str]
+    goal: Goal | None
+    win_chances: list[float]
+    flagged: list[FlaggedMove]
+
+
+class Queued(BaseModel):
+    id: UUID
+    analysis_status: AnalysisStatus
+
+
+@dataclass(frozen=True)
+class _Review:
+    positions: list[Position]
+    chances: list[float]
+    flags: list[judging.Flag]
+
+
+def encode_cursor(played_at: datetime, game_id: UUID) -> str:
+    return f"{played_at.astimezone(UTC).strftime(CURSOR_TIME)}_{game_id}"
+
+
+def decode_cursor(cursor: str) -> tuple[datetime, UUID]:
+    try:
+        if not CURSOR.fullmatch(cursor):
+            raise ValueError
+        stamp, _, game_id = cursor.partition("_")
+        return datetime.strptime(stamp, CURSOR_TIME).replace(tzinfo=UTC), UUID(game_id)
+    except ValueError:
+        raise ApiError(
+            422, "invalid_cursor", "That page marker is not valid."
+        ) from None
+
+
+def _games() -> Select[Any]:
+    return (
+        select(*COLUMNS, Analysis.evals)
+        .select_from(Game)
+        .outerjoin(Analysis, Analysis.game_id == Game.id)
+    )
+
+
+def _review(row: Any, goal_rating: int | None) -> _Review | None:
+    if row.evals is None:
+        return None
+    positions = EVALS.validate_python(row.evals)
+    chances = judging.chances(positions, row.user_color)
+    cutoffs = judging.cutoffs_for(row.site, goal_rating)
+    flags = judging.judge(positions, row.moves.split(" "), row.user_color, cutoffs)
+    return _Review(positions, chances, flags)
+
+
+def _summary(row: Any, review: _Review | None) -> GameSummary:
+    counts = None
+    if review is not None:
+        tally = Counter(flag.severity for flag in review.flags)
+        counts = SeverityCounts(
+            inaccuracy=tally["inaccuracy"],
+            mistake=tally["mistake"],
+            blunder=tally["blunder"],
+        )
+    return GameSummary.model_validate({**row._asdict(), "counts": counts})
+
+
+def _flagged(moves: list[str], review: _Review) -> list[FlaggedMove]:
+    wanted = {flag.half_move: flag for flag in review.flags}
+    board = chess.Board()
+    found = []
+    for index, uci in enumerate(moves):
+        move = chess.Move.from_uci(uci)
+        flag = wanted.get(index + 1)
+        if flag is not None:
+            before, after = review.positions[index], review.positions[index + 1]
+            best = before.best_move(board)
+            found.append(
+                FlaggedMove(
+                    half_move=flag.half_move,
+                    move=uci,
+                    best_move=None if best is None else best.uci(),
+                    severity=flag.severity,
+                    chance_before=round(flag.chance_before, 1),
+                    chance_after=round(flag.chance_after, 1),
+                    explanation=explain(board, move, before, after),
+                )
+            )
+        board.push(move)
+    return found
+
+
+def _goal_ratings(session: Session, user_id: UUID) -> Mapping[tuple[str, str], int]:
+    rows = session.execute(
+        select(RatingGoal.site, RatingGoal.time_class, RatingGoal.goal_rating).where(
+            RatingGoal.user_id == user_id
+        )
+    ).all()
+    return {(row.site, row.time_class): row.goal_rating for row in rows}
+
+
+@router.get("")
+def list_games(
+    user_id: UserId,
+    session: UserSession,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = DEFAULT_PAGE,
+    cursor: Annotated[str | None, Query(max_length=CURSOR_LENGTH)] = None,
+) -> Envelope[list[GameSummary]]:
+    query = _games().where(Game.user_id == user_id)
+    if cursor is not None:
+        played_at, last_id = decode_cursor(cursor)
+        query = query.where(
+            or_(
+                Game.played_at < played_at,
+                and_(Game.played_at == played_at, Game.id < last_id),
+            )
+        )
+    rows = session.execute(
+        query.order_by(Game.played_at.desc(), Game.id.desc()).limit(limit + 1)
+    ).all()
+    page = rows[:limit]
+    ratings = _goal_ratings(session, user_id)
+    summaries = [
+        _summary(row, _review(row, ratings.get((row.site, row.time_class))))
+        for row in page
+    ]
+    more = len(rows) > limit
+    next_cursor = encode_cursor(page[-1].played_at, page[-1].id) if more else None
+    return ok(summaries, {"limit": limit, "next_cursor": next_cursor})
+
+
+@router.get("/{game_id}")
+def get_game(
+    game_id: UUID, user_id: UserId, session: UserSession
+) -> Envelope[GameDetail]:
+    row = session.execute(
+        _games().where(Game.id == game_id, Game.user_id == user_id)
+    ).one_or_none()
+    if row is None:
+        raise ApiError(404)
+    found = session.execute(
+        select(*GOAL_COLUMNS).where(
+            RatingGoal.user_id == user_id,
+            RatingGoal.site == row.site,
+            RatingGoal.time_class == row.time_class,
+        )
+    ).one_or_none()
+    goal = None if found is None else Goal.model_validate(found)
+    review = _review(row, None if goal is None else goal.goal_rating)
+    moves = row.moves.split(" ")
+    summary = _summary(row, review)
+    return ok(
+        GameDetail(
+            **summary.model_dump(),
+            moves=moves,
+            goal=goal,
+            win_chances=[]
+            if review is None
+            else [round(chance, 1) for chance in review.chances],
+            flagged=[] if review is None else _flagged(moves, review),
+        )
+    )
+
+
+def _check(store: AnalysisStore, user_id: UUID, game_id: UUID) -> None:
+    found = store.status(user_id, game_id)
+    if found is None:
+        raise ApiError(404)
+    status, current = found
+    if status in ACTIVE:
+        raise ApiError(
+            409,
+            "analysis_in_progress",
+            "This game is already waiting for a review or being reviewed.",
+        )
+    if current:
+        raise ApiError(409, "already_reviewed", "This game has already been reviewed.")
+
+
+def _begin(
+    store: AnalysisStore, queue: AnalysisQueue, user_id: UUID, game_id: UUID
+) -> None:
+    if not store.reserve(user_id, game_id):
+        raise ApiError(
+            409,
+            "analysis_in_progress",
+            "This game is already waiting for a review or being reviewed.",
+        )
+    try:
+        enqueue_reserved(store, queue, user_id, game_id)
+    except Exception as error:
+        PROBLEMS.error("review not queued %s", describe_error(error))
+        raise ApiError(503) from None
+
+
+@router.post("/{game_id}/analysis", status_code=202)
+async def start_analysis(
+    game_id: UUID, request: Request, user_id: UserId
+) -> Envelope[Queued]:
+    store = AnalysisStore(request.app.state.database)
+    await run_in_threadpool(_check, store, user_id, game_id)
+    limiter: RateLimiter = request.app.state.limiter
+    now = datetime.now(UTC)
+    try:
+        await limiter.check(
+            day_key(user_id, now),
+            REVIEWS_PER_DAY,
+            read=False,
+            window_seconds=seconds_left(now),
+        )
+    except RateLimited as refusal:
+        raise ApiError(
+            429,
+            "daily_review_limit_reached",
+            f"You can review {REVIEWS_PER_DAY} games a day. Reviews start again "
+            "tomorrow (UTC).",
+            headers=refusal.headers,
+        ) from None
+    await run_in_threadpool(
+        _begin, store, request.app.state.analysis_queue, user_id, game_id
+    )
+    return ok(Queued(id=game_id, analysis_status="queued"))

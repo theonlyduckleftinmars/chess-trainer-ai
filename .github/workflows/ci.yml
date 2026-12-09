@@ -6,6 +6,9 @@ on:
 permissions:
   contents: read
 
+env:
+  STOCKFISH_SHA256: 9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f
+
 jobs:
   web:
     runs-on: ubuntu-24.04
@@ -32,8 +35,6 @@ jobs:
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      STOCKFISH_PATH: /usr/games/stockfish
     defaults:
       run:
         working-directory: backend
@@ -45,9 +46,13 @@ jobs:
         with:
           version: 0.13.13
           enable-cache: false
-      - run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends stockfish
+      - name: Install Stockfish 19
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/stockfish.tar.gz" \
+            https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-linux-x86-64-universal.tar.gz
+          echo "$STOCKFISH_SHA256  $RUNNER_TEMP/stockfish.tar.gz" | sha256sum --check
+          tar --extract --gzip --file "$RUNNER_TEMP/stockfish.tar.gz" --directory "$RUNNER_TEMP" --strip-components=1 stockfish/stockfish-linux-x86-64-universal
+          echo "STOCKFISH_PATH=$RUNNER_TEMP/stockfish-linux-x86-64-universal" >> "$GITHUB_ENV"
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
@@ -81,6 +86,13 @@ jobs:
         with:
           version: 0.13.13
           enable-cache: false
+      - name: Install Stockfish 19
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/stockfish.tar.gz" \
+            https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-linux-x86-64-universal.tar.gz
+          echo "$STOCKFISH_SHA256  $RUNNER_TEMP/stockfish.tar.gz" | sha256sum --check
+          tar --extract --gzip --file "$RUNNER_TEMP/stockfish.tar.gz" --directory "$RUNNER_TEMP" --strip-components=1 stockfish/stockfish-linux-x86-64-universal
+          echo "STOCKFISH_PATH=$RUNNER_TEMP/stockfish-linux-x86-64-universal" >> "$GITHUB_ENV"
       - run: uv sync --locked
         working-directory: backend
       # Leaves out only services the tests never use. The Data API is not excluded, so
