@@ -44,8 +44,6 @@ def enqueue_reserved(
 
 
 class RedisReviews:
-    """Queues reviews for games, as many as the user has left today."""
-
     def __init__(
         self,
         store: Reservations,
