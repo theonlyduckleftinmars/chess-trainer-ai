@@ -31,7 +31,7 @@ export function useBeginImport() {
         assertShown(owner);
         const running = await queryClient.fetchQuery({
           ...latestSyncQuery,
-          queryFn: () => latestSync(owner),
+          queryFn: ({ signal }) => latestSync(owner, signal),
           staleTime: 0,
         });
         if (running?.site === site && isRunning(running)) return running;

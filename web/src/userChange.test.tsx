@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import {
   act,
@@ -126,6 +126,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  focusManager.setFocused(undefined);
   vi.restoreAllMocks();
 });
 
@@ -194,6 +195,42 @@ test("the games of one account are gone, with the pages opened, when another tab
     ["Bearer access-b", null],
   ]);
   expect(puts(server)).toEqual([]);
+});
+
+test("a reread of the pages of one account goes no further when another tab signs in as someone else", async () => {
+  let rereads = 0;
+  const held = gate();
+  const server = gamesBackend({
+    "GET /games": async (call) => {
+      if (bearer(call.headers) === "Bearer access-b") return page([gameOfB]);
+      if (call.url.searchParams.has("cursor")) return page([secondGameOfA]);
+      rereads += 1;
+      if (rereads === 2) await held.opened;
+      return page([gameOfA], "cursor-of-a");
+    },
+  });
+  await openAs("/games");
+  await screen.findByText(textOfA);
+  click("Show more");
+  await screen.findByText(secondTextOfA);
+  act(() => focusManager.setFocused(false));
+  act(() => focusManager.setFocused(true));
+  await waitFor(() => expect(rereads).toBe(2));
+
+  await aDifferentAccountSignsInInTheSecondTab();
+  await screen.findByText(textOfB);
+  held.open();
+  await settle();
+
+  const asked = server.calls
+    .filter((call) => call.key === "GET /games")
+    .map((call) => [bearer(call.headers), call.url.searchParams.get("cursor")]);
+  expect(asked).toEqual([
+    ["Bearer access-a", null],
+    ["Bearer access-a", "cursor-of-a"],
+    ["Bearer access-a", null],
+    ["Bearer access-b", null],
+  ]);
 });
 
 test("a review is not started for another account when the switch has not reached this tab", async () => {

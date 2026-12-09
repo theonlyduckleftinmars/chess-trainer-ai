@@ -94,26 +94,37 @@ export type GameDetail = z.infer<typeof gameDetailSchema>;
 export type FlaggedMove = z.infer<typeof flaggedMoveSchema>;
 export type GamesPage = { games: Game[]; next: string | null };
 
+const get = <T>(path: string, schema: z.ZodType<T>, signal: AbortSignal) =>
+  request("GET", path, schema, undefined, undefined, signal);
+
 export const accountsQuery = queryOptions({
   queryKey: ["chess-accounts"],
-  queryFn: () => request("GET", "/chess-accounts", z.array(accountSchema)),
+  queryFn: ({ signal }) =>
+    get("/chess-accounts", z.array(accountSchema), signal),
 });
 
 export const goalsQuery = queryOptions({
   queryKey: ["goals"],
-  queryFn: () => request("GET", "/goals", z.array(goalSchema)),
+  queryFn: ({ signal }) => get("/goals", z.array(goalSchema), signal),
 });
 
 export function isRunning(sync: Sync | null | undefined) {
   return sync?.status === "queued" || sync?.status === "running";
 }
 
-export const latestSync = (owner?: string) =>
-  request("GET", "/syncs/latest", syncSchema.nullable(), undefined, owner);
+export const latestSync = (owner?: string, signal?: AbortSignal) =>
+  request(
+    "GET",
+    "/syncs/latest",
+    syncSchema.nullable(),
+    undefined,
+    owner,
+    signal,
+  );
 
 export const latestSyncQuery = queryOptions({
   queryKey: ["syncs", "latest"],
-  queryFn: () => latestSync(),
+  queryFn: ({ signal }) => latestSync(undefined, signal),
   ...polling(isRunning),
 });
 
@@ -133,12 +144,17 @@ export const gamesKey = ["games"] as const;
 
 export const gamesQuery = infiniteQueryOptions({
   queryKey: gamesKey,
-  queryFn: async ({ pageParam }): Promise<GamesPage> => {
+  queryFn: async ({ pageParam, signal }): Promise<GamesPage> => {
     const path =
       pageParam === null
         ? "/games"
         : `/games?${new URLSearchParams({ cursor: pageParam })}`;
-    const { data, next } = await requestPage(path, z.array(gameSchema));
+    const { data, next } = await requestPage(
+      path,
+      z.array(gameSchema),
+      undefined,
+      signal,
+    );
     return { games: data, next };
   },
   initialPageParam: null as string | null,
@@ -149,7 +165,7 @@ export const gamesQuery = infiniteQueryOptions({
 export const gameQuery = (gameId: string) =>
   queryOptions({
     queryKey: ["game", gameId],
-    queryFn: () => request("GET", `/games/${gameId}`, gameDetailSchema),
+    queryFn: ({ signal }) => get(`/games/${gameId}`, gameDetailSchema, signal),
     ...polling((game: GameDetail | undefined) => !!game && isReviewing(game)),
     retry: (failures, error) => failures < 2 && error.code !== "not_found",
   });
