@@ -1,5 +1,4 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { answerApi } from "../fakeApi";
 import { expectNoViolations, watchForViolations } from "../policy";
 import { padBeforeSessionWrites, SESSION_KEY } from "../storage";
 import { backdateSignUpEmail } from "./database";
@@ -7,11 +6,6 @@ import { linkIn, waitForEmail, waitForEmails, type Mail } from "./mail";
 
 const SIGN_UP_EMAIL = /^Confirm your email for Chess Coach$/;
 const RESET_EMAIL = /^Choose a new password for Chess Coach$/;
-
-const NO_ACCOUNT_YET = {
-  "GET /chess-accounts": { data: [] },
-  "GET /goals": { data: [] },
-};
 
 type Account = { email: string; password: string };
 
@@ -29,7 +23,6 @@ async function freshPage(
 ) {
   const page = await (await browser.newContext({ baseURL })).newPage();
   await watchForViolations(page, violations);
-  await answerApi(page, NO_ACCOUNT_YET);
   return page;
 }
 
