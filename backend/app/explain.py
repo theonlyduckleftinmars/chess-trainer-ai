@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from functools import partial
 
 import chess
 
@@ -13,6 +14,7 @@ VALUES = {
     chess.QUEEN: 9,
 }
 PIECES = frozenset({chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN})
+PAWNS = frozenset({chess.PAWN})
 
 
 @dataclass(frozen=True)
@@ -95,13 +97,13 @@ def _gain(board: chess.Board, move: chess.Move) -> int:
 
 
 def _capture(board: chess.Board, move: chess.Move) -> _Capture | None:
-    """A capture of a knight, bishop, rook or queen, and what it wins once the other
-    side has answered it. A promotion is never described, and an en passant capture
-    only ever takes a pawn.
+    """A capture of a pawn, knight, bishop, rook or queen, and what it wins once the
+    other side has answered it. A promotion is never described, and an en passant
+    capture is not described either.
     """
     victim = board.piece_type_at(move.to_square)
     attacker = board.piece_type_at(move.from_square)
-    if victim not in PIECES or attacker is None or move.promotion:
+    if victim not in VALUES or attacker is None or move.promotion:
         return None
     ahead = board.copy(stack=False)
     ahead.push(move)
@@ -138,9 +140,9 @@ def _allowed_mate(m: _Move) -> str | None:
     return m.better(f"This move lets your opponent force checkmate in {-mate} moves.")
 
 
-def _left_piece(m: _Move) -> str | None:
+def _left(m: _Move, victims: frozenset[int]) -> str | None:
     capture = None if m.reply is None else _capture(m.after_board, m.reply)
-    if capture is None or not _wins(capture, m):
+    if capture is None or capture.victim not in victims or not _wins(capture, m):
         return None
     piece = chess.piece_name(capture.victim)
     where = f"your {piece} on {chess.square_name(capture.square)}"
@@ -154,9 +156,9 @@ def _left_piece(m: _Move) -> str | None:
     return m.better(f"This move leaves {where} to be taken by a {taker}.")
 
 
-def _missed_piece(m: _Move) -> str | None:
+def _missed(m: _Move, victims: frozenset[int]) -> str | None:
     capture = None if m.best is None else _capture(m.board, m.best)
-    if capture is None or not _wins(capture, m):
+    if capture is None or capture.victim not in victims or not _wins(capture, m):
         return None
     victim = chess.piece_name(capture.victim)
     if not capture.retaken:
@@ -166,7 +168,14 @@ def _missed_piece(m: _Move) -> str | None:
     return m.better(f"You missed a chance to win a {victim} for a {taker}.")
 
 
-TEMPLATES = (_missed_mate, _allowed_mate, _left_piece, _missed_piece)
+TEMPLATES = (
+    _missed_mate,
+    _allowed_mate,
+    partial(_left, victims=PIECES),
+    partial(_missed, victims=PIECES),
+    partial(_left, victims=PAWNS),
+    partial(_missed, victims=PAWNS),
+)
 
 
 def explain(

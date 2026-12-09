@@ -26,6 +26,14 @@ KNIGHT_DEFENDED_BY_A_PINNED_PAWN = "4k3/8/8/3p4/2b5/3P2N1/4K3/8 w - - 0 1"
 DEFENDER_PINNED = "8/4k3/3p4/2B1n3/3P4/8/8/4K3 w - - 0 1"
 KNIGHT_TAKES_PAWN_AND_IS_LOST = "4k3/8/3p4/4p3/8/5N2/PPPP1PPP/4K3 w - - 0 1"
 BISHOP_LEFT_TO_BE_TRADED_BESIDE_A_FREE_ONE = "2b1k3/8/8/6q1/8/7B/8/4K3 b - - 0 1"
+BISHOP_HITS_DEFENDED_PAWN = "4k3/8/8/8/2b5/8/PPPP1PPP/R3K3 w - - 0 1"
+KING_HITS_PAWN = "8/8/8/8/8/8/Pk6/7K w - - 0 1"
+PAWN_ATTACKS_PAWN = "4k3/8/8/4p3/3P4/8/8/4K3 w - - 0 1"
+PAWN_ATTACKS_DEFENDED_PAWN = "4k3/8/3p4/4p3/3P4/8/8/4K3 w - - 0 1"
+PAWN_TAKES_PAWN_AND_IS_TAKEN = "4k3/8/3p4/4p3/3P4/8/8/4K3 w - - 0 1"
+EN_PASSANT_AVAILABLE = "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1"
+FREE_KNIGHT_AND_FREE_PAWN = "4k3/8/8/4n3/2PP4/8/8/4K3 w - - 0 1"
+KNIGHT_HANGS_BESIDE_FREE_PAWN = "4k3/8/7p/4p3/3P4/5N2/8/4K3 w - - 0 1"
 KINGS_AND_TWO_PAWNS = "4k3/8/8/8/2p5/8/2P5/4K3 w - - 0 1"
 OTHER_PIECE_TAKES_PAWN_WHILE_BISHOP_HANGS = "4k3/8/1p6/2P5/B2r4/8/8/4K3 w - - 0 1"
 
@@ -190,10 +198,50 @@ def test_capturing_a_piece_and_losing_the_capturer_for_nothing_extra_is_a_trade(
     assert text == f"{GENERAL} {REPLY} dxe5. Better was h3."
 
 
-def test_a_pawn_left_to_be_taken_is_not_a_piece() -> None:
+def test_a_pawn_that_nothing_can_retake_is_left_to_be_taken_for_free() -> None:
     text = say(BISHOP_HITS_PAWN, "h2h3", cp(0, "b2b3"), cp(-100, "c4a2"))
 
+    assert text == (
+        "This move leaves your pawn on a2 to be taken for free. Better was b3."
+    )
+
+
+def test_a_pawn_that_can_be_retaken_is_not_described() -> None:
+    text = say(BISHOP_HITS_DEFENDED_PAWN, "h2h3", cp(0, "b2b3"), cp(-100, "c4a2"))
+
     assert text == f"{GENERAL} {REPLY} Bxa2. Better was b3."
+
+
+def test_a_pawn_taken_by_a_king_is_left_for_free() -> None:
+    text = say(KING_HITS_PAWN, "h1h2", cp(0, "h1g1"), cp(-100, "b2a2"))
+
+    assert text == (
+        "This move leaves your pawn on a2 to be taken for free. Better was Kg1."
+    )
+
+
+def test_a_free_pawn_that_was_there_to_win_and_was_missed_is_named() -> None:
+    text = say(PAWN_ATTACKS_PAWN, "e1e2", cp(100, "d4e5"), cp(0, "e8e7"))
+
+    assert text == "You missed a chance to win a free pawn on e5. Better was dxe5."
+
+
+def test_a_pawn_that_could_have_been_retaken_is_not_a_missed_win() -> None:
+    text = say(PAWN_ATTACKS_DEFENDED_PAWN, "e1e2", cp(0, "d4e5"), cp(0, "e8e7"))
+
+    assert text == f"{GENERAL} {REPLY} Ke7. Better was dxe5."
+
+
+def test_a_pawn_lost_for_the_pawn_the_move_took_is_not_described() -> None:
+    text = say(PAWN_TAKES_PAWN_AND_IS_TAKEN, "d4e5", cp(0, "e1d2"), cp(-100, "d6e5"))
+
+    assert text == f"{GENERAL} {REPLY} dxe5. Better was Kd2."
+
+
+def test_a_missed_en_passant_capture_is_not_described_as_a_free_pawn() -> None:
+    text = say(EN_PASSANT_AVAILABLE, "e1d2", cp(100, "e5d6"), cp(0, "e8e7"))
+
+    assert text == f"{GENERAL} {REPLY} Ke7. Better was exd6."
 
 
 def test_a_capture_that_also_promotes_is_not_described_as_a_piece_for_free() -> None:
@@ -390,3 +438,17 @@ def test_a_missed_mate_that_is_not_mate_leaves_room_for_a_missed_piece() -> None
     text = say(PAWN_ATTACKS_KNIGHT, "e1e2", mate(1, "d4e5"), cp(0, "e8e7"))
 
     assert text == "You missed a chance to win a free knight on e5. Better was dxe5."
+
+
+def test_a_free_piece_that_was_missed_comes_before_a_pawn_left_to_be_taken() -> None:
+    text = say(FREE_KNIGHT_AND_FREE_PAWN, "e1e2", cp(300, "d4e5"), cp(0, "e5c4"))
+
+    assert text == "You missed a chance to win a free knight on e5. Better was dxe5."
+
+
+def test_a_piece_left_to_be_taken_comes_before_a_free_pawn_that_was_missed() -> None:
+    text = say(KNIGHT_HANGS_BESIDE_FREE_PAWN, "f3g5", cp(100, "d4e5"), cp(0, "h6g5"))
+
+    assert text == (
+        "This move leaves your knight on g5 to be taken for free. Better was dxe5."
+    )
