@@ -27,7 +27,7 @@ function progress(sync: Sync, account: Account) {
     return `Importing ${account.username}'s games from ${site}: ${games(sync.imported_count)} so far.`;
   }
   if (sync.imported_count === 0) {
-    return `No rated standard games were found for ${account.username} on ${site}.`;
+    return `No new rated standard games were found for ${account.username} on ${site}.`;
   }
   const skipped =
     sync.skipped_count > 0

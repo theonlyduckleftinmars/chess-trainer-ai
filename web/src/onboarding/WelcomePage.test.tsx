@@ -294,7 +294,7 @@ test.each([
   ],
   [
     aSync({ status: "done" }),
-    "No rated standard games were found for rook_roller on chess.com.",
+    "No new rated standard games were found for rook_roller on chess.com.",
   ],
 ])("the import line for %j reads %s", async (sync, text) => {
   linkedAccount(sync);
@@ -486,6 +486,32 @@ describe("Change username after games were imported", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("Request ID: req-del")).toBeDefined();
   });
+});
+
+test("a double click on Link and import links once and asks for one sync", async () => {
+  let linked: unknown[] = [];
+  const server = fakeServer({
+    "GET /chess-accounts": () => reply(linked),
+    "GET /goals": () => reply([]),
+    "GET /syncs/latest": () => reply(aSync()),
+    "PUT /chess-accounts/chesscom": () => {
+      linked = [chesscomAccount];
+      return reply(chesscomAccount);
+    },
+    "POST /syncs": () => reply(aSync(), 202),
+  });
+  await openWelcome();
+  type("Username", "rook_roller");
+  const button = screen.getByRole("button", { name: "Link and import" });
+
+  fireEvent.click(button);
+  fireEvent.click(button);
+
+  await screen.findByText(
+    "Waiting to import rook_roller's games from chess.com.",
+  );
+  expect(server.count("PUT /chess-accounts/chesscom")).toBe(1);
+  expect(server.count("POST /syncs")).toBe(1);
 });
 
 test("Change username refused during a sync shows why", async () => {
