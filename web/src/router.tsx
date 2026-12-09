@@ -3,6 +3,7 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   Outlet,
   redirect,
 } from "@tanstack/react-router";
@@ -21,7 +22,6 @@ import { GamesPage } from "@/games/GamesPage";
 import { LandingPage } from "@/landing/LandingPage";
 import { hasAccountAndGoal } from "@/onboarding/firstPage";
 import { WelcomePage } from "@/onboarding/WelcomePage";
-import { ReviewPage } from "@/review/ReviewPage";
 import { SettingsPage } from "@/settings/SettingsPage";
 
 function RootLayout() {
@@ -107,7 +107,11 @@ const gamesRoute = createRoute({
 const reviewRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/games/$gameId",
-  component: ReviewPage,
+  component: lazyRouteComponent(
+    () => import("@/review/ReviewPage"),
+    "ReviewPage",
+  ),
+  pendingComponent: () => <p role="status">Loading...</p>,
 });
 
 const welcomeRoute = createRoute({
