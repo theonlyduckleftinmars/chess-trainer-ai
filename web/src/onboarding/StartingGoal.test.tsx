@@ -73,7 +73,7 @@ function advance(ms: number) {
   return act(() => vi.advanceTimersByTimeAsync(ms));
 }
 
-test("starts as the time control with the most games and the newest rating for it", async () => {
+test("starts as the time control with the most games among the newest 20 and the newest rating for it", async () => {
   backend(() => page(blitzPlayer()));
   await openStepTwo();
 
@@ -82,6 +82,23 @@ test("starts as the time control with the most games and the newest rating for i
   expect((screen.getByLabelText("Site") as HTMLSelectElement).value).toBe(
     "chesscom",
   );
+});
+
+test("counts the newest 20 games only, and does not read the older ones", async () => {
+  const server = fakeServer({
+    "GET /chess-accounts": () => reply([chesscomAccount]),
+    "GET /goals": () => reply([]),
+    "GET /syncs/latest": () => reply(aSync({ status: "done" })),
+    "GET /games": () => page(blitzPlayer(), "older"),
+  });
+  await openStepTwo();
+
+  await waitFor(() => expect(timeControl()).toBe("blitz"));
+  const cursors = server.calls
+    .filter((call) => call.key === "GET /games")
+    .map((call) => call.url.searchParams.get("cursor"));
+  expect(cursors.length).toBeGreaterThan(0);
+  expect(cursors.every((cursor) => cursor === null)).toBe(true);
 });
 
 test("starts as Rapid with no rating when no game has arrived", async () => {

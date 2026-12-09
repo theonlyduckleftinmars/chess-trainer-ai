@@ -7,7 +7,7 @@ function games(...overrides: Record<string, unknown>[]) {
   return overrides.map((o) => aGame(o) as Game);
 }
 
-test("picks the time control with the most games on that site", () => {
+test("picks the time control with the most games among the newest 20 on that site", () => {
   const list = games(
     { time_class: "blitz" },
     { time_class: "rapid" },

@@ -1,6 +1,7 @@
 import type { Game } from "@/lib/endpoints";
 import type { Site, TimeClass } from "@/lib/vocab";
 
+// The caller passes the newest 20 games (one page), not every imported game
 export function mostPlayedTimeClass(games: readonly Game[], site: Site) {
   const counts = new Map<TimeClass, number>();
   for (const game of games) {
