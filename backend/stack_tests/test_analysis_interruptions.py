@@ -15,6 +15,7 @@ from sqlalchemy import Engine, text
 from app.jobs import RqAnalysisQueue, analysis_queue
 from stack_tests.api import ApiProcess, WorkerProcess
 from stack_tests.conftest import worker_env
+from stack_tests.leftovers import holders
 from stack_tests.people import Person, call, count, wipe
 from stack_tests.review_helpers import (
     FOOLS_MATE,
@@ -225,6 +226,32 @@ def test_deleting_the_account_in_the_middle_of_a_review_stops_quietly(
         401,
         404,
     }
+
+
+def test_deleting_the_account_through_the_api_in_the_middle_of_a_review_leaves_nothing(
+    api: ApiProcess,
+    admin_engine: Engine,
+    redis_client: Redis,
+    analysis_worker: WorkerProcess,
+    gate: Path,
+    new_person: Callable[[], Person],
+    stand_in: Installed,
+) -> None:
+    leaving = new_person()
+    before = failed_jobs(redis_client)
+    game_id = hold_a_review(api, admin_engine, leaving, gate, stand_in)
+
+    deleted = call(api, "DELETE", "/account", leaving.token)
+    gate.unlink()
+    wait_until_idle(analysis_worker, redis_client)
+
+    assert deleted.status_code == 200
+    assert game_row(admin_engine, game_id) is None
+    assert reviews_of(admin_engine, game_id) == []
+    assert holders(admin_engine, leaving.user_id, leaving.email) == set()
+    assert failed_jobs(redis_client) == before
+    assert "Traceback" not in analysis_worker.output()
+    assert not is_alive(stand_in.pids()[0])
 
 
 def test_a_review_failed_meanwhile_stores_nothing_and_keeps_its_row(
