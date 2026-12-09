@@ -35,10 +35,12 @@ export function useReview(gameId: string, onLimitReached: () => void) {
         } else void queryClient.invalidateQueries({ queryKey });
         throw error;
       }),
-    onSuccess: () =>
+    onSuccess: async () => {
+      await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData(
         queryKey,
         (data) => data && markQueued(data, gameId),
-      ),
+      );
+    },
   });
 }

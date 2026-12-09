@@ -237,6 +237,39 @@ test("a review in progress is polled when a Review is pressed, without reloading
   expect(server.count("GET /games")).toBe(2);
 });
 
+test("a reread asked before a Review was pressed does not undo it, and the row is polled", async () => {
+  const game = aGame();
+  let release = () => {};
+  const old = new Promise<void>((resolve) => (release = resolve));
+  let reads = 0;
+  let status = "none";
+  const server = gamesBackend({
+    "GET /games": async () => {
+      reads += 1;
+      if (reads !== 2) return page([{ ...game, analysis_status: status }]);
+      await old;
+      return page([game]);
+    },
+    [`POST /games/${game.id}/analysis`]: () => {
+      status = "queued";
+      return reply({ id: game.id, analysis_status: "queued" }, 202);
+    },
+  });
+  await openGames();
+  act(() => focusManager.setFocused(false));
+  act(() => focusManager.setFocused(true));
+  await waitFor(() => expect(server.count("GET /games")).toBe(2));
+  click("Review: Won as White, Rapid, 850 vs 872, Dec 7");
+  await screen.findByText("Waiting for review");
+
+  release();
+  await advance(100);
+
+  expect(screen.getByText("Waiting for review")).toBeDefined();
+  await advance(3000);
+  expect(server.count("GET /games")).toBe(3);
+});
+
 test("polling the reviews pauses in a hidden tab and the first page is fetched once when it is shown again", async () => {
   const server = gamesBackend({
     "GET /games": () => page([aGame(REVIEWING)]),

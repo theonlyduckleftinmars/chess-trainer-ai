@@ -151,6 +151,52 @@ test("a review started on the page is followed until it is done", async () => {
   expect(callsTo(server, GET).length).toBeGreaterThanOrEqual(2);
 });
 
+test.each([
+  ["Review this game", aGameWithoutReview()],
+  [
+    "Try again",
+    aGameWithoutReview({
+      analysis_status: "failed",
+      analysis_error: "engine_failed",
+    }),
+  ],
+])(
+  "a reread asked before %s was pressed does not undo it, and the page is polled",
+  async (button, game) => {
+    let release = () => {};
+    const old = new Promise<void>((resolve) => (release = resolve));
+    let reads = 0;
+    let status = game.analysis_status;
+    const server = reviewBackend(game, {
+      [GET]: async () => {
+        reads += 1;
+        if (reads !== 2) return reply({ ...game, analysis_status: status });
+        await old;
+        return reply(game);
+      },
+      [`POST /games/${REVIEWED_ID}/analysis`]: () => {
+        status = "queued";
+        return reply({ id: REVIEWED_ID, analysis_status: "queued" }, 202);
+      },
+    });
+    await openReview();
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(callsTo(server, GET)).toHaveLength(2));
+    click(button);
+    await screen.findByText("Reviewing... this usually takes under a minute.");
+
+    release();
+    await advance(100);
+
+    expect(
+      screen.getByText("Reviewing... this usually takes under a minute."),
+    ).toBeDefined();
+    await advance(3000);
+    expect(callsTo(server, GET)).toHaveLength(3);
+  },
+);
+
 test("polling pauses in a hidden tab and fetches once when the tab is shown again", async () => {
   const server = reviewBackend(undefined, {
     [GET]: () => reply(aGameWithoutReview({ analysis_status: "running" })),
