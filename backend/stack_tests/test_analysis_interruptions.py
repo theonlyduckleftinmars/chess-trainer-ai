@@ -150,6 +150,26 @@ def test_a_review_through_the_stand_in_engine_is_saved_and_the_engine_is_gone(
     assert not is_alive(stand_in.pids()[0])
 
 
+def test_no_database_transaction_is_open_while_the_engine_runs(
+    api: ApiProcess,
+    admin_engine: Engine,
+    gate: Path,
+    person_a: Person,
+    stand_in: Installed,
+) -> None:
+    hold_a_review(api, admin_engine, person_a, gate, stand_in)
+
+    with admin_engine.connect() as connection:
+        open_transactions = connection.execute(
+            text(
+                "select count(*) from pg_stat_activity "
+                "where usename = 'app_api' and state like 'idle in transaction%'"
+            )
+        ).scalar_one()
+
+    assert open_transactions == 0
+
+
 def test_unlinking_the_account_in_the_middle_of_a_review_stops_quietly(
     api: ApiProcess,
     admin_engine: Engine,

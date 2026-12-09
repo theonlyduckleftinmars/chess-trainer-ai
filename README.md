@@ -154,7 +154,9 @@ They read the URLs and keys from `supabase status`, so nothing is stored in the 
 
 The API tests also need a running Redis and `REDIS_URL` in `.env` (see "Run the API"). They start the API themselves with the Uvicorn flags above, as a separate process on a free port, and only remove their own `rl:*` rate-limit keys from Redis.
 
-The import tests also start a worker, `python -m stack_tests.saved_worker`, which reads saved answers from `backend/stack_tests/saved/` instead of calling chess.com and Lichess. The files hold invented players and games and nothing from the real sites. The deployed worker has no such option: its hosts are fixed in the code. The worker tests put jobs on the real `sync` queue, so run them against a Redis that no other worker is listening to. `stack_tests/test_sync_worker.py` needs only Redis, not the Supabase stack.
+The import tests also start a worker, `python -m stack_tests.saved_worker`, which reads saved answers from `backend/stack_tests/saved/` instead of calling chess.com and Lichess. The files hold invented players and games and nothing from the real sites. The deployed worker has no such option: its hosts are fixed in the code. The worker tests put jobs on the real `sync` queue, so run them against a Redis that no other worker is listening to. `stack_tests/test_sync_worker.py`, `test_analysis_worker.py` and `test_review_limit.py` need only Redis, not the Supabase stack.
+
+The review tests start an analysis worker on the real `analysis` queue. `test_analysis_flow.py` runs it on the real Stockfish, so `STOCKFISH_PATH` must point at Stockfish 19. `test_analysis_interruptions.py` runs it on a stand-in engine (`tests/fake_engine.py`) that a test can hold in the middle of a search. Both put jobs on the real queue, so run them against a Redis that no other analysis worker is listening to.
 
 ## CI
 
