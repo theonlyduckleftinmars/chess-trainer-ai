@@ -1,0 +1,350 @@
+import { expect, test, type Page } from "@playwright/test";
+import game from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
+import { answerApi } from "./fakeApi";
+import { expectNoViolations, watchForViolations } from "./policy";
+
+const PATH = `/games/${game.id}`;
+const TITLE = "Won as White, Blitz, 1436 vs 1506, Dec 7";
+const FIRST_MISTAKE =
+  "After move 4: your opponent played h6. Your next move, Nd5, was an inaccuracy.";
+
+async function signInLocally(page: Page) {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "supabase.auth.token",
+      JSON.stringify({
+        access_token: "access",
+        refresh_token: "refresh",
+        token_type: "bearer",
+        expires_in: 3600,
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: {
+          id: "00000000-0000-4000-8000-000000000001",
+          aud: "authenticated",
+          app_metadata: {},
+          user_metadata: {},
+          created_at: "2026-12-08T00:00:00Z",
+          email: "someone@example.com",
+        },
+      }),
+    ),
+  );
+}
+
+async function openReview(page: Page, answer: unknown = game) {
+  await signInLocally(page);
+  await answerApi(page, { [`GET ${PATH}`]: { data: answer } });
+  await page.goto(PATH);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "Won as White",
+  );
+}
+
+async function graphPoint(page: Page, position: number) {
+  const surface = page.locator("svg.recharts-surface");
+  await surface.scrollIntoViewIfNeeded();
+  const box = await surface.boundingBox();
+  if (!box) throw new Error("the graph has no size");
+  const plotLeft = 44;
+  const plotWidth = box.width - plotLeft - 12;
+  return [
+    box.x + plotLeft + (position / (game.win_chances.length - 1)) * plotWidth,
+    box.y + box.height / 2,
+  ] as const;
+}
+
+const board = (page: Page) => page.getByRole("img", { name: /^Chess board\./ });
+
+async function expectPosition(page: Page, label: string) {
+  await expect(board(page)).toHaveAttribute(
+    "aria-label",
+    `Chess board. ${label}`,
+  );
+}
+
+test("a reviewed game loads with its board and graph, and every control works, under the content security policy", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await openReview(page);
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(TITLE);
+  await expect(
+    page.getByText("Judged against your goal of 1700"),
+  ).toBeVisible();
+  await expectPosition(page, FIRST_MISTAKE);
+  await expect(page.locator("[data-piece]")).toHaveCount(32);
+  await expect(page.locator("svg.recharts-surface")).toBeVisible();
+  await expect(page.locator(".recharts-reference-dot")).toHaveCount(5);
+  await expect(page.locator("marker[id$='-d2-d4']")).toHaveCount(1);
+  await expect(
+    page.getByRole("link", { name: /^View on chess\.com/ }),
+  ).toHaveAttribute("href", "https://www.chess.com/game/live/14");
+
+  const mistakes = page.getByRole("region", { name: /^Your mistakes/ });
+  await expect(mistakes).toContainText("Move 5: you played Nd5");
+  await expect(mistakes).toContainText("1 of 5");
+
+  await page.getByRole("button", { name: "Next move" }).click();
+  await expectPosition(page, "After move 5: you played Nd5.");
+  await page.getByRole("button", { name: "Previous move" }).click();
+  await expectPosition(page, FIRST_MISTAKE);
+  await page.getByRole("button", { name: "Next mistake" }).click();
+  await expect(mistakes).toContainText("2 of 5");
+  await page.getByRole("button", { name: "Previous mistake" }).click();
+  await expect(mistakes).toContainText("1 of 5");
+  await page.getByRole("button", { name: "Go to the end" }).click();
+  await expectPosition(page, "After move 35: you played Qexg6#.");
+  await page.getByRole("button", { name: "Go to the start" }).click();
+  await expectPosition(page, "Starting position.");
+  await page.getByRole("button", { name: "Nf3", exact: true }).click();
+  await expectPosition(page, "After move 2: you played Nf3.");
+
+  await page.keyboard.press("ArrowRight");
+  await expectPosition(page, "After move 2: your opponent played Nc6.");
+  await page.keyboard.press("ArrowLeft");
+  await expectPosition(page, "After move 2: you played Nf3.");
+  await page.keyboard.press("Shift+ArrowRight");
+  await expectPosition(page, "After move 2: you played Nf3.");
+
+  const squares = () =>
+    page.locator("[data-square]").first().getAttribute("data-square");
+  expect(await squares()).toBe("a8");
+  await page.getByRole("button", { name: "Flip" }).click();
+  expect(await squares()).toBe("h1");
+  await page.getByRole("button", { name: "Flip" }).click();
+  expect(await squares()).toBe("a8");
+
+  await page.mouse.click(...(await graphPoint(page, 59)));
+  await expectPosition(page, "After move 30: you played f5.");
+  await page.mouse.click(...(await graphPoint(page, 20)));
+  await expectPosition(page, "After move 10: your opponent played c6.");
+  const label = await board(page).getAttribute("aria-label");
+
+  await expect(
+    page.getByRole("status").filter({ hasText: /^After move/ }),
+  ).toHaveText((label ?? "").replace("Chess board. ", ""));
+  expect(errors).toEqual([]);
+  await expectNoViolations(page, violations);
+});
+
+test("the board and the graph take no focus and no arrow keys of their own", async ({
+  page,
+}) => {
+  await openReview(page);
+
+  await expect(page.locator("[inert] [data-piece]")).toHaveCount(32);
+  await expect(
+    page.locator("[role=application], [role=graphics-document]"),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("img", { name: /^Your winning chances/ }),
+  ).toBeVisible();
+  const reached = new Set<string>();
+  for (let press = 0; press < 150; press++) {
+    await page.keyboard.press("Tab");
+    reached.add(
+      await page.evaluate(() => {
+        const active = document.activeElement;
+        if (active?.closest("[inert]")) return "inert";
+        if (active?.closest("[aria-label^='Your winning chances']")) {
+          return "graph";
+        }
+        return active?.tagName ?? "none";
+      }),
+    );
+  }
+  expect(reached).not.toContain("inert");
+  expect(reached).not.toContain("graph");
+});
+
+test("a reduced-motion preference stops the pieces from sliding, and without it they slide", async ({
+  page,
+}) => {
+  async function slides(reduce: boolean) {
+    await page.emulateMedia({
+      reducedMotion: reduce ? "reduce" : "no-preference",
+    });
+    await page.goto(PATH);
+    await expectPosition(page, FIRST_MISTAKE);
+    await page.evaluate(() => {
+      const seen = { slid: false };
+      (window as unknown as { seen: typeof seen }).seen = seen;
+      new MutationObserver(() => {
+        if (document.querySelector("[data-piece][style*='transition']")) {
+          seen.slid = true;
+        }
+      }).observe(document.body, {
+        subtree: true,
+        attributes: true,
+        childList: true,
+      });
+    });
+    await page.getByRole("button", { name: "Next move" }).click();
+    await expectPosition(page, "After move 5: you played Nd5.");
+    await page.waitForTimeout(600);
+    await expect(page.locator("#chessboard-piece-wN-d5")).toBeVisible();
+    return page.evaluate(
+      () => (window as unknown as { seen: { slid: boolean } }).seen.slid,
+    );
+  }
+  await signInLocally(page);
+  await answerApi(page, { [`GET ${PATH}`]: { data: game } });
+
+  expect(await slides(false)).toBe(true);
+  expect(await slides(true)).toBe(false);
+});
+
+test("a game with no review, a review in progress and a failed review load under the content security policy", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  const unreviewed = {
+    ...game,
+    analysis_status: "none",
+    counts: null,
+    win_chances: [],
+    flagged: [],
+  };
+  await signInLocally(page);
+  let answer: unknown = unreviewed;
+  const calls = await answerApi(page, {
+    [`GET ${PATH}`]: () => ({ data: answer }),
+    [`POST ${PATH}/analysis`]: () => {
+      answer = { ...unreviewed, analysis_status: "running" };
+      return {
+        status: 202,
+        data: { id: game.id, analysis_status: "queued" },
+      };
+    },
+  });
+
+  await page.goto(PATH);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(TITLE);
+  await expect(page.locator("[data-piece]")).toHaveCount(32);
+  await expect(page.locator("svg.recharts-surface")).toHaveCount(0);
+  await page.getByRole("button", { name: "Review this game" }).click();
+  await expect(
+    page.getByText("Reviewing... this takes a minute or two."),
+  ).toBeVisible();
+  answer = {
+    ...unreviewed,
+    analysis_status: "failed",
+    analysis_error: "engine_failed",
+  };
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText(
+    "Review failed. The review engine stopped partway.",
+  );
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  expect(calls.map((call) => call.key)).toContain(`POST ${PATH}/analysis`);
+
+  await page.goto("/games/not-a-game");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Game not found",
+  );
+  await expectNoViolations(page, violations);
+});
+
+test("another account's game or a game that is not there says game not found", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await signInLocally(page);
+  await answerApi(page, {
+    [`GET ${PATH}`]: { status: 404, data: null, error: "not_found" },
+  });
+
+  await page.goto(PATH);
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Game not found",
+  );
+  await expect(
+    page.getByRole("link", { name: "Go to your games" }),
+  ).toBeVisible();
+  await expect(page.locator("[data-piece]")).toHaveCount(0);
+  await expectNoViolations(page, violations);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 375, height: 800 }, hasTouch: true });
+
+  test("the board fits the width, the parts come in order, and the controls are easy to tap", async ({
+    page,
+  }) => {
+    await openReview(page);
+    await expect(page.locator("svg.recharts-surface")).toBeVisible();
+
+    const widths = await page.evaluate(() => ({
+      page: document.documentElement.scrollWidth,
+      window: window.innerWidth,
+    }));
+    expect(widths.page).toBeLessThanOrEqual(widths.window);
+    const boardBox = await board(page).boundingBox();
+    expect(boardBox?.width).toBeLessThanOrEqual(375 - 2 * 24 + 1);
+    expect(boardBox?.width).toBeGreaterThan(300);
+
+    const top = async (locator: ReturnType<Page["locator"]>) =>
+      (await locator.boundingBox())?.y ?? Number.NaN;
+    const tops = [
+      await top(board(page)),
+      await top(page.getByRole("button", { name: "Next move" })),
+      await top(page.getByRole("region", { name: /^Your mistakes/ })),
+      await top(page.getByRole("heading", { name: "Winning chances" })),
+      await top(page.getByRole("region", { name: "Moves" })),
+    ];
+    expect(tops).toEqual([...tops].sort((a, b) => a - b));
+    expect(new Set(tops).size).toBe(5);
+
+    for (const name of [
+      "Go to the start",
+      "Previous move",
+      "Next move",
+      "Go to the end",
+      "Flip",
+      "Previous mistake",
+      "Next mistake",
+    ]) {
+      const box = await page.getByRole("button", { name }).boundingBox();
+      expect(box?.width, name).toBeGreaterThanOrEqual(44);
+      expect(box?.height, name).toBeGreaterThanOrEqual(44);
+    }
+
+    await page.getByRole("button", { name: "Next move" }).tap();
+    await expectPosition(page, "After move 5: you played Nd5.");
+
+    const [x, y] = await graphPoint(page, 40);
+    await page.touchscreen.tap(x, y);
+    await expectPosition(page, "After move 20: your opponent played Kh7.");
+    const [x2, y2] = await graphPoint(page, 10);
+    await page.touchscreen.tap(x2, y2);
+    await expectPosition(page, "After move 5: your opponent played a6.");
+  });
+});
+
+test.describe("on a wide screen", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test("the mistake sits beside the board and the graph spans below", async ({
+    page,
+  }) => {
+    await openReview(page);
+
+    const boardBox = await board(page).boundingBox();
+    const panel = await page
+      .getByRole("region", { name: /^Your mistakes/ })
+      .boundingBox();
+    const graph = await page
+      .getByRole("heading", { name: "Winning chances" })
+      .boundingBox();
+    expect(panel?.x).toBeGreaterThan(
+      (boardBox?.x ?? 0) + (boardBox?.width ?? 0),
+    );
+    expect(graph?.y).toBeGreaterThan(
+      (boardBox?.y ?? 0) + (boardBox?.height ?? 0),
+    );
+  });
+});
