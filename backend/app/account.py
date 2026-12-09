@@ -4,6 +4,7 @@ from typing import Any
 from fastapi import APIRouter, Request, Response
 from sqlalchemy import select, text
 
+from app.db import retry_deadlocks
 from app.deps import LiveUserId
 from app.envelope import Envelope, ok
 from app.models import Base
@@ -37,6 +38,9 @@ def export(
 
 @router.delete("")
 def delete_account(request: Request, user_id: LiveUserId) -> Envelope[None]:
-    with request.app.state.database.transaction(user_id) as session:
-        session.execute(DELETE_MY_ACCOUNT)
+    retry_deadlocks(
+        request.app.state.database,
+        user_id,
+        lambda session: session.execute(DELETE_MY_ACCOUNT),
+    )
     return ok(None)

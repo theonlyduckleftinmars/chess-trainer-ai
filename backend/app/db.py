@@ -1,6 +1,6 @@
 import json
 import ssl
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -8,12 +8,17 @@ from uuid import UUID
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
+
+from app.logs import sqlstate
 
 DRIVER = "postgresql+pg8000"
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
 TIMEOUT_SECONDS = 30
 STATEMENT_TIMEOUT_MS = 10_000
+DEADLOCK = "40P01"
+DEADLOCK_RETRIES = 2
 
 
 class DatabaseConfigError(ValueError):
@@ -75,3 +80,22 @@ class Database:
 
     def dispose(self) -> None:
         self._engine.dispose()
+
+
+def _once[T](database: Database, user_id: UUID, work: Callable[[Session], T]) -> T:
+    with database.transaction(user_id) as session:
+        return work(session)
+
+
+def retry_deadlocks[T](
+    database: Database, user_id: UUID, work: Callable[[Session], T]
+) -> T:
+    # Postgres has already broken the deadlock by cancelling this transaction, so a
+    # new one can start at once, and no sleep holds a worker thread
+    for _ in range(DEADLOCK_RETRIES):
+        try:
+            return _once(database, user_id, work)
+        except DBAPIError as error:
+            if sqlstate(error) != DEADLOCK:
+                raise
+    return _once(database, user_id, work)
