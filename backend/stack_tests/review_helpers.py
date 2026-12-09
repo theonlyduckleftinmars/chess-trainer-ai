@@ -3,6 +3,7 @@ import os
 import subprocess
 import time
 import zlib
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -84,6 +85,7 @@ def add_review(
     game_id: UUID,
     evals: list[dict[str, Any]],
     engine: str = "Stockfish 19",
+    human_moves: Sequence[Any] | None = (),
 ) -> None:
     with admin_engine.begin() as connection:
         connection.execute(
@@ -93,6 +95,7 @@ def add_review(
                 engine=engine,
                 node_limit=250_000,
                 evals=evals,
+                human_moves=None if human_moves is None else list(human_moves),
             )
         )
         connection.execute(

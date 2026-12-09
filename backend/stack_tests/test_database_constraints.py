@@ -4,7 +4,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import insert, update
+from sqlalchemy import insert, null, update
 from sqlalchemy.exc import DBAPIError
 
 from app.db import Database
@@ -144,6 +144,12 @@ CASES = [
         ("", "Rate limited", "x" * 65),
     ),
     *cases("analyses", "engine", ("Stockfish 19", "x" * 64), ("", "x" * 65)),
+    *cases(
+        "analyses",
+        "human_moves",
+        ([], [{"ply": 1}], [{}] * 300, null()),
+        ({}, "text", 5, None, [{}] * 301),
+    ),
     *cases(
         "analyses",
         "evals",
