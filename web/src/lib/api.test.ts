@@ -3,10 +3,16 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { auth } from "@/auth/client";
 import { currentUserId, watchSession } from "@/auth/session";
-import { failure, fakeServer, plain, reply } from "@/test/fakeServer";
+import { failure, fakeServer, page, plain, reply } from "@/test/fakeServer";
 import { otherTab } from "@/test/otherTab";
 import { secondTab } from "@/test/secondTab";
-import { ApiError, BAD_RESPONSE, NETWORK_ERROR, request } from "./api";
+import {
+  ApiError,
+  BAD_RESPONSE,
+  NETWORK_ERROR,
+  request,
+  requestPage,
+} from "./api";
 
 vi.unmock("@/auth/client");
 
@@ -79,6 +85,43 @@ test("sends the token and the body to the API and returns the checked data", asy
   expect(bearer(call.headers)).toBe("Bearer access-1");
   expect(call.headers.get("content-type")).toBe("application/json");
   expect(call.body).toEqual({ goal_rating: 1000 });
+});
+
+test("reads a page with the cursor of the next one", async () => {
+  fakeServer({
+    "GET /games": () => page([{ site: "chesscom" }], "cursor-2"),
+  });
+  await startSignedIn();
+
+  expect(await requestPage("/games", goals)).toEqual({
+    data: [{ site: "chesscom" }],
+    next: "cursor-2",
+  });
+});
+
+test("reads the last page, which has no next cursor", async () => {
+  fakeServer({ "GET /games": () => page([]) });
+  await startSignedIn();
+
+  expect(await requestPage("/games", goals)).toEqual({ data: [], next: null });
+});
+
+test.each([
+  ["no meta", () => reply([])],
+  [
+    "a cursor that is not text",
+    () =>
+      new Response(
+        JSON.stringify({ success: true, data: [], meta: { next_cursor: 4 } }),
+      ),
+  ],
+])("a page with %s is a bad response", async (_name, answer) => {
+  fakeServer({ "GET /games": answer });
+  await startSignedIn();
+
+  await expect(requestPage("/games", goals)).rejects.toMatchObject({
+    code: BAD_RESPONSE,
+  });
 });
 
 test("sends no content type when there is no body", async () => {

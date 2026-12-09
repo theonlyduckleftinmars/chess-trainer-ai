@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import {
   act,
@@ -12,10 +12,20 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { currentUserId, watchSession } from "@/auth/session";
 import { createQueryClient } from "@/lib/queryClient";
 import { createAppRouter } from "@/router";
-import { aGoal, aSync, failure, fakeServer, reply } from "@/test/fakeServer";
+import {
+  aGame,
+  aGoal,
+  aSync,
+  chesscomAccount,
+  failure,
+  fakeServer,
+  page,
+  reply,
+} from "@/test/fakeServer";
 import { click, type } from "@/test/helpers";
 import { otherTab } from "@/test/otherTab";
 import { secondTab } from "@/test/secondTab";
+import { reviewedGame } from "@/test/reviewedGame";
 
 vi.unmock("@/auth/client");
 
@@ -116,7 +126,146 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  focusManager.setFocused(undefined);
   vi.restoreAllMocks();
+});
+
+const gameOfA = aGame({ user_rating: 850, opponent_rating: 872 });
+const secondGameOfA = aGame({
+  user_rating: 851,
+  opponent_rating: 873,
+  played_at: "2026-12-06T12:00:00Z",
+});
+const gameOfB = aGame({
+  time_class: "blitz",
+  user_rating: 1500,
+  opponent_rating: 1488,
+});
+const textOfA = "Won as White, Rapid, 850 vs 872, Dec 7";
+const secondTextOfA = "Won as White, Rapid, 851 vs 873, Dec 6";
+const textOfB = "Won as White, Blitz, 1500 vs 1488, Dec 7";
+
+function gamesBackend(extra: Handlers = {}) {
+  return backend({
+    "GET /chess-accounts": () => reply([chesscomAccount]),
+    "GET /games": (call) => {
+      if (bearer(call.headers) === "Bearer access-b") return page([gameOfB]);
+      return call.url.searchParams.has("cursor")
+        ? page([secondGameOfA])
+        : page([gameOfA], "cursor-of-a");
+    },
+    ...extra,
+  });
+}
+
+test("the games of one account are gone, with the pages opened, when another tab signs in as someone else", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const server = gamesBackend({
+    "GET /games": async (call) => {
+      if (bearer(call.headers) === "Bearer access-b") {
+        await held;
+        return page([gameOfB]);
+      }
+      return call.url.searchParams.has("cursor")
+        ? page([secondGameOfA])
+        : page([gameOfA], "cursor-of-a");
+    },
+  });
+  await openAs("/games");
+  await screen.findByText(textOfA);
+  click("Show more");
+  await screen.findByText(secondTextOfA);
+
+  await aDifferentAccountSignsInInTheSecondTab();
+
+  await waitFor(() => expect(screen.queryByText(textOfA)).toBeNull());
+  expect(screen.queryByText(secondTextOfA)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  release();
+  await screen.findByText(textOfB);
+  expect(screen.queryByText(textOfA)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  const asked = server.calls
+    .filter((call) => call.key === "GET /games")
+    .map((call) => [bearer(call.headers), call.url.searchParams.get("cursor")]);
+  expect(asked).toEqual([
+    ["Bearer access-a", null],
+    ["Bearer access-a", "cursor-of-a"],
+    ["Bearer access-b", null],
+  ]);
+  expect(puts(server)).toEqual([]);
+});
+
+test("a reread of the pages of one account goes no further when another tab signs in as someone else", async () => {
+  let rereads = 0;
+  const held = gate();
+  const server = gamesBackend({
+    "GET /games": async (call) => {
+      if (bearer(call.headers) === "Bearer access-b") return page([gameOfB]);
+      if (call.url.searchParams.has("cursor")) return page([secondGameOfA]);
+      rereads += 1;
+      if (rereads === 2) await held.opened;
+      return page([gameOfA], "cursor-of-a");
+    },
+  });
+  await openAs("/games");
+  await screen.findByText(textOfA);
+  click("Show more");
+  await screen.findByText(secondTextOfA);
+  act(() => focusManager.setFocused(false));
+  act(() => focusManager.setFocused(true));
+  await waitFor(() => expect(rereads).toBe(2));
+
+  await aDifferentAccountSignsInInTheSecondTab();
+  await screen.findByText(textOfB);
+  held.open();
+  await settle();
+
+  const asked = server.calls
+    .filter((call) => call.key === "GET /games")
+    .map((call) => [bearer(call.headers), call.url.searchParams.get("cursor")]);
+  expect(asked).toEqual([
+    ["Bearer access-a", null],
+    ["Bearer access-a", "cursor-of-a"],
+    ["Bearer access-a", null],
+    ["Bearer access-b", null],
+  ]);
+});
+
+test("a review is not started for another account when the switch has not reached this tab", async () => {
+  const server = gamesBackend({
+    [`POST /games/${gameOfA.id}/analysis`]: () =>
+      reply({ id: gameOfA.id, analysis_status: "queued" }, 202),
+  });
+  await openAs("/games");
+  await screen.findByText(textOfA);
+  theSecondTabSwitchesWithoutTellingUs();
+
+  click(`Review: ${textOfA}`);
+
+  await screen.findByText(textOfB);
+  expect(screen.queryByText(textOfA)).toBeNull();
+  expect(puts(server)).toEqual([]);
+});
+
+test("the next page of one account is not asked for as another when the switch has not reached this tab", async () => {
+  const server = gamesBackend();
+  await openAs("/games");
+  await screen.findByText(textOfA);
+  theSecondTabSwitchesWithoutTellingUs();
+
+  click("Show more");
+
+  await screen.findByText(textOfB);
+  expect(screen.queryByText(textOfA)).toBeNull();
+  const asked = server.calls
+    .filter(
+      (call) =>
+        call.key === "GET /games" && bearer(call.headers) === "Bearer access-b",
+    )
+    .map((call) => call.url.searchParams.get("cursor"));
+  expect(asked).toEqual([null]);
 });
 
 test("a goal typed for one account is gone, with its data, when another tab signs in as someone else", async () => {
@@ -642,3 +791,141 @@ test("a goal saved for one user is not followed by a refresh for another who too
   expect(server.count("GET /goals")).toBe(before);
   expect(screen.queryByText(/Saved the/)).toBeNull();
 });
+
+test("a Sync started for one account is not written into the page of another who took over before it was answered", async () => {
+  const answer = gate();
+  const server = gamesBackend({
+    "POST /syncs": async () => {
+      await answer.opened;
+      return reply(aSync({ status: "running", imported_count: 77 }), 202);
+    },
+  });
+  await openAs("/games");
+  await screen.findByText(textOfA);
+  click("Sync chess.com");
+  await waitFor(() => expect(server.count("POST /syncs")).toBe(1));
+
+  await aDifferentAccountSignsInInTheSecondTab();
+  await screen.findByText(textOfB);
+  const before = server.count("GET /chess-accounts");
+  answer.open();
+  await settle();
+
+  expect(screen.queryByText(/77 games/)).toBeNull();
+  expect(server.count("GET /chess-accounts")).toBe(before);
+});
+
+test("a review that fails for one account is not followed by a refresh for another who took over before the answer", async () => {
+  const answer = gate();
+  const server = gamesBackend({
+    [`POST /games/${gameOfA.id}/analysis`]: async () => {
+      await answer.opened;
+      return failure(503, "service_unavailable");
+    },
+  });
+  await openAs("/games");
+  await screen.findByText(textOfA);
+  click(`Review: ${textOfA}`);
+  await waitFor(() =>
+    expect(server.count(`POST /games/${gameOfA.id}/analysis`)).toBe(1),
+  );
+
+  await aDifferentAccountSignsInInTheSecondTab();
+  await screen.findByText(textOfB);
+  const before = server.count("GET /games");
+  answer.open();
+  await settle();
+
+  expect(server.count("GET /games")).toBe(before);
+});
+
+const gameWithoutReview = {
+  ...reviewedGame,
+  analysis_status: "none",
+  analysis_error: null,
+  counts: null,
+  win_chances: [],
+  flagged: [],
+};
+
+function reviewBackendOfA(game: object, extra: Handlers = {}) {
+  return backend({
+    [`GET /games/${reviewedGame.id}`]: (call) =>
+      bearer(call.headers) === "Bearer access-b"
+        ? failure(404, "not_found")
+        : reply(game),
+    [`POST /games/${reviewedGame.id}/analysis`]: () =>
+      reply({ id: reviewedGame.id, analysis_status: "queued" }, 202),
+    ...extra,
+  });
+}
+
+async function openReviewAs(path: string) {
+  await import("@/review/ReviewPage");
+  const router = await openAs(path);
+  await screen.findByRole("img", { name: /^Chess board\./ });
+  return router;
+}
+
+test("a game of one account is gone from the page, and the next account is told it is not found, when another tab signs in as someone else", async () => {
+  const server = reviewBackendOfA(reviewedGame);
+  await openReviewAs(`/games/${reviewedGame.id}`);
+  expect(
+    screen.getByRole("heading", { name: "Your mistakes (5)" }),
+  ).toBeDefined();
+
+  await aDifferentAccountSignsInInTheSecondTab();
+
+  await screen.findByRole("heading", { level: 1, name: "Game not found" });
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(screen.queryByText(/Won as White/)).toBeNull();
+  expect(screen.queryByRole("heading", { name: /Your mistakes/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /^View on/ })).toBeNull();
+  const asked = server.calls
+    .filter((call) => call.key === `GET /games/${reviewedGame.id}`)
+    .map((call) => bearer(call.headers));
+  expect(asked).toEqual(["Bearer access-a", "Bearer access-b"]);
+});
+
+test("a review is not started for another account when the switch has not reached this tab", async () => {
+  const server = reviewBackendOfA(gameWithoutReview);
+  await openReviewAs(`/games/${reviewedGame.id}`);
+  theSecondTabSwitchesWithoutTellingUs();
+
+  click("Review this game");
+
+  await screen.findByRole("heading", { level: 1, name: "Game not found" });
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(puts(server)).toEqual([]);
+});
+
+test.each([
+  ["Review this game", gameWithoutReview],
+  [
+    "Try again",
+    { ...gameWithoutReview, analysis_status: "failed", analysis_error: "x" },
+  ],
+])(
+  "a review asked for with %s is not followed by a refresh for another who took over before the answer",
+  async (button, game) => {
+    const answer = gate();
+    const key = `POST /games/${reviewedGame.id}/analysis`;
+    const slow = reviewBackendOfA(game, {
+      [key]: async () => {
+        await answer.opened;
+        return failure(503, "service_unavailable");
+      },
+    });
+    await openReviewAs(`/games/${reviewedGame.id}`);
+    click(button);
+    await waitFor(() => expect(slow.count(key)).toBe(1));
+
+    await aDifferentAccountSignsInInTheSecondTab();
+    await screen.findByRole("heading", { level: 1, name: "Game not found" });
+    const before = slow.count(`GET /games/${reviewedGame.id}`);
+    answer.open();
+    await settle();
+
+    expect(slow.count(`GET /games/${reviewedGame.id}`)).toBe(before);
+  },
+);

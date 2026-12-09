@@ -32,7 +32,9 @@ async function send(
   path: string,
   body: unknown,
   token: string,
+  signal: AbortSignal | undefined,
 ) {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   try {
@@ -40,18 +42,18 @@ async function send(
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
   } catch {
     throw new ApiError(NETWORK_ERROR);
   }
 }
 
-async function read<T>(response: Response, schema: z.ZodType<T>) {
+async function read<T>(response: Response, envelope: z.ZodType<T>) {
   const json: unknown = await response.json().catch(() => undefined);
   if (response.ok) {
-    const parsed = z.object({ data: schema }).safeParse(json);
-    if (parsed.success) return parsed.data.data;
+    const parsed = envelope.safeParse(json);
+    if (parsed.success) return parsed.data;
     throw new ApiError(BAD_RESPONSE);
   }
   const parsed = failure.safeParse(json);
@@ -114,23 +116,62 @@ export function assertShown(userId: string) {
   if (currentUserId() !== userId) throw new ApiError(UNAUTHORIZED);
 }
 
+async function exchange<T>(
+  method: Method,
+  path: string,
+  envelope: z.ZodType<T>,
+  body?: unknown,
+  asking = currentUserId(),
+  signal?: AbortSignal,
+) {
+  if (!asking) throw new ApiError(UNAUTHORIZED);
+  const session = await sessionOf(asking);
+
+  let response = await send(method, path, body, session.access_token, signal);
+  if (response.status === 401) {
+    const renewed = await renew(session);
+    if (renewed && currentUserId() === asking) {
+      response = await send(method, path, body, renewed.access_token, signal);
+      if (response.status === 401) endSessionOf(session.user.id);
+    }
+  }
+  return read(response, envelope);
+}
+
 export async function request<T>(
   method: Method,
   path: string,
   schema: z.ZodType<T>,
   body?: unknown,
   asking = currentUserId(),
+  signal?: AbortSignal,
 ) {
-  if (!asking) throw new ApiError(UNAUTHORIZED);
-  const session = await sessionOf(asking);
+  const { data } = await exchange(
+    method,
+    path,
+    z.object({ data: schema }),
+    body,
+    asking,
+    signal,
+  );
+  return data;
+}
 
-  let response = await send(method, path, body, session.access_token);
-  if (response.status === 401) {
-    const renewed = await renew(session);
-    if (renewed && currentUserId() === asking) {
-      response = await send(method, path, body, renewed.access_token);
-      if (response.status === 401) endSessionOf(session.user.id);
-    }
-  }
-  return read(response, schema);
+const pageMeta = z.object({ next_cursor: z.string().nullable() });
+
+export async function requestPage<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  asking = currentUserId(),
+  signal?: AbortSignal,
+) {
+  const { data, meta } = await exchange(
+    "GET",
+    path,
+    z.object({ data: schema, meta: pageMeta }),
+    undefined,
+    asking,
+    signal,
+  );
+  return { data, next: meta.next_cursor };
 }

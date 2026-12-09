@@ -1,0 +1,108 @@
+import { act, render, screen } from "@testing-library/react";
+import { Chessboard } from "react-chessboard";
+import { expect, test, vi } from "vitest";
+import { Board } from "./Board";
+import type { BoardView } from "./position";
+
+vi.mock("react-chessboard", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-chessboard")>();
+  return { ...actual, Chessboard: vi.fn(actual.Chessboard) };
+});
+
+const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const plain: BoardView = { fen: START, played: null, better: null };
+
+function lastOptions() {
+  const calls = vi.mocked(Chessboard).mock.calls;
+  return calls[calls.length - 1][0].options;
+}
+
+function motionPreference(reduce: boolean) {
+  const listeners = new Set<() => void>();
+  let current = reduce;
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    get matches() {
+      return current;
+    },
+    media: query,
+    addEventListener: (_: string, listener: () => void) =>
+      listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) =>
+      listeners.delete(listener),
+  }));
+  return (next: boolean) => {
+    current = next;
+    act(() => listeners.forEach((listener) => listener()));
+  };
+}
+
+test("is one image named for the position, with the board inside an inert wrapper", () => {
+  render(<Board view={plain} label="Starting position." orientation="white" />);
+
+  const image = screen.getByRole("img", { name: "Starting position." });
+  expect(image.firstElementChild?.hasAttribute("inert")).toBe(true);
+  expect(image.querySelectorAll("[data-piece]")).toHaveLength(32);
+});
+
+test("shows the position from the side it is asked for, without dragging", () => {
+  render(<Board view={plain} label="x" orientation="black" />);
+
+  expect(lastOptions()).toMatchObject({
+    position: START,
+    boardOrientation: "black",
+    allowDragging: false,
+  });
+});
+
+test("marks the played squares and draws the better move", () => {
+  render(
+    <Board
+      view={{
+        fen: START,
+        played: { from: "e2", to: "e4" },
+        better: { from: "d2", to: "d4" },
+      }}
+      label="x"
+      orientation="white"
+    />,
+  );
+
+  const { squareStyles, arrows } = lastOptions() ?? {};
+  expect(Object.keys(squareStyles ?? {}).sort()).toEqual(["e2", "e4"]);
+  expect(arrows).toEqual([
+    { startSquare: "d2", endSquare: "d4", color: expect.any(String) },
+  ]);
+});
+
+test("marks and draws nothing for an ordinary position", () => {
+  render(<Board view={plain} label="x" orientation="white" />);
+
+  expect(lastOptions()?.squareStyles).toEqual({});
+  expect(lastOptions()?.arrows).toEqual([]);
+});
+
+test("animates pieces unless the player prefers reduced motion", () => {
+  motionPreference(false);
+  render(<Board view={plain} label="x" orientation="white" />);
+
+  expect(lastOptions()?.showAnimations).toBe(true);
+});
+
+test("does not animate when the player prefers reduced motion", () => {
+  motionPreference(true);
+  render(<Board view={plain} label="x" orientation="white" />);
+
+  expect(lastOptions()?.showAnimations).toBe(false);
+});
+
+test("follows the preference when it changes while the page is open", () => {
+  const change = motionPreference(false);
+  render(<Board view={plain} label="x" orientation="white" />);
+  expect(lastOptions()?.showAnimations).toBe(true);
+
+  change(true);
+  expect(lastOptions()?.showAnimations).toBe(false);
+
+  change(false);
+  expect(lastOptions()?.showAnimations).toBe(true);
+});

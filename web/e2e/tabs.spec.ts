@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import reviewedGame from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi } from "./fakeApi";
 import { SESSION_KEY, padBeforeSessionWrites } from "./storage";
 import {
@@ -11,6 +12,7 @@ import {
   signInAs,
   storedUser,
   users,
+  type UserName,
 } from "./signedIn";
 
 const aLinkedAccount = {
@@ -212,3 +214,194 @@ test("a tab shows the user storage holds when the last message names someone els
   expect(tokens).toContain(users.c.token);
   expect(tokens).not.toContain(users.a.token);
 });
+
+const GAME_ID = "00000000-0000-4000-8000-0000000000a1";
+const textOfA = "Won as White, Rapid, 850 vs 872, Dec 7";
+const textOfB = "Won as White, Rapid, 1500 vs 1488, Dec 7";
+
+function gameOf(user: UserName) {
+  const [mine, theirs] = user === "a" ? [850, 872] : [1500, 1488];
+  return {
+    id: GAME_ID,
+    site: "chesscom",
+    external_id: "live-1",
+    played_at: "2026-12-07T12:00:00Z",
+    time_class: "rapid",
+    user_color: "white",
+    result: "win",
+    user_rating: mine,
+    opponent_rating: theirs,
+    analysis_status: "none",
+    analysis_error: null,
+    counts: null,
+  };
+}
+
+const gameListAnswers = {
+  "GET /chess-accounts": {
+    data: [{ site: "chesscom", username: "rook", last_synced_at: null }],
+  },
+  "GET /goals": (_body: unknown, token: string | undefined) => ({
+    data: goalsFor(token),
+  }),
+  "GET /syncs/latest": { data: null },
+  "GET /games": (_body: unknown, token: string | undefined) => ({
+    data: [gameOf(token === users.b.token ? "b" : "a")],
+    meta: { limit: 20, next_cursor: null },
+  }),
+};
+
+async function takenOverByB(first: Page, second: Page) {
+  await signInAsB(second);
+  await expect(first.getByText(textOfB)).toBeVisible();
+  await first.waitForTimeout(500);
+}
+
+test("a Sync pressed for one user sends nothing for another who signs in while it runs", async ({
+  context,
+}) => {
+  const { first, second } = await tabsOfOneBrowser(context);
+  const calls = await answerApi(first, gameListAnswers);
+  const answerSync = await holdRequest(first, calls, "POST", "/syncs", {
+    id: "00000000-0000-4000-8000-0000000000aa",
+    site: "chesscom",
+    status: "running",
+    imported_count: 77,
+    skipped_count: 0,
+    error_code: null,
+  });
+  await answerAuth(first, signInAs("a"));
+  await first.goto("/games");
+  await expect(first.getByText(textOfA)).toBeVisible();
+  await expect(
+    first.getByRole("button", { name: "Sync chess.com" }),
+  ).toBeEnabled();
+  await first.getByRole("button", { name: "Sync chess.com" }).click();
+  await expect
+    .poll(() => calls.some((call) => call.key === "POST /syncs"))
+    .toBe(true);
+
+  await takenOverByB(first, second);
+  const before = calls.length;
+  answerSync();
+  await first.waitForTimeout(1000);
+
+  expect(calls.slice(before)).toEqual([]);
+  const writes = calls
+    .filter((call) => call.key.split(" ")[0] !== "GET")
+    .map((call) => `${call.key} as ${call.token}`);
+  expect(writes).toEqual([`POST /syncs as ${users.a.token}`]);
+  await expect(first.getByText(/77 games/)).toHaveCount(0);
+});
+
+for (const outcome of ["answered", "refused"] as const) {
+  test(`a review ${outcome} for one user on the list changes nothing for another who signs in while it runs`, async ({
+    context,
+  }) => {
+    const { first, second } = await tabsOfOneBrowser(context);
+    const calls = await answerApi(first, gameListAnswers);
+    const answerReview = await holdRequest(
+      first,
+      calls,
+      "POST",
+      `/games/${GAME_ID}/analysis`,
+      { id: GAME_ID, analysis_status: "queued" },
+      outcome === "refused"
+        ? { status: 503, code: "service_unavailable" }
+        : undefined,
+    );
+    await answerAuth(first, signInAs("a"));
+    await first.goto("/games");
+    await first.getByRole("button", { name: `Review: ${textOfA}` }).click();
+    await expect
+      .poll(() => calls.some((call) => call.key.endsWith("/analysis")))
+      .toBe(true);
+
+    await takenOverByB(first, second);
+    const before = calls.length;
+    answerReview();
+    await first.waitForTimeout(1000);
+
+    expect(calls.slice(before)).toEqual([]);
+    await expect(first.getByText("Not reviewed")).toBeVisible();
+    await expect(first.getByText("Waiting for review")).toHaveCount(0);
+    await expect(first.getByRole("alert")).toHaveCount(0);
+    const writes = calls
+      .filter((call) => call.key.split(" ")[0] !== "GET")
+      .map((call) => `${call.key} as ${call.token}`);
+    expect(writes).toEqual([
+      `POST /games/${GAME_ID}/analysis as ${users.a.token}`,
+    ]);
+  });
+}
+
+const reviewedId = reviewedGame.id;
+const unreviewed = {
+  ...reviewedGame,
+  analysis_status: "none",
+  analysis_error: null,
+  counts: null,
+  win_chances: [],
+  flagged: [],
+};
+
+for (const [button, game] of [
+  ["Review this game", unreviewed],
+  [
+    "Try again",
+    {
+      ...unreviewed,
+      analysis_status: "failed",
+      analysis_error: "engine_failed",
+    },
+  ],
+] as const) {
+  test(`a review asked for with ${button} on the game page changes nothing for another who signs in while it runs`, async ({
+    context,
+  }) => {
+    const { first, second } = await tabsOfOneBrowser(context);
+    const calls = await answerApi(first, {
+      ...answers,
+      "GET /goals": { data: [] },
+      [`GET /games/${reviewedId}`]: (_body, token) =>
+        token === users.b.token
+          ? { status: 404, data: null, error: "not_found" }
+          : { data: game },
+    });
+    const answerReview = await holdRequest(
+      first,
+      calls,
+      "POST",
+      `/games/${reviewedId}/analysis`,
+      null,
+      { status: 503, code: "service_unavailable" },
+    );
+    await answerAuth(first, signInAs("a"));
+    await first.goto(`/games/${reviewedId}`);
+    await first.getByRole("button", { name: button }).click();
+    await expect
+      .poll(() => calls.some((call) => call.key.endsWith("/analysis")))
+      .toBe(true);
+
+    await signInAsB(second);
+    await expect(
+      first.getByRole("heading", { level: 1, name: "Game not found" }),
+    ).toBeVisible();
+    await first.waitForTimeout(500);
+    const before = calls.length;
+    answerReview();
+    await first.waitForTimeout(1000);
+
+    expect(calls.slice(before)).toEqual([]);
+    await expect(
+      first.getByRole("heading", { level: 1, name: "Game not found" }),
+    ).toBeVisible();
+    await expect(first.getByRole("alert")).toHaveCount(0);
+    const writes = calls
+      .filter((call) => call.key.split(" ")[0] !== "GET")
+      .map((call) => `${call.key} as ${call.token}`);
+    expect(writes).toEqual([
+      `POST /games/${reviewedId}/analysis as ${users.a.token}`,
+    ]);
+  });
+}

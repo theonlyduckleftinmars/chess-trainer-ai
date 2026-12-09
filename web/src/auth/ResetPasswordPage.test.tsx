@@ -72,7 +72,7 @@ test("saves the password, stays signed in and says so on /games", async () => {
 
   await screen.findByRole("heading", { name: "Your games" });
   expect(auth.updateUser).toHaveBeenCalledWith({ password });
-  expect(screen.getByRole("status").textContent).toBe(passwordChanged);
+  expect(screen.getByText(passwordChanged).getAttribute("role")).toBe("status");
   expect(screen.getByRole("button", { name: "Sign out" })).toBeDefined();
   expect(window.location.href).toBe("http://localhost:3000/games");
   expect(auth.signOut).not.toHaveBeenCalled();

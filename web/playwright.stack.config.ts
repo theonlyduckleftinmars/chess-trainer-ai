@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { defineConfig } from "@playwright/test";
 
 const SITE_URL = "http://localhost:5173";
@@ -23,6 +25,8 @@ process.env.MAILPIT_URL = status.MAILPIT_URL;
 process.env.DB_URL = status.DB_URL;
 process.env.SUPABASE_API_URL = status.API_URL;
 process.env.API_URL = API_URL;
+const SYNC_GATE = join(tmpdir(), "chess-coach-flows-sync-gate");
+process.env.SYNC_GATE = SYNC_GATE;
 
 const backend = {
   cwd: "../backend",
@@ -37,6 +41,7 @@ const backend = {
 
 export default defineConfig({
   testDir: "e2e/stack",
+  globalTeardown: "./e2e/stack/teardown.ts",
   workers: 1,
   reporter: "list",
   use: { baseURL: SITE_URL, channel: "chrome" },
@@ -51,6 +56,13 @@ export default defineConfig({
       ...backend,
       name: "Worker",
       command: `${UV_RUN} python -m stack_tests.saved_worker`,
+      wait: { stdout: /Listening on/ },
+      env: { ...backend.env, SAVED_ANSWERS_GATE: SYNC_GATE },
+    },
+    {
+      ...backend,
+      name: "Analysis worker",
+      command: `${UV_RUN} python -m app.worker analysis`,
       wait: { stdout: /Listening on/ },
     },
     {

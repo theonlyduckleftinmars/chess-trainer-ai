@@ -1,13 +1,25 @@
-import { queryOptions } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  queryOptions,
+  type InfiniteData,
+} from "@tanstack/react-query";
 import { z } from "zod";
-import { request } from "./api";
-import { polling } from "./polling";
-import { sites, timeClasses, type Site, type TimeClass } from "./vocab";
+import { request, requestPage } from "./api";
+import { listPollMs, polling } from "./polling";
+import {
+  severities,
+  sites,
+  timeClasses,
+  type Site,
+  type TimeClass,
+} from "./vocab";
+
+const timestamp = z.iso.datetime({ offset: true });
 
 const accountSchema = z.object({
   site: z.enum(sites),
   username: z.string(),
-  last_synced_at: z.string().nullable(),
+  last_synced_at: timestamp.nullable(),
 });
 
 const goalSchema = z.object({
@@ -26,6 +38,49 @@ const syncSchema = z.object({
   error_code: z.string().nullable(),
 });
 
+const gameSchema = z.object({
+  id: z.uuid(),
+  site: z.enum(sites),
+  external_id: z.string(),
+  played_at: timestamp,
+  time_class: z.enum(timeClasses),
+  user_color: z.enum(["white", "black"]),
+  result: z.enum(["win", "loss", "draw"]),
+  user_rating: z.number().int(),
+  opponent_rating: z.number().int(),
+  analysis_status: z.enum(["none", "queued", "running", "done", "failed"]),
+  analysis_error: z.string().nullable(),
+  counts: z
+    .object({
+      inaccuracy: z.number().int(),
+      mistake: z.number().int(),
+      blunder: z.number().int(),
+    })
+    .nullable(),
+});
+
+const flaggedMoveSchema = z.object({
+  half_move: z.number().int().positive(),
+  move: z.string(),
+  best_move: z.string().nullable(),
+  severity: z.enum(severities),
+  chance_before: z.number(),
+  chance_after: z.number(),
+  explanation: z.string(),
+});
+
+const gameDetailSchema = gameSchema.extend({
+  moves: z.array(z.string()),
+  goal: goalSchema.nullable(),
+  win_chances: z.array(z.number()),
+  flagged: z.array(flaggedMoveSchema),
+});
+
+const queuedReviewSchema = z.object({
+  id: z.uuid(),
+  analysis_status: z.literal("queued"),
+});
+
 const exportSchema = z.record(
   z.string(),
   z.array(z.record(z.string(), z.unknown())),
@@ -34,29 +89,95 @@ const exportSchema = z.record(
 export type Account = z.infer<typeof accountSchema>;
 export type Goal = z.infer<typeof goalSchema>;
 export type Sync = z.infer<typeof syncSchema>;
+export type Game = z.infer<typeof gameSchema>;
+export type GameDetail = z.infer<typeof gameDetailSchema>;
+export type FlaggedMove = z.infer<typeof flaggedMoveSchema>;
+export type GamesPage = { games: Game[]; next: string | null };
+
+const get = <T>(path: string, schema: z.ZodType<T>, signal: AbortSignal) =>
+  request("GET", path, schema, undefined, undefined, signal);
 
 export const accountsQuery = queryOptions({
   queryKey: ["chess-accounts"],
-  queryFn: () => request("GET", "/chess-accounts", z.array(accountSchema)),
+  queryFn: ({ signal }) =>
+    get("/chess-accounts", z.array(accountSchema), signal),
 });
 
 export const goalsQuery = queryOptions({
   queryKey: ["goals"],
-  queryFn: () => request("GET", "/goals", z.array(goalSchema)),
+  queryFn: ({ signal }) => get("/goals", z.array(goalSchema), signal),
 });
 
 export function isRunning(sync: Sync | null | undefined) {
   return sync?.status === "queued" || sync?.status === "running";
 }
 
-export const latestSync = (owner?: string) =>
-  request("GET", "/syncs/latest", syncSchema.nullable(), undefined, owner);
+export const latestSync = (owner?: string, signal?: AbortSignal) =>
+  request(
+    "GET",
+    "/syncs/latest",
+    syncSchema.nullable(),
+    undefined,
+    owner,
+    signal,
+  );
 
 export const latestSyncQuery = queryOptions({
   queryKey: ["syncs", "latest"],
-  queryFn: () => latestSync(),
+  queryFn: ({ signal }) => latestSync(undefined, signal),
   ...polling(isRunning),
 });
+
+export function isReviewing(game: Game) {
+  return (
+    game.analysis_status === "queued" || game.analysis_status === "running"
+  );
+}
+
+export type GamesData = InfiniteData<GamesPage, string | null>;
+
+function anyReviewing(data: GamesData | undefined) {
+  return data?.pages.some((page) => page.games.some(isReviewing)) ?? false;
+}
+
+export const gamesKey = ["games"] as const;
+
+export const gamesQuery = infiniteQueryOptions({
+  queryKey: gamesKey,
+  queryFn: async ({ pageParam, signal }): Promise<GamesPage> => {
+    const path =
+      pageParam === null
+        ? "/games"
+        : `/games?${new URLSearchParams({ cursor: pageParam })}`;
+    const { data, next } = await requestPage(
+      path,
+      z.array(gameSchema),
+      undefined,
+      signal,
+    );
+    return { games: data, next };
+  },
+  initialPageParam: null as string | null,
+  getNextPageParam: (last) => last.next,
+  ...polling(anyReviewing, (data) => listPollMs(data?.pages.length ?? 1)),
+});
+
+export const gameQuery = (gameId: string) =>
+  queryOptions({
+    queryKey: ["game", gameId],
+    queryFn: ({ signal }) => get(`/games/${gameId}`, gameDetailSchema, signal),
+    ...polling((game: GameDetail | undefined) => !!game && isReviewing(game)),
+    retry: (failures, error) => failures < 2 && error.code !== "not_found",
+  });
+
+export const startReview = (gameId: string, owner: string) =>
+  request(
+    "POST",
+    `/games/${gameId}/analysis`,
+    queuedReviewSchema,
+    undefined,
+    owner,
+  );
 
 export const linkAccount = (site: Site, username: string, owner: string) =>
   request("PUT", `/chess-accounts/${site}`, accountSchema, { username }, owner);
