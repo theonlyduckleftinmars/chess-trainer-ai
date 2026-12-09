@@ -1,7 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
-import { isRunning, latestSyncQuery, type Account } from "@/lib/endpoints";
+import {
+  accountsQuery,
+  isRunning,
+  latestSyncQuery,
+  type Account,
+} from "@/lib/endpoints";
 import { useBeginImport } from "@/lib/useBeginImport";
 import { useEnded } from "@/lib/useEnded";
 import { AccountLines } from "./AccountLines";
@@ -13,12 +18,18 @@ import { useGameList } from "./useGameList";
 const utcDay = () => new Date().toISOString().slice(0, 10);
 
 export function LinkedGames({ accounts }: { accounts: Account[] }) {
+  const queryClient = useQueryClient();
   const latest = useQuery(latestSyncQuery);
   const begin = useBeginImport();
   const [limitDay, setLimitDay] = useState<string>();
   const syncEnded = useEnded(isRunning(latest.data));
   const list = useGameList(syncEnded);
   const reviewsEnded = useEnded(list.reviewing);
+
+  useEffect(() => {
+    if (syncEnded === 0) return;
+    void queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey });
+  }, [syncEnded, queryClient]);
 
   return (
     <>

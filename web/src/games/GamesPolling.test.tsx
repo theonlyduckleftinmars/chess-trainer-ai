@@ -1,7 +1,14 @@
 import { focusManager } from "@tanstack/react-query";
 import { act, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { aGame, aSync, failure, page, reply } from "@/test/fakeServer";
+import {
+  aGame,
+  aSync,
+  chesscomAccount,
+  failure,
+  page,
+  reply,
+} from "@/test/fakeServer";
 import {
   gameDatabase,
   gamesBackend,
@@ -392,6 +399,26 @@ test("a sync that finishes brings in its games and goes back to the first page",
   expect(pagesAsked(server).slice(asked)).toEqual([null]);
   click("Show more");
   await waitFor(() => expect(shownIds()).toEqual(db.ids().slice(0, 4)));
+});
+
+test("a sync that finishes updates when the account was last imported", async () => {
+  let syncedAt: string | null = null;
+  let sync = runningSync({ imported_count: 3 });
+  const server = gamesBackend({
+    "GET /chess-accounts": () =>
+      reply([{ ...chesscomAccount, last_synced_at: syncedAt }]),
+    "GET /syncs/latest": () => reply(sync),
+  });
+  await openGames();
+  expect(screen.getByText("chess.com: not imported yet")).toBeDefined();
+  const asked = server.count("GET /chess-accounts");
+
+  syncedAt = new Date().toISOString();
+  sync = aSync({ status: "done", imported_count: 3 });
+  await advance(3000);
+
+  await screen.findByText("chess.com: imported just now");
+  expect(server.count("GET /chess-accounts")).toBe(asked + 1);
 });
 
 test("a sync that fails also goes back to the first page, because it may have brought in games", async () => {
