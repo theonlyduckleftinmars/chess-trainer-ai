@@ -200,14 +200,31 @@ def test_only_the_moves_flagged_at_the_most_sensitive_cutoffs_are_asked(
     tmp_path: Path,
 ) -> None:
     moves, evals, color = worst_game()
-    expected = [f.half_move for f in judging.judge(evals, moves, color, judging.HIGH)]
+    flagged = [f.half_move for f in judging.judge(evals, moves, color, judging.HIGH)]
+    expected = [ply for ply in flagged if ply > maia.UNTRAINED_HALF_MOVES]
     opened = Opened()
 
     found = run_game(tmp_path, opened)
 
     assert [line.ply for line in found] == expected
     assert len(expected) >= 10
+    assert len(expected) < len(flagged)
     assert len(opened.infer.calls) == len(expected)  # type: ignore[union-attr]
+
+
+def test_maia_two_never_trained_on_the_first_ten_half_moves_so_none_is_asked() -> None:
+    assert maia.UNTRAINED_HALF_MOVES == 10
+    moves = "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7".split()
+    blunders = [Position(cp=0 if n % 2 == 0 else -500, best="a2a3") for n in range(11)]
+    assert len(judging.judge(blunders, moves, "white", judging.HIGH)) == 5
+    opened = Opened()
+
+    found = maia.human_moves(
+        moves, blunders, "white", "lichess", "blitz", 1500, opener=opened
+    )
+
+    assert opened.paths == []
+    assert found == []
 
 
 @pytest.mark.parametrize(

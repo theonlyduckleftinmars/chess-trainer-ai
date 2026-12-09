@@ -17,6 +17,7 @@ from app.maia_files import model_path
 from app.vocab import Color, Site, TimeClass
 
 MAIA_SECONDS = 30
+UNTRAINED_HALF_MOVES = 10
 PERCENT = 100
 
 Infer = Callable[
@@ -120,9 +121,15 @@ def human_moves(
 ) -> list[HumanPly]:
     """What players of every rating group would play instead of each of the user's
     moves that cost enough at the most sensitive cutoffs, a superset of every other.
+    Maia-2 never saw the first 10 half-moves of a game in training and its answers
+    there are unreliable, so they get no line.
     """
     deadline = time.monotonic() + MAIA_SECONDS
-    flagged = judging.judge(positions, moves, color, judging.HIGH)
+    flagged = [
+        flag
+        for flag in judging.judge(positions, moves, color, judging.HIGH)
+        if flag.half_move > UNTRAINED_HALF_MOVES
+    ]
     if not flagged:
         return []
     path = model_path(model_name(time_class), folder)
