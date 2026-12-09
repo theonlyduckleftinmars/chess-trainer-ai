@@ -1,6 +1,7 @@
 import math
 from collections.abc import Sequence
 
+import chess
 import pytest
 
 from app.evals import Position
@@ -15,6 +16,7 @@ from app.judging import (
     win_chance,
 )
 from app.vocab import Color, Site
+from tests.benchmark import games
 
 LOW = Cutoffs(None, 15, 25)
 MIDDLE = Cutoffs(None, 10, 20)
@@ -306,9 +308,9 @@ def test_a_promotion_is_the_same_move_only_with_the_same_piece(
 
 @pytest.mark.parametrize(
     ("best", "flagged"),
-    [("e1g1", False), ("e1h1", False), ("e1e2", True), ("e1f1", True)],
+    [("e1g1", False), ("e1e2", True), ("e1f1", True)],
 )
-def test_castling_is_the_same_move_written_with_the_king_taking_its_rook(
+def test_castling_is_the_same_move_written_with_the_king_going_two_squares(
     best: str, flagged: bool
 ) -> None:
     evals = ending_in(CASTLES, best)
@@ -323,3 +325,28 @@ def test_a_best_move_that_is_not_legal_there_excuses_nothing(best: str) -> None:
     evals = [Position(cp=0, best=best), cp(-400)]
 
     assert [f.half_move for f in judged(evals, "white", LOW)] == [1]
+
+
+def test_judging_never_replays_the_game(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse() -> None:
+        raise AssertionError("the game was replayed")
+
+    monkeypatch.setattr(chess, "Board", refuse)
+
+    assert judged(ending_in(CASTLES, "e1g1"), "white", LOW, CASTLES) == []
+    assert [
+        f.half_move for f in judged(ending_in(CASTLES, "e1e2"), "white", LOW, CASTLES)
+    ] == [7]
+
+
+def test_the_engine_and_the_importer_write_every_move_in_the_same_form() -> None:
+    castling = promotion = 0
+    for game in games():
+        board = chess.Board()
+        for position, uci in zip(game.evals, game.moves, strict=False):
+            played = board.parse_uci(uci)
+            assert (position.best == uci) == (position.best_move(board) == played)
+            castling += board.is_castling(played) and position.best == uci
+            promotion += len(uci) == 5 and position.best == uci
+            board.push(played)
+    assert castling and promotion

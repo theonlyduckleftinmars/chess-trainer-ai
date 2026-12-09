@@ -11,7 +11,7 @@ from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from app.logs import sqlstate
+from app.logs import PROBLEMS, sqlstate
 
 DRIVER = "postgresql+pg8000"
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
@@ -92,10 +92,12 @@ def retry_deadlocks[T](
 ) -> T:
     # Postgres has already broken the deadlock by cancelling this transaction, so a
     # new one can start at once, and no sleep holds a worker thread
-    for _ in range(DEADLOCK_RETRIES):
+    for attempt in range(1, DEADLOCK_RETRIES + 1):
         try:
             return _once(database, user_id, work)
         except DBAPIError as error:
-            if sqlstate(error) != DEADLOCK:
+            state = sqlstate(error)
+            if state != DEADLOCK:
                 raise
+            PROBLEMS.warning("deadlock retried sqlstate=%s try=%d", state, attempt)
     return _once(database, user_id, work)

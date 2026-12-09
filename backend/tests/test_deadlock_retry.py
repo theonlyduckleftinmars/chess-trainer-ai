@@ -1,3 +1,5 @@
+import contextlib
+import logging
 import time
 from itertools import cycle
 from typing import Any, cast
@@ -23,6 +25,14 @@ UNLINK = "/chess-accounts/lichess"
 def failure(code: str | None, kind: type[DBAPIError] = DBAPIError) -> DBAPIError:
     fields = {} if code is None else {"C": code}
     return kind("select 1", None, Exception(fields))
+
+
+def retry_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        f"{r.levelname} {r.getMessage()}"
+        for r in caplog.records
+        if r.name == "app.problems"
+    ]
 
 
 def opened(client: TestClient) -> list[Any]:
@@ -71,6 +81,39 @@ def test_a_deadlock_that_keeps_coming_is_raised_after_a_fixed_number_of_tries(
 
     assert sqlstate(caught.value) == DEADLOCK
     assert work.call_count == TRIES == len(database.opened_for)
+
+
+def test_each_retry_leaves_one_warning_with_only_the_sqlstate_and_the_try_number(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    leaky = DBAPIError(
+        "select canary-5b7e",
+        {"x": "canary-5b7e"},
+        Exception({"C": DEADLOCK, "M": "canary-5b7e"}),
+    )
+    database = FakeDatabase(MagicMock())
+    work = MagicMock(side_effect=leaky)
+
+    with caplog.at_level(logging.INFO), pytest.raises(DBAPIError):
+        retry_deadlocks(cast(Any, database), uuid4(), work)
+
+    assert retry_lines(caplog) == [
+        f"WARNING deadlock retried sqlstate={DEADLOCK} try={n}"
+        for n in range(1, DEADLOCK_RETRIES + 1)
+    ]
+
+
+@pytest.mark.parametrize("code", [None, "40001", "23503"])
+def test_work_that_is_not_retried_leaves_no_retry_warning(
+    caplog: pytest.LogCaptureFixture, code: str | None
+) -> None:
+    database = FakeDatabase(MagicMock())
+    work = MagicMock(side_effect=[failure(code)] if code else ["done"])
+
+    with caplog.at_level(logging.INFO), contextlib.suppress(DBAPIError):
+        retry_deadlocks(cast(Any, database), uuid4(), work)
+
+    assert retry_lines(caplog) == []
 
 
 @pytest.mark.parametrize("code", ["40001", "23503", "57014", "55P03", "XX000", None])
