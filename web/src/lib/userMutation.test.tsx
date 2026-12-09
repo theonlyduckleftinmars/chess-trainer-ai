@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import type { AuthChangeEvent, Session } from "@supabase/auth-js";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -200,10 +204,14 @@ test("while another tab's change waits for storage it fails as unauthorized with
 });
 
 test("starts at once even when the browser says it is offline", async () => {
-  vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
-  const { result } = mutation({ mutationFn: async () => "x" });
+  onlineManager.setOnline(false);
+  try {
+    const { result } = mutation({ mutationFn: async () => "x" });
 
-  act(() => result.current.mutate("x"));
+    act(() => result.current.mutate("x"));
 
-  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  } finally {
+    onlineManager.setOnline(true);
+  }
 });
