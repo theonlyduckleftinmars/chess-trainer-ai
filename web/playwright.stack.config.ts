@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { defineConfig } from "@playwright/test";
+import { API_ORIGIN } from "./e2e/fakeApi";
 
 const SITE_URL = "http://localhost:5173";
 
@@ -31,7 +32,7 @@ export default defineConfig({
     env: {
       VITE_SUPABASE_URL: status.API_URL,
       VITE_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY,
-      VITE_API_URL: "http://localhost:8000",
+      VITE_API_URL: API_ORIGIN,
     },
   },
 });

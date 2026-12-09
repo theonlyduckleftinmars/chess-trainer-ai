@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { answerApi } from "../fakeApi";
 import { expectNoViolations, watchForViolations } from "../policy";
 import { backdateSignUpEmail } from "./database";
 import { linkIn, waitForEmail, waitForEmails, type Mail } from "./mail";
@@ -6,6 +7,11 @@ import { linkIn, waitForEmail, waitForEmails, type Mail } from "./mail";
 const SIGN_UP_EMAIL = /^Confirm your email for Chess Coach$/;
 const RESET_EMAIL = /^Choose a new password for Chess Coach$/;
 const SESSION_KEY = "supabase.auth.token";
+
+const NO_ACCOUNT_YET = {
+  "GET /chess-accounts": { data: [] },
+  "GET /goals": { data: [] },
+};
 
 type Account = { email: string; password: string };
 
@@ -23,6 +29,7 @@ async function freshPage(
 ) {
   const page = await (await browser.newContext({ baseURL })).newPage();
   await watchForViolations(page, violations);
+  await answerApi(page, NO_ACCOUNT_YET);
   return page;
 }
 
@@ -89,10 +96,18 @@ async function submitSignIn(page: Page, account: Account) {
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
+async function expectWelcome(page: Page) {
+  await expect(heading(page, "Welcome")).toBeVisible();
+  await expect(page).toHaveURL("http://localhost:5173/welcome");
+  await expect(
+    page.getByRole("heading", { name: "Step 1 of 2: Link your games" }),
+  ).toBeVisible();
+}
+
 async function signIn(page: Page, account: Account) {
   await page.goto("/sign-in");
   await submitSignIn(page, account);
-  await expect(heading(page, "Your games")).toBeVisible();
+  await expectWelcome(page);
 }
 
 async function openLink(page: Page, link: string, title: string) {
@@ -212,7 +227,7 @@ test("sign up, confirm the email, then sign in", async ({
 
   await page.getByRole("main").getByRole("link", { name: "Sign in" }).click();
   await submitSignIn(page, account);
-  await expect(heading(page, "Your games")).toBeVisible();
+  await expectWelcome(page);
   await expectNoViolations(page, violations);
 });
 

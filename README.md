@@ -43,7 +43,7 @@ npm audit
 The flows that open the links in the sign-up and reset emails need the local Supabase stack and its mail server, so `npm run test:e2e:stack` is a separate command (CI runs it in the `supabase` job). Start the stack from this repo's settings (see "Supabase"), then:
 
 ```sh
-npm run test:e2e:stack   # builds with the stack's URL and key from `supabase status`, serves the build on http://localhost:5173 (the Site URL the emails link to), and drives Google Chrome through sign-up, confirmation, reset and expired links
+npm run test:e2e:stack   # builds with the stack's URL and key from `supabase status`, serves the build on http://localhost:5173 (the Site URL the emails link to), and drives Google Chrome through sign-up, confirmation, reset and expired links; Playwright answers the API's requests itself, so no API needs to run
 ```
 
 Each flow also fails on a Content Security Policy violation. They sign up new `@example.com` addresses and leave them in the stack, and they need port 5173 free, so stop `npm run dev` first. One flow signs the same address up twice, so it needs `psql` on your PATH to move the first email's sent time back in the stack's database, past Supabase's 60 second limit.
