@@ -119,7 +119,7 @@ export function GameReview({
         <div className="md:col-start-2 md:row-start-1">
           {!reviewed ? (
             <ReviewStatus game={game} />
-          ) : mistakes.length === 0 ? (
+          ) : game.flagged.length === 0 ? (
             <p>No mistakes at your goal level</p>
           ) : (
             <MistakePanel

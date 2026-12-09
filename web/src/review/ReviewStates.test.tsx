@@ -159,6 +159,18 @@ test("a move list it cannot play to the end shows what is valid, says so, and dr
   );
 });
 
+test("moves that cannot be read do not turn a game with mistakes into one with none", async () => {
+  const moves = [...reviewedGame.moves.slice(0, 8), "e1e5"];
+  reviewBackend(aReviewedGame({ moves }));
+  await openReview();
+
+  expect(screen.getByRole("alert").textContent).toContain("couldn't read");
+  expect(screen.queryByText("No mistakes at your goal level")).toBeNull();
+  expect(
+    screen.getByRole("heading", { name: "Your mistakes (0)" }),
+  ).toBeDefined();
+});
+
 test("a game whose first move cannot be played still shows the starting position and a message", async () => {
   reviewBackend(aReviewedGame({ moves: ["nonsense"], flagged: [] }));
   await openReview();
