@@ -1,9 +1,9 @@
 import ast
-import itertools
 import os
 import shutil
 import stat
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +12,7 @@ import chess.engine
 import pytest
 
 import ml.stockfish as stockfish
+from ml.scoring import Progress
 from ml.stockfish import StockfishError, best_moves, started
 from tests.eval_support import BACKEND
 
@@ -67,14 +68,55 @@ def test_each_position_is_a_new_game_with_the_node_limit_and_the_first_choice() 
     ]
 
 
-def test_the_game_numbers_stay_unique_across_calls_that_share_a_counter() -> None:
-    fake = Fake([chess.Move.from_uci("e2e4")] * 4)
-    games = itertools.count()
+def test_a_resumed_run_asks_only_for_the_positions_left_and_numbers_its_games_on() -> (
+    None
+):
+    fake = Fake([chess.Move.from_uci("e7e5")] * 2)
 
-    best_moves(fake, [START, START], games=games)
-    best_moves(fake, [START, START], games=games)
+    found = best_moves(fake, [START, AFTER_E4, START], done=["e2e4"])
 
-    assert [asked[3] for asked in fake.asked] == [0, 1, 2, 3]
+    assert found == ["e2e4", "e7e5", "e7e5"]
+    assert [asked[0] for asked in fake.asked] == [AFTER_E4, START]
+    assert [asked[3] for asked in fake.asked] == [1, 2]
+
+
+def test_a_run_with_nothing_left_asks_the_engine_nothing_and_saves_nothing() -> None:
+    fake = Fake([])
+    saved: list[Sequence[str]] = []
+
+    found = best_moves(fake, [START], done=["e2e4"], save=saved.append)
+
+    assert found == ["e2e4"] and fake.asked == [] and saved == []
+
+
+def test_more_saved_results_than_positions_are_refused() -> None:
+    with pytest.raises(StockfishError, match="more results than positions"):
+        best_moves(Fake([]), [START], done=["e2e4", "e7e5"])
+
+
+def test_the_results_so_far_are_saved_every_so_many_positions_and_at_the_end(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(stockfish, "SAVE_EVERY", 2)
+    saved: list[Sequence[str]] = []
+    fake = Fake([chess.Move.from_uci("e2e4")] * 5)
+
+    best_moves(fake, [START] * 5, save=saved.append)
+
+    assert saved == [["e2e4"] * 2, ["e2e4"] * 4, ["e2e4"] * 5]
+
+
+def test_a_failure_leaves_the_last_save_and_nothing_after_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(stockfish, "SAVE_EVERY", 2)
+    saved: list[Sequence[str]] = []
+    fake = Fake([chess.Move.from_uci("e2e4")] * 3 + [TimeoutError()])
+
+    with pytest.raises(StockfishError, match="Position 3"):
+        best_moves(fake, [START] * 5, save=saved.append)
+
+    assert saved == [["e2e4"] * 2]
 
 
 @pytest.mark.parametrize(
@@ -98,16 +140,27 @@ def test_an_engine_that_fails_mid_run_stops_it_naming_the_position_by_number_onl
     assert seen.value.__cause__ is None and seen.value.__suppress_context__
 
 
-def test_progress_is_logged_every_so_many_positions(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(stockfish, "LOG_EVERY", 2)
+def test_the_rate_and_the_minutes_left_count_this_runs_positions_only() -> None:
+    lines: list[str] = []
+    times = iter([0.0, 2.0, 3.0])
+    progress = Progress(lines.append, "Stockfish", lambda: next(times), every=1.0)
+    fake = Fake([chess.Move.from_uci("e2e4")] * 2)
+
+    best_moves(fake, [START] * 4, progress, done=["e2e4"] * 2)
+
+    assert lines == [
+        "Stockfish: 3 of 4 positions, 0.5 per second, about 1 min left",
+        "Stockfish: all 4 positions, the last 2 in 3 seconds",
+    ]
+
+
+def test_nothing_is_logged_before_the_first_thirty_seconds_are_up() -> None:
     lines: list[str] = []
     fake = Fake([chess.Move.from_uci("e2e4")] * 3)
 
-    best_moves(fake, [START] * 3, lines.append)
+    best_moves(fake, [START] * 3, Progress(lines.append, "Stockfish"))
 
-    assert lines == ["Stockfish: 2 of 3 positions"]
+    assert [line for line in lines if "per second" in line] == []
 
 
 def test_an_engine_that_gives_no_move_stops_the_run() -> None:

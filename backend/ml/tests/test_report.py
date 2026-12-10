@@ -82,6 +82,13 @@ def test_the_report_leads_with_the_facts_and_a_verdict_per_class_in_exact_words(
     assert text.endswith("(no benchmark file was given)\n")
 
 
+def test_within_a_point_is_everything_that_is_neither_worse_nor_beats() -> None:
+    text = render([], [class_report("blitz", WITHIN)], None)
+
+    assert "  within a point  anything else\n" in text
+    assert "that lower end not above zero" not in text
+
+
 def test_the_numbers_are_percentages_with_signed_differences_and_the_rules_shown() -> (
     None
 ):

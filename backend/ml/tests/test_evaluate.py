@@ -8,12 +8,15 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import chess
+import chess.engine
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 import torch
 
 import ml.evaluate as evaluation
+import ml.stockfish as stockfish_module
 from ml import benchmark as benchmark_module
 from ml import interval, scoring
 from ml.batches import DataError
@@ -21,12 +24,14 @@ from ml.benchmark import BenchmarkError
 from ml.evaluate import REPORT, EvaluationError, GateError, Options, Paths, evaluate
 from ml.export_record import RecordError
 from ml.lock import LOCK, LockHeld
+from ml.partial import PartialError
 from ml.scoring import Scores
 from ml.stockfish import StockfishError
 from ml.subsample import MIN_PER_CELL, STOCKFISH_PER_CELL
 from tests.eval_support import tiny_architecture
 from tests.evaluate_support import (
     BENCHMARK,
+    Drops,
     FirstLegal,
     World,
     engine_of,
@@ -180,6 +185,23 @@ def test_an_export_that_was_scored_cannot_be_scored_into_a_second_folder(
     assert marker["report_folder"] == "out" and marker["commit"] == CODE.commit
     with pytest.raises(EvaluationError, match="export was already scored"):
         run(world, tmp_path, "other", paths=world.paths._replace(ours_dir=scored))
+
+
+def test_a_refused_second_run_leaves_no_report_folder_behind(
+    world: World, tmp_path: Path
+) -> None:
+    run(world, tmp_path)
+    scored = world.paths._replace(ours_dir=tmp_path / "ours-out")
+    before = sorted(p.name for p in (tmp_path / "out").iterdir())
+
+    with pytest.raises(EvaluationError, match="export was already scored"):
+        run(world, tmp_path, "other", paths=scored)
+
+    assert not (tmp_path / "other").exists()
+    assert not (tmp_path / "other-disk").exists()
+    with pytest.raises(EvaluationError, match="already holds a report"):
+        run(world, tmp_path, paths=scored)
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == before
 
 
 def test_the_same_export_in_two_copies_gives_the_same_report(
@@ -496,3 +518,366 @@ def test_the_default_log_flushes_every_line() -> None:
         evaluation.say("hello")
 
     assert stream.getvalue() == "hello\n" and stream.flushes >= 1
+
+
+STOCKFISH_FILE = evaluation.STOCKFISH_RESULTS
+
+
+def test_stockfish_plays_every_position_before_either_model_is_scored(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    engine = FirstLegal()
+    asked_at_scoring: list[int] = []
+    real = scoring.score_rows
+
+    def spy(*arguments: Any, **keywords: Any) -> Scores:
+        asked_at_scoring.append(len(engine.asked))
+        return real(*arguments, **keywords)
+
+    monkeypatch.setattr(evaluation, "score_rows", spy)
+
+    run(world, tmp_path, engine=engine)
+
+    assert len(asked_at_scoring) >= 4 and set(asked_at_scoring) == {36}
+
+
+def test_the_stockfish_results_are_saved_with_what_they_depend_on(
+    world: World, tmp_path: Path
+) -> None:
+    run(world, tmp_path)
+
+    saved = json.loads((tmp_path / "out" / STOCKFISH_FILE).read_text())
+    assert saved["identity"]["engine"] == "Stockfish 19"
+    assert saved["identity"]["nodes"] == 250_000
+    assert saved["identity"]["seed"] == 20_261_210
+    assert re.fullmatch("[0-9a-f]{64}", saved["identity"]["shards"])
+    assert len(saved["moves"]) == 36
+    assert list((tmp_path / "out-disk").iterdir()) == []
+
+
+def dropped_in_stockfish(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, after: int = 25
+) -> Drops:
+    monkeypatch.setattr(stockfish_module, "SAVE_EVERY", 10)
+    engine = Drops(after)
+    with pytest.raises(StockfishError):
+        run(world, tmp_path, engine=engine)
+    return engine
+
+
+def test_a_run_that_dies_in_stockfish_continues_from_what_it_saved(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped = dropped_in_stockfish(world, tmp_path, monkeypatch)
+    saved = json.loads((tmp_path / "out" / STOCKFISH_FILE).read_text())["moves"]
+    assert len(saved) == 20 and len(dropped.asked) == 25
+    assert not (tmp_path / "out" / REPORT).exists()
+    assert not (tmp_path / "ours-out" / "scored.json").exists()
+    straight, lines = FirstLegal(), list[str]()
+    expected = run(world, tmp_path, "straight", engine=straight)
+
+    again = FirstLegal()
+    text = run(world, tmp_path, engine=again, log=lines.append)
+
+    assert again.asked == straight.asked[20:]
+    assert again.games == list(range(20, 36))
+    assert text == expected
+    assert "Stockfish plays 36 positions, 20 already saved" in lines
+    assert (tmp_path / "out" / REPORT).read_text() == text
+    assert not (tmp_path / "out" / LOCK).exists()
+
+
+@pytest.mark.parametrize(
+    "field", ["engine", "nodes", "threads", "hash_mb", "seed", "shards", "positions"]
+)
+def test_a_resume_refuses_stockfish_results_made_for_something_else(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str
+) -> None:
+    dropped_in_stockfish(world, tmp_path, monkeypatch)
+    path = tmp_path / "out" / STOCKFISH_FILE
+    saved = json.loads(path.read_text())
+    saved["identity"][field] = "something else"
+    path.write_text(json.dumps(saved))
+    again = FirstLegal()
+
+    with pytest.raises(PartialError, match=f"differs in: {field}"):
+        run(world, tmp_path, engine=again)
+
+    assert again.asked == [] and not (tmp_path / "out" / REPORT).exists()
+    assert not (tmp_path / "out" / LOCK).exists()
+
+
+def test_a_smaller_per_cell_keeps_what_stockfish_saved(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(stockfish_module, "SAVE_EVERY", 2)
+    probe = FirstLegal()
+    run(world, tmp_path, "probe", engine=probe, stockfish_per_cell=1)
+    played = len(probe.asked)
+    assert played >= 4
+    with pytest.raises(StockfishError):
+        run(world, tmp_path, engine=Drops(played - 1), stockfish_per_cell=1)
+    again = FirstLegal()
+
+    text = run(world, tmp_path, engine=again, stockfish_per_cell=1, per_cell=2)
+
+    assert 0 < len(again.asked) < played
+    assert re.search(r"Positions scored: \d+ of 36, 2 per cell, seed", text)
+
+
+def test_the_stockfish_identity_is_pinned_so_a_change_to_the_engine_call_is_noticed(
+    world: World, tmp_path: Path
+) -> None:
+    run(world, tmp_path)
+
+    saved = json.loads((tmp_path / "out" / STOCKFISH_FILE).read_text())
+    assert set(saved["identity"]) == {
+        "engine",
+        "nodes",
+        "threads",
+        "hash_mb",
+        "seed",
+        "shards",
+        "positions",
+    }
+
+
+def test_a_resume_on_other_test_shards_is_refused(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped_in_stockfish(world, tmp_path, monkeypatch)
+    copy = tmp_path / "data"
+    shutil.copytree(world.paths.data_dir, copy)
+    card = copy / "data_card.txt"
+    card.write_text(card.read_text() + "\n")
+
+    with pytest.raises(PartialError, match="differs in: shards"):
+        run(world, tmp_path, paths=world.paths._replace(data_dir=copy))
+
+
+def test_stockfish_results_that_do_not_fit_the_positions_are_refused(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped_in_stockfish(world, tmp_path, monkeypatch)
+    path = tmp_path / "out" / STOCKFISH_FILE
+    saved = json.loads(path.read_text())
+
+    for moves in (["e2e4"] * 37, "e2e4", [1, 2], None):
+        path.write_text(json.dumps({**saved, "moves": moves}))
+        with pytest.raises(PartialError, match="do not fit"):
+            run(world, tmp_path)
+
+
+SCORE_FILES = [
+    "scores-ours-blitz.json",
+    "scores-maia-blitz.json",
+    "scores-ours-rapid.json",
+    "scores-maia-rapid.json",
+]
+
+
+def dropped_in_scoring(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, calls: int = 3
+) -> None:
+    real, seen = scoring.score_rows, list[int]()
+
+    def dies(*arguments: Any, **keywords: Any) -> Scores:
+        seen.append(1)
+        if len(seen) == calls:
+            raise RuntimeError("the session ended")
+        return real(*arguments, **keywords)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(evaluation, "score_rows", dies)
+        with pytest.raises(RuntimeError):
+            run(world, tmp_path)
+
+
+def test_a_run_that_dies_while_scoring_continues_from_the_models_it_finished(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped_in_scoring(world, tmp_path, monkeypatch)
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == sorted(
+        [STOCKFISH_FILE, *SCORE_FILES[:2]]
+    )
+    assert not (tmp_path / "out" / REPORT).exists()
+    assert not (tmp_path / "ours-out" / "scored.json").exists()
+    expected = run(world, tmp_path, "straight")
+    labels: list[str] = []
+    real = scoring.score_rows
+
+    def spy(infer: Any, rows: Any, *arguments: Any, **keywords: Any) -> Scores:
+        if keywords.get("progress") is not None:
+            labels.append(keywords["progress"].label)
+        return real(infer, rows, *arguments, **keywords)
+
+    monkeypatch.setattr(evaluation, "score_rows", spy)
+    again = FirstLegal()
+
+    text = run(world, tmp_path, engine=again)
+
+    assert labels == ["ours rapid", "Maia-2 rapid"]
+    assert again.asked == []
+    assert text == expected
+    marker = json.loads((tmp_path / "ours-out" / "scored.json").read_text())
+    assert marker["report_folder"] == "out"
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == sorted(
+        [REPORT, STOCKFISH_FILE, *SCORE_FILES]
+    )
+    assert list((tmp_path / "out-disk").iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "field", ["model", "shards", "seed", "per_cell", "zip_sha256", "commit"]
+)
+def test_a_resume_refuses_model_scores_made_for_something_else(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str
+) -> None:
+    dropped_in_scoring(world, tmp_path, monkeypatch)
+    path = tmp_path / "out" / SCORE_FILES[0]
+    saved = json.loads(path.read_text())
+    saved["identity"][field] = "something else"
+    path.write_text(json.dumps(saved))
+
+    with pytest.raises(PartialError, match=f"differs in: {field}"):
+        run(world, tmp_path)
+
+    assert not (tmp_path / "ours-out" / "scored.json").exists()
+
+
+def test_model_scores_that_do_not_fit_the_positions_are_refused(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped_in_scoring(world, tmp_path, monkeypatch)
+    path = tmp_path / "out" / SCORE_FILES[0]
+    saved = json.loads(path.read_text())
+
+    for changed in ({"top1": [True]}, {"loss": "nan"}, {"top3": None}, {"loss": ["x"]}):
+        path.write_text(json.dumps({**saved, **changed}))
+        with pytest.raises(PartialError, match="do not fit"):
+            run(world, tmp_path)
+
+
+def test_a_resumed_run_is_the_same_scoring_and_a_finished_one_cannot_be_resumed(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped_in_scoring(world, tmp_path, monkeypatch)
+    run(world, tmp_path)
+    scored = world.paths._replace(ours_dir=tmp_path / "ours-out")
+
+    with pytest.raises(EvaluationError, match="already holds a report"):
+        run(world, tmp_path, paths=scored)
+    with pytest.raises(EvaluationError, match="export was already scored"):
+        run(world, tmp_path, "other", paths=scored)
+    assert (tmp_path / "out" / SCORE_FILES[0]).exists()
+    assert not (tmp_path / "other").exists()
+
+
+def test_what_a_dead_run_saved_never_lets_a_second_folder_score_a_scored_export(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped_in_scoring(world, tmp_path, monkeypatch)
+    elsewhere = FirstLegal()
+    shared = world.paths._replace(ours_dir=tmp_path / "ours-out")
+
+    run(world, tmp_path, "elsewhere", engine=elsewhere, paths=shared)
+
+    assert len(elsewhere.asked) == 36
+    with pytest.raises(EvaluationError, match="export was already scored"):
+        run(world, tmp_path, paths=shared)
+    assert not (tmp_path / "out" / REPORT).exists()
+
+
+def finished_but_for_the_report(world: World, tmp_path: Path) -> None:
+    """The state of a session that dropped after the last pass, before the report."""
+    run(world, tmp_path)
+    (tmp_path / "out" / REPORT).unlink()
+    (tmp_path / "ours-out" / "scored.json").unlink()
+
+
+def edited(path: Path, **changes: Any) -> None:
+    saved = json.loads(path.read_text())
+    saved.update(changes)
+    path.write_text(json.dumps(saved))
+
+
+def test_all_five_saved_files_are_checked_before_the_engine_plays_and_each_is_named(
+    world: World, tmp_path: Path
+) -> None:
+    finished_but_for_the_report(world, tmp_path)
+    folder = tmp_path / "out"
+    for name, field in (
+        (STOCKFISH_FILE, "nodes"),
+        (SCORE_FILES[0], "model"),
+        (SCORE_FILES[3], "zip_sha256"),
+    ):
+        saved = json.loads((folder / name).read_text())
+        edited(folder / name, identity={**saved["identity"], field: "other"})
+    edited(folder / SCORE_FILES[2], top1=[True])
+    again = FirstLegal()
+
+    with pytest.raises(PartialError) as refused:
+        run(world, tmp_path, engine=again)
+
+    message = str(refused.value)
+    for name in (STOCKFISH_FILE, SCORE_FILES[0], SCORE_FILES[2], SCORE_FILES[3]):
+        assert name in message
+    assert SCORE_FILES[1] not in message
+    assert message.count("differs in") == 3 and message.count("do not fit") == 1
+    assert again.asked == [] and not (folder / REPORT).exists()
+    assert not (folder / LOCK).exists()
+
+
+def test_a_score_file_that_does_not_belong_stops_a_half_done_stockfish_stage(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped_in_stockfish(world, tmp_path, monkeypatch)
+    folder = tmp_path / "out"
+    (folder / SCORE_FILES[0]).write_text(json.dumps({"identity": {"model": "x"}}))
+    before = (folder / STOCKFISH_FILE).read_bytes()
+    again = FirstLegal()
+
+    with pytest.raises(PartialError, match="differs in: .*model"):
+        run(world, tmp_path, engine=again)
+
+    assert again.asked == [] and (folder / STOCKFISH_FILE).read_bytes() == before
+
+
+def test_saved_files_that_all_belong_to_the_run_are_all_used(
+    world: World, tmp_path: Path
+) -> None:
+    finished_but_for_the_report(world, tmp_path)
+    again = FirstLegal()
+
+    text = run(world, tmp_path, engine=again)
+
+    assert again.asked == [] and (tmp_path / "out" / REPORT).read_text() == text
+
+
+class Marks(FirstLegal):
+    """An engine during whose run another folder finishes scoring the same export."""
+
+    def __init__(self, marker: Path) -> None:
+        super().__init__()
+        self.marker = marker
+
+    def play(
+        self, board: chess.Board, limit: chess.engine.Limit, *, game: object = None
+    ) -> chess.engine.PlayResult:
+        self.marker.write_text("{}\n")
+        return super().play(board, limit, game=game)
+
+
+def test_a_scoring_that_finished_elsewhere_meanwhile_stops_this_one_before_its_report(
+    world: World, tmp_path: Path
+) -> None:
+    marker = tmp_path / "ours-out" / "scored.json"
+    shutil.copytree(world.paths.ours_dir, tmp_path / "ours-out")
+    shared = world.paths._replace(ours_dir=tmp_path / "ours-out")
+
+    with pytest.raises(EvaluationError, match="export was already scored"):
+        run(world, tmp_path, engine=Marks(marker), paths=shared)
+
+    assert marker.read_text() == "{}\n"
+    assert not (tmp_path / "out" / REPORT).exists()
+    assert not (tmp_path / "out" / LOCK).exists()

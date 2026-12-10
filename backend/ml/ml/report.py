@@ -28,7 +28,7 @@ RULES = (
     "  beats           none of that, macro top-3 not below Maia-2's, and the",
     "                  lower end of the 95% interval of the macro top-1 difference",
     "                  above zero",
-    "  within a point  none of that, and that lower end not above zero",
+    "  within a point  anything else",
     "Macro is the plain average over the rating groups of the mover. The 95% interval",
     "is on paired differences over the same positions, with the game as the unit",
     "within each rating group and the groups combined as the macro is (normal",
