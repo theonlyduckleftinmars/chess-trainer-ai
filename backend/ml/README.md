@@ -26,29 +26,47 @@ plain `uv sync --locked` that leaves both groups out.
 `python -m ml.data` turns the Lichess 2026-11 file into balanced Parquet shards. It is
 run in Colab by `notebooks/data.ipynb`.
 
+Two rules read the same games in the same order, and both count the game-sides of every
+split. D86's rule (210 positions per cell in every 20,000 games, at most 1,000,000 per
+cell) writes the validation and test rows only. The train rule (1,050 and 5,000,000, five
+times as much) writes the train rows, for train games only. `--frozen-from` names the
+finished D86 folder (`FROZEN_FROM` in the notebook, which must stay where it is). Before
+a shard is published its validation and test rows must equal D86's shard of the same
+number on D86's 8 fields, no game may sit in two splits, and a failure stops the job and
+leaves the folder PARTIAL, naming the split and shard only. The checks run in the dry run
+too, and at the end both folders must hold the same number of shards.
+
 1. On the Mac, after the pull request is merged to `main`:
    `python3 -m ml.make_zip --out-dir ~/Desktop` (from `backend/ml`). It prints the zip's
    path, named `chess-ml-<short SHA>.zip`.
 2. Put the zip in the Drive folder `chess-coach-ml`. Unzip a copy on the Mac and open its
    `backend/ml/notebooks/data.ipynb` in Colab.
-3. Set `ZIP_NAME` in the first cell. Run all cells with `DRY_RUN = True` for one shard.
-   Read the data card it prints. Then set `DRY_RUN = False` and run again to the end.
+3. Set `ZIP_NAME` in the first cell. The job writes to `DATA_FOLDER` (`data-c`) and reads
+   `FROZEN_FROM` (`data`). Run all cells with `DRY_RUN = True` for one shard. Read the
+   data card it prints. Then set `DRY_RUN = False` and run again to the end.
 4. A stopped session loses nothing but the shard in progress: run the notebook again.
    Interrupting the job cell stops the job. A session that died leaves `run.lock` in the
    data folder; set `BREAK_LOCK = True` for one run when no other notebook is using it.
-5. The job refuses a folder made by another zip or month, and a folder whose listed shard
-   files are missing or have other row counts. After any code fix, make a new zip and use
-   a new `DRIVE_FOLDER`.
+5. The job refuses a folder made by another zip, month or frozen folder, and a folder
+   whose listed shard files are missing or have other row counts. After any code fix,
+   make a new zip and use a new `DATA_FOLDER`.
 
 The job writes `train/`, `validation/` and `test/` folders, `manifest.json` and
-`data_card.txt` to `chess-coach-ml/data/` on Drive. None of it is committed.
+`data_card.txt` to `chess-coach-ml/data-c/` on Drive. None of it is committed.
+
+`manifest.json` keeps, for each rule, the positions it took in each cell, written or not,
+so a stopped run resumes with the same totals. It also holds the train cap, the D86
+card's SHA-256 and commit, D86's row counts, and a hash of every validation and test
+shard's 8 D86 fields.
 
 Every row has 10 fields. The last two are `history`, the 8 half-moves before the position
 in UCI, oldest first, and `history_captures`, a byte whose bit i is set when the i-th of
-those moves captured (en passant included). Positions start at half-move 11, so there are
-always 8, and fewer is an error, never padding. `manifest.json` says `version` 2 for such
-folders. The D86 folder is version 1, has only the first 8 fields, and stays readable for
-models without history. This code never adds shards to a version 1 folder.
+those moves captured (en passant included; bit 0 is the oldest). Positions start at
+half-move 11, so there are always 8, and fewer is an error, never padding. `manifest.json`
+says `version` 2 for such folders, and a version 2 manifest without the train rule's
+fields is refused. The only other readable version is 1: the D86 folder has only the
+first 8 fields and stays readable for models without history. This code never adds shards
+to a version 1 folder, and any other version is refused.
 
 ## Training job
 
