@@ -93,7 +93,7 @@ export function Board({
   const { played, better, human } = view;
 
   return (
-    <figure className="grid gap-3">
+    <div className="grid gap-3">
       <div
         role="img"
         aria-label={label}
@@ -113,20 +113,20 @@ export function Board({
                 ? { [played.from]: PLAYED_SQUARE, [played.to]: PLAYED_SQUARE }
                 : {},
               arrows: [
-                ...(better ? [arrow(better, BETTER_ARROW)] : []),
                 ...(human ? [arrow(human, HUMAN_ARROW)] : []),
+                ...(better ? [arrow(better, BETTER_ARROW)] : []),
               ],
             }}
           />
         </div>
       </div>
-      <figcaption
+      <p
         aria-hidden="true"
         className="border-t border-foreground pt-2 text-sm leading-snug"
       >
         {caption}
-      </figcaption>
+      </p>
       <Key />
-    </figure>
+    </div>
   );
 }

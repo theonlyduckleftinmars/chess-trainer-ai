@@ -89,7 +89,7 @@ test("marks the played squares and draws the better move", () => {
   ]);
 });
 
-test("draws the move players near the goal play as a second arrow of another color", () => {
+test("draws the move players near the goal play under the better move, in another color", () => {
   render(
     <Board
       view={{
@@ -106,8 +106,8 @@ test("draws the move players near the goal play as a second arrow of another col
 
   const arrows = lastOptions()?.arrows ?? [];
   expect(arrows.map((arrow) => [arrow.startSquare, arrow.endSquare])).toEqual([
-    ["d2", "d4"],
     ["g1", "f3"],
+    ["d2", "d4"],
   ]);
   expect(arrows[1].color).not.toBe(arrows[0].color);
 });
