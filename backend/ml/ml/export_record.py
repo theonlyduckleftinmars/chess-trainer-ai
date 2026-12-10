@@ -6,6 +6,7 @@ from typing import Any
 from ml.settings import TIME_CLASSES
 
 RECORD = "export.json"
+SCORED = "scored.json"
 FILE_NAMES = {name: f"{name}.onnx" for name, _, _ in TIME_CLASSES}
 
 

@@ -16,7 +16,7 @@ from numpy.typing import NDArray
 from ml import benchmark as benchmark_games
 from ml.arguments import hex_digits, positive
 from ml.data import Code
-from ml.export_record import FILE_NAMES, read_record, sha256_of
+from ml.export_record import FILE_NAMES, SCORED, read_record, sha256_of
 from ml.fixture import TOLERANCE, load, mismatches
 from ml.folder import EvalSplit, check_test
 from ml.interval import paired_interval
@@ -49,7 +49,6 @@ from ml.subsample import MIN_PER_CELL, SEED, STOCKFISH_PER_CELL, Picks, cells_of
 from ml.verdict import compare, judge
 
 REPORT = "report.txt"
-SCORED = "scored.json"
 COLUMNS = [
     "fen",
     "move",

@@ -16,7 +16,7 @@ from ml.arguments import hex_digits
 from ml.checkpoint import load_file
 from ml.config import Settings
 from ml.data import Code
-from ml.export_record import FILE_NAMES, RECORD, sha256_of
+from ml.export_record import FILE_NAMES, RECORD, SCORED, sha256_of
 from ml.fixture import TOLERANCE, TOP, Inputs, load
 from ml.lock import locked
 from ml.manifest import publish
@@ -183,6 +183,11 @@ def export(
     folder unless both files have the signature and match PyTorch.
     """
     with locked(out_dir, break_lock):
+        if (out_dir / SCORED).exists():
+            raise ExportError(
+                "The export in this folder was already scored (see its scored.json). "
+                "Export into a new folder"
+            )
         payload = load_file(checkpoint)
         model = build_model(payload)
         inputs = Inputs(load(fixture))

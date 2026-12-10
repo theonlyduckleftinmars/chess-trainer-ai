@@ -24,7 +24,7 @@ from ml.export import (
     main,
     write_onnx,
 )
-from ml.export_record import FILE_NAMES, RecordError, read_record
+from ml.export_record import FILE_NAMES, SCORED, RecordError, read_record
 from ml.fixture import TOLERANCE, Inputs, load
 from ml.lock import LOCK
 from ml.model import MoveNet
@@ -209,6 +209,20 @@ def test_the_job_publishes_both_files_and_a_record_that_scoring_can_check(
     assert record["checkpoint"]["parameters"] > 0
     assert all(record["parity"][n]["passed"] for n in FILE_NAMES)
     assert not (out / LOCK).exists()
+
+
+def test_a_folder_whose_export_was_scored_is_refused_before_anything_is_overwritten(
+    tmp_path: Path, two_threads: None
+) -> None:
+    out, disk = exported(tmp_path)
+    (out / SCORED).write_text("{}\n")
+    before = {p.name: p.read_bytes() for p in out.iterdir()}
+
+    with pytest.raises(ExportError, match="already scored"):
+        exported(tmp_path)
+
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == before
+    assert not disk.exists() or list(disk.iterdir()) == []
 
 
 def test_a_file_that_fails_parity_stops_the_job_before_anything_is_published(
