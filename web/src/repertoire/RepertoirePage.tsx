@@ -52,13 +52,13 @@ function Results({
       ) : (
         <>
           <RepertoireTable
-            color="white"
+            side="white"
             rows={data.white}
             leftOut={data.left_out.white}
             filter={filter}
           />
           <RepertoireTable
-            color="black"
+            side="black"
             rows={data.black}
             leftOut={data.left_out.black}
             filter={filter}

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { APP_NAME } from "../src/lib/appName.ts";
 import game from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
@@ -6,14 +7,19 @@ import { answerAuth, seed, signInAs } from "./signedIn";
 
 const MAX_LAYOUT_SHIFT = 0.1;
 const FONT_DELAY_MS = 600;
+const SLOW_ANSWER_MS = 300;
 
 async function openLanding(page: Page) {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
-async function openReview(page: Page) {
-  await answerApi(page, { [`GET /games/${game.id}`]: { data: game } });
+async function openReview(page: Page, delayMs = 0) {
+  await answerApi(
+    page,
+    { [`GET /games/${game.id}`]: { data: game } },
+    { delayMs },
+  );
   await answerAuth(page, signInAs("a"));
   await seed(page, "a");
   await page.goto(`/games/${game.id}`);
@@ -121,3 +127,95 @@ test("the shipped stylesheet holds no rule that only a test file asked for", asy
   expect(css).not.toMatch(/--color-(?:white|black|[a-z]+-\d{2,3})\b/);
   expect(css).not.toContain("bg-\\[red\\]");
 });
+
+test("the page is named before any script runs", async ({ page }) => {
+  const response = await page.request.get("/");
+
+  const html = await response.text();
+
+  expect(html).toContain(`<title>${APP_NAME}</title>`);
+  expect(html).not.toContain("%APP_NAME%");
+});
+
+function aGame(n: number) {
+  return {
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    site: "chesscom",
+    external_id: `live-${n}`,
+    played_at: `2026-11-${String(30 - n).padStart(2, "0")}T12:00:00Z`,
+    time_class: "rapid",
+    user_color: "white",
+    result: "win",
+    user_rating: 850,
+    opponent_rating: 872,
+    analysis_status: "none",
+    analysis_error: null,
+    counts: null,
+    opening: null,
+  };
+}
+
+async function openGames(page: Page, delayMs: number) {
+  await answerApi(
+    page,
+    {
+      "GET /chess-accounts": {
+        data: [
+          {
+            site: "chesscom",
+            username: "rook_roller",
+            last_synced_at: "2026-12-08T10:00:00Z",
+          },
+        ],
+      },
+      "GET /goals": {
+        data: [
+          {
+            site: "chesscom",
+            time_class: "rapid",
+            current_rating: 850,
+            goal_rating: 1000,
+          },
+        ],
+      },
+      "GET /syncs/latest": { data: null },
+      "GET /games": {
+        data: Array.from({ length: 20 }, (_, n) => aGame(n + 1)),
+        meta: { next_cursor: null },
+      },
+    },
+    { delayMs },
+  );
+  await answerAuth(page, signInAs("a"));
+  await seed(page, "a");
+  await page.goto("/games");
+  await expect(
+    page.getByRole("button", { name: /^Review: / }).first(),
+  ).toBeVisible();
+}
+
+for (const [width, height] of [
+  [320, 568],
+  [375, 667],
+  [1280, 720],
+] as const) {
+  test(`the review page moves by 0.1 at most when its answer arrives after the first paint, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+
+    await openReview(page, SLOW_ANSWER_MS);
+
+    expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
+  });
+
+  test(`the games page moves by 0.1 at most when its answer arrives after the first paint, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+
+    await openGames(page, SLOW_ANSWER_MS);
+
+    expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
+  });
+}

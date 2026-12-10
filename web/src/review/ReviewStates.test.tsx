@@ -27,6 +27,7 @@ import {
   reviewBackend,
 } from "@/test/reviewServer";
 import { reviewedGame } from "@/test/reviewedGame";
+import { APP_NAME } from "@/lib/appName";
 
 test("a game with no mistakes says so, still shows the graph, and opens on the first move", async () => {
   reviewBackend(
@@ -493,7 +494,7 @@ test("a game that is not there says so with a link to the list", async () => {
   expect(
     screen.getByRole("heading", { level: 1, name: "Game not found" }),
   ).toBeDefined();
-  expect(document.title).toBe("Game not found | Chess Coach");
+  expect(document.title).toBe(`Game not found | ${APP_NAME}`);
   expect(
     screen.getByRole("link", { name: "Go to your games" }).getAttribute("href"),
   ).toBe("/games");

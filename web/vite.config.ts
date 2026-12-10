@@ -1,14 +1,23 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { loadEnv } from "vite";
+import { loadEnv, type Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
 import { deployFiles } from "./deploy-files.ts";
+import { APP_NAME } from "./src/lib/appName.ts";
 import { securityHeaders } from "./security-headers.ts";
+
+const appName = (): Plugin => ({
+  name: "app-name",
+  transformIndexHtml: {
+    order: "pre",
+    handler: (html) => html.replaceAll("%APP_NAME%", APP_NAME),
+  },
+});
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "VITE_");
   return {
-    plugins: [react(), tailwindcss(), deployFiles()],
+    plugins: [react(), tailwindcss(), appName(), deployFiles()],
     resolve: { tsconfigPaths: true },
     server: { port: 5173, strictPort: true },
     preview: {

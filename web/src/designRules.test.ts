@@ -32,8 +32,8 @@ const PALETTES =
 const UTILITIES =
   "bg|text|border(?:-[xytrblse])?|ring(?:-offset)?|inset-ring|outline|fill|stroke|from|via|to|divide|decoration|shadow|inset-shadow|drop-shadow|text-shadow|accent|caret|placeholder|stop";
 const COLOUR_ATTRIBUTES =
-  "fill|stroke|stopColor|stop-color|floodColor|flood-color|lightingColor|lighting-color";
-const COLOUR_STYLES = `color|background|backgroundColor|background-color|borderColor|border-color|outlineColor|outline-color|caretColor|caret-color|accentColor|accent-color|textDecorationColor|text-decoration-color|${COLOUR_ATTRIBUTES}`;
+  "color|fill|stroke|stopColor|stop-color|floodColor|flood-color|lightingColor|lighting-color";
+const COLOUR_STYLES = `background|backgroundColor|background-color|borderColor|border-color|outlineColor|outline-color|caretColor|caret-color|accentColor|accent-color|textDecorationColor|text-decoration-color|${COLOUR_ATTRIBUTES}`;
 const COLOUR_LITERAL = new RegExp(
   [
     "#[0-9a-f]{3,8}\\b",
@@ -78,6 +78,10 @@ test.each([
   '<path fill={"red"} />',
   "<path stroke={'white'} />",
   "<path stop-color='gold' />",
+  '<Check color="red" />',
+  "<Check color='rebeccapurple' />",
+  '<Check color={"white"} />',
+  '<RepertoireTable color="white" />',
   'style={{ backgroundColor: "white" }}',
   '{ color: "rebeccapurple" }',
   "bg-[red]",
@@ -110,7 +114,9 @@ test.each([
   "border-input",
   'user_color: "white" | "black"',
   'color: "white" | "black"',
-  '<RepertoireTable color="white" />',
+  '<RepertoireTable side="white" />',
+  '<Check color="currentColor" />',
+  '<Check color="var(--spot)" />',
   "bg-[var(--scrim)]",
 ])("the guard lets %s through", (probe) => {
   expect(COLOUR_LITERAL.test(probe)).toBe(false);

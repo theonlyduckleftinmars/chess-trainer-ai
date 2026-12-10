@@ -9,6 +9,7 @@ import {
   openRepertoire,
   repertoireBackend,
 } from "@/test/repertoireServer";
+import { APP_NAME } from "@/lib/appName";
 
 function cells(table: HTMLElement) {
   return within(table)
@@ -27,7 +28,7 @@ test("two tables, as White and as Black, give each opening's games, win rate, le
   expect(
     screen.getByRole("heading", { level: 1, name: "Your repertoire" }),
   ).toBeDefined();
-  expect(document.title).toBe("Your repertoire | Chess Coach");
+  expect(document.title).toBe(`Your repertoire | ${APP_NAME}`);
   const header = [
     "Opening",
     "Games",

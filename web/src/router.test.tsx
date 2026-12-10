@@ -10,6 +10,7 @@ import {
   type,
   withSession,
 } from "@/test/helpers";
+import { APP_NAME } from "@/lib/appName";
 
 function signInWillSucceed() {
   vi.mocked(auth.signInWithPassword).mockImplementation(async () => {
@@ -42,7 +43,7 @@ test("a signed-out visitor sees the landing page with its own title", async () =
       name: "Review your games against your own goal",
     }),
   ).toBeDefined();
-  expect(document.title).toBe("Chess Coach");
+  expect(document.title).toBe(APP_NAME);
   expect(
     screen
       .getByRole("link", { name: "Create a free account" })
@@ -56,7 +57,7 @@ test("focus moves to the heading and the title changes with the page", async () 
 
   const heading = screen.getByRole("heading", { level: 1, name: "Sign in" });
   expect(document.activeElement).toBe(heading);
-  expect(document.title).toBe("Sign in | Chess Coach");
+  expect(document.title).toBe(`Sign in | ${APP_NAME}`);
 
   click("Sign in");
   await screen.findByText("Enter your password.");
@@ -66,7 +67,7 @@ test("focus moves to the heading and the title changes with the page", async () 
     name: "Create your account",
   });
   await waitFor(() => expect(document.activeElement).toBe(next));
-  expect(document.title).toBe("Create your account | Chess Coach");
+  expect(document.title).toBe(`Create your account | ${APP_NAME}`);
 });
 
 test.each(["/", "/sign-up", "/sign-in"])(
@@ -93,11 +94,42 @@ test("the top bar links Games, Repertoire, Settings and Sign out, in that order"
     Array.from(nav.querySelectorAll("a, button")).map(
       (item) => item.textContent,
     ),
-  ).toEqual(["Chess Coach", "Games", "Repertoire", "Settings", "Sign out"]);
+  ).toEqual([APP_NAME, "Games", "Repertoire", "Settings", "Sign out"]);
   expect(
     within(nav).getByRole("link", { name: "Repertoire" }).getAttribute("href"),
   ).toBe("/repertoire");
 });
+
+test("the top bar marks the page you are on", async () => {
+  await renderAt("/settings", session);
+
+  const nav = screen.getByRole("navigation", { name: "Main" });
+  expect(
+    within(nav)
+      .getByRole("link", { name: "Settings" })
+      .getAttribute("aria-current"),
+  ).toBe("page");
+  expect(
+    within(nav)
+      .getByRole("link", { name: "Games" })
+      .getAttribute("aria-current"),
+  ).toBeNull();
+});
+
+test.each([
+  ["/", undefined],
+  ["/sign-in", undefined],
+  ["/games", session],
+])(
+  "%s ends with one footer crediting Stockfish, Maia-2 and Lichess",
+  async (path, signedIn) => {
+    await renderAt(path, signedIn);
+
+    const footer = screen.getByRole("contentinfo");
+    expect(footer.textContent).toMatch(/Stockfish.*Maia-2.*Lichess/);
+    expect(within(footer).queryAllByRole("link")).toEqual([]);
+  },
+);
 
 test.each([
   ["/repertoire", "Your repertoire"],
@@ -159,7 +191,7 @@ test("a signed-in visitor to a game address sees its page with its own title", a
   expect(router.state.location.pathname).toBe(`/games/${gameId}`);
   const heading = screen.getByRole("heading", { level: 1 });
   expect(heading.textContent).toBe("Game review");
-  expect(document.title).toBe("Game review | Chess Coach");
+  expect(document.title).toBe(`Game review | ${APP_NAME}`);
   expect(document.activeElement).toBe(heading);
 });
 
@@ -235,7 +267,7 @@ test("an unknown address shows Page not found with a link home", async () => {
   expect(
     screen.getByRole("heading", { level: 1, name: "Page not found" }),
   ).toBeDefined();
-  expect(document.title).toBe("Page not found | Chess Coach");
+  expect(document.title).toBe(`Page not found | ${APP_NAME}`);
   expect(
     screen
       .getByRole("link", { name: "Go to the home page" })

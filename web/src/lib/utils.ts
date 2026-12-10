@@ -6,3 +6,6 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export const textLink = "underline underline-offset-4";
+
+export const frame = (wide: boolean) =>
+  cn("mx-auto px-6", wide ? "max-w-5xl" : "max-w-2xl");

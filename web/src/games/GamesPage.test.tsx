@@ -24,6 +24,7 @@ import {
   shownIds,
 } from "@/test/gamesServer";
 import { click, type } from "@/test/helpers";
+import { APP_NAME } from "@/lib/appName";
 
 const minutesAgo = (minutes: number) =>
   new Date(Date.now() - minutes * 60_000).toISOString();
@@ -50,7 +51,7 @@ test("opens on its own title with focus on the heading and no account to show", 
 
   const heading = screen.getByRole("heading", { level: 1 });
   expect(heading.textContent).toBe("Your games");
-  expect(document.title).toBe("Your games | Chess Coach");
+  expect(document.title).toBe(`Your games | ${APP_NAME}`);
   expect(document.activeElement).toBe(heading);
 });
 

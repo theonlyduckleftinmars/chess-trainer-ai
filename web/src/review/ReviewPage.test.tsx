@@ -23,6 +23,7 @@ import {
   reviewBackend,
 } from "@/test/reviewServer";
 import { reviewedGame } from "@/test/reviewedGame";
+import { APP_NAME } from "@/lib/appName";
 
 test("opens a reviewed game on its first mistake, with the played move marked and the better move drawn", async () => {
   reviewBackend();
@@ -31,7 +32,7 @@ test("opens a reviewed game on its first mistake, with the played move marked an
   expect(
     screen.getByRole("heading", { level: 1, name: REVIEWED_TITLE }),
   ).toBeDefined();
-  expect(document.title).toBe(`${REVIEWED_TITLE} | Chess Coach`);
+  expect(document.title).toBe(`${REVIEWED_TITLE} | ${APP_NAME}`);
   expect(screen.getByText("Judged against your goal of 1700")).toBeDefined();
   expect(boardLabel()).toBe(`Chess board. ${FIRST_MISTAKE}`);
   expect(pieceOn("c3")).toBe("wN");

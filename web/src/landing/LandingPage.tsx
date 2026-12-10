@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { PageHeading } from "@/components/PageHeading";
 import { Button } from "@/components/ui/button";
+import { APP_NAME } from "@/lib/appName";
 import { useShownOnce } from "@/lib/useShownOnce";
 
 const accountDeleted = "Your account and data were deleted.";
@@ -10,7 +11,7 @@ export function LandingPage() {
 
   return (
     <>
-      <PageHeading title="Chess Coach">
+      <PageHeading title={APP_NAME}>
         Review your games against your own goal
       </PageHeading>
       {deleted && (

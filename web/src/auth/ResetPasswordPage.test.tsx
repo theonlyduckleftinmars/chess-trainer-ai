@@ -12,6 +12,7 @@ import {
 } from "@/test/helpers";
 import { auth } from "./client";
 import { generalMessage, messageFor, passwordChanged } from "./messages";
+import { APP_NAME } from "@/lib/appName";
 
 const password = "correct horse battery";
 
@@ -46,7 +47,7 @@ test("shows the account's email address and one password field", async () => {
   ).toBeDefined();
   expect(screen.getByText("owner@example.com").tagName).toBe("STRONG");
   expect(screen.getAllByLabelText(/password/i)).toHaveLength(1);
-  expect(document.title).toBe("Choose a new password | Chess Coach");
+  expect(document.title).toBe(`Choose a new password | ${APP_NAME}`);
 });
 
 test("the show button reveals and hides the password", async () => {
