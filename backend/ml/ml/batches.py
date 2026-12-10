@@ -49,21 +49,46 @@ def _move_index() -> dict[str, int]:
     return {move: n for n, move in enumerate(vocabulary())}
 
 
-def _widen(table: pa.Table) -> pa.Table:
-    """The `fen` text with 64-bit offsets, so one chunk can hold more than 2 GiB."""
-    at = table.schema.get_field_index("fen")
-    return table.cast(table.schema.set(at, pa.field("fen", pa.large_string())))
-
-
-def read_shards(files: Sequence[Path]) -> pa.Table:
-    """One chunk per column. Looking rows up in a table of many chunks joins them all
-    first, a copy of the whole table for every batch.
+class Shards:
+    """Every shard as its own table, so no copy of all the rows is ever made. Row `n` of
+    the split is row `n - starts[k]` of shard `k`.
     """
-    table = pa.concat_tables(
-        [_widen(pq.read_table(f, columns=COLUMNS)) for f in files]
-    ).combine_chunks()
+
+    def __init__(self, tables: Sequence[pa.Table]) -> None:
+        self.tables = tuple(tables)
+        self._starts = np.cumsum([0, *(t.num_rows for t in tables)], dtype=np.int64)
+
+    @property
+    def num_rows(self) -> int:
+        return int(self._starts[-1])
+
+    def take(self, numbers: NDArray[np.int64]) -> dict[str, list[Any]]:
+        """The rows `numbers` name, in that order. Each shard is asked once for its own
+        rows, and the joined rows are put back in the order asked for.
+        """
+        shard = np.searchsorted(self._starts, numbers, side="right") - 1
+        grouped = np.argsort(shard, kind="stable")
+        cuts = np.searchsorted(shard[grouped], np.arange(len(self.tables) + 1))
+        parts = [
+            table.take(pa.array(numbers[grouped[low:high]] - start))
+            for table, start, low, high in zip(
+                self.tables, self._starts[:-1], cuts[:-1], cuts[1:], strict=True
+            )
+            if high > low
+        ]
+        if sum(part.num_rows for part in parts) != len(numbers):
+            raise IndexError("A row number is outside the shards")
+        joined = pa.concat_tables(parts) if parts else self.tables[0].slice(0, 0)
+        return dict(joined.take(pa.array(np.argsort(grouped))).to_pydict())
+
+
+def read_shards(files: Sequence[Path]) -> Shards:
+    """One chunk per column in each shard. Looking rows up in a table of many chunks
+    joins them all first, a copy of the whole table for every batch.
+    """
+    shards = Shards([pq.read_table(f, columns=COLUMNS).combine_chunks() for f in files])
     pa.default_memory_pool().release_unused()
-    return table
+    return shards
 
 
 def _position(fen: str, number: int) -> Encoded:
@@ -127,7 +152,8 @@ def encode_rows(rows: Mapping[str, Sequence[Any]], numbers: Sequence[int]) -> Ba
 
 
 def epoch_order(rows: int, seed: int, epoch: int) -> NDArray[np.int64]:
-    return np.random.default_rng([seed, epoch]).permutation(rows).astype(np.int64)
+    order = np.random.default_rng([seed, epoch]).permutation(rows)
+    return order.astype(np.int64, copy=False)
 
 
 class BatchSource(Dataset[Batch]):
@@ -137,12 +163,12 @@ class BatchSource(Dataset[Batch]):
 
     def __init__(
         self,
-        table: pa.Table,
+        shards: Shards,
         order: NDArray[np.int64],
         batch_size: int,
         drop_last: bool,
     ) -> None:
-        self._table = table
+        self._shards = shards
         self._order = order
         self._batch_size = batch_size
         whole, rest = divmod(len(order), batch_size)
@@ -154,8 +180,7 @@ class BatchSource(Dataset[Batch]):
     def __getitem__(self, n: int) -> Batch:
         start = n * self._batch_size
         numbers = self._order[start : start + self._batch_size]
-        rows = self._table.take(pa.array(numbers)).to_pydict()
-        return encode_rows(rows, numbers.tolist())
+        return encode_rows(self._shards.take(numbers), numbers.tolist())
 
 
 def loader_of(
