@@ -10,12 +10,12 @@ import pytest
 import torch
 
 import ml.train as trainer
-from ml.batches import DataError
 from ml.checkpoint import load_file, load_latest
 from ml.checkpoint import save_checkpoint as real_save
 from ml.checkpoint import save_file as real_save_file
 from ml.config import CHECKPOINT_SECONDS, Settings
 from ml.data import Code
+from ml.folder import DataError
 from ml.lock import LOCK, LockHeld, locked
 from ml.manifest import publish as real_publish
 from ml.model import ARCHITECTURES, Architecture, MoveNet, parameter_count

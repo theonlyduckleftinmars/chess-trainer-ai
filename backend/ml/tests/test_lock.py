@@ -47,3 +47,16 @@ def test_an_unreadable_lock_still_refuses(tmp_path: Path) -> None:
 
     with pytest.raises(LockHeld, match="at an unknown time"), locked(tmp_path):
         pass
+
+
+def test_a_lock_can_carry_another_name_and_the_message_says_which(
+    tmp_path: Path,
+) -> None:
+    with locked(tmp_path, name="validation.lock"):
+        assert (tmp_path / "validation.lock").exists()
+        assert not (tmp_path / LOCK).exists()
+        with pytest.raises(LockHeld, match="holds validation.lock"):
+            with locked(tmp_path, name="validation.lock"):
+                pass
+
+    assert list(tmp_path.iterdir()) == []

@@ -19,10 +19,10 @@ import ml.evaluate as evaluation
 import ml.stockfish as stockfish_module
 from ml import benchmark as benchmark_module
 from ml import interval, scoring
-from ml.batches import DataError
 from ml.benchmark import BenchmarkError
 from ml.evaluate import REPORT, EvaluationError, GateError, Options, Paths, evaluate
 from ml.export_record import RecordError
+from ml.folder import DataError
 from ml.lock import LOCK, LockHeld
 from ml.partial import PartialError
 from ml.scoring import Scores
@@ -274,7 +274,7 @@ def test_maia_files_that_do_not_match_the_fixture_stop_everything_before_the_tes
     other = tmp_path / "other-maia"
     write_maia_stand_in(other, 2, tmp_path / "unused.json")
     opened: list[object] = []
-    monkeypatch.setattr(evaluation, "read_test", lambda files: opened.append(files))
+    monkeypatch.setattr(evaluation, "read_columns", lambda files: opened.append(files))
 
     with pytest.raises(
         GateError, match="do not match the fixture, at \\['blitz position"
@@ -416,7 +416,7 @@ def watched(
     are opened, and gives the engine factory that does the middle one.
     """
     events: list[str] = []
-    real_load, real_read = benchmark_module.load, evaluation.read_test
+    real_load, real_read = benchmark_module.load, evaluation.read_columns
 
     def load(path: Path) -> Any:
         events.append("benchmark")
@@ -427,7 +427,7 @@ def watched(
         return real_read(files)
 
     monkeypatch.setattr(benchmark_module, "load", load)
-    monkeypatch.setattr(evaluation, "read_test", read)
+    monkeypatch.setattr(evaluation, "read_columns", read)
     factory = engine_of(engine)
 
     @contextlib.contextmanager

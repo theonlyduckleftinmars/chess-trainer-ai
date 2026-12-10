@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, Protocol
 
 import numpy as np
 import pyarrow as pa
@@ -50,6 +50,7 @@ from ml.verdict import compare, judge
 
 REPORT = "report.txt"
 STOCKFISH_RESULTS = "stockfish_results.json"
+SCORES = "scores"
 COLUMNS = [
     "fen",
     "move",
@@ -72,6 +73,14 @@ class EvaluationError(Exception):
 
 class GateError(EvaluationError):
     pass
+
+
+class Folders(Protocol):
+    @property
+    def out_dir(self) -> Path: ...
+
+    @property
+    def work_dir(self) -> Path: ...
 
 
 class Paths(NamedTuple):
@@ -132,9 +141,9 @@ class Models:
         }
 
 
-def _gate(maia: dict[str, Infer], fixture: Path) -> int:
-    """Maia-2's files must give the official top three, within 1e-4, before the test
-    split is opened. A file that does not is not Maia-2, and scoring it means nothing.
+def gate(maia: dict[str, Infer], fixture: Path) -> int:
+    """Maia-2's files must give the official top three, within 1e-4, before any
+    position is read. A file that does not is not Maia-2, and scoring it means nothing.
     """
     positions = load(fixture)
     problems = mismatches(maia, positions)
@@ -150,7 +159,7 @@ def say(line: str) -> None:
     print(line, flush=True)
 
 
-def _parts(data: dict[str, list[Any]], picks: Picks) -> list[Part]:
+def parts_of(data: dict[str, list[Any]], engine: NDArray[np.bool_]) -> list[Part]:
     index = {name: n for n, (name, _, _) in enumerate(TIME_CLASSES)}
     classes = np.array([index[c] for c in data["time_class"]], np.int64)
     found = []
@@ -158,11 +167,11 @@ def _parts(data: dict[str, list[Any]], picks: Picks) -> list[Part]:
         wanted = np.flatnonzero(classes == number)
         rows = {key: [data[key][i] for i in wanted] for key in COLUMNS}
         games = np.unique(rows["game_hash"], return_inverse=True)[1].astype(np.int64)
-        found.append(Part(name, rows, groups_of(rows), games, picks.stockfish[wanted]))
+        found.append(Part(name, rows, groups_of(rows), games, engine[wanted]))
     return found
 
 
-def _shards_sha256(split: EvalSplit) -> str:
+def shards_sha256(split: EvalSplit) -> str:
     lines = [split.card_sha256, *(f"{f.name} {sha256_of(f)}" for f in split.files)]
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
@@ -208,11 +217,11 @@ def _stockfish_identity(fens: list[str], shards: str) -> dict[str, Any]:
     }
 
 
-def _score_name(who: str, part: Part) -> str:
-    return f"scores-{who}-{part.name}.json"
+def score_name(who: str, part: Part, prefix: str = SCORES) -> str:
+    return f"{prefix}-{who}-{part.name}.json"
 
 
-def _score_identity(
+def score_identity(
     shared: dict[str, Any], models: Models, who: str, part: Part
 ) -> dict[str, Any]:
     return {**shared, "model": models.sha256[(who, part.name)]}
@@ -241,6 +250,31 @@ class Saved(NamedTuple):
     scores: dict[str, Scores]
 
 
+def load_scores(
+    parts: list[Part],
+    models: Models,
+    shared: dict[str, Any],
+    out_dir: Path,
+    prefix: str = SCORES,
+) -> tuple[dict[str, Scores], list[str]]:
+    """The passes an earlier run saved in the folder, by file name, and a message for
+    every saved file that does not belong to this run.
+    """
+    problems: list[str] = []
+    scores: dict[str, Scores] = {}
+    for part in parts:
+        for who in ("ours", "maia"):
+            name = score_name(who, part, prefix)
+            try:
+                identity = score_identity(shared, models, who, part)
+                found = partial.load(name, identity, out_dir)
+                if found is not None:
+                    scores[name] = _saved_scores(found, len(part.rows["fen"]), name)
+            except partial.PartialError as error:
+                problems.append(str(error))
+    return scores, problems
+
+
 def _saved(
     parts: list[Part],
     fens: list[str],
@@ -255,23 +289,14 @@ def _saved(
     """
     problems: list[str] = []
     moves: list[str] = []
-    scores: dict[str, Scores] = {}
     try:
         identity = _stockfish_identity(fens, shards)
         found = partial.load(STOCKFISH_RESULTS, identity, paths.out_dir)
         moves = _saved_moves(found, len(fens))
     except partial.PartialError as error:
         problems.append(str(error))
-    for part in parts:
-        for who in ("ours", "maia"):
-            name = _score_name(who, part)
-            try:
-                identity = _score_identity(shared, models, who, part)
-                found = partial.load(name, identity, paths.out_dir)
-                if found is not None:
-                    scores[name] = _saved_scores(found, len(part.rows["fen"]), name)
-            except partial.PartialError as error:
-                problems.append(str(error))
+    scores, more = load_scores(parts, models, shared, paths.out_dir)
+    problems += more
     if problems:
         raise partial.PartialError("\n".join(problems))
     return Saved(moves, scores)
@@ -307,14 +332,15 @@ def _scores(
     part: Part,
     identity: dict[str, Any],
     saved: Scores | None,
-    paths: Paths,
+    paths: Folders,
     log: Log,
+    prefix: str,
 ) -> Scores:
     """One model's scores on one time class: the saved ones if a run that stopped left
     them, else scored now and saved. The file is bound to the model file and the code,
     so it can only continue the same scoring.
     """
-    name = _score_name(who, part)
+    name = score_name(who, part, prefix)
     label = f"{'ours' if who == 'ours' else 'Maia-2'} {part.name}"
     if saved is not None:
         log(f"{label}: scores found in {name}")
@@ -325,13 +351,14 @@ def _scores(
     return found
 
 
-def _score(
+def score_parts(
     parts: list[Part],
     models: Models,
     shared: dict[str, Any],
     saved: dict[str, Scores],
-    paths: Paths,
+    paths: Folders,
     log: Log,
+    prefix: str = SCORES,
 ) -> list[Scored]:
     found = []
     for part in parts:
@@ -340,10 +367,11 @@ def _score(
                 who,
                 infer[part.name],
                 part,
-                _score_identity(shared, models, who, part),
-                saved.get(_score_name(who, part)),
+                score_identity(shared, models, who, part),
+                saved.get(score_name(who, part, prefix)),
                 paths,
                 log,
+                prefix,
             )
             for who, infer in (("ours", models.ours), ("maia", models.maia))
         )
@@ -478,8 +506,8 @@ def _facts(
     ]
 
 
-def read_test(files: Sequence[Path]) -> pa.Table:
-    return pa.concat_tables([pq.read_table(f, columns=COLUMNS) for f in files])
+def read_columns(files: Sequence[Path], columns: list[str] = COLUMNS) -> pa.Table:
+    return pa.concat_tables([pq.read_table(f, columns=columns) for f in files])
 
 
 def _cells(table: pa.Table) -> NDArray[np.int64]:
@@ -514,11 +542,11 @@ def _run(
 ) -> str:
     record, models, gated, benchmark = context
     split = check_test(paths.data_dir)
-    table = read_test(split.files)
+    table = read_columns(split.files)
     picks = pick(_cells(table), options.per_cell, options.stockfish_per_cell)
     log(f"Scoring {len(picks.rows)} of {table.num_rows} test positions")
-    parts = _parts(table.take(picks.rows).to_pydict(), picks)
-    shards = _shards_sha256(split)
+    parts = parts_of(table.take(picks.rows).to_pydict(), picks.stockfish)
+    shards = shards_sha256(split)
     shared = {
         "shards": shards,
         "seed": SEED,
@@ -529,7 +557,7 @@ def _run(
     fens = _fens(parts)
     saved = _saved(parts, fens, models, shards, shared, paths)
     moves = _stockfish(fens, saved.moves, shards, engine, paths, log)
-    scored = _score(parts, models, shared, saved.scores, paths, log)
+    scored = score_parts(parts, models, shared, saved.scores, paths, log)
     engines = _engine_reports(scored, moves)
     reports = [_class_report(part, engines[part.name]) for part in scored]
     facts = _facts(
@@ -564,7 +592,7 @@ def _evaluate_locked(paths: Paths, code: Code, options: Options, log: Log) -> st
     record = read_record(paths.ours_dir)
     benchmark = benchmark_games.load(paths.benchmark) if paths.benchmark else None
     models = Models(paths.ours_dir, paths.maia_dir, options.threads)
-    gated = _gate(models.maia, paths.fixture)
+    gated = gate(models.maia, paths.fixture)
     with options.engine(paths.stockfish) as engine:
         context = (record, models, gated, benchmark)
         return _run(paths, code, options, log, context, engine)

@@ -149,6 +149,36 @@ is merged and the zip is built as for the other jobs.
    scoring has finished, no folder can continue an unfinished one. A new export and
    report name are only for a new export from a new training run.
 
+## Validation scoring
+
+`python -m ml.validate` scores Maia-2 and one of our exports on the whole validation
+split and reports paired differences (D99). It is run in Colab by
+`notebooks/validate.ipynb`, on a CPU runtime, before the test split is ever scored. It
+needs no torch (the notebook's export cell does), no Stockfish and no test shard.
+
+- **ONNX files only.** Our export must pass `read_record`, and Maia-2's two files must
+  pass the fixture first.
+- **Validation is a constant in the code.** No argument names a split, a shard, a
+  subsample or a filter. `check_validation` in `ml/folder.py` lists the shards.
+- **Order.** Our export is checked, then the validation rows are counted by time class,
+  rating group and half-move band and must equal the manifest's `validation|...` counts
+  exactly (read from three columns, before any model opens). Then Maia-2's files must
+  pass the fixture, and only then are positions read, checked against the counts again,
+  and scored. `ml.evaluate`'s helpers do the scoring, saving and resuming.
+- **Its own files.** Every name starts with `validation`: `validation-report.txt`, the
+  four `validation-scores-*.json` passes (identity: split, shard bytes, model file, zip,
+  commit) and `validation.lock`. It writes only in its output folder, never `scored.json`,
+  and refuses an output or work folder that overlaps the export, Maia-2 or data folder,
+  or an output folder that holds `report.txt`,
+  `stockfish_results.json` or `scores-*.json`. A rerun after a dropped session continues
+  from the saved passes.
+- **The report** says it is the validation split and not a verdict. It prints D84's
+  quantities per time class (macro top-1 and top-3 with paired intervals, the lowest
+  group, the far positions' macro top-1 with its interval), tables by rating group and
+  by half-move band (pooled) with n, both top-1s, the difference and its interval, the
+  facts that identify the run, and aggregates only. It prints no verdict words and no
+  accuracy-target line.
+
 ## torch in the lock
 
 `torch` is pinned exactly in the `train` dependency group of `pyproject.toml` and comes
