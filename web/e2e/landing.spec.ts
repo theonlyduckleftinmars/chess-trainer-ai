@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { APP_NAME } from "../src/lib/appName.ts";
 import { watchForViolations, expectNoViolations } from "./policy";
 import { expectReadable } from "./readable";
 
@@ -147,3 +148,34 @@ for (const chunk of ["Board", "DemoBoard"]) {
     });
   }
 }
+
+test("an error page on the landing route keeps the gutter and top padding of the other routes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/sign-in");
+  const sign = await page.getByRole("heading", { level: 1 }).boundingBox();
+  const bar = await page.getByRole("banner").boundingBox();
+
+  await page.addInitScript((name) => {
+    const title = Object.getOwnPropertyDescriptor(Document.prototype, "title");
+    Object.defineProperty(document, "title", {
+      configurable: true,
+      get: () => title?.get?.call(document),
+      set: (value) => {
+        if (value === name) throw new Error("the landing page failed");
+        title?.set?.call(document, value);
+      },
+    });
+  }, APP_NAME);
+  await page.goto("/");
+
+  const heading = page.getByRole("heading", { name: "Something went wrong" });
+  await expect(heading).toBeVisible();
+  const error = await heading.boundingBox();
+  const barHere = await page.getByRole("banner").boundingBox();
+  expect(error?.x).toBe(sign?.x);
+  expect((error?.y ?? 0) - ((barHere?.y ?? 0) + (barHere?.height ?? 0))).toBe(
+    (sign?.y ?? 0) - ((bar?.y ?? 0) + (bar?.height ?? 0)),
+  );
+});
