@@ -12,6 +12,7 @@ const MARKS: Record<Severity, string> = {
   blunder: "??",
 };
 const MIN_TARGET = 44;
+const CONTROLS_GAP = 16;
 const PATH = `/games/${game.id}`;
 const TITLE = "Won as White, Blitz, 1436 vs 1506, Dec 7";
 const FIRST_MISTAKE =
@@ -490,6 +491,33 @@ for (const width of [320, 375, 768, 1280]) {
       );
     }
   });
+}
+
+const withALineAndReviewAgain = { ...withALongLine, review_outdated: true };
+
+for (const [state, answer] of [
+  ["a plain review", game],
+  ["a line for the mistake", withALongLine],
+  ["Review again", outdatedReview],
+  ["a line and Review again", withALineAndReviewAgain],
+] as const) {
+  for (const width of [375, 768, 1024, 1280]) {
+    test(`the buttons sit ${CONTROLS_GAP} pixels under the board and its key with ${state}, at ${width} pixels`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openReview(page, answer);
+
+      const boardBox = await board(page).locator("xpath=..").boundingBox();
+      const buttonBox = await page
+        .getByRole("button", { name: "Go to the start" })
+        .boundingBox();
+      if (!boardBox || !buttonBox) throw new Error("the page has no size");
+      expect(
+        Math.abs(buttonBox.y - (boardBox.y + boardBox.height) - CONTROLS_GAP),
+      ).toBeLessThanOrEqual(1);
+    });
+  }
 }
 
 test.describe("on a wide screen", () => {

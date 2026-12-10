@@ -166,8 +166,8 @@ export function GameReview({
           <FailureNotice error={failure} onRetry={onRetry} />
         </div>
       )}
-      <div className="grid items-start gap-4 md:grid-cols-2 md:gap-x-6">
-        <div className="min-w-0 md:col-start-1 md:row-span-2 md:row-start-1">
+      <div className="grid items-start gap-4 md:grid-cols-2 md:grid-rows-[auto_1fr] md:gap-x-6">
+        <div className="grid min-w-0 gap-4 md:col-start-1 md:row-span-2 md:row-start-1">
           <Board
             view={view}
             label={`Chess board. ${label}${view.human ? ` ${humanArrowText(view.human.san)}` : ""}`}
@@ -175,8 +175,6 @@ export function GameReview({
             orientation={orientation}
             keyRows={keyRowsFor(mistakes)}
           />
-        </div>
-        <div className="md:col-start-1 md:row-start-3">
           <Controls
             position={position}
             last={last}
@@ -205,7 +203,7 @@ export function GameReview({
           )}
         </div>
         {reviewed && (
-          <div className="grid min-w-0 gap-2 md:col-span-2 md:row-start-4">
+          <div className="grid min-w-0 gap-2 md:col-span-2 md:row-start-3">
             <h2 className={sectionTitle}>Winning chances</h2>
             <WinningChances
               chances={game.win_chances.slice(0, last + 1)}
@@ -215,7 +213,7 @@ export function GameReview({
             />
           </div>
         )}
-        <div className="min-w-0 md:col-start-2 md:row-span-2 md:row-start-2">
+        <div className="min-w-0 md:col-start-2 md:row-start-2">
           <MoveList
             replayed={replayed}
             mistakes={mistakes}
