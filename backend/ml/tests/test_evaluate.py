@@ -8,6 +8,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import chess
+import chess.engine
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -850,3 +852,32 @@ def test_saved_files_that_all_belong_to_the_run_are_all_used(
     text = run(world, tmp_path, engine=again)
 
     assert again.asked == [] and (tmp_path / "out" / REPORT).read_text() == text
+
+
+class Marks(FirstLegal):
+    """An engine during whose run another folder finishes scoring the same export."""
+
+    def __init__(self, marker: Path) -> None:
+        super().__init__()
+        self.marker = marker
+
+    def play(
+        self, board: chess.Board, limit: chess.engine.Limit, *, game: object = None
+    ) -> chess.engine.PlayResult:
+        self.marker.write_text("{}\n")
+        return super().play(board, limit, game=game)
+
+
+def test_a_scoring_that_finished_elsewhere_meanwhile_stops_this_one_before_its_report(
+    world: World, tmp_path: Path
+) -> None:
+    marker = tmp_path / "ours-out" / "scored.json"
+    shutil.copytree(world.paths.ours_dir, tmp_path / "ours-out")
+    shared = world.paths._replace(ours_dir=tmp_path / "ours-out")
+
+    with pytest.raises(EvaluationError, match="export was already scored"):
+        run(world, tmp_path, engine=Marks(marker), paths=shared)
+
+    assert marker.read_text() == "{}\n"
+    assert not (tmp_path / "out" / REPORT).exists()
+    assert not (tmp_path / "out" / LOCK).exists()

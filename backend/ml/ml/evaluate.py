@@ -540,6 +540,7 @@ def _run(
         facts.append(("Benchmark file SHA-256", sha256_of(paths.benchmark)))
         extra = _benchmark(benchmark, models)
     text = render(facts, reports, extra)
+    _refuse_a_second_scoring(paths)
     partial.write(REPORT, text, paths.work_dir, paths.out_dir / REPORT)
     marker = {
         "report_folder": paths.out_dir.name,
