@@ -16,6 +16,10 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
 ]
+eval = [
+    "onnx==1.23.2",
+    "onnxruntime==1.32.0",
+]
 train = ["torch==2.15.0"]
 
 [tool.uv]
@@ -40,7 +44,7 @@ explicit_package_bases = true
 mypy_path = [".."]
 
 [[tool.mypy.overrides]]
-module = ["pyarrow", "pyarrow.*"]
+module = ["pyarrow", "pyarrow.*", "onnxruntime"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
