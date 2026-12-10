@@ -357,7 +357,7 @@ for (const [width, height] of [
       await page.goto("/settings");
       await expect(page.getByText(loaded)).toBeVisible();
 
-      expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
+      await expectLittleShift(page);
     });
   }
 }
