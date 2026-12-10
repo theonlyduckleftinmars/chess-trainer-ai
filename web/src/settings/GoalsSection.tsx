@@ -48,7 +48,7 @@ export function GoalsSection() {
   let content;
   if (goals.isPending) {
     content = (
-      <p role="status" className="min-h-24 text-muted-foreground sm:min-h-16">
+      <p role="status" className="min-h-24 text-muted-foreground sm:min-h-40">
         Loading...
       </p>
     );

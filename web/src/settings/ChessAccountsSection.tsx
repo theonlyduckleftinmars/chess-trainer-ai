@@ -52,7 +52,7 @@ export function ChessAccountsSection() {
   let content;
   if (accounts.isPending) {
     content = (
-      <p role="status" className="min-h-64 text-muted-foreground">
+      <p role="status" className="min-h-58 text-muted-foreground">
         Loading...
       </p>
     );
