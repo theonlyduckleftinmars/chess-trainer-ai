@@ -13,9 +13,11 @@ import ml.train as trainer
 from ml.batches import DataError
 from ml.checkpoint import load_file, load_latest
 from ml.checkpoint import save_checkpoint as real_save
+from ml.checkpoint import save_file as real_save_file
 from ml.config import CHECKPOINT_SECONDS, Settings
 from ml.data import Code
 from ml.lock import LOCK, LockHeld, locked
+from ml.manifest import publish as real_publish
 from ml.model import ARCHITECTURES, Architecture, MoveNet, parameter_count
 from ml.tracking import Progress
 from ml.train import (
@@ -481,3 +483,42 @@ def test_a_validation_loss_that_is_not_a_number_stops_the_run_and_is_never_best(
     if kept:
         assert read_run(tmp_path)["best"]["epoch"] == 1
         assert load_file(drive / "best.pt")["epoch"] == 1
+
+
+def test_the_best_model_is_written_after_the_checkpoint_and_the_run_file(
+    tiny: None, data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    written: list[str] = []
+
+    def spy(source: Path, destination: Path) -> None:
+        written.append(destination.name)
+        real_publish(source, destination)
+
+    monkeypatch.setattr("ml.checkpoint.publish", spy)
+    monkeypatch.setattr("ml.tracking.publish", spy)
+
+    go(data_dir, tmp_path, settings=Settings(epochs=1, batch_size=16, warmup_steps=5))
+
+    assert written[:3] == ["checkpoint-000000040.pt", "run.json", "best.pt"]
+
+
+def test_a_crash_before_the_best_model_is_written_is_made_good_on_resume(
+    tiny: None, data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    results = iter([0.5, 0.6])
+    monkeypatch.setattr(trainer, "evaluate", lambda *_: Metrics(next(results), 0.3))
+
+    def dies_on_best(payload: dict[str, Any], name: str, *rest: Path) -> None:
+        raise RuntimeError("the session died")
+
+    monkeypatch.setattr("ml.train.save_file", dies_on_best)
+    with pytest.raises(RuntimeError, match="died"):
+        go(data_dir, tmp_path)
+    assert not (tmp_path / "run" / "drive" / "best.pt").exists()
+    monkeypatch.setattr("ml.train.save_file", real_save_file)
+
+    go(data_dir, tmp_path)
+
+    found = read_run(tmp_path)
+    assert found["complete"] is True and found["best"]["epoch"] == 1
+    assert load_file(tmp_path / "run" / "drive" / "best.pt")["epoch"] == 1

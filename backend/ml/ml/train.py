@@ -291,10 +291,18 @@ def _close_epoch(
         history=(*progress.history, record),
         best=record if improved else progress.best,
     )
-    if improved:
-        save_file(_best(trainer, record), BEST_FILE, saver.work_dir, saver.out_dir)
     saver.save(done)
     return done
+
+
+def _write_best(trainer: Trainer, progress: Progress, saver: Saver) -> None:
+    """Written after the checkpoint and the run file, so a crash never leaves a best
+    model newer than both. A run that stopped right after its best epoch writes it
+    again when it resumes.
+    """
+    best = progress.best
+    if best is not None and best.epoch == progress.epoch and not progress.epoch_step:
+        save_file(_best(trainer, best), BEST_FILE, saver.work_dir, saver.out_dir)
 
 
 def _best(trainer: Trainer, record: EpochRecord) -> dict[str, Any]:
@@ -384,6 +392,7 @@ def _train_locked(
     validation = BatchSource(
         validation_table, np.arange(rows[1]), size, drop_last=False
     )
+    _write_best(trainer, progress, saver)
     if progress.epoch >= settings.epochs:
         log("Training is already complete")
     while progress.epoch < settings.epochs:
@@ -395,6 +404,7 @@ def _train_locked(
             return progress
         progress = _close_epoch(trainer, progress, validation, options, saver)
         report(progress, False)
+        _write_best(trainer, progress, saver)
         log(_epoch_line(progress.history[-1], settings.epochs))
     report(progress, True)
     return progress
