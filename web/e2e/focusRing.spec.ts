@@ -7,10 +7,14 @@ const MIN_CONTRAST = 3;
 const MIN_WIDTH = 2;
 const NEIGHBOURS = 2;
 const REACH = 14;
+const DEPTH = 6;
+const ALL_EDGES = ["left", "right", "top", "bottom"] as const;
 
 type Pixel = [number, number, number];
+type Edge = (typeof ALL_EDGES)[number];
+type Box = { x: number; y: number; width: number; height: number };
 
-async function readRow(page: Page, clip: Parameters<Page["screenshot"]>[0]) {
+async function readStrip(page: Page, clip: Parameters<Page["screenshot"]>[0]) {
   const png = await page.screenshot({ ...clip, animations: "disabled" });
   const scratch = await page.context().newPage();
   try {
@@ -23,12 +27,14 @@ async function readRow(page: Page, clip: Parameters<Page["screenshot"]>[0]) {
           image.onload = () => {
             const canvas = document.createElement("canvas");
             canvas.width = image.width;
-            canvas.height = 1;
+            canvas.height = image.height;
             const context = canvas.getContext("2d");
             if (!context) return reject(new Error("no canvas"));
             context.drawImage(image, 0, 0);
             resolve(
-              Array.from(context.getImageData(0, 0, image.width, 1).data),
+              Array.from(
+                context.getImageData(0, 0, image.width, image.height).data,
+              ),
             );
           };
           image.src = `data:image/png;base64,${base64}`;
@@ -64,37 +70,87 @@ const differs = (a: Pixel, b: Pixel) =>
 const bestAgainst = (indicator: Pixel, neighbours: Pixel[]) =>
   Math.max(...neighbours.map((pixel) => contrast(indicator, pixel)));
 
-async function expectFocusRing(page: Page, target: Locator) {
-  await target.scrollIntoViewIfNeeded();
-  const box = await target.boundingBox();
-  if (!box) throw new Error("the button has no size");
-  const clip = {
-    x: Math.floor(box.x) - REACH,
-    y: Math.floor(box.y + box.height / 2),
-    width: REACH + 6,
-    height: 1,
+function stripAt(
+  edge: Edge,
+  box: Box,
+  view: { width: number; height: number },
+) {
+  const left = Math.floor(box.x);
+  const top = Math.floor(box.y);
+  const right = Math.ceil(box.x + box.width);
+  const bottom = Math.ceil(box.y + box.height);
+  const midX = Math.floor(box.x + box.width / 2);
+  const midY = Math.floor(box.y + box.height / 2);
+  const wanted = {
+    left: { x: left - REACH, y: midY, width: REACH + DEPTH, height: 1 },
+    right: { x: right - DEPTH, y: midY, width: DEPTH + REACH, height: 1 },
+    top: { x: midX, y: top - REACH, width: 1, height: REACH + DEPTH },
+    bottom: { x: midX, y: bottom - DEPTH, width: 1, height: DEPTH + REACH },
+  }[edge];
+  const x = Math.max(0, wanted.x);
+  const y = Math.max(0, wanted.y);
+  return {
+    clip: {
+      x,
+      y,
+      width: Math.min(wanted.x + wanted.width, view.width) - x,
+      height: Math.min(wanted.y + wanted.height, view.height) - y,
+    },
+    outwardLast: edge === "right" || edge === "bottom",
   };
-  const before = await readRow(page, { clip });
+}
 
-  await target.focus();
-  await page.keyboard.press("Shift");
-  expect(await target.evaluate((el) => el.matches(":focus-visible"))).toBe(
-    true,
-  );
-  const after = await readRow(page, { clip });
+async function readEdge(page: Page, strip: ReturnType<typeof stripAt>) {
+  const { clip, outwardLast } = strip;
+  if (clip.width <= 0 || clip.height <= 0) return [];
+  const pixels = await readStrip(page, { clip });
+  return outwardLast ? pixels.reverse() : pixels;
+}
 
+function expectRing(edge: Edge, before: Pixel[], after: Pixel[]) {
   const changed = after.flatMap((pixel, i) =>
     differs(pixel, before[i]) ? [i] : [],
   );
-  expect(changed.length).toBeGreaterThanOrEqual(MIN_WIDTH);
+  expect(changed.length, `${edge} edge shows the ring`).toBeGreaterThanOrEqual(
+    MIN_WIDTH,
+  );
   const outer = changed[0];
   const inner = changed[changed.length - 1];
   const indicator = after[Math.floor((outer + inner) / 2)];
   const outside = after.slice(Math.max(0, outer - NEIGHBOURS), outer);
   const inside = after.slice(inner + 1, inner + 1 + NEIGHBOURS);
 
-  expect(bestAgainst(indicator, outside)).toBeGreaterThanOrEqual(MIN_CONTRAST);
-  expect(bestAgainst(indicator, inside)).toBeGreaterThanOrEqual(MIN_CONTRAST);
+  expect(
+    bestAgainst(indicator, outside),
+    `${edge} edge, ring against what lies outside it`,
+  ).toBeGreaterThanOrEqual(MIN_CONTRAST);
+  expect(
+    bestAgainst(indicator, inside),
+    `${edge} edge, ring against what lies inside it`,
+  ).toBeGreaterThanOrEqual(MIN_CONTRAST);
+}
+
+async function expectFocusRing(
+  page: Page,
+  target: Locator,
+  edges: readonly Edge[] = ["left"],
+) {
+  await target.scrollIntoViewIfNeeded();
+  const box = await target.boundingBox();
+  const view = page.viewportSize();
+  if (!box || !view) throw new Error("the button has no size");
+  const strips = edges.map((edge) => ({ edge, ...stripAt(edge, box, view) }));
+  const before = [];
+  for (const strip of strips) before.push(await readEdge(page, strip));
+
+  await target.focus();
+  await page.keyboard.press("Shift");
+  expect(await target.evaluate((el) => el.matches(":focus-visible"))).toBe(
+    true,
+  );
+  for (const [i, strip] of strips.entries()) {
+    expectRing(strip.edge, before[i], await readEdge(page, strip));
+  }
 }
 
 test("a keyboard-focused default button shows a ring apart from its fill", async ({
@@ -140,32 +196,40 @@ function shellControls(page: Page) {
     .locator("a, button");
 }
 
-test("every keyboard-focused link and button in the top bar and footer shows a ring apart from the band", async ({
-  page,
-}) => {
-  await answerApi(page, {
-    "GET /chess-accounts": { data: [] },
-    "GET /goals": { data: [] },
+const SHELL_WIDTHS = [320, 375, 639, 640, 1280, 1920];
+
+for (const width of SHELL_WIDTHS) {
+  test(`every keyboard-focused link and button in the top bar and footer shows a ring on all four sides, signed in at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await answerApi(page, {
+      "GET /chess-accounts": { data: [] },
+      "GET /goals": { data: [] },
+    });
+    await answerAuth(page, signInAs("a"));
+    await seed(page, "a");
+    await page.goto("/settings");
+
+    const controls = shellControls(page);
+    await expect(controls).toHaveCount(5);
+    for (const control of await controls.all()) {
+      await expectFocusRing(page, control, ALL_EDGES);
+    }
   });
-  await answerAuth(page, signInAs("a"));
-  await seed(page, "a");
-  await page.goto("/settings");
+}
 
-  const controls = shellControls(page);
-  await expect(controls).toHaveCount(5);
-  for (const control of await controls.all()) {
-    await expectFocusRing(page, control);
-  }
-});
+for (const width of [320, 1280]) {
+  test(`the top bar's Sign in link shows a ring on all four sides when signed out, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/sign-in");
 
-test("the top bar's Sign in link shows a ring apart from the band when signed out", async ({
-  page,
-}) => {
-  await page.goto("/sign-in");
-
-  const controls = shellControls(page);
-  await expect(controls).toHaveCount(2);
-  for (const control of await controls.all()) {
-    await expectFocusRing(page, control);
-  }
-});
+    const controls = shellControls(page);
+    await expect(controls).toHaveCount(2);
+    for (const control of await controls.all()) {
+      await expectFocusRing(page, control, ALL_EDGES);
+    }
+  });
+}

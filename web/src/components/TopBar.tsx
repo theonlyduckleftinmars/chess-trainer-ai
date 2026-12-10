@@ -119,7 +119,7 @@ export function TopBar({ wide = false }: { wide?: boolean }) {
       <nav
         aria-label="Main"
         className={cn(
-          "flex min-h-14 flex-wrap items-center gap-x-3 sm:gap-x-6",
+          "flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:gap-x-6",
           frame(wide),
         )}
       >
