@@ -10,7 +10,12 @@ vi.mock("react-chessboard", async (importOriginal) => {
 });
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-const plain: BoardView = { fen: START, played: null, better: null };
+const plain: BoardView = {
+  fen: START,
+  played: null,
+  better: null,
+  human: null,
+};
 
 function lastOptions() {
   const calls = vi.mocked(Chessboard).mock.calls;
@@ -61,6 +66,7 @@ test("marks the played squares and draws the better move", () => {
         fen: START,
         played: { from: "e2", to: "e4" },
         better: { from: "d2", to: "d4" },
+        human: null,
       }}
       label="x"
       orientation="white"
@@ -71,6 +77,47 @@ test("marks the played squares and draws the better move", () => {
   expect(Object.keys(squareStyles ?? {}).sort()).toEqual(["e2", "e4"]);
   expect(arrows).toEqual([
     { startSquare: "d2", endSquare: "d4", color: expect.any(String) },
+  ]);
+});
+
+test("draws the move players near the goal play as a second arrow of another color", () => {
+  render(
+    <Board
+      view={{
+        fen: START,
+        played: { from: "e2", to: "e4" },
+        better: { from: "d2", to: "d4" },
+        human: { from: "g1", to: "f3", san: "Nf3" },
+      }}
+      label="x"
+      orientation="white"
+    />,
+  );
+
+  const arrows = lastOptions()?.arrows ?? [];
+  expect(arrows.map((arrow) => [arrow.startSquare, arrow.endSquare])).toEqual([
+    ["d2", "d4"],
+    ["g1", "f3"],
+  ]);
+  expect(arrows[1].color).not.toBe(arrows[0].color);
+});
+
+test("draws only that arrow when there is no better move", () => {
+  render(
+    <Board
+      view={{
+        fen: START,
+        played: { from: "e2", to: "e4" },
+        better: null,
+        human: { from: "g1", to: "f3", san: "Nf3" },
+      }}
+      label="x"
+      orientation="white"
+    />,
+  );
+
+  expect(lastOptions()?.arrows).toEqual([
+    { startSquare: "g1", endSquare: "f3", color: expect.any(String) },
   ]);
 });
 

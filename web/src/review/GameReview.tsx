@@ -12,7 +12,7 @@ import { siteNames, timeClassLabel } from "@/lib/vocab";
 import { Board } from "./Board";
 import { Controls } from "./Controls";
 import { originalGameUrl } from "./gameLink";
-import { positionLabel, unplayedMessage } from "./labels";
+import { humanArrowText, positionLabel, unplayedMessage } from "./labels";
 import { MistakePanel } from "./MistakePanel";
 import { MoveList } from "./MoveList";
 import { OpeningLine } from "./OpeningLine";
@@ -77,6 +77,7 @@ export function GameReview({
   );
 
   const label = positionLabel(replayed, mistakes, position, game.user_color);
+  const view = boardView(replayed, mistakes, position);
   const orientation =
     (game.user_color === "white") !== flipped ? "white" : "black";
   const url = originalGameUrl(game.site, game.external_id);
@@ -105,8 +106,8 @@ export function GameReview({
       <div className="grid gap-4 md:grid-cols-2">
         <div className="min-w-0 md:col-start-1 md:row-start-1">
           <Board
-            view={boardView(replayed, mistakes, position)}
-            label={`Chess board. ${label}`}
+            view={view}
+            label={`Chess board. ${label}${view.human ? ` ${humanArrowText(view.human.san)}` : ""}`}
             orientation={orientation}
           />
         </div>
@@ -124,12 +125,15 @@ export function GameReview({
           ) : game.flagged.length === 0 ? (
             <p>No mistakes at your goal level</p>
           ) : (
-            <MistakePanel
-              mistakes={mistakes}
-              replayed={replayed}
-              position={position}
-              onSelect={select}
-            />
+            <div className="grid gap-4">
+              <MistakePanel
+                mistakes={mistakes}
+                replayed={replayed}
+                position={position}
+                rating={game.human_rating}
+                onSelect={select}
+              />
+            </div>
           )}
         </div>
         {reviewed && (

@@ -27,7 +27,15 @@ export function markedSquares() {
 
 export function arrowSquares() {
   return [...document.querySelectorAll("marker")].map((marker) =>
-    marker.id.replace("chessboard-arrowhead-0-", ""),
+    marker.id.replace(/^chessboard-arrowhead-\d+-/, ""),
+  );
+}
+
+export function humanLine() {
+  return screen.queryByText(
+    (_, node) =>
+      node?.tagName === "P" &&
+      !!node.textContent?.startsWith("Players near your goal"),
   );
 }
 
