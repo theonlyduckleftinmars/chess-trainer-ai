@@ -128,3 +128,31 @@ def test_the_command_line_prints_the_path_or_says_what_went_wrong(
     assert capsys.readouterr().out.strip().endswith(".zip")
     assert make_zip.main([*arguments, "--commit", "no-such-commit"]) == 1
     assert "no-such-commit" in capsys.readouterr().err
+
+
+def test_the_zip_comes_out_the_same_when_run_from_backend_ml(
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(repo / "backend" / "ml")
+
+    assert make_zip.main(["--out-dir", str(tmp_path / "out")]) == 0
+
+    path = Path(capsys.readouterr().out.strip())
+    with zipfile.ZipFile(path) as archive:
+        names = sorted(n for n in archive.namelist() if not n.endswith("/"))
+        assert archive.comment.decode() == git(repo, "rev-parse", "HEAD")
+    assert names == sorted(TRACKED)
+    assert path.stat().st_size > 0
+
+
+def test_a_failed_zip_leaves_no_file_behind(repo: Path, tmp_path: Path) -> None:
+    git(repo, "rm", "--quiet", "backend/app/vocab.py")
+    git(repo, "commit", "--quiet", "-m", "remove")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+    with pytest.raises(ZipError, match="vocab"):
+        make_zip.make_zip(repo / "backend" / "ml", "origin/main", tmp_path / "out")
+    assert list((tmp_path / "out").iterdir()) == []

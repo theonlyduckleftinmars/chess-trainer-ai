@@ -47,19 +47,23 @@ def make_zip(repo: Path, commit: str, out_dir: Path) -> Path:
     root = Path(_output(repo, "rev-parse", "--show-toplevel")).resolve()
     if out_dir.resolve().is_relative_to(root):
         raise ZipError("Write the zip outside the repo")
-    found = _git(repo, "rev-parse", "--verify", f"{commit}^{{commit}}")
+    found = _git(root, "rev-parse", "--verify", f"{commit}^{{commit}}")
     if found.returncode != 0:
         raise ZipError(f"{commit} is not a commit of this repo")
     full = found.stdout.strip()
-    if _git(repo, "merge-base", "--is-ancestor", full, MAIN).returncode != 0:
+    if _git(root, "merge-base", "--is-ancestor", full, MAIN).returncode != 0:
         raise ZipError(f"{full} is not merged to {MAIN}")
-    short = _output(repo, "rev-parse", "--short", full)
+    short = _output(root, "rev-parse", "--short", full)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"chess-ml-{short}.zip"
-    _output(repo, "archive", "--format=zip", "-o", str(path), full, "--", *FILES)
-    with zipfile.ZipFile(path) as archive:
-        if archive.comment.decode() != full:
-            raise ZipError("The zip does not carry the commit as its comment")
+    try:
+        _output(root, "archive", "--format=zip", "-o", str(path), full, "--", *FILES)
+        with zipfile.ZipFile(path) as archive:
+            if archive.comment.decode() != full:
+                raise ZipError("The zip does not carry the commit as its comment")
+    except ZipError:
+        path.unlink(missing_ok=True)
+        raise
     return path
 
 
