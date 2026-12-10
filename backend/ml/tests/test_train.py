@@ -19,9 +19,7 @@ from ml.folder import DataError
 from ml.lock import LOCK, LockHeld, locked
 from ml.manifest import publish as real_publish
 from ml.model import ARCHITECTURES, Architecture, MoveNet, parameter_count
-from ml.tracking import Progress
 from ml.train import (
-    Metrics,
     Options,
     ResumeError,
     TrainingError,
@@ -31,9 +29,17 @@ from ml.train import (
     train,
 )
 from tests.pipeline_support import LineSpy
-from tests.training_support import CODE, LINUX_ONLY, build_data
+from tests.training_support import (
+    CODE,
+    LINUX_ONLY,
+    SETTINGS,
+    build_data,
+    go,
+    read_run,
+    same_tensors,
+    scripted,
+)
 
-SETTINGS = Settings(epochs=2, batch_size=16, warmup_steps=5)
 STEPS_PER_EPOCH = 40
 
 
@@ -53,32 +59,6 @@ def tiny(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(scope="module")
 def data_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return build_data(tmp_path_factory.mktemp("train"))
-
-
-def go(
-    data_dir: Path,
-    tmp_path: Path,
-    name: str = "run",
-    settings: Settings = SETTINGS,
-    code: Code = CODE,
-    **options: Any,
-) -> Progress:
-    return train(
-        settings,
-        data_dir,
-        tmp_path / name / "drive",
-        tmp_path / name / "disk",
-        code,
-        Options(**{"workers": 0, **options}),
-        log=lambda _: None,
-    )
-
-
-def read_run(tmp_path: Path, name: str = "run") -> dict[str, Any]:
-    found: dict[str, Any] = json.loads(
-        (tmp_path / name / "drive" / "run.json").read_text()
-    )
-    return found
 
 
 def test_the_loss_counts_legal_moves_only_and_is_computed_in_float32() -> None:
@@ -146,13 +126,13 @@ def test_the_best_epoch_is_the_one_with_the_lowest_validation_loss_only(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    losses = iter([0.5, 0.4, 0.45])
-    monkeypatch.setattr(trainer, "evaluate", lambda *_: Metrics(next(losses), 0.3))
+    scripted(monkeypatch, [0.5, 0.4, 0.45], [0.9, 0.9, 0.9])
 
     go(data_dir, tmp_path, settings=Settings(epochs=3, batch_size=16, warmup_steps=5))
 
     best = read_run(tmp_path)["best"]
     assert best["epoch"] == 2 and best["validation_loss"] == 0.4
+    assert best["weights"] == "raw" and best["validation_top1"] == 0.3
     assert load_file(tmp_path / "run" / "drive" / "best.pt")["epoch"] == 2
 
 
@@ -182,18 +162,15 @@ def straight_and_stopped(
     )
 
 
-def same_tensors(first: Any, second: Any) -> bool:
-    if isinstance(first, torch.Tensor):
-        return torch.equal(first, second)
-    if isinstance(first, dict):
-        return first.keys() == second.keys() and all(
-            same_tensors(first[k], second[k]) for k in first
-        )
-    if isinstance(first, list | tuple):
-        return len(first) == len(second) and all(
-            same_tensors(a, b) for a, b in zip(first, second, strict=True)
-        )
-    return bool(first == second)
+RESUMED_PARTS = (
+    "model",
+    "average",
+    "optimizer",
+    "schedule",
+    "scaler",
+    "history",
+    "running",
+)
 
 
 @pytest.mark.parametrize("stops", [[30], [40], [15, 60]])
@@ -203,8 +180,10 @@ def test_n_steps_straight_equal_stopping_part_way_and_resuming_bit_for_bit(
     straight, resumed = straight_and_stopped(data_dir, tmp_path, stops)
 
     assert straight["step"] == resumed["step"] == 80
-    for part in ("model", "optimizer", "schedule", "scaler", "history", "running"):
+    for part in RESUMED_PARTS:
         assert same_tensors(straight[part], resumed[part]), part
+    assert not same_tensors(straight["average"], resumed["model"])
+    assert straight["average"]["n_averaged"] == 80
     assert (
         read_run(tmp_path, "straight")["epochs"]
         == read_run(tmp_path, "stopped")["epochs"]
@@ -259,7 +238,7 @@ def test_a_run_stopped_after_epoch_one_and_continued_equals_a_straight_run(
 
     straight = load_latest(tmp_path / "straight" / "drive", print) or {}
     resumed = load_latest(tmp_path / "stopped" / "drive", print) or {}
-    for part in ("model", "optimizer", "schedule", "scaler", "history", "running"):
+    for part in RESUMED_PARTS:
         assert same_tensors(straight[part], resumed[part]), part
     assert read_run(tmp_path, "stopped")["complete"] is True
     assert (
@@ -590,12 +569,17 @@ def test_a_run_on_another_kind_of_device_is_refused_before_any_state_is_loaded(
         go(data_dir, tmp_path)
 
 
+EPOCH_ONE = ["best.pt", "checkpoint-000000040.pt", "run.json"]
+
+
 @pytest.mark.parametrize(
-    ("losses", "kept"),
+    ("raw", "averaged", "which", "kept"),
     [
-        ([math.nan], []),
-        ([0.5, math.nan], ["best.pt", "checkpoint-000000040.pt", "run.json"]),
-        ([0.5, math.inf], ["best.pt", "checkpoint-000000040.pt", "run.json"]),
+        ([math.nan], [0.5], "raw", []),
+        ([0.5], [math.nan], "averaged", []),
+        ([0.5, math.nan], [0.6, 0.6], "raw", EPOCH_ONE),
+        ([0.5, math.inf], [0.6, 0.6], "raw", EPOCH_ONE),
+        ([0.5, 0.5], [0.6, math.nan], "averaged", EPOCH_ONE),
     ],
 )
 def test_a_validation_loss_that_is_not_a_number_stops_the_run_and_is_never_best(
@@ -603,14 +587,15 @@ def test_a_validation_loss_that_is_not_a_number_stops_the_run_and_is_never_best(
     data_dir: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    losses: list[float],
+    raw: list[float],
+    averaged: list[float],
+    which: str,
     kept: list[str],
 ) -> None:
-    results = iter(losses)
-    monkeypatch.setattr(trainer, "evaluate", lambda *_: Metrics(next(results), 0.3))
+    scripted(monkeypatch, raw, averaged)
     drive = tmp_path / "run" / "drive"
 
-    with pytest.raises(TrainingError, match="validation loss"):
+    with pytest.raises(TrainingError, match=f"validation loss of the {which} weights"):
         go(data_dir, tmp_path)
 
     assert sorted(p.name for p in drive.iterdir()) == kept
@@ -629,7 +614,7 @@ def test_the_best_model_is_written_after_the_checkpoint_and_the_run_file(
         real_publish(source, destination)
 
     monkeypatch.setattr("ml.checkpoint.publish", spy)
-    monkeypatch.setattr("ml.tracking.publish", spy)
+    monkeypatch.setattr("ml.partial.publish", spy)
 
     go(data_dir, tmp_path, settings=Settings(epochs=1, batch_size=16, warmup_steps=5))
 
@@ -639,8 +624,7 @@ def test_the_best_model_is_written_after_the_checkpoint_and_the_run_file(
 def test_a_crash_before_the_best_model_is_written_is_made_good_on_resume(
     tiny: None, data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    results = iter([0.5, 0.6])
-    monkeypatch.setattr(trainer, "evaluate", lambda *_: Metrics(next(results), 0.3))
+    scripted(monkeypatch, [0.5, 0.6], [0.9, 0.9])
 
     def dies_on_best(payload: dict[str, Any], name: str, *rest: Path) -> None:
         raise RuntimeError("the session died")
