@@ -2,9 +2,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { GoalForm } from "@/components/GoalForm";
-import { Button } from "@/components/ui/button";
+import { FormButton } from "@/components/FormButton";
+import { sectionHead, sectionTitle } from "@/components/printStyles";
 import { goalsQuery, removeGoal, saveGoal, type Goal } from "@/lib/endpoints";
 import { useUserMutation } from "@/lib/userMutation";
+import { cn } from "@/lib/utils";
 import { siteNames, timeClassLabel } from "@/lib/vocab";
 
 const blank = { site: "chesscom", time_class: "rapid" } as const;
@@ -45,28 +47,33 @@ export function GoalsSection() {
 
   let content;
   if (goals.isPending) {
-    content = <p role="status">Loading...</p>;
+    content = (
+      <p role="status" className="min-h-24 text-muted-foreground sm:min-h-16">
+        Loading...
+      </p>
+    );
   } else if (goals.isError) {
     content = (
       <FailureNotice error={goals.error} onRetry={() => void goals.refetch()} />
     );
   } else if (goals.data.length === 0) {
-    content = <p>No goals yet. Add one below.</p>;
+    content = (
+      <p className="text-muted-foreground">No goals yet. Add one below.</p>
+    );
   } else {
     content = (
-      <ul className="grid gap-2">
+      <ul>
         {goals.data.map((goal) => (
           <li
             key={`${goal.site}-${goal.time_class}`}
-            className="flex items-center justify-between gap-4"
+            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b py-2 first:border-t"
           >
             <p>
               {name(goal)}: {goal.current_rating} to {goal.goal_rating}
             </p>
-            <div className="flex gap-2">
-              <Button
+            <div className="flex gap-3">
+              <FormButton
                 variant="outline"
-                size="sm"
                 aria-label={`Change ${name(goal)} goal`}
                 onClick={() => {
                   save.reset();
@@ -74,16 +81,15 @@ export function GoalsSection() {
                 }}
               >
                 Change
-              </Button>
-              <Button
+              </FormButton>
+              <FormButton
                 variant="outline"
-                size="sm"
                 aria-label={`Remove ${name(goal)} goal`}
                 disabled={remove.isPending}
                 onClick={() => remove.mutate(goal)}
               >
                 Remove
-              </Button>
+              </FormButton>
             </div>
           </li>
         ))}
@@ -92,12 +98,12 @@ export function GoalsSection() {
   }
 
   return (
-    <section aria-labelledby="goals-heading">
+    <section aria-labelledby="goals-heading" className={sectionHead}>
       <h2
         id="goals-heading"
         ref={heading}
         tabIndex={-1}
-        className="mb-4 text-lg font-semibold outline-none"
+        className={cn(sectionTitle, "mb-4 outline-none")}
       >
         Goals
       </h2>
@@ -107,7 +113,7 @@ export function GoalsSection() {
         {save.isSuccess &&
           `Saved the ${name(save.data)} goal: ${save.data.current_rating} to ${save.data.goal_rating}.`}
       </p>
-      <h3 className="mt-6 mb-4 font-medium">
+      <h3 className="mt-8 mb-4 text-lg leading-[1.3] font-semibold">
         {editing ? `Change the ${name(editing)} goal` : "Add a goal"}
       </h3>
       <GoalForm

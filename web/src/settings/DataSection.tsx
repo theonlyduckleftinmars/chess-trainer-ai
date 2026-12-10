@@ -4,10 +4,12 @@ import { signOutHere } from "@/auth/session";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FailureNotice } from "@/components/FailureNotice";
 import { TextField } from "@/auth/TextField";
-import { Button } from "@/components/ui/button";
+import { FormButton } from "@/components/FormButton";
+import { sectionHead, sectionTitle } from "@/components/printStyles";
 import { assertShown } from "@/lib/api";
 import { deleteAccount, exportData } from "@/lib/endpoints";
 import { useUserMutation } from "@/lib/userMutation";
+import { cn } from "@/lib/utils";
 import { exportFileName, saveJson } from "./download";
 
 const CONFIRMATION = "DELETE";
@@ -61,27 +63,31 @@ export function DataSection() {
   });
 
   return (
-    <section aria-labelledby="data-heading" className="grid gap-4">
-      <h2 id="data-heading" className="text-lg font-semibold">
+    <section
+      aria-labelledby="data-heading"
+      className={cn(sectionHead, "grid gap-4")}
+    >
+      <h2 id="data-heading" className={sectionTitle}>
         Your data
       </h2>
       <p className="text-sm">
         The download is a file with your chess accounts, goals, games, reviews
         and syncs. It does not include your sign-in email.
       </p>
-      <Button
+      <FormButton
         variant="outline"
-        disabled={download.isPending}
+        busy={download.isPending}
+        busyLabel="Preparing..."
         className="justify-self-start"
         onClick={() => download.mutate()}
       >
-        {download.isPending ? "Preparing..." : "Download my data"}
-      </Button>
+        Download my data
+      </FormButton>
       {download.error && <FailureNotice error={download.error} />}
       <p role="status" className="text-sm">
         {download.isSuccess ? `Download started: ${download.data}.` : ""}
       </p>
-      <Button
+      <FormButton
         variant="destructive"
         className="justify-self-start"
         onClick={() => {
@@ -91,7 +97,7 @@ export function DataSection() {
         }}
       >
         Delete my account
-      </Button>
+      </FormButton>
       {remove.error && <FailureNotice error={remove.error} />}
       <ConfirmDialog
         open={deleting}

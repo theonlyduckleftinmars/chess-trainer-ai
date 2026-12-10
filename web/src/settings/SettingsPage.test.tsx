@@ -287,6 +287,8 @@ test("only the form that is linking says Linking...", async () => {
   );
   const other = screen.getByRole("button", { name: "Link" });
   expect((other as HTMLButtonElement).disabled).toBe(true);
+  expect(linking.getAttribute("aria-busy")).toBe("true");
+  expect(other.getAttribute("aria-busy")).toBeNull();
   held.open();
   await screen.findByRole("alert");
 });
