@@ -14,11 +14,20 @@ import chess
 import numpy as np
 from maia2 import inference
 from maia2.model import from_pretrained
-from maia2.utils import create_elo_dict, get_all_possible_moves, map_to_category
+from maia2.utils import (
+    create_elo_dict,
+    download_google_drive_file,
+    get_all_possible_moves,
+    map_to_category,
+)
 
 OFFICIAL_SHA256 = {
     "blitz": "5090d5d0d49dc29787c08d13febbed5b2da81a18c2ddcd8a90070cd3b43c44b2",
     "rapid": "65aae8465eed5e65df66a24ea7370715579f9e5435098d06fe18bdb1e267e997",
+}
+OFFICIAL_URL = {
+    "blitz": "https://drive.google.com/uc?id=1X-Z4J3PX3MQFJoa8gRt3aL8CIH0PWoyt",
+    "rapid": "https://drive.google.com/uc?id=1gbC1-c7c0EQOPPAVpGWubezeEW8grVwc",
 }
 MIN_GAP = 0.001
 TOP = 3
@@ -203,13 +212,31 @@ def write(path: Path, fixture: dict[str, Any]) -> None:
     path.write_text(f'{text},"positions":[\n{body}\n]}}\n')
 
 
+def require_empty(folder: Path) -> None:
+    held = folder.exists() and any(folder.iterdir())
+    require(not held, f"{folder} must be an empty folder: nothing there is trusted")
+
+
+def official_model(name: str, weights_dir: Path) -> tuple[Any, str]:
+    """The official model and the SHA-256 of its file. The file is hashed against the
+    official value before anything reads it as a checkpoint.
+    """
+    path = weights_dir / f"{name}_model.pt"
+    download_google_drive_file(
+        OFFICIAL_URL[name], str(path), sha256=OFFICIAL_SHA256[name]
+    )
+    digest = sha256_of(path)
+    require(digest == OFFICIAL_SHA256[name], f"{name} is not official")
+    return from_pretrained(name, "cpu", str(weights_dir)), digest
+
+
 def main(benchmark: Path, target: Path, weights_dir: Path) -> None:
+    require_empty(weights_dir)
+    require(not target.exists(), f"{target} exists: write to a new file")
     models = {}
     digests = {}
     for name in OFFICIAL_SHA256:
-        models[name] = from_pretrained(name, "cpu", str(weights_dir))
-        digests[name] = sha256_of(weights_dir / f"{name}_model.pt")
-        require(digests[name] == OFFICIAL_SHA256[name], f"{name} is not official")
+        models[name], digests[name] = official_model(name, weights_dir)
     reference = Reference(models)
     moves = get_all_possible_moves()
     elo_dict = create_elo_dict()

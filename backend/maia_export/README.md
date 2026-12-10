@@ -8,7 +8,7 @@ This folder turns the Maia-2 weights into the two ONNX files the analysis worker
 
 ## Accepted risk
 
-torch 2.8.0 has open advisories, including CVE-2026-24747 in `torch.load`. Nothing here calls `torch.load` except `make_fixture.py`, which runs by hand in a container that is thrown away, on files whose SHA-256 it checks. The lock is not audited in CI. `uv audit --locked` for it is pasted once in the pull request that added it. Dependabot will warn about torch there.
+torch 2.8.0 has open advisories, including CVE-2026-24747 in `torch.load`. Nothing here calls `torch.load` except `make_fixture.py` (through `maia2`'s `from_pretrained`), which runs by hand in a container that is thrown away. It downloads each official file into a folder that must be empty, checks its SHA-256 against the official value, and only then lets `maia2` load it. The lock is not audited in CI. `uv audit --locked` for it is pasted once in the pull request that added it. Dependabot will warn about torch there.
 
 ## Weights
 
@@ -39,15 +39,19 @@ id=$(docker create --platform linux/amd64 maia-export:dev) && docker cp "$id":/m
 
 ## Make the fixture again
 
-Only when the encoder's contract changes. The script downloads the official weights into the container's `/data/`, which is thrown away with it. From `backend/`, after building the image above:
+Only when the encoder's contract changes. The script downloads the official weights, which must never go into `backend/app/`, and checks each file's SHA-256 before anything loads it. Give it an empty folder for the weights and a new output file: it stops if the weights folder holds anything or the output file exists, and trusts nothing that was already there. The git-ignored `data/` folder at the repo root is a good place. From `backend/`, after building the image above:
 
 ```sh
+mkdir -p ../data/maia2 ../data/fixture
 docker run --rm --platform linux/amd64 --cpus=2 \
   -v "$PWD/maia_export:/scripts:ro" \
   -v "$PWD/tests/fixtures/benchmark_games.json:/in/benchmark_games.json:ro" \
-  -v "$PWD/tests/fixtures:/out" \
+  -v "$PWD/../data/maia2:/data/maia2" \
+  -v "$PWD/../data/fixture:/out" \
   maia-export:dev /export/.venv/bin/python -I /scripts/make_fixture.py \
   /in/benchmark_games.json /out/maia2_reference.json /data/maia2
+cp ../data/fixture/maia2_reference.json tests/fixtures/maia2_reference.json && git diff --stat tests/fixtures
+rm -r ../data/maia2 ../data/fixture
 ```
 
-The positions come only from `benchmark_games.json` and from boards written by hand in the script. Never use real players' games.
+The positions come only from `benchmark_games.json` and from boards written by hand in the script. Never use real players' games. The weights stay in `data/maia2` only until the last line removes them.
