@@ -733,7 +733,7 @@ def test_model_scores_that_do_not_fit_the_positions_are_refused(
     path = tmp_path / "out" / SCORE_FILES[0]
     saved = json.loads(path.read_text())
 
-    for changed in ({"top1": [True]}, {"loss": "nan"}, {"top3": None}):
+    for changed in ({"top1": [True]}, {"loss": "nan"}, {"top3": None}, {"loss": ["x"]}):
         path.write_text(json.dumps({**saved, **changed}))
         with pytest.raises(PartialError, match="do not fit"):
             run(world, tmp_path)
