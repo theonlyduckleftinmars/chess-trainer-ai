@@ -51,6 +51,18 @@ wrote. It is run in Colab by `notebooks/train.ipynb`, on a T4 runtime.
   with Maia-2's 18 planes and 1,880 moves. The mover's bucket, the opponent's bucket and
   the time class enter as learned vectors. Plan `b`, 10 blocks of 128 channels
   (3,961,592 parameters), is chosen only from validation numbers.
+- **Trial plans (plan C, D5′):** `b-gate` adds a squeeze-and-excitation gate to every
+  block, written from Hu et al., "Squeeze-and-Excitation Networks", with the rating and
+  time class vector joined to the squeezed channels (4,093,112 parameters). `b-head`
+  widens the policy head from 8 to 32 channels (6,852,392). `b-both` has both
+  (6,983,912). Plans `a` and `b` keep their state-dict names, so an older `best.pt`
+  still loads and exports.
+- **One-epoch trials:** `--stop-after-epoch 1` (`STOP_AFTER_EPOCH` in the notebook) stops
+  the run after that epoch and writes its line in `run.json`. The schedule still covers
+  every epoch, so the learning rate follows the long run's path. The run can be taken on
+  to the end later in the same folder. `--workers` (`WORKERS`) sets the loader
+  processes. It is not part of the run's signature, so it can change on a resume. The notebook prints the wall time
+  of the session and one `nvidia-smi` reading, taken 10 minutes into the job.
 - **Settings:** the named constants are in `ml/config.py`. The run file records them.
 - **Data:** it refuses a folder whose card says PARTIAL, or whose train or validation
   shards differ from the manifest. The test split is never opened.
