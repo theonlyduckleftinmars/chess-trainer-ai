@@ -6,7 +6,7 @@ A separate uv project, like `backend/maia_export/`. Nothing here goes into the A
 
 ```
 cd backend/ml
-uv sync --locked --group train
+uv sync --locked --group train --group eval
 uv run ruff check . && uv run ruff format --check .
 uv run mypy .
 uv run pytest --cov
@@ -16,8 +16,9 @@ uv audit --locked --preview-features audit-command
 The tests put `backend/` on the path and import five modules from `backend/app/`:
 `maia_encoding`, `judging`, `game_check`, `limits` and `vocab`. A test pins that list.
 
-torch lives in the `train` dependency group. The data job never imports it, a test checks
-that, and the data notebook runs a plain `uv sync --locked` that leaves torch out.
+torch lives in the `train` dependency group and `onnx` and `onnxruntime` in the `eval`
+group. The data job never imports torch, a test checks that, and the data notebook runs a
+plain `uv sync --locked` that leaves both groups out.
 
 ## Data job
 
@@ -70,6 +71,59 @@ put it in the `chess-coach-ml` Drive folder, set `ZIP_NAME` and run all cells. T
 notebook runs `uv sync --locked --group train`, which installs about 3 GB of CUDA
 libraries each session, so that cell takes a few minutes. Use a new `RUN_NAME` after any
 change to the zip or the plan.
+
+## Export and evaluation
+
+`python -m ml.export` and `python -m ml.evaluate` are run in Colab by
+`notebooks/eval.ipynb`, on a CPU runtime. Run its cells in order, after the pull request
+is merged and the zip is built as for the other jobs.
+
+1. **Export.** `best.pt` of the training run becomes `blitz.onnx` and `rapid.onnx` in
+   the export folder, with the time class baked in. The signature is Maia-2's: `boards`,
+   `elo_self` and `elo_oppo` in, `logits` out, dynamic batch, opset 17. The legal mask
+   stays outside. The checkpoint is loaded with `weights_only=True`. The job checks the
+   signature, then runs the 61 positions of `maia2_reference.json` through PyTorch and
+   ONNX Runtime: the same top three moves in the same order, chances within 1e-4.
+   Nothing reaches Drive unless both files pass. `export.json` records the hashes, the
+   checkpoint and the parity numbers.
+2. **Maia-2's files.** The notebook downloads the pinned weights, checks each SHA-256 (the
+   values in `backend/Dockerfile`, which a test compares) and runs
+   `backend/maia_export/export.py` in that project's own locked environment.
+3. **Stockfish.** The notebook downloads the Stockfish 19 release the Dockerfile uses,
+   checks its SHA-256 before writing anything, and the job refuses an engine that does
+   not call itself Stockfish 19. D27's settings: 250,000 nodes, one thread, 64 MB hash,
+   and a time guard of 30 seconds a position. Each position is a new game, numbered
+   across the run, so the answers do not depend on order.
+4. **Before the test split is opened,** the job checks everything that can fail: that
+   our files are the ones `export.json` lists, the benchmark file (it must say Stockfish
+   19 at 250,000 nodes), that Maia-2's two files give the fixture's top three within 1e-4,
+   and that the engine starts and has the right name. A run cannot resume, so these
+   come first. Only then does it open the test shards (the train and validation shards
+   are never opened).
+5. **Scoring.** One function scores both models, through `app.maia_encoding`: top-1,
+   top-3 and log-loss, macro over the 11 rating groups per time class, per cell, for
+   positions where the mover's and the opponent's groups are 2 or more apart, and pooled
+   by half-move band and by clock band. Blitz files score blitz rows and rapid files
+   rapid rows. It prints the positions done, the rate and the time left every 30
+   seconds, so the first lines show whether the run fits the session.
+6. **The whole test split** is scored by default, the same positions for both models.
+   `PER_CELL` (at least 10,000) is only for a run that will not fit a session: it takes
+   that many positions from each of the 22 cells in a seeded shuffle. Stockfish plays
+   the first 500 of each cell's shuffle, so it is compared on positions both models also
+   scored.
+7. **Report.** `report.txt` in the report folder has the numbers and one verdict per time
+   class, in exactly "beats", "within a point" or "worse" (rules in the report itself).
+   Only "beats" qualifies for replacing Maia-2 (D73), and it needs the lower end of the
+   95% interval of the macro top-1 difference above zero, so a gap that chance could
+   have made is not a win. The interval uses paired differences on the same positions,
+   with the game as the unit within each rating group. Each class also says whether our
+   model meets the accuracy target: macro top-1 of at least 48% and no rating group
+   below 44%. The benchmark games (`benchmark_games.json`, in the zip) are never part of
+   a verdict. The report is the only text to bring back, and none of it is committed.
+8. **Scored once.** A report folder that already holds a report is refused, and so is an
+   export that has been scored (the run writes `scored.json` into the export folder
+   after the report). A run that died wrote no report and can use its folder again. A
+   new export and report name are only for a new export from a new training run.
 
 ## torch in the lock
 

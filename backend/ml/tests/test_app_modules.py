@@ -29,7 +29,16 @@ APP_MODULES = [
 ]
 
 
-TRAINING = {"batches", "checkpoint", "folder", "model", "tracking", "train"}
+TRAINING = {
+    "batches",
+    "checkpoint",
+    "evaluate",
+    "export",
+    "folder",
+    "model",
+    "tracking",
+    "train",
+}
 
 
 def fresh(code: str) -> str:
