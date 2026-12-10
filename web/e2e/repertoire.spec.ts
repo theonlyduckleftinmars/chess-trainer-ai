@@ -138,6 +138,7 @@ const nothing = {
 };
 
 for (const [state, answer, text] of [
+  ["populated", { data: repertoire }, "Sicilian Defense"],
   ["failed", failed, "Request ID: req-e2e"],
   ["empty", { data: nothing }, "There are no games to show yet."],
   [
@@ -146,28 +147,28 @@ for (const [state, answer, text] of [
     "3 games aren't labelled",
   ],
 ] as const) {
-  test(`the ${state} repertoire is readable and its buttons and links suit a phone`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 375, height: 800 });
-    await answerApi(page, {
-      "GET /repertoire": answer,
-      "GET /chess-accounts": { data: [] },
-      "GET /goals": { data: [] },
-    });
-    await answerAuth(page, signInAs("a"));
-    await seed(page, "a");
-    await page.goto("/repertoire");
+  for (const width of [375, 1280]) {
+    test(`the ${state} repertoire is readable and every button, select and link is 44 pixels tall at ${width} pixels`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await answerApi(page, {
+        "GET /repertoire": answer,
+        "GET /chess-accounts": { data: [] },
+        "GET /goals": { data: [] },
+      });
+      await answerAuth(page, signInAs("a"));
+      await seed(page, "a");
+      await page.goto("/repertoire");
 
-    await expect(page.getByText(text)).toBeVisible();
-    await expectReadable(page.locator("main"));
-    for (const target of await page
-      .getByRole("main")
-      .locator("a, button, select")
-      .all()) {
-      expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-    }
-  });
+      await expect(page.getByText(text).first()).toBeVisible();
+      await expectReadable(page.locator("main"));
+      const targets = page.getByRole("main").locator("a, button, select");
+      for (const target of await targets.all()) {
+        expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      }
+    });
+  }
 }
 
 for (const width of [320, 1280]) {

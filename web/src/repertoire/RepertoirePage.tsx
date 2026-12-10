@@ -84,7 +84,7 @@ export function RepertoirePage() {
       <RepertoireFilters filter={filter} />
       <div className="mt-8 grid gap-8">
         {repertoire.isError && (
-          <div className={cn(notice, "max-md:[&_button]:h-11")}>
+          <div className={cn(notice, "[&_button]:h-11")}>
             <FailureNotice
               error={repertoire.error}
               onRetry={() => void repertoire.refetch()}
