@@ -91,25 +91,39 @@ is merged and the zip is built as for the other jobs.
    `backend/maia_export/export.py` in that project's own locked environment.
 3. **Stockfish.** The notebook downloads the Stockfish 19 release the Dockerfile uses,
    checks its SHA-256 before writing anything, and the job refuses an engine that does
-   not call itself Stockfish 19. D27's settings: 250,000 nodes, one thread, 64 MB hash.
-   Each position is a new game, so the answers do not depend on order.
-4. **Scoring.** The job refuses to start unless our files are the ones `export.json`
-   lists and Maia-2's two files give the fixture's top three within 1e-4. Only then does
-   it open the test shards (the train and validation shards are never opened). One
-   function scores both models, through `app.maia_encoding`: top-1, top-3 and log-loss,
-   macro over the 11 rating groups per time class, per cell, and for positions where the
-   mover's and the opponent's groups are 2 or more apart. Blitz files score blitz rows
-   and rapid files rapid rows.
-5. **Subsample.** `PER_CELL` (at least 10,000) takes that many positions from each of
-   the 22 cells, in a seeded shuffle, the same positions for both models. `None` scores
-   the whole split. Stockfish plays the first 500 of each cell's shuffle, so it is
-   compared on positions both models also scored.
-6. **Report.** `report.txt` in the report folder has the numbers and one verdict per time
+   not call itself Stockfish 19. D27's settings: 250,000 nodes, one thread, 64 MB hash,
+   and a time guard of 30 seconds a position. Each position is a new game, numbered
+   across the run, so the answers do not depend on order.
+4. **Before the test split is opened,** the job checks everything that can fail: that
+   our files are the ones `export.json` lists, the benchmark file (it must say Stockfish
+   19 at 250,000 nodes), that Maia-2's two files give the fixture's top three within 1e-4,
+   and that the engine starts and has the right name. A run cannot resume, so these
+   come first. Only then does it open the test shards (the train and validation shards
+   are never opened).
+5. **Scoring.** One function scores both models, through `app.maia_encoding`: top-1,
+   top-3 and log-loss, macro over the 11 rating groups per time class, per cell, for
+   positions where the mover's and the opponent's groups are 2 or more apart, and pooled
+   by half-move band and by clock band. Blitz files score blitz rows and rapid files
+   rapid rows. It prints the positions done, the rate and the time left every 30
+   seconds, so the first lines show whether the run fits the session.
+6. **The whole test split** is scored by default, the same positions for both models.
+   `PER_CELL` (at least 10,000) is only for a run that will not fit a session: it takes
+   that many positions from each of the 22 cells in a seeded shuffle. Stockfish plays
+   the first 500 of each cell's shuffle, so it is compared on positions both models also
+   scored.
+7. **Report.** `report.txt` in the report folder has the numbers and one verdict per time
    class, in exactly "beats", "within a point" or "worse" (rules in the report itself).
-   Only "beats" qualifies for replacing Maia-2 (D73). The test split is scored once: a
-   report folder that already holds a report is refused. The benchmark games are scored
-   only if `benchmark_games.json` is in the Drive folder, and are never part of a
-   verdict. The report is the only text to bring back, and none of it is committed.
+   Only "beats" qualifies for replacing Maia-2 (D73), and it needs the lower end of the
+   95% interval of the macro top-1 difference above zero, so a gap that chance could
+   have made is not a win. The interval uses paired differences on the same positions,
+   with the game as the unit within each rating group. Each class also says whether our
+   model meets the accuracy target: macro top-1 of at least 48% and no rating group
+   below 44%. The benchmark games (`benchmark_games.json`, in the zip) are never part of
+   a verdict. The report is the only text to bring back, and none of it is committed.
+8. **Scored once.** A report folder that already holds a report is refused, and so is an
+   export that has been scored (the run writes `scored.json` into the export folder
+   after the report). A run that died wrote no report and can use its folder again. A
+   new export and report name are only for a new export from a new training run.
 
 ## torch in the lock
 

@@ -10,6 +10,7 @@ FILES = (
     "backend/ml",
     "backend/maia_export",
     "backend/tests/fixtures/maia2_reference.json",
+    "backend/tests/fixtures/benchmark_games.json",
     "backend/app/maia_encoding.py",
     "backend/app/judging.py",
     "backend/app/game_check.py",

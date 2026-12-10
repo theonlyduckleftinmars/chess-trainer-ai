@@ -40,12 +40,21 @@ def test_the_settings_cell_names_the_folders_the_subsample_and_the_once_rule() -
         'RUN_NAME = "train-a"',
         'EXPORT_NAME = "export-a"',
         'REPORT_NAME = "eval-a"',
-        "PER_CELL = 10_000",
+        "PER_CELL = None",
         "BREAK_LOCK = False",
     ):
         assert line in settings
     assert "scored once" in settings and "at least 10,000" in settings
     assert "DRY_RUN" not in settings
+    assert "BENCHMARK_NAME" not in settings and "Drive folder" not in settings.lower()
+
+
+def test_a_dead_run_may_reuse_its_folder_and_new_names_are_for_new_exports() -> None:
+    settings = re.sub(r"\s*#\s*", " ", cell_with("PER_CELL = ", "eval"))
+
+    assert "A run that died wrote no report and can use its folder again" in settings
+    assert "only for a new export" in settings
+    assert "every new try" not in settings and "second try" not in settings
 
 
 def test_one_cell_installs_the_train_and_eval_groups_and_nothing_else() -> None:
@@ -175,36 +184,33 @@ def test_the_export_job_gets_the_best_checkpoint_the_fixture_and_a_new_folder(
 
 
 @pytest.mark.parametrize("per_cell", [10_000, None])
-@pytest.mark.parametrize("benchmark", [True, False])
-def test_the_scoring_job_picks_the_subsample_and_the_benchmark_file_by_the_settings(
-    tmp_path: Path, per_cell: int | None, benchmark: bool
+def test_the_scoring_job_scores_the_whole_split_unless_a_subsample_is_set(
+    tmp_path: Path, per_cell: int | None
 ) -> None:
     namespace = names(
         tmp_path,
         PER_CELL=per_cell,
         REPORT_NAME="eval-a",
-        BENCHMARK_NAME="benchmark_games.json",
         DATA_FOLDER="data",
-        EXPORT_FOLDER=tmp_path / "drive" / "export-a",
         MAIA=tmp_path / "work" / "maia",
-        FIXTURE=tmp_path / "fixture.json",
         STOCKFISH=tmp_path / "stockfish",
         os=__import__("os"),
     )
-    if benchmark:
-        (tmp_path / "drive" / "benchmark_games.json").write_text("{}")
+    exec(cell_with('"ml.export"', "eval"), namespace)  # noqa: S102
     exec(cell_with('"ml.evaluate"', "eval"), namespace)  # noqa: S102
 
-    (command,) = namespace["run"].commands
+    command = namespace["run"].commands[-1]
     arguments = command[command.index("ml.evaluate") + 1 :]
     flags = dict(zip(arguments, arguments[1:], strict=False))
     assert flags["--maia-dir"] == str(tmp_path / "work" / "maia" / "models")
     assert flags["--ours-dir"] == str(tmp_path / "drive" / "export-a")
     assert flags["--out-dir"] == str(tmp_path / "drive" / "eval-a")
     assert flags["--stockfish"] == str(tmp_path / "stockfish")
-    assert ("--whole-split" in arguments) == (per_cell is None)
+    assert "--whole-split" not in arguments
     assert flags.get("--per-cell") == (None if per_cell is None else "10000")
-    assert ("--benchmark" in arguments) == benchmark
+    assert flags["--benchmark"] == str(
+        tmp_path / "code" / "backend" / "tests" / "fixtures" / "benchmark_games.json"
+    )
     assert "--break-lock" not in arguments
 
 
