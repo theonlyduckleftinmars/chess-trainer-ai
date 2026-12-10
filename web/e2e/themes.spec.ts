@@ -219,3 +219,51 @@ for (const [width, height] of [
     expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
   });
 }
+
+const savedAccount = {
+  site: "chesscom",
+  username: "rook_roller",
+  last_synced_at: "2026-12-08T10:00:00Z",
+};
+const savedGoal = {
+  site: "chesscom",
+  time_class: "rapid",
+  current_rating: 850,
+  goal_rating: 1000,
+};
+
+for (const [width, height] of [
+  [320, 568],
+  [375, 667],
+  [1280, 720],
+] as const) {
+  for (const [state, accounts, goals, loaded] of [
+    [
+      "a linked account and a goal",
+      [savedAccount],
+      [savedGoal],
+      "chess.com Rapid: 850 to 1000",
+    ],
+    ["no account and no goal", [], [], "No goals yet. Add one below."],
+  ] as const) {
+    test(`the settings page with ${state} moves by 0.1 at most when its answers arrive after the first paint, at ${width} pixels`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await answerApi(
+        page,
+        {
+          "GET /chess-accounts": { data: accounts },
+          "GET /goals": { data: goals },
+        },
+        { delayMs: SLOW_ANSWER_MS },
+      );
+      await answerAuth(page, signInAs("a"));
+      await seed(page, "a");
+      await page.goto("/settings");
+      await expect(page.getByText(loaded)).toBeVisible();
+
+      expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
+    });
+  }
+}
