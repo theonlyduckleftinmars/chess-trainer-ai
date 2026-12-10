@@ -79,11 +79,11 @@ export function GameRow({
   const label = failed ? "Try again" : "Review";
 
   return (
-    <li className="relative grid grid-cols-[3.75rem_minmax(0,1fr)_auto] gap-y-1 border-b bg-paper px-3 pt-3 pb-4 transition-colors hover:bg-accent md:grid-cols-[4.5rem_minmax(0,1fr)_auto_auto] md:px-2 md:py-3">
+    <li className="relative grid grid-cols-[3.75rem_minmax(0,1fr)_auto] gap-y-1 border-b bg-paper px-3 pt-1 pb-3 transition-colors hover:bg-accent md:grid-cols-[4.5rem_minmax(0,1fr)_auto_auto] md:px-2">
       <span
         aria-hidden="true"
         className={cn(
-          "col-start-1 row-span-2 row-start-1 self-start pt-0.5 text-lg/[1.1] font-extrabold tracking-[0.005em] font-stretch-[68%] md:text-[1.375rem]/[1.1]",
+          "col-start-1 row-span-2 row-start-1 flex min-h-11 items-center self-start text-lg/[1.1] font-extrabold tracking-[0.005em] font-stretch-[68%] md:text-[1.375rem]/[1.1]",
           game.result !== "win" && "text-muted-foreground",
         )}
       >
@@ -93,7 +93,7 @@ export function GameRow({
         ref={link}
         to="/games/$gameId"
         params={{ gameId: game.id }}
-        className="col-span-2 col-start-2 row-start-1 block font-semibold outline-none after:absolute after:inset-0 focus-visible:after:-outline-offset-4 focus-visible:after:outline-2 focus-visible:after:outline-ring max-md:text-sm md:col-span-1"
+        className="col-span-2 col-start-2 row-start-1 flex min-h-11 items-center font-semibold outline-none after:absolute after:inset-0 focus-visible:after:-outline-offset-4 focus-visible:after:outline-2 focus-visible:after:outline-ring max-md:text-sm md:col-span-1"
       >
         <span className="sr-only">{summary}</span>
         <span
