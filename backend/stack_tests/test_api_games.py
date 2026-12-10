@@ -574,3 +574,43 @@ def test_user_b_cannot_read_the_lines_of_user_a_in_the_game_or_the_export(
 
     assert [a["human_moves"] for a in mine["analyses"]] == [LINES]
     assert theirs["analyses"] == []
+
+
+@pytest.mark.parametrize(
+    "stale",
+    [{"engine": "Stockfish 18"}, {"node_limit": 100_000}],
+    ids=["engine", "nodes"],
+)
+def test_a_review_by_another_engine_or_node_limit_is_outdated_even_with_its_lines(
+    api: ApiProcess,
+    admin_engine: Engine,
+    redis_client: Redis,
+    person_a: Person,
+    stale: dict[str, object],
+) -> None:
+    game_id = add_game(admin_engine, person_a.user_id)
+    add_review(
+        admin_engine,
+        person_a.user_id,
+        game_id,
+        FOOLS_EVALS,
+        human_moves=LINES,
+        **stale,  # type: ignore[arg-type]
+    )
+    set_goal(api, person_a, 1700)
+
+    shown = read_game(api, person_a, game_id)
+    started = start_review(api, person_a, game_id)
+
+    assert shown["review_outdated"] is True
+    assert started.status_code == 202
+    assert len(queued_for(redis_client, person_a)) == 1
+
+
+def test_a_review_by_this_engine_and_node_limit_with_its_lines_is_not_outdated(
+    api: ApiProcess, admin_engine: Engine, person_a: Person
+) -> None:
+    game_id = add_game(admin_engine, person_a.user_id)
+    add_review(admin_engine, person_a.user_id, game_id, FOOLS_EVALS, human_moves=LINES)
+
+    assert read_game(api, person_a, game_id)["review_outdated"] is False

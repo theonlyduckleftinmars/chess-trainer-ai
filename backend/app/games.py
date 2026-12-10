@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app import judging
 from app.analysis_state import ACTIVE, DEAD, TIMED_OUT
-from app.analysis_store import AnalysisStore
+from app.analysis_store import AnalysisStore, current_review
 from app.deps import UserId, UserSession
 from app.envelope import ApiError, Envelope, ok
 from app.evals import EVALS, Position
@@ -286,7 +286,7 @@ def get_game(
 ) -> Envelope[GameDetail]:
     row = session.execute(
         _games()
-        .add_columns(Analysis.human_moves)
+        .add_columns(Analysis.human_moves, current_review().label("current_review"))
         .where(Game.id == game_id, Game.user_id == user_id)
     ).one_or_none()
     if row is None:
@@ -325,7 +325,7 @@ def get_game(
             flagged=[]
             if review is None
             else _flagged(moves, review, human or {}, group),
-            review_outdated=review is not None and human is None,
+            review_outdated=review is not None and not row.current_review,
             human_rating=None if group is None or goal is None else goal.goal_rating,
         )
     )

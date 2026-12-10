@@ -29,12 +29,19 @@ class Claimed(NamedTuple):
     opponent_rating: int
 
 
-def _current() -> Exists:
-    return exists().where(
-        Analysis.game_id == Game.id,
-        Analysis.engine == ENGINE_NAME,
-        Analysis.node_limit == NODE_LIMIT,
-        Analysis.human_moves.is_not(None),
+def current_review() -> Exists:
+    """Whether the game has a review by this engine, at this node limit, that has its
+    lines. One test for reserving a review, for its status and for `review_outdated`.
+    """
+    return (
+        exists()
+        .where(
+            Analysis.game_id == Game.id,
+            Analysis.engine == ENGINE_NAME,
+            Analysis.node_limit == NODE_LIMIT,
+            Analysis.human_moves.is_not(None),
+        )
+        .correlate_except(Analysis)
     )
 
 
@@ -147,7 +154,7 @@ class AnalysisStore:
                     Game.id == game_id,
                     Game.user_id == user_id,
                     or_(Game.analysis_status.not_in(ACTIVE), DEAD),
-                    ~_current(),
+                    ~current_review(),
                 )
                 .values(
                     analysis_status="queued",
@@ -163,7 +170,7 @@ class AnalysisStore:
             row = session.execute(
                 select(
                     case((DEAD, "failed"), else_=Game.analysis_status),
-                    _current(),
+                    current_review(),
                 ).where(Game.id == game_id, Game.user_id == user_id)
             ).one_or_none()
             return None if row is None else (row[0], row[1])

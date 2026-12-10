@@ -86,6 +86,7 @@ def add_review(
     evals: list[dict[str, Any]],
     engine: str = "Stockfish 19",
     human_moves: Sequence[Any] | None = (),
+    node_limit: int = 250_000,
 ) -> None:
     with admin_engine.begin() as connection:
         connection.execute(
@@ -93,7 +94,7 @@ def add_review(
                 game_id=game_id,
                 user_id=user_id,
                 engine=engine,
-                node_limit=250_000,
+                node_limit=node_limit,
                 evals=evals,
                 human_moves=null() if human_moves is None else list(human_moves),
             )

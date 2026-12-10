@@ -8,8 +8,10 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
 
+from app.analysis_store import current_review
 from app.games import decode_cursor, encode_cursor
 from app.reviews import day_key
 from tests.support import FakeCounter, FakeDatabase, user_of
@@ -63,6 +65,7 @@ class GameRow(NamedTuple):
     moves: str
     evals: Any
     human_moves: Any = None
+    current_review: bool = False
 
 
 def game_row(**changes: Any) -> GameRow:
@@ -85,7 +88,10 @@ def game_row(**changes: Any) -> GameRow:
         moves=FOOLS_MATE,
         evals=FOOLS_EVALS,
     )
-    return row._replace(**changes)
+    row = row._replace(**changes)
+    if "current_review" in changes:
+        return row
+    return row._replace(current_review=row.human_moves is not None)
 
 
 def results(*pages: Any) -> list[MagicMock]:
@@ -1106,3 +1112,62 @@ def test_the_list_never_asks_for_the_lines_and_the_detail_does(
 
     assert "human_moves" not in listed
     assert "analyses.human_moves" in shown
+
+
+def test_a_review_by_another_engine_or_node_limit_is_outdated_whatever_its_lines(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    stale = game_row(human_moves=lines(), current_review=False)
+
+    data = detail(client, token, session, stale, goal_row(1700))
+
+    assert data["review_outdated"] is True
+    assert data["flagged"][-1]["human_moves"][0]["san"] == "e4"
+    assert data["human_rating"] == 1700
+
+
+@pytest.mark.parametrize(
+    ("lines_stored", "current", "outdated"),
+    [(True, True, False), (True, False, True), (False, False, True)],
+)
+def test_the_review_is_outdated_exactly_when_the_review_test_says_it_is_not_current(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    lines_stored: bool,
+    current: bool,
+    outdated: bool,
+) -> None:
+    row = game_row(
+        human_moves=lines() if lines_stored else None, current_review=current
+    )
+
+    data = detail(client, token, session, row, None)
+
+    assert data["review_outdated"] is outdated
+
+
+def test_a_game_with_no_review_is_never_outdated_whatever_the_test_says(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    row = game_row(analysis_status="none", evals=None, current_review=False)
+
+    assert detail(client, token, session, row, None)["review_outdated"] is False
+
+
+def test_the_detail_asks_the_database_the_same_question_that_reserving_a_review_does(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results(game_row(), None)
+
+    client.get(f"/games/{GAME}", headers=auth(token))
+
+    statement = session.execute.call_args_list[0].args[0]
+    text = sql(statement)
+    assert "AS current_review" in text
+    assert "analyses.engine = " in text
+    assert "analyses.node_limit = " in text
+    assert "analyses.human_moves IS NOT NULL" in text
+    assert {"Stockfish 19", 250_000} <= set(params(statement))
+    shared = sql(select(current_review()))
+    assert shared.count("analyses.human_moves IS NOT NULL") == 1
