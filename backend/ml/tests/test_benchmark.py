@@ -8,6 +8,7 @@ import pytest
 from ml.benchmark import BenchmarkError, load
 from ml.stockfish import ENGINE_NAME, NODE_LIMIT
 from tests.eval_support import BACKEND
+from tests.pipeline_support import history_of, replayed_fen
 
 FILE = BACKEND / "tests" / "fixtures" / "benchmark_games.json"
 GAMES: list[dict[str, Any]] = json.loads(FILE.read_text())["games"]
@@ -99,3 +100,22 @@ def test_a_file_whose_engine_choices_are_not_stockfish_19_at_250000_nodes_is_ref
     (tmp_path / "absent.json").write_text(json.dumps(absent))
     with pytest.raises(BenchmarkError, match="cannot be read"):
         load(tmp_path / "absent.json")
+
+
+def test_each_row_holds_the_eight_moves_before_it_and_replays_to_its_position() -> None:
+    found = load(FILE)
+
+    wanted = [
+        (g["moves"].split(), half_move)
+        for g in GAMES
+        for half_move in range(11, len(g["moves"].split()) + 1)
+    ]
+    assert len(wanted) == len(found.rows["fen"])
+    for n, (moves, half_move) in enumerate(wanted):
+        history = found.rows["history"][n]
+        assert len(history.split()) == 8
+        assert (history, found.rows["history_captures"][n]) == history_of(
+            moves, half_move
+        )
+        assert replayed_fen(moves, half_move, history) == found.rows["fen"][n]
+    assert any(found.rows["history_captures"])

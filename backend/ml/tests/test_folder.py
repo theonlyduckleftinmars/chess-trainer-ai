@@ -6,7 +6,8 @@ from typing import Any
 import pyarrow.parquet as pq
 import pytest
 
-from ml.folder import DataError, check_folder
+from ml.batches import COLUMNS, read_shards
+from ml.folder import DataError, check_folder, check_test, check_validation
 from ml.manifest import ManifestError
 from tests.training_support import build_data
 
@@ -155,3 +156,27 @@ def test_the_test_shards_are_looked_for_but_never_opened(folder: Path) -> None:
         path.write_bytes(b"not parquet at all")
 
     assert check_folder(folder).train
+
+
+def made_before_history(folder: Path) -> None:
+    for path in folder.glob("*/shard-*.parquet"):
+        table = pq.read_table(path)
+        pq.write_table(table.drop_columns(["history", "history_captures"]), path)
+    edit_manifest(folder, lambda m: m.update(version=1))
+
+
+def test_a_version_1_folder_without_the_history_columns_still_serves_models_without_it(
+    folder: Path,
+) -> None:
+    made_before_history(folder)
+
+    found = check_folder(folder)
+    table = read_shards(found.train)
+
+    assert found.train and found.validation
+    assert table.column_names == COLUMNS
+    assert table.num_rows == sum(
+        pq.ParquetFile(p).metadata.num_rows for p in found.train
+    )
+    assert check_test(folder).files
+    assert check_validation(folder).files

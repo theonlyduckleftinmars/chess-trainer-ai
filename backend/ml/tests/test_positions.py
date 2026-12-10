@@ -8,8 +8,11 @@ from ml.pgn import GameReader, RawGame
 from ml.positions import extract
 from tests.pipeline_support import (
     clocks_of,
+    feature_moves,
+    history_of,
     moves_of,
     rebuilt,
+    replayed_fen,
     sample_games,
     with_tag,
 )
@@ -130,3 +133,71 @@ def test_black_labels_are_checked_in_the_mirrored_view() -> None:
     assert positions.label_known("e7e5", white_to_move=False)
     assert positions.label_known("e2e4", white_to_move=True)
     assert positions.label_known("e7e8q", white_to_move=True)
+
+
+def histories(game: str, moves: list[str]) -> list[positions.Position]:
+    white, black = found(game)
+    return sorted(white + black, key=lambda p: p.half_move)
+
+
+def test_each_position_carries_the_eight_moves_before_it_and_their_captures() -> None:
+    for game in sample_games():
+        moves = moves_of(game)
+        for position in histories(game, moves):
+            assert (position.history, position.history_captures) == history_of(
+                moves, position.half_move
+            )
+            assert len(position.history.split()) == 8
+            assert 0 <= position.history_captures < 256
+
+
+def test_the_history_replays_to_the_row_so_it_never_holds_the_answer() -> None:
+    games = [(g, moves_of(g)) for g in sample_games()]
+    clocks = [200.0] * len(feature_moves())
+    games.append((rebuilt(GAME, feature_moves(), clocks), feature_moves()))
+    checked = 0
+    for game, moves in games:
+        for position in histories(game, moves):
+            assert (
+                replayed_fen(moves, position.half_move, position.history)
+                == position.fen
+            )
+            assert position.history.split()[-1] == moves[position.half_move - 2]
+            assert position.move == moves[position.half_move - 1]
+            checked += 1
+    assert checked > 100
+
+
+def test_history_marks_en_passant_castling_and_a_capturing_promotion() -> None:
+    moves = feature_moves()
+    game = rebuilt(GAME, moves, [200.0] * len(moves))
+    white, black = found(game)
+
+    assert white and black
+    for position in histories(game, moves):
+        assert (position.history, position.history_captures) == history_of(
+            moves, position.half_move
+        )
+    first, last = histories(game, moves)[0], histories(game, moves)[-1]
+    assert (first.half_move, last.half_move) == (11, 28)
+    assert "g7h8q" in first.history and first.history_captures & (1 << 6)
+    en_passant = next(p for p in histories(game, moves) if p.half_move == 21)
+    assert en_passant.history.split()[-2] == "e5f6"
+    assert en_passant.history_captures >> 6 & 1
+    castled = next(p for p in histories(game, moves) if p.half_move == 27)
+    assert castled.history.split()[-3:-1] == ["e8c8", "e1g1"]
+    assert castled.history_captures >> 5 & 0b11 == 0
+
+
+def test_a_clock_that_skips_a_position_does_not_skip_its_move_from_the_history() -> (
+    None
+):
+    clocks = [200.0] * len(MOVES)
+    clocks[14] = 29.0
+
+    white, black = found(rebuilt(GAME, MOVES, clocks))
+
+    after = next(p for p in white + black if p.half_move == 18)
+    assert (after.history, after.history_captures) == history_of(MOVES, 18)
+    assert 16 not in [p.half_move for p in white + black]
+    assert 17 not in [p.half_move for p in white + black]

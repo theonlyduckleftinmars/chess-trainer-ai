@@ -6,7 +6,7 @@ from ml.settings import Plan
 
 def empty_manifest() -> Manifest:
     return Manifest(
-        version=1,
+        version=2,
         month=SOURCE.month,
         source_bytes=SOURCE.size,
         source_sha256=SOURCE.sha256,
@@ -53,3 +53,17 @@ def test_the_card_lists_a_game_with_no_moves_among_the_refusals() -> None:
     card = render(empty_manifest(), SOURCE, Plan())
 
     assert "Games refused (no moves, not standard chess" in card
+
+
+def test_the_card_lists_the_ten_fields_and_says_what_the_history_ones_hold() -> None:
+    card = render(empty_manifest(), SOURCE, Plan())
+
+    assert (
+        "Fields: fen (string), move (string), mover_rating (int16), "
+        "opponent_rating (int16), clock (float32), time_class (string), "
+        "half_move (int16), game_hash (string), history (string), "
+        "history_captures (uint8)"
+    ) in card
+    assert "8 half-moves before the position in UCI, oldest first" in card
+    assert "bit i of history_captures is set when the i-th of them captured" in card
+    assert "Every row has 8 because positions start at half-move 11" in card

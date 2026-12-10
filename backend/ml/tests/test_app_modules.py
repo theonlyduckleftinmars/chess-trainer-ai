@@ -22,6 +22,7 @@ REFERENCE: dict[str, Any] = json.loads(
 APP_MODULES = [
     "app",
     "app.game_check",
+    "app.history_encoding",
     "app.judging",
     "app.limits",
     "app.maia_encoding",
@@ -55,7 +56,7 @@ def fresh(code: str) -> str:
     return done.stdout
 
 
-def test_the_pipeline_and_training_load_five_app_modules_and_no_service_code() -> None:
+def test_the_pipeline_and_training_load_six_app_modules_and_no_service_code() -> None:
     names = [m.name for m in pkgutil.iter_modules(ml.__path__)]
     code = f"""
 import importlib, json, sys

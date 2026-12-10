@@ -13,8 +13,9 @@ uv run pytest --cov
 uv audit --locked --preview-features audit-command
 ```
 
-The tests put `backend/` on the path and import five modules from `backend/app/`:
-`maia_encoding`, `judging`, `game_check`, `limits` and `vocab`. A test pins that list.
+The tests put `backend/` on the path and import six modules from `backend/app/`:
+`maia_encoding`, `history_encoding`, `judging`, `game_check`, `limits` and `vocab`. A
+test pins that list.
 
 torch lives in the `train` dependency group and `onnx` and `onnxruntime` in the `eval`
 group. The data job never imports torch, a test checks that, and the data notebook runs a
@@ -41,6 +42,13 @@ run in Colab by `notebooks/data.ipynb`.
 
 The job writes `train/`, `validation/` and `test/` folders, `manifest.json` and
 `data_card.txt` to `chess-coach-ml/data/` on Drive. None of it is committed.
+
+Every row has 10 fields. The last two are `history`, the 8 half-moves before the position
+in UCI, oldest first, and `history_captures`, a byte whose bit i is set when the i-th of
+those moves captured (en passant included). Positions start at half-move 11, so there are
+always 8, and fewer is an error, never padding. `manifest.json` says `version` 2 for such
+folders. The D86 folder is version 1, has only the first 8 fields, and stays readable for
+models without history. This code never adds shards to a version 1 folder.
 
 ## Training job
 
