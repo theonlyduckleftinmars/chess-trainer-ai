@@ -11,6 +11,7 @@ from ml.scoring import (
     FLOOR,
     Groups,
     Metrics,
+    Progress,
     Scores,
     ScoringError,
     groups_of,
@@ -224,3 +225,47 @@ def test_selecting_positions_keeps_the_scores_and_groups_in_step() -> None:
 
     assert scores.select(mask).loss.tolist() == [1.0, 3.0]
     assert groups.select(mask).bucket.tolist() == [4, 6]
+
+
+def test_a_position_that_cannot_be_read_names_its_row_and_never_the_position() -> None:
+    fen = "this is not a position"
+    rows = rows_of(["e2e4", "e2e4"], [FENS[0], fen])
+    played = legal_moves(FENS[0])[0]
+    rows["move"][0] = played
+
+    with pytest.raises(
+        ScoringError, match=r"Row 1: the position cannot be read"
+    ) as stopped:
+        score_rows(Scripted([logits_at_rank(FENS[0], played, 0)] * 2), rows)
+
+    assert fen not in str(stopped.value)
+    assert stopped.value.__cause__ is None and stopped.value.__suppress_context__
+
+
+def test_progress_lines_give_the_count_the_rate_and_the_time_left() -> None:
+    played = [legal_moves(f)[0] for f in FENS]
+    logits = [logits_at_rank(f, m, 0) for f, m in zip(FENS, played, strict=True)]
+    times = iter([0.0, 1.0, 2.0, 3.0, 4.0])
+    lines: list[str] = []
+    progress = Progress(lines.append, "ours blitz", lambda: next(times), every=2.0)
+
+    score_rows(Scripted(logits), rows_of(played), batch=2, progress=progress)
+
+    assert lines == [
+        "ours blitz: 4 of 8 positions, 2.0 per second, about 1 min left",
+        "ours blitz: all 8 positions in 4 seconds",
+    ]
+
+
+def test_nothing_is_logged_without_progress_and_the_scores_do_not_change() -> None:
+    played = [legal_moves(f)[0] for f in FENS[:3]]
+    logits = [logits_at_rank(f, m, 1) for f, m in zip(FENS, played, strict=False)]
+    lines: list[str] = []
+    rows = rows_of(played, FENS[:3])
+
+    plain = score_rows(Scripted(logits), rows)
+    logged = score_rows(
+        Scripted(logits), rows, progress=Progress(lines.append, "x", every=0.0)
+    )
+
+    assert plain.top3.tolist() == logged.top3.tolist() and lines
