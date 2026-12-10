@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import game from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
+import { expectReadable } from "./readable";
 
 const PATH = `/games/${game.id}`;
 const TITLE = "Won as White, Blitz, 1436 vs 1506, Dec 7";
@@ -62,6 +63,7 @@ async function openReview(page: Page, answer: unknown = game) {
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     "Won as White",
   );
+  await expectReadable(page.locator("body"));
 }
 
 async function graphPoint(page: Page, position: number) {
@@ -289,12 +291,14 @@ test("a game with no review, a review in progress and a failed review load under
     "Review failed. The review engine stopped partway.",
   );
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expectReadable(page.locator("body"));
   expect(calls.map((call) => call.key)).toContain(`POST ${PATH}/analysis`);
 
   await page.goto("/games/not-a-game");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Game not found",
   );
+  await expectReadable(page.locator("body"));
   await expectNoViolations(page, violations);
 });
 
@@ -324,6 +328,7 @@ test("a review made before the line offers Review again, which starts it and wai
   await expect(page.getByText(/Players near your goal \(/)).toHaveCount(0);
   await page.getByRole("button", { name: "Review again" }).click();
   await expect(page.getByText("Waiting for review")).toBeVisible();
+  await expectReadable(page.locator("body"));
   await expect(page.getByRole("button", { name: "Review again" })).toHaveCount(
     0,
   );

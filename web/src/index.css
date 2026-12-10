@@ -1,6 +1,49 @@
 @import "tailwindcss";
+@source not "./**/*.test.{ts,tsx}";
+@source not "../e2e";
+@source not "../*.test.ts";
 
-@custom-variant dark (&:is(.dark *));
+@font-face {
+  font-family: "Archivo";
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url("./fonts/archivo/archivo-latin-var.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Archivo";
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url("./fonts/archivo/archivo-latin-ext-var.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Archivo Fallback";
+  src: local("Arial");
+  size-adjust: 98.62%;
+  ascent-override: 89.03%;
+  descent-override: 21.29%;
+  line-gap-override: 0%;
+}
+
+@theme {
+  --font-sans:
+    "Archivo", "Archivo Fallback", ui-sans-serif, system-ui, sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --default-transition-duration: var(--duration-fast);
+}
 
 @theme inline {
   --color-background: var(--background);
@@ -13,25 +56,55 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-spot: var(--spot);
+  --color-scrim: var(--scrim);
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.6 0 0);
-  --ring: oklch(0.5 0 0);
+  color-scheme: light;
+  --duration-fast: 140ms;
+  --duration-move: 200ms;
+  --duration-fade: 260ms;
+  --background: oklch(0.972 0.01 266);
+  --foreground: oklch(0.2 0.03 266);
+  --primary: oklch(0.4 0.2 266);
+  --primary-foreground: oklch(0.985 0.006 266);
+  --secondary: oklch(0.925 0.035 266);
+  --secondary-foreground: var(--foreground);
+  --muted-foreground: oklch(0.44 0.035 266);
+  --accent: oklch(0.955 0.02 266);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.53 0.19 33);
+  --destructive-foreground: oklch(0.985 0.006 266);
+  --border: oklch(0.86 0.02 266);
+  --input: oklch(0.6 0.03 266);
+  --ring: oklch(0.4 0.2 266);
+  --spot: oklch(0.4 0.2 266);
+  --scrim: oklch(0.2 0.03 266 / 0.5);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: oklch(0.165 0.022 266);
+    --foreground: oklch(0.94 0.012 266);
+    --primary: oklch(0.42 0.17 266);
+    --primary-foreground: oklch(0.98 0.006 266);
+    --secondary: oklch(0.26 0.05 266);
+    --muted-foreground: oklch(0.75 0.025 266);
+    --accent: oklch(0.225 0.04 266);
+    --destructive: oklch(0.72 0.15 38);
+    --destructive-foreground: oklch(0.165 0.022 266);
+    --border: oklch(0.34 0.035 266);
+    --input: oklch(0.55 0.04 266);
+    --ring: oklch(0.78 0.11 266);
+    --spot: oklch(0.78 0.11 266);
+    --scrim: oklch(0.08 0.02 266 / 0.7);
+  }
 }
 
 @layer base {

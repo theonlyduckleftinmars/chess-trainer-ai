@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { answerApi, answerSignIn, aSession } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
+import { expectReadable } from "./readable";
 import { padBeforeSessionWrites, SESSION_KEY } from "./storage";
 
 const expectedHeaders = {
@@ -20,6 +21,7 @@ async function visit(page: Page, path: string, heading: string) {
   const response = await page.goto(path);
   expect(response?.headers()).toMatchObject(expectedHeaders);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+  await expectReadable(page.locator("body"));
 }
 
 async function followLink(page: Page, fragment: string, heading: string) {
@@ -202,6 +204,7 @@ test("the welcome page links an account, shows the import and saves a goal under
       "Importing rook_roller's games from chess.com: 5 games so far.",
     ),
   ).toBeVisible();
+  await expectReadable(page.locator("body"));
   await page.getByLabel("Rating now").fill("850");
   await page.getByLabel("Goal rating").fill("1000");
   await page.getByRole("button", { name: "Save and see my games" }).click();
@@ -256,6 +259,7 @@ test("the settings page opens every dialog, downloads the data and deletes the a
   await expect(
     unlinkDialog.getByRole("button", { name: "Cancel" }),
   ).toBeFocused();
+  await expectReadable(unlinkDialog);
   await page.keyboard.press("Escape");
   await expect(unlinkDialog).toBeHidden();
 
@@ -271,6 +275,7 @@ test("the settings page opens every dialog, downloads the data and deletes the a
     name: "Delete your account?",
   });
   await expect(deleteDialog).toBeVisible();
+  await expectReadable(deleteDialog);
   const confirm = deleteDialog.getByRole("button", {
     name: "Delete my account",
   });
@@ -442,6 +447,7 @@ test("the game list shows every review state, more games, the daily limit and a 
     page.getByRole("button", { name: /^Try again:/ }),
   ).toBeDisabled();
   await expect(page.getByRole("button", { name: /^Review:/ })).toBeDisabled();
+  await expectReadable(page.locator("body"));
 
   await page.getByRole("link", { name: /^Draw as White/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -493,6 +499,7 @@ test("the game list with no account and with an import in progress loads under t
     page.getByRole("button", { name: "Sync chess.com" }),
   ).toBeDisabled();
   await expect(page.getByText("No games yet.")).toBeVisible();
+  await expectReadable(page.locator("body"));
   await expectNoViolations(page, violations);
 });
 
@@ -516,6 +523,7 @@ test("the game list says what to do when its data cannot load, under the content
   );
   await expect(page.getByRole("alert")).toContainText("Request ID: req-e2e");
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expectReadable(page.locator("body"));
   await expectNoViolations(page, violations);
 });
 

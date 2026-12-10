@@ -2,12 +2,20 @@ import type { Plugin } from "vite";
 import { securityHeaders } from "./security-headers.ts";
 
 export const HSTS = "max-age=31536000; includeSubDomains";
+const ASSET_CACHE = "public, max-age=31536000, immutable";
 
 const REQUIRED_SETTINGS = [
   "VITE_SUPABASE_URL",
   "VITE_SUPABASE_PUBLISHABLE_KEY",
   "VITE_API_URL",
 ] as const;
+
+function headerBlock(rule: string, headers: Record<string, string>) {
+  const lines = Object.entries(headers).map(
+    ([name, value]) => `  ${name}: ${value}`,
+  );
+  return [rule, ...lines, ""].join("\n");
+}
 
 export function headersFile(
   supabaseUrl: string | undefined,
@@ -17,10 +25,10 @@ export function headersFile(
     ...securityHeaders(supabaseUrl, apiUrl),
     "Strict-Transport-Security": HSTS,
   };
-  const lines = Object.entries(headers).map(
-    ([name, value]) => `  ${name}: ${value}`,
-  );
-  return ["/*", ...lines, ""].join("\n");
+  return [
+    headerBlock("/*", headers),
+    headerBlock("/assets/*", { "Cache-Control": ASSET_CACHE }),
+  ].join("\n");
 }
 
 export function deployFiles(): Plugin {
