@@ -6,7 +6,6 @@ from typing import Any
 
 import numpy as np
 import onnx
-import onnxruntime as ort
 import pytest
 import torch
 
@@ -29,6 +28,7 @@ from ml.export_record import FILE_NAMES, RecordError, read_record
 from ml.fixture import TOLERANCE, Inputs, load
 from ml.lock import LOCK
 from ml.model import MoveNet
+from ml.onnx_runtime import open_model
 from tests.eval_support import (
     FIXTURE_PATH,
     checkpoint_payload,
@@ -71,10 +71,7 @@ def files(tmp_path_factory: pytest.TempPathFactory, model: MoveNet) -> dict[str,
 
 
 def run(path: Path, boards: Any, elo_self: Any, elo_oppo: Any) -> Any:
-    session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
-    return session.run(
-        ["logits"], {"boards": boards, "elo_self": elo_self, "elo_oppo": elo_oppo}
-    )[0]
+    return open_model(path)(boards, elo_self, elo_oppo)
 
 
 def test_the_files_have_maia2s_signature_with_the_time_class_baked_in(

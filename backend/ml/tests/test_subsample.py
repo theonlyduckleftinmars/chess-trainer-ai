@@ -1,6 +1,6 @@
 import numpy as np
 
-from ml.subsample import SEED, cells_of, pick
+from ml.subsample import SEED, STOCKFISH_PER_CELL, cells_of, pick
 
 CLASSES = ["blitz", "rapid"] * 30
 RATINGS = [1050, 1050, 1250, 1250, 2600, 2600] * 10
@@ -67,3 +67,8 @@ def test_no_limit_means_every_row_and_no_rows_means_no_picks() -> None:
     assert pick(cells, None, 1).rows.tolist() == list(range(60))
     empty = pick(np.zeros(0, np.int64), 5, 2)
     assert len(empty.rows) == 0 and len(empty.stockfish) == 0
+
+
+def test_stockfish_plays_500_positions_in_each_of_the_22_cells() -> None:
+    assert STOCKFISH_PER_CELL == 500
+    assert STOCKFISH_PER_CELL * 2 * 11 == 11_000
