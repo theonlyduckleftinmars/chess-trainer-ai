@@ -3,10 +3,11 @@ import json
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pyarrow.parquet as pq
 import pytest
 
-from ml.batches import COLUMNS, read_shards
+from ml.batches import COLUMNS, BatchSource, read_shards
 from ml.folder import DataError, check_folder, check_test, check_validation
 from ml.manifest import ManifestError
 from tests.training_support import build_data
@@ -171,12 +172,15 @@ def test_a_version_1_folder_without_the_history_columns_still_serves_models_with
     made_before_history(folder)
 
     found = check_folder(folder)
-    table = read_shards(found.train)
+    shards = read_shards(found.train)
+    source = BatchSource(shards, np.arange(shards.num_rows), 8, drop_last=False)
 
     assert found.train and found.validation
-    assert table.column_names == COLUMNS
-    assert table.num_rows == sum(
+    assert len(shards.tables) == len(found.train)
+    assert all(table.column_names == COLUMNS for table in shards.tables)
+    assert shards.num_rows == sum(
         pq.ParquetFile(p).metadata.num_rows for p in found.train
     )
+    assert len(source[0].labels) == min(8, shards.num_rows)
     assert check_test(folder).files
     assert check_validation(folder).files
