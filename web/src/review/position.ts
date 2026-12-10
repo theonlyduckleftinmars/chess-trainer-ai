@@ -19,6 +19,14 @@ export type BoardView = {
   human: HumanArrow | null;
 };
 
+export type KeyKind = "better" | "goal" | "played";
+
+export function keyRowsFor(mistakes: readonly FlaggedMove[]): KeyKind[] {
+  if (mistakes.length === 0) return [];
+  const goal = mistakes.some((m) => (m.human_moves?.length ?? 0) > 0);
+  return goal ? ["better", "goal", "played"] : ["better", "played"];
+}
+
 const UCI = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/;
 
 function tryMove(chess: Chess, uci: string | null) {

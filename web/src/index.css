@@ -47,6 +47,7 @@
 
 @theme inline {
   --color-background: var(--background);
+  --color-paper: var(--paper);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
@@ -75,6 +76,7 @@
   --duration-fast: 140ms;
   --duration-fade: 260ms;
   --background: oklch(0.972 0.01 266);
+  --paper: oklch(0.997 0.002 266);
   --foreground: oklch(0.2 0.03 266);
   --primary: oklch(0.4 0.2 266);
   --primary-foreground: oklch(0.985 0.006 266);
@@ -105,6 +107,7 @@
   :root {
     color-scheme: dark;
     --background: oklch(0.165 0.022 266);
+    --paper: oklch(0.205 0.028 266);
     --foreground: oklch(0.94 0.012 266);
     --primary: oklch(0.42 0.17 266);
     --primary-foreground: oklch(0.98 0.006 266);

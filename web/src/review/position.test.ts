@@ -6,6 +6,7 @@ import {
   boardView,
   clampPosition,
   currentMistake,
+  keyRowsFor,
   lastPosition,
   nextMistake,
   openingPosition,
@@ -356,5 +357,29 @@ describe("the move players near the goal most often play", () => {
     });
 
     expect(boardView(start, [mistake], 1).human).toBeNull();
+  });
+});
+
+describe("the rows of the board key", () => {
+  const withLine = aMistake(3, {
+    human_moves: [{ san: "Nf3", uci: "g1f3", pct: 40 }],
+  });
+
+  test("are none when there are no mistakes to draw", () => {
+    expect(keyRowsFor([])).toEqual([]);
+  });
+
+  test("are the better move and the played move when no mistake has a line", () => {
+    expect(keyRowsFor([aMistake(3), aMistake(5, { human_moves: [] })])).toEqual(
+      ["better", "played"],
+    );
+  });
+
+  test("add the goal arrow when any mistake has a line", () => {
+    expect(keyRowsFor([aMistake(3), withLine])).toEqual([
+      "better",
+      "goal",
+      "played",
+    ]);
   });
 });
