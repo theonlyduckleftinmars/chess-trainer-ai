@@ -2,7 +2,6 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 
 from ml.positions import Position
-from ml.settings import Plan
 
 
 class Sampler:
@@ -11,8 +10,11 @@ class Sampler:
     in all. No randomness, so the same stream always gives the same rows.
     """
 
-    def __init__(self, plan: Plan, totals: Mapping[str, int]) -> None:
-        self._plan = plan
+    def __init__(
+        self, chunk_cap: int, cell_target: int, totals: Mapping[str, int]
+    ) -> None:
+        self._chunk_cap = chunk_cap
+        self._cell_target = cell_target
         self._totals = Counter(totals)
         self._chunk: Counter[str] = Counter()
 
@@ -23,8 +25,8 @@ class Sampler:
         return max(
             0,
             min(
-                self._plan.chunk_cap - self._chunk[cell],
-                self._plan.cell_target - self._totals[cell],
+                self._chunk_cap - self._chunk[cell],
+                self._cell_target - self._totals[cell],
             ),
         )
 
@@ -33,3 +35,6 @@ class Sampler:
         self._chunk[cell] += len(taken)
         self._totals[cell] += len(taken)
         return taken
+
+    def full_cells(self) -> list[str]:
+        return [c for c, taken in self._chunk.items() if taken >= self._chunk_cap]

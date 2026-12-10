@@ -14,7 +14,7 @@ from ml import data
 from ml.data import Code, run
 from ml.lichess import ByteSource, IncompleteStream, Source
 from ml.lock import LockHeld
-from ml.manifest import Manifest, ManifestError, load
+from ml.manifest import TRAIN_FIELDS, Manifest, ManifestError, load
 from ml.manifest import save as real_save
 from ml.pgn import RawGame
 from ml.positions import Position
@@ -23,6 +23,8 @@ from ml.rows import SCHEMA
 from ml.settings import SPLITS, Plan
 from ml.shard import Shard
 from ml.shard import read_shard as real_read_shard
+from tests.data_support import CODE, PLAN, TEXT, drive_of, job, rows_of
+from tests.frozen_support import write_frozen
 from tests.pipeline_support import (
     LineSpy,
     cut,
@@ -36,40 +38,6 @@ from tests.pipeline_support import (
     with_tag,
     zstd_frames,
 )
-
-PLAN = Plan(shard_games=60, chunk_games=20, chunk_cap=4, cell_target=1000)
-CODE = Code("a" * 64, "b" * 40)
-TEXT = many_games(230)
-
-
-def job(
-    tmp_path: Path,
-    name: str = "run",
-    text: str = TEXT,
-    max_shards: int | None = None,
-    plan: Plan = PLAN,
-    code: Code = CODE,
-    served_as: tuple[Callable[[], ByteSource], Source] | None = None,
-) -> Manifest:
-    opener, source = served_as or served(text)
-    return run(
-        plan,
-        source,
-        opener,
-        tmp_path / name / "drive",
-        tmp_path / name / "disk",
-        code,
-        max_shards,
-        log=lambda _: None,
-    )
-
-
-def rows_of(directory: Path) -> dict[str, list[dict[str, object]]]:
-    found: dict[str, list[dict[str, object]]] = {}
-    for split in SPLITS:
-        files = sorted((directory / "drive" / split).glob("shard-*.parquet"))
-        found[split] = [row for f in files for row in pq.read_table(f).to_pylist()]
-    return found
 
 
 def test_a_straight_run_writes_shards_a_manifest_and_a_card(tmp_path: Path) -> None:
@@ -100,19 +68,22 @@ def test_the_files_the_manifest_lists_hold_the_rows_it_counts(tmp_path: Path) ->
         assert table.schema == SCHEMA
     total = sum(done.files.values())
     assert total == sum(done.counts["rows"].values())
-    assert total == sum(done.counts["cells"].values())
     assert total == sum(done.counts["pairs"].values())
     assert total == sum(done.counts["hundreds"].values())
     assert total == sum(done.counts["clocks"].values())
+    assert done.counts["history"]["moves"] == 8 * total
     assert total > 100
 
 
-def test_no_cell_passes_the_chunk_cap_in_any_chunk_of_games(tmp_path: Path) -> None:
+def test_no_cell_passes_its_rules_chunk_cap_in_any_chunk_of_games(
+    tmp_path: Path,
+) -> None:
     job(tmp_path)
 
-    by_chunk: dict[tuple[int, str], int] = {}
     ids = {hashlib.sha256(f"g{n:07d}".encode()).hexdigest()[:16]: n for n in range(230)}
-    for rows in rows_of(tmp_path / "run").values():
+    caps = {"train": PLAN.train_chunk_cap, "validation": 4, "test": 4}
+    for split, rows in rows_of(tmp_path / "run").items():
+        by_chunk: dict[tuple[int, str], int] = {}
         for row in rows:
             number = ids[str(row["game_hash"])]
             cell = (
@@ -120,7 +91,7 @@ def test_no_cell_passes_the_chunk_cap_in_any_chunk_of_games(tmp_path: Path) -> N
             )
             key = (number // PLAN.chunk_games, cell)
             by_chunk[key] = by_chunk.get(key, 0) + 1
-    assert max(by_chunk.values()) <= PLAN.chunk_cap
+        assert 0 < max(by_chunk.values()) <= caps[split]
 
 
 def test_every_row_the_job_writes_holds_the_eight_moves_before_its_position(
@@ -145,9 +116,10 @@ def test_every_row_the_job_writes_holds_the_eight_moves_before_its_position(
 
 
 def test_the_cell_target_stops_a_cell_for_good(tmp_path: Path) -> None:
-    done = job(tmp_path, plan=Plan(60, 20, 4, cell_target=3))
+    done = job(tmp_path, plan=Plan(60, 20, 4, cell_target=3, train_cell_target=7))
 
-    assert max(done.counts["cells"].values()) == 3
+    assert max(done.counts["frozen_taken"].values()) == 3
+    assert max(done.counts["train_taken"].values()) == 7
 
 
 def test_a_straight_run_and_an_interrupted_one_give_identical_rows(
@@ -313,7 +285,14 @@ def test_a_finished_folder_is_not_read_again(tmp_path: Path) -> None:
 
     _, source = served(TEXT)
     again = run(
-        PLAN, source, never, tmp_path / "run" / "drive", tmp_path / "x", CODE, log=print
+        PLAN,
+        source,
+        never,
+        drive_of(tmp_path),
+        tmp_path / "x",
+        CODE,
+        tmp_path / "run" / "frozen",
+        log=print,
     )
 
     assert again == done
@@ -341,7 +320,11 @@ def test_a_version_1_manifest_still_loads_but_is_never_extended_by_this_code(
 ) -> None:
     job(tmp_path, max_shards=1)
     drive = tmp_path / "run" / "drive"
-    old = json.loads((drive / "manifest.json").read_text()) | {"version": 1}
+    old = {
+        k: v
+        for k, v in json.loads((drive / "manifest.json").read_text()).items()
+        if k not in TRAIN_FIELDS
+    } | {"version": 1}
     (drive / "manifest.json").write_text(json.dumps(old))
 
     loaded = load(drive)
@@ -370,7 +353,7 @@ def test_the_work_folder_may_not_be_the_output_folder(tmp_path: Path) -> None:
     opener, source = served(TEXT)
 
     with pytest.raises(ValueError, match="work folder"):
-        run(PLAN, source, opener, tmp_path, tmp_path, CODE)
+        run(PLAN, source, opener, tmp_path, tmp_path, CODE, tmp_path)
 
 
 def test_a_stream_shorter_than_the_manifest_says_is_refused(tmp_path: Path) -> None:
@@ -383,9 +366,10 @@ def test_a_stream_shorter_than_the_manifest_says_is_refused(tmp_path: Path) -> N
             PLAN,
             source,
             shorter,
-            tmp_path / "run" / "drive",
+            drive_of(tmp_path),
             tmp_path / "run" / "disk",
             CODE,
+            tmp_path / "run" / "frozen",
         )
 
 
@@ -460,7 +444,7 @@ def test_a_game_whose_cells_are_full_is_not_parsed(
 
     monkeypatch.setattr("ml.shard.extract", counting)
     base = sample_games()[0]
-    done = job(tmp_path, text=base * 10, plan=Plan(10, 10, 3, 1000))
+    done = job(tmp_path, text=base * 10, plan=Plan(10, 10, 3, 1000, 3, 1000))
 
     assert len(parsed) == 1
     assert done.counts["games"] == {"parsed": 1, "full": 9}
@@ -476,15 +460,17 @@ def test_a_name_and_an_illegal_move_leave_no_trace_anywhere(
         with_tag(base, "White", "Zebulon_Quirkle"), "Black", "Xanthippe_Voss"
     )
     games = [named, named.replace(" 4. ", " 4. Qh8 ", 1), sample_games()[1]]
+    plan = Plan(10, 5, 4, 1000)
     opener, source = served("".join(games))
 
     run(
-        Plan(10, 5, 4, 1000),
+        plan,
         source,
         opener,
         tmp_path / "drive",
         tmp_path / "disk",
         CODE,
+        write_frozen(tmp_path / "frozen", "".join(games), plan, source),
     )
 
     out = capfd.readouterr()
@@ -497,16 +483,26 @@ def test_a_name_and_an_illegal_move_leave_no_trace_anywhere(
     assert "Shard 0 written: 3 games read" in out.out
 
 
-def test_the_command_line_takes_the_hashes_and_an_optional_shard_limit(
+def command(
     tmp_path: Path,
-) -> None:
-    opener, source = served(many_games(12))
+) -> tuple[list[str], Source, Callable[[], ByteSource]]:
+    text = many_games(12)
+    opener, source = served(text)
+    frozen = write_frozen(tmp_path / "frozen", text, Plan(), source)
     arguments = [
         "--out-dir", str(tmp_path / "drive"),
         "--work-dir", str(tmp_path / "disk"),
         "--zip-sha256", "a" * 64,
         "--commit", "b" * 40,
+        "--frozen-from", str(frozen),
     ]  # fmt: skip
+    return arguments, source, opener
+
+
+def test_the_command_line_takes_the_hashes_and_an_optional_shard_limit(
+    tmp_path: Path,
+) -> None:
+    arguments, source, opener = command(tmp_path)
 
     assert (
         data.main([*arguments, "--shards", "1"], source=source, open_stream=opener) == 0
@@ -521,24 +517,11 @@ def test_the_command_line_takes_the_hashes_and_an_optional_shard_limit(
 def test_the_command_flushes_each_line_as_it_is_logged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    opener, source = served(many_games(12))
+    arguments, source, opener = command(tmp_path)
     spy = LineSpy()
     monkeypatch.setattr(sys, "stdout", spy)
 
-    data.main(
-        [
-            "--out-dir",
-            str(tmp_path / "drive"),
-            "--work-dir",
-            str(tmp_path / "disk"),
-            "--zip-sha256",
-            "a" * 64,
-            "--commit",
-            "b" * 40,
-        ],  # fmt: skip
-        source=source,
-        open_stream=opener,
-    )
+    data.main(arguments, source=source, open_stream=opener)
 
     assert "Shard 0 written" in spy.getvalue()
     assert spy.unflushed_lines == 0
@@ -554,17 +537,19 @@ def test_the_command_flushes_each_line_as_it_is_logged(
     ],
 )
 def test_the_command_line_refuses_bad_values(tmp_path: Path, bad: list[str]) -> None:
-    arguments = [
-        "--out-dir", str(tmp_path / "drive"),
-        "--work-dir", str(tmp_path / "disk"),
-        "--zip-sha256", "a" * 64,
-        "--commit", "b" * 40,
-    ]  # fmt: skip
+    arguments = command(tmp_path)[0]
     index = arguments.index(bad[0]) if bad[0] in arguments else len(arguments)
     arguments[index : index + 2] = bad
 
     with pytest.raises(SystemExit):
         data.main(arguments)
+
+
+def test_the_command_line_needs_the_frozen_folder(tmp_path: Path) -> None:
+    arguments, source, opener = command(tmp_path)
+
+    with pytest.raises(SystemExit):
+        data.main(arguments[:-2], source=source, open_stream=opener)
 
 
 def test_a_bad_game_time_neither_stops_the_job_nor_reaches_the_outputs(
@@ -581,24 +566,22 @@ def test_a_bad_game_time_neither_stops_the_job_nor_reaches_the_outputs(
     ]
     data_bytes = ("".join(stamped + garbled)).encode().replace(b'"@@@@"', b'"\xff\xfe"')
     opener, source = served_blob(zstd_frames(data_bytes))
+    plan = Plan(10, 5, 4, 1000)
 
     done = run(
-        Plan(10, 5, 4, 1000),
+        plan,
         source,
         opener,
         tmp_path / "drive",
         tmp_path / "disk",
         CODE,
+        write_frozen(tmp_path / "frozen", data_bytes, plan, source),
         log=lambda _: None,
     )
 
     assert done.first_game == done.last_game == "2026.11.02 03:04:05"
     everything = b"".join(p.read_bytes() for p in (tmp_path / "drive").rglob("*.*"))
     assert b"Zebulon" not in everything
-
-
-def drive_of(tmp_path: Path) -> Path:
-    return tmp_path / "run" / "drive"
 
 
 def test_a_missing_shard_file_stops_a_resume(tmp_path: Path) -> None:
@@ -668,9 +651,10 @@ def test_a_second_job_on_the_same_folder_is_refused_while_one_is_running(
         PLAN,
         source,
         opener,
-        tmp_path / "run" / "drive",
+        drive_of(tmp_path),
         tmp_path / "run" / "disk",
         CODE,
+        write_frozen(tmp_path / "run" / "frozen", TEXT, PLAN, source),
         max_shards=1,
         log=other_session,
     )
@@ -695,6 +679,7 @@ def test_a_lock_left_behind_is_broken_on_request(tmp_path: Path) -> None:
         drive,
         tmp_path / "run" / "disk",
         CODE,
+        tmp_path / "run" / "frozen",
         max_shards=1,
         break_lock=True,
         log=lambda _: None,
@@ -712,15 +697,9 @@ def test_a_refused_job_lets_go_of_the_lock(tmp_path: Path) -> None:
 
 
 def test_the_command_line_can_break_a_stale_lock(tmp_path: Path) -> None:
-    opener, source = served(many_games(12))
+    arguments, source, opener = command(tmp_path)
     (tmp_path / "drive").mkdir()
     (tmp_path / "drive" / "run.lock").write_text("started 2026-12-09T10:00:00+00:00\n")
-    arguments = [
-        "--out-dir", str(tmp_path / "drive"),
-        "--work-dir", str(tmp_path / "disk"),
-        "--zip-sha256", "a" * 64,
-        "--commit", "b" * 40,
-    ]  # fmt: skip
 
     with pytest.raises(LockHeld):
         data.main(arguments, source=source, open_stream=opener)

@@ -20,6 +20,7 @@ from ml.lichess import (
 )
 from ml.manifest import Manifest
 from ml.settings import Plan
+from tests.frozen_support import write_frozen
 from tests.pipeline_support import many_games, zstd_frames
 
 
@@ -133,13 +134,15 @@ def test_a_whole_job_runs_over_a_real_http_stream(
     source = Source(
         "2026-11", url, len(handler.body), hashlib.sha256(handler.body).hexdigest()
     )
+    plan = Plan(15, 5, 4, 1000)
     done = run(
-        Plan(15, 5, 4, 1000),
+        plan,
         source,
         lambda: open_url(source),
         tmp_path / "drive",
         tmp_path / "disk",
         Code("a" * 64, "b" * 40),
+        write_frozen(tmp_path / "frozen", many_games(40), plan, source),
         log=lambda _: None,
     )
 
@@ -156,6 +159,7 @@ def test_a_server_that_closes_early_cannot_fool_a_restart(
     )
     plan = Plan(15, 5, 4, 1000)
     code = Code("a" * 64, "b" * 40)
+    frozen = write_frozen(tmp_path / "frozen", many_games(40), plan, source)
 
     def job(name: str) -> Manifest:
         return run(
@@ -165,6 +169,7 @@ def test_a_server_that_closes_early_cannot_fool_a_restart(
             tmp_path / name / "drive",
             tmp_path / name / "disk",
             code,
+            frozen,
             log=lambda _: None,
         )
 

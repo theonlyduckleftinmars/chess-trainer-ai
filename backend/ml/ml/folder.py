@@ -39,7 +39,7 @@ def _rows(path: Path) -> int:
     return rows
 
 
-def _finished(data_dir: Path) -> tuple[Manifest, bytes]:
+def finished(data_dir: Path) -> tuple[Manifest, bytes]:
     manifest = load(data_dir)
     if manifest is None:
         raise DataError("The data folder has no manifest")
@@ -80,7 +80,7 @@ def check_folder(data_dir: Path) -> DataFolder:
     train and validation shard the manifest lists must hold the rows it records. The
     test shards are only looked for, never opened.
     """
-    manifest, text = _finished(data_dir)
+    manifest, text = finished(data_dir)
     listed = _listed(manifest, data_dir, TRAINING_SPLITS)
     return DataFolder(
         hashlib.sha256(text).hexdigest(), listed["train"], listed["validation"]
@@ -88,7 +88,7 @@ def check_folder(data_dir: Path) -> DataFolder:
 
 
 def _split(data_dir: Path, name: str) -> EvalSplit:
-    manifest, text = _finished(data_dir)
+    manifest, text = finished(data_dir)
     listed = _listed(manifest, data_dir, (name,))
     counts = {
         key: rows
