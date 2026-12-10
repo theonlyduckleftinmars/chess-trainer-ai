@@ -1,23 +1,27 @@
 import {
+  Area,
+  ComposedChart,
   Line,
-  LineChart,
   ReferenceDot,
   ReferenceLine,
   XAxis,
   YAxis,
 } from "recharts";
 import type { FlaggedMove } from "@/lib/endpoints";
-import { graphLabel, moveNumber } from "./labels";
+import type { Severity } from "@/lib/vocab";
+import { graphLabel, moveNumber, severityMark } from "./labels";
 import { positionBefore } from "./position";
 
 const TICK_EVERY = 20;
-const MARGIN = { top: 8, right: 12, bottom: 0, left: 0 };
+const MARGIN = { top: 24, right: 12, bottom: 0, left: 0 };
 const AXIS_WIDTH = 44;
 const TICK_SIZE = 12;
 const AXIS = {
   stroke: "var(--input)",
   tick: { fontSize: TICK_SIZE, fill: "var(--muted-foreground)" },
 };
+const MARK_RADIUS = 5.5;
+const MARK_GAP = 6;
 
 export function positionAt(offset: number, width: number, last: number) {
   const plot = width - MARGIN.left - AXIS_WIDTH - MARGIN.right;
@@ -31,6 +35,66 @@ function ticks(last: number) {
   return Array.from(
     { length: Math.floor(last / step) + 1 },
     (_, i) => i * step,
+  );
+}
+
+function Marker({
+  cx,
+  cy,
+  severity,
+}: {
+  cx?: number;
+  cy?: number;
+  severity: Severity;
+}) {
+  if (cx === undefined || cy === undefined) return <g />;
+  const size = MARK_RADIUS * 2;
+  return (
+    <g>
+      {severity === "inaccuracy" && (
+        <circle
+          cx={cx}
+          cy={cy}
+          r={MARK_RADIUS - 1}
+          fill="var(--paper)"
+          stroke="var(--destructive)"
+          strokeWidth={2}
+        />
+      )}
+      {severity === "mistake" && (
+        <circle
+          cx={cx}
+          cy={cy}
+          r={MARK_RADIUS}
+          fill="var(--destructive)"
+          stroke="var(--paper)"
+          strokeWidth={1.5}
+        />
+      )}
+      {severity === "blunder" && (
+        <rect
+          x={cx - MARK_RADIUS}
+          y={cy - MARK_RADIUS}
+          width={size}
+          height={size}
+          transform={`rotate(45 ${cx} ${cy})`}
+          fill="var(--destructive)"
+          stroke="var(--paper)"
+          strokeWidth={1.5}
+        />
+      )}
+      <text
+        x={cx}
+        y={cy - MARK_RADIUS - MARK_GAP}
+        textAnchor="middle"
+        fontSize={TICK_SIZE}
+        fontWeight={800}
+        fill="var(--destructive)"
+        className="max-sm:hidden"
+      >
+        {severityMark[severity]}
+      </text>
+    </g>
   );
 }
 
@@ -52,12 +116,13 @@ export function WinningChances({
     <div
       role="img"
       aria-label={graphLabel(chances, mistakes)}
+      className="cursor-pointer"
       onClick={(event) => {
         const box = event.currentTarget.getBoundingClientRect();
         onSelect(positionAt(event.clientX - box.left, box.width, last));
       }}
     >
-      <LineChart
+      <ComposedChart
         responsive
         className="pointer-events-none"
         accessibilityLayer={false}
@@ -81,27 +146,35 @@ export function WinningChances({
           width={AXIS_WIDTH}
           {...AXIS}
         />
-        <ReferenceLine y={50} stroke="currentColor" strokeOpacity={0.4} />
+        <Area
+          dataKey="chance"
+          type="linear"
+          baseValue={0}
+          fill="var(--secondary)"
+          stroke="none"
+          activeDot={false}
+          isAnimationActive={false}
+        />
+        <ReferenceLine y={50} stroke="var(--input)" strokeDasharray="4 4" />
         <Line
           dataKey="chance"
           dot={false}
           activeDot={false}
           isAnimationActive={false}
-          stroke="currentColor"
+          stroke="var(--foreground)"
           strokeWidth={2}
         />
+        <ReferenceLine x={position} stroke="var(--spot)" strokeWidth={2} />
         {mistakes.map((mistake) => (
           <ReferenceDot
             key={mistake.half_move}
             x={positionBefore(mistake)}
             y={chances[positionBefore(mistake)]}
-            r={5}
-            fill="var(--destructive)"
-            stroke="none"
+            r={MARK_RADIUS}
+            shape={<Marker severity={mistake.severity} />}
           />
         ))}
-        <ReferenceLine x={position} stroke="currentColor" strokeWidth={2} />
-      </LineChart>
+      </ComposedChart>
     </div>
   );
 }

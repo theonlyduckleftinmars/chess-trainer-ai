@@ -137,7 +137,10 @@ async function expectFocusRing(
   edges: readonly Edge[] = ["left"],
   frame: Locator = target,
 ) {
-  await frame.scrollIntoViewIfNeeded();
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await frame.evaluate((element) =>
+    element.scrollIntoView({ block: "center" }),
+  );
   const box = await frame.boundingBox();
   const view = page.viewportSize();
   if (!box || !view) throw new Error("the button has no size");
@@ -180,16 +183,94 @@ test("a keyboard-focused destructive button shows a ring apart from its fill", a
   );
 });
 
-test("the keyboard-focused current move shows a ring apart from its fill", async ({
-  page,
-}) => {
-  await answerApi(page, { [`GET /games/${game.id}`]: { data: game } });
+const REVIEW_WIDTHS = [375, 1280];
+
+async function openReview(page: Page, width: number, data: unknown = game) {
+  await page.setViewportSize({ width, height: 900 });
+  await answerApi(page, { [`GET /games/${game.id}`]: { data } });
   await answerAuth(page, signInAs("a"));
   await seed(page, "a");
   await page.goto(`/games/${game.id}`);
+  await expect(page.locator("svg.recharts-surface")).toBeVisible();
+}
 
-  await expectFocusRing(page, page.locator("button[aria-current='true']"));
-});
+const moves = (page: Page) => page.getByRole("region", { name: "Moves" });
+
+for (const width of REVIEW_WIDTHS) {
+  test(`the keyboard-focused current move shows a ring apart from its fill, on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openReview(page, width);
+
+    await expectFocusRing(
+      page,
+      page.locator("button[aria-current='true']"),
+      ALL_EDGES,
+    );
+  });
+
+  test(`a keyboard-focused move shows a ring on all four sides wherever it sits in the list, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openReview(page, width);
+
+    for (const name of ["e4", "e5", /^Nd5/, "Nge7", "Qexg6#"]) {
+      await expectFocusRing(
+        page,
+        moves(page).getByRole("button", { name, exact: true }),
+        ALL_EDGES,
+      );
+    }
+  });
+
+  test(`every keyboard-focused control under the board shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openReview(page, width);
+
+    for (const name of [
+      "Go to the start",
+      "Previous move",
+      "Next move",
+      "Go to the end",
+      "Flip",
+    ]) {
+      await expectFocusRing(
+        page,
+        page.getByRole("button", { name }),
+        ALL_EDGES,
+      );
+    }
+  });
+
+  test(`the mistake buttons, the back link and the link to the original game show a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openReview(page, width);
+    await page.getByRole("button", { name: "Next mistake" }).click();
+
+    for (const target of [
+      page.getByRole("button", { name: "Previous mistake" }),
+      page.getByRole("button", { name: "Next mistake" }),
+      page.locator("main").getByRole("link", { name: "Games" }),
+      page.getByRole("link", { name: /^View on chess\.com/ }),
+    ]) {
+      await expectFocusRing(page, target, ALL_EDGES);
+    }
+  });
+
+  test(`Review again shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openReview(page, width, { ...game, review_outdated: true });
+
+    await expectFocusRing(
+      page,
+      page.getByRole("button", { name: "Review again" }),
+      ALL_EDGES,
+    );
+  });
+}
 
 function shellControls(page: Page) {
   return page

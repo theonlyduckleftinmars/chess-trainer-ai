@@ -91,7 +91,9 @@ async function expectLabel(page: Page, label: string) {
 async function mistakesOpenOnTheFirst(page: Page) {
   const panel = page.getByRole("region", { name: /^Your mistakes/ });
   const count = Number(
-    /\((\d+)\)/.exec(await panel.getByRole("heading").innerText())?.[1],
+    /\((\d+)\)/.exec(
+      (await panel.getByRole("heading").textContent()) ?? "",
+    )?.[1],
   );
   expect(count).toBeGreaterThan(1);
   await expect(panel).toContainText(`1 of ${count}`);
@@ -137,6 +139,7 @@ async function moveWithTheGraphAndTheEndButtons(page: Page) {
   const end = await labelOf(page);
   await page.getByRole("button", { name: "Go to the start" }).click();
   const surface = page.locator("svg.recharts-surface");
+  await surface.scrollIntoViewIfNeeded();
   const box = await surface.boundingBox();
   if (!box) throw new Error("the graph has no size");
   await page.mouse.click(box.x + box.width - 1, box.y + box.height / 2);
@@ -229,7 +232,7 @@ test("open a review: import, wait for one review, then use the game list and the
   await first.getByRole("link").click();
   await useTheReviewPage(page, title);
 
-  await page.getByText("< Games").click();
+  await page.getByRole("main").getByRole("link", { name: "Games" }).click();
   await expect(rows(page).first()).toContainText(counts);
   await expectTheLimitOnAnUnreviewedGame(page);
   await openTheRepertoireAndAnOpeningsGames(page);

@@ -42,6 +42,6 @@ test("a row's counts and title read the same on the list and on its review page"
   await expect(
     page.getByRole("heading", { level: 1, name: title }),
   ).toBeVisible();
-  await page.getByText("< Games").click();
+  await page.getByRole("main").getByRole("link", { name: "Games" }).click();
   await expect(rows(page).first()).toContainText(counts);
 });
