@@ -6,6 +6,7 @@ import torch
 
 from ml.config import EMBEDDING_SIZE, PLANS
 from ml.model import ARCHITECTURES, MoveNet, RatingGate, parameter_count
+from ml.train import masked_cross_entropy
 
 PLAN_A_PARAMETERS = 1_429_880
 PLAN_B_PARAMETERS = 3_961_592
@@ -210,3 +211,32 @@ def test_the_same_seed_builds_the_same_weights() -> None:
     second = build("a").state_dict()
 
     assert all(torch.equal(first[k], second[k]) for k in first)
+
+
+def test_b_both_trains_a_step_under_half_precision_autocast_through_the_gates() -> None:
+    torch.manual_seed(0)
+    model = build("b-both").train()
+    gates = [m for m in model.modules() if isinstance(m, RatingGate)]
+    seen: list[torch.dtype] = []
+    for gate in gates:
+        gate.register_forward_hook(lambda _m, _i, out: seen.append(out.dtype))
+    buckets = torch.randint(0, 11, (4,))
+
+    with torch.autocast("cpu", torch.float16):
+        logits = model(
+            torch.rand(4, 18, 8, 8), buckets, buckets.flip(0), torch.tensor([0, 1] * 2)
+        )
+    loss = masked_cross_entropy(
+        logits, torch.ones(4, 1880, dtype=torch.bool), torch.randint(0, 1880, (4,))
+    )
+    torch.autograd.backward(loss)
+
+    assert len(gates) == 10 and seen == [torch.float16] * 10
+    assert logits.dtype == torch.float16 and loss.dtype == torch.float32
+    grads = {name: p.grad for name, p in model.named_parameters()}
+    assert all(g is not None and torch.isfinite(g).all() for g in grads.values())
+    gated = [g for name, g in grads.items() if ".gate." in name]
+    assert len(gated) == 40
+    assert all(
+        g is not None and g.dtype == torch.float32 and g.abs().sum() > 0 for g in gated
+    )
