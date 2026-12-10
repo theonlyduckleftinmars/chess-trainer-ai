@@ -212,6 +212,30 @@ test("a review button cannot be pressed twice while its request is out", async (
   expect(server.count(`POST /games/${game.id}/analysis`)).toBe(1);
 });
 
+test("only the review button that was pressed is busy while its request is out", async () => {
+  const first = aGame({ time_class: "rapid" });
+  const second = aGame({ time_class: "blitz" });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  gamesBackend({
+    "GET /games": () => page([first, second]),
+    [`POST /games/${first.id}/analysis`]: async () => {
+      await held;
+      return reply({ id: first.id, analysis_status: "queued" }, 202);
+    },
+  });
+  await openGames();
+  const [pressed, other] = screen.getAllByRole("button", { name: /^Review:/ });
+
+  fireEvent.click(pressed);
+
+  await waitFor(() => expect(pressed.getAttribute("aria-busy")).toBe("true"));
+  expect(other.getAttribute("aria-busy")).toBeNull();
+  release();
+  await screen.findByText("Waiting for review");
+  expect(document.querySelector("[aria-busy='true']")).toBeNull();
+});
+
 test.each([
   [404, "not_found", "That was already removed. Reload the page."],
   [409, "analysis_in_progress", "This game is already waiting for a review"],

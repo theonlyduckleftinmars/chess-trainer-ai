@@ -75,6 +75,32 @@ test("while the next page loads the button waits, and focus moves to the first n
   expect(screen.getByRole("button", { name: "Show more" })).toBeDefined();
 });
 
+test("Show more is busy while the next page loads and not after", async () => {
+  const db = gameDatabase(fiveGames(), 2);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  gamesBackend({
+    "GET /games": async (call) => {
+      if (call.url.searchParams.has("cursor")) await held;
+      return db.handler(call);
+    },
+  });
+  await openGames();
+  expect(
+    screen.getByRole("button", { name: "Show more" }).getAttribute("aria-busy"),
+  ).toBeNull();
+
+  click("Show more");
+
+  const waiting = await screen.findByRole("button", { name: "Loading..." });
+  expect(waiting.getAttribute("aria-busy")).toBe("true");
+  release();
+  await waitFor(() => expect(shownIds()).toHaveLength(4));
+  expect(
+    screen.getByRole("button", { name: "Show more" }).getAttribute("aria-busy"),
+  ).toBeNull();
+});
+
 test("games added between pages leave no row lost or shown twice", async () => {
   const db = gameDatabase(fiveGames(), 2);
   gamesBackend({ "GET /games": db.handler });
