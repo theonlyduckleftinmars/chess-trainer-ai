@@ -40,7 +40,7 @@ explicit_package_bases = true
 mypy_path = [".."]
 
 [[tool.mypy.overrides]]
-module = ["pyarrow==26.0.1", "pyarrow.*"]
+module = ["pyarrow", "pyarrow.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

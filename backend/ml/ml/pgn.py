@@ -25,6 +25,8 @@ WANTED = (
 )
 HEADER = re.compile(rb'\[(\w+) "([^"]*)"\]')
 SITE = re.compile(rb"https://lichess\.org/(?:game/)?([A-Za-z0-9]{8})")
+DATE = re.compile(rb"\d{4}\.\d{2}\.\d{2}")
+TIME = re.compile(rb"\d{2}:\d{2}:\d{2}")
 CONTROL = re.compile(rb"(\d{1,5})\+(\d{1,5})")
 CLOCK = re.compile(rb"\[%clk (\d{1,3}):(\d{2}):(\d{2}(?:\.\d+)?)\]")
 
@@ -47,6 +49,7 @@ class GameReader:
     def __init__(self, lines: Iterable[bytes]) -> None:
         self._lines = iter(lines)
         self._first: bytes | None = None
+        self.exhausted = False
 
     def skip(self, count: int) -> None:
         """Passes `count` games by counting their `[Event ` lines, so the next game
@@ -59,6 +62,7 @@ class GameReader:
                     self._first = line
                     return
                 seen += 1
+        self.exhausted = True
         if seen < count:
             raise ValueError(f"The stream has only {seen} games, not {count}")
 
@@ -75,6 +79,7 @@ class GameReader:
                 headers.append(line)
             elif headers:
                 movetext.append(line)
+        self.exhausted = True
         if headers:
             yield RawGame(headers, movetext)
 
@@ -94,8 +99,8 @@ def read_tags(headers: Iterable[bytes]) -> dict[str, bytes]:
 
 
 def played_at(tags: Mapping[str, bytes]) -> str | None:
-    date, time = tags.get("UTCDate"), tags.get("UTCTime")
-    if date is None or time is None:
+    date, time = tags.get("UTCDate", b""), tags.get("UTCTime", b"")
+    if DATE.fullmatch(date) is None or TIME.fullmatch(time) is None:
         return None
     return f"{date.decode()} {time.decode()}"
 

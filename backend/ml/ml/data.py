@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 from ml.arguments import hex_digits, positive
@@ -19,6 +20,7 @@ from ml.lichess import (
     decompressed,
     open_url,
 )
+from ml.lock import locked
 from ml.manifest import (
     VERSION,
     Manifest,
@@ -29,7 +31,7 @@ from ml.manifest import (
     save,
 )
 from ml.pgn import GameReader
-from ml.settings import Plan
+from ml.settings import SPLITS, Plan
 from ml.shard import Shard, read_shard
 
 CARD = "data_card.txt"
@@ -68,6 +70,25 @@ def _same_job(manifest: Manifest, source: Source, code: Code) -> bool:
     )
 
 
+def _check_shards(manifest: Manifest, out_dir: Path) -> None:
+    expected = {
+        f"{split}/shard-{number:05d}.parquet"
+        for number in range(manifest.shards)
+        for split in SPLITS
+    }
+    if set(manifest.files) != expected:
+        raise ManifestError("The manifest does not list the shards it counts")
+    for name, rows in manifest.files.items():
+        try:
+            found = pq.ParquetFile(out_dir / name).metadata.num_rows
+        except (OSError, pa.ArrowException) as error:
+            raise ManifestError(
+                f"A shard file is missing or unreadable: {name}"
+            ) from error
+        if found != rows:
+            raise ManifestError(f"A shard file holds {found} rows, not {rows}: {name}")
+
+
 def _write_shard(
     manifest: Manifest, shard: Shard, out_dir: Path, work_dir: Path
 ) -> Manifest:
@@ -96,9 +117,9 @@ def _write_shard(
 
 
 def _write_card(
-    manifest: Manifest, source: Source, out_dir: Path, work_dir: Path
+    manifest: Manifest, source: Source, plan: Plan, out_dir: Path, work_dir: Path
 ) -> str:
-    text = render(manifest, source)
+    text = render(manifest, source, plan)
     local = work_dir / CARD
     local.write_text(text)
     publish(local, out_dir / CARD)
@@ -114,17 +135,35 @@ def run(
     code: Code,
     max_shards: int | None = None,
     log: Callable[[str], None] = print,
+    break_lock: bool = False,
 ) -> Manifest:
     if out_dir.resolve() == work_dir.resolve():
         raise ValueError(
             "The work folder must be on the VM disk, not the output folder"
         )
+    with locked(out_dir, break_lock):
+        return _run_locked(
+            plan, source, open_stream, out_dir, work_dir, code, max_shards, log
+        )
+
+
+def _run_locked(
+    plan: Plan,
+    source: Source,
+    open_stream: Callable[[], ByteSource],
+    out_dir: Path,
+    work_dir: Path,
+    code: Code,
+    max_shards: int | None,
+    log: Callable[[str], None],
+) -> Manifest:
     manifest = load(out_dir) or _fresh(source, code)
     if not _same_job(manifest, source, code):
         raise ManifestError(
             "This folder holds data from another month or another version of the "
             "code. Use a new folder"
         )
+    _check_shards(manifest, out_dir)
     if manifest.complete:
         log(f"Already complete: {manifest.shards} shards")
         return manifest
@@ -138,7 +177,9 @@ def run(
             shard = read_shard(
                 games, manifest.games_read, plan, manifest.counts.get("cells", {})
             )
-            ended = shard.games < plan.shard_games
+            ended = shard.games < plan.shard_games or reader.exhausted
+            if ended:
+                check_complete(stream, source)
             if shard.games:
                 manifest = _write_shard(manifest, shard, out_dir, work_dir)
                 written += 1
@@ -148,10 +189,9 @@ def run(
                     f"{manifest.games_read:,} games read, {rows:,} positions"
                 )
         if ended:
-            check_complete(stream, source)
             manifest = replace(manifest, complete=True)
             save(manifest, work_dir, out_dir)
-    log(f"Data card SHA-256: {_write_card(manifest, source, out_dir, work_dir)}")
+    log(f"Data card SHA-256: {_write_card(manifest, source, plan, out_dir, work_dir)}")
     return manifest
 
 
@@ -166,6 +206,7 @@ def main(
     parser.add_argument("--zip-sha256", type=hex_digits(64), required=True)
     parser.add_argument("--commit", type=hex_digits(40), required=True)
     parser.add_argument("--shards", type=positive)
+    parser.add_argument("--break-lock", action="store_true")
     args = parser.parse_args(argv)
     run(
         Plan(),
@@ -175,6 +216,7 @@ def main(
         args.work_dir,
         Code(args.zip_sha256, args.commit),
         args.shards,
+        break_lock=args.break_lock,
     )
     return 0
 

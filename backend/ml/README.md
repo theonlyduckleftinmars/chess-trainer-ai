@@ -29,6 +29,11 @@ run in Colab by `notebooks/data.ipynb`.
 3. Set `ZIP_NAME` in the first cell. Run all cells with `DRY_RUN = True` for one shard.
    Read the data card it prints. Then set `DRY_RUN = False` and run again to the end.
 4. A stopped session loses nothing but the shard in progress: run the notebook again.
+   Interrupting the job cell stops the job. A session that died leaves `run.lock` in the
+   data folder; set `BREAK_LOCK = True` for one run when no other notebook is using it.
+5. The job refuses a folder made by another zip or month, and a folder whose listed shard
+   files are missing or have other row counts. After any code fix, make a new zip and use
+   a new `DRIVE_FOLDER`.
 
 The job writes `train/`, `validation/` and `test/` folders, `manifest.json` and
 `data_card.txt` to `chess-coach-ml/data/` on Drive. None of it is committed.

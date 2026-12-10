@@ -16,6 +16,7 @@ from ml.settings import (
     MIN_RATING,
     SPLITS,
     TIME_CLASSES,
+    Plan,
 )
 
 GROUPS = range(MAIA_BUCKETS)
@@ -82,7 +83,7 @@ def _source_lines(manifest: Manifest, source: Source) -> list[str]:
     ]
 
 
-def _filter_lines() -> list[str]:
+def _filter_lines(plan: Plan) -> list[str]:
     classes = ", ".join(f"{name} {low}-{high}" for name, low, high in TIME_CLASSES)
     return [
         f"  Time class from TimeControl (base + 40 x increment, seconds): {classes}",
@@ -92,8 +93,9 @@ def _filter_lines() -> list[str]:
         f"{MIN_CLOCK_SECONDS} seconds or more; the mover's clock is the one after "
         "their own previous move",
         "  22 cells: blitz or rapid x Maia-2's 11 rating groups of the mover; in every "
-        "20,000 games read, game-sides are taken in order until a cell has 210 "
-        "positions; at most 1,000,000 positions per cell",
+        f"{number(plan.chunk_games)} games read, game-sides are taken in order until "
+        f"a cell has {number(plan.chunk_cap)} positions; at most "
+        f"{number(plan.cell_target)} positions per cell",
         "  Split by the SHA-256 of the game ID modulo 22: 0 validation, 1 test, "
         "the rest train",
     ]
@@ -112,8 +114,8 @@ def _game_lines(manifest: Manifest) -> list[str]:
         f"{number(dropped.get('termination', 0))}, rating "
         f"{number(dropped.get('rating', 0))}, game ID "
         f"{number(dropped.get('site', 0))}",
-        f"  Games refused (not standard chess, an illegal move, bad text, or a clock "
-        f"count unlike the move count): {number(games.get('refused', 0))}",
+        f"  Games refused (no moves, not standard chess, an illegal move, bad text, "
+        f"or a clock count unlike the move count): {number(games.get('refused', 0))}",
         f"  Not parsed because their cells were full: {number(games.get('full', 0))}",
         f"  Parsed: {number(games.get('parsed', 0))}",
     ]
@@ -157,7 +159,7 @@ def _pair_table(pairs: Mapping[str, int]) -> list[str]:
     )
 
 
-def render(manifest: Manifest, source: Source) -> str:
+def render(manifest: Manifest, source: Source, plan: Plan) -> str:
     counts = manifest.counts
     rows = counts.get("rows", {})
     by_band = _rows_by(rows, lambda p: p[3])
@@ -172,7 +174,7 @@ def render(manifest: Manifest, source: Source) -> str:
         *_source_lines(manifest, source),
         "",
         "Filters",
-        *_filter_lines(),
+        *_filter_lines(plan),
         "",
         "Games",
         *_game_lines(manifest),
@@ -180,7 +182,7 @@ def render(manifest: Manifest, source: Source) -> str:
         f"Positions: {number(sum(rows.values()))}, {manifest.shards} shards per split",
         *_split_table(rows),
         "",
-        "Positions per cell (target 1,000,000 each)",
+        f"Positions per cell (target {number(plan.cell_target)} each)",
         *_cell_table(manifest),
         "",
         "Positions by half-move band",
@@ -209,7 +211,7 @@ def render(manifest: Manifest, source: Source) -> str:
         "",
         "Files",
         "  Folders train, validation and test, each with shard-NNNNN.parquet files "
-        "(one per 2,000,000 games read).",
+        f"(one per {number(plan.shard_games)} games read).",
         "  Fields: " + ", ".join(f"{f.name} ({_type_name(f.type)})" for f in SCHEMA),
         "  Player names and titles are never read into a row.",
         "  game_hash is the first 16 hex digits of the SHA-256 of the Lichess game ID. "

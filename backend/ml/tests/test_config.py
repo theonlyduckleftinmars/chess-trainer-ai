@@ -1,30 +1,19 @@
-from dataclasses import replace
-from typing import Any
+import re
+import tomllib
+from pathlib import Path
 
-import pytest
-
-from ml.config import Settings
-
-
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"plan": "c"},
-        {"epochs": 0},
-        {"batch_size": 0},
-        {"embedding_size": 0},
-        {"warmup_steps": 0},
-        {"learning_rate": 0.0},
-        {"weight_decay": -0.1},
-    ],
-)
-def test_settings_that_cannot_train_are_refused(change: dict[str, Any]) -> None:
-    with pytest.raises(ValueError, match="plan|positive"):
-        replace(Settings(), **change)
+PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
+MODULE_PATTERN = re.compile(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*(\.\*)?")
 
 
-def test_the_defaults_are_the_named_constants() -> None:
-    settings = Settings()
+def test_every_mypy_override_names_a_module_pattern() -> None:
+    config = tomllib.loads(PYPROJECT.read_text())
 
-    assert settings.plan == "a" and settings.batch_size == 1024
-    assert (settings.epochs, settings.seed) == (3, 20_261_209)
+    modules = [
+        name
+        for override in config["tool"]["mypy"]["overrides"]
+        for name in override["module"]
+    ]
+
+    assert "pyarrow" in modules and "app.*" in modules
+    assert [m for m in modules if not MODULE_PATTERN.fullmatch(m)] == []

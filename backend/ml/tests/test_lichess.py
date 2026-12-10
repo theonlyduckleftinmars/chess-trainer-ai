@@ -18,6 +18,8 @@ from ml.lichess import (
     check_complete,
     open_url,
 )
+from ml.manifest import Manifest
+from ml.settings import Plan
 from tests.pipeline_support import many_games, zstd_frames
 
 
@@ -100,12 +102,13 @@ def test_a_file_of_another_size_is_refused_before_a_byte_is_read(
 
 class Handler(http.server.BaseHTTPRequestHandler):
     body = b""
+    sent = 1.0
 
     def do_GET(self) -> None:  # noqa: N802
         self.send_response(200)
         self.send_header("Content-Length", str(len(self.body)))
         self.end_headers()
-        self.wfile.write(self.body)
+        self.wfile.write(self.body[: int(len(self.body) * self.sent)])
 
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
         pass
@@ -130,8 +133,6 @@ def test_a_whole_job_runs_over_a_real_http_stream(
     source = Source(
         "2026-11", url, len(handler.body), hashlib.sha256(handler.body).hexdigest()
     )
-    from ml.settings import Plan
-
     done = run(
         Plan(15, 5, 4, 1000),
         source,
@@ -143,3 +144,34 @@ def test_a_whole_job_runs_over_a_real_http_stream(
     )
 
     assert done.complete and done.games_read == 40 and done.shards == 3
+
+
+def test_a_server_that_closes_early_cannot_fool_a_restart(
+    tmp_path: Path, server: tuple[type[Handler], str]
+) -> None:
+    handler, url = server
+    handler.body = zstd_frames(many_games(40), frames=3)
+    source = Source(
+        "2026-11", url, len(handler.body), hashlib.sha256(handler.body).hexdigest()
+    )
+    plan = Plan(15, 5, 4, 1000)
+    code = Code("a" * 64, "b" * 40)
+
+    def job(name: str) -> Manifest:
+        return run(
+            plan,
+            source,
+            lambda: open_url(source),
+            tmp_path / name / "drive",
+            tmp_path / name / "disk",
+            code,
+            log=lambda _: None,
+        )
+
+    straight = job("straight")
+    handler.sent = 0.7
+    with pytest.raises(IncompleteStream):
+        job("cut")
+    handler.sent = 1.0
+
+    assert job("cut") == straight

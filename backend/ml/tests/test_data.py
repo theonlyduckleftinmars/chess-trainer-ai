@@ -7,10 +7,12 @@ from typing import Any
 
 import pyarrow.parquet as pq
 import pytest
+import zstandard
 
 from ml import data
 from ml.data import Code, run
 from ml.lichess import ByteSource, IncompleteStream, Source
+from ml.lock import LockHeld
 from ml.manifest import Manifest, ManifestError
 from ml.manifest import save as real_save
 from ml.pgn import RawGame
@@ -20,7 +22,15 @@ from ml.rows import SCHEMA
 from ml.settings import SPLITS, Plan
 from ml.shard import Shard
 from ml.shard import read_shard as real_read_shard
-from tests.pipeline_support import many_games, sample_games, served, with_tag
+from tests.pipeline_support import (
+    cut,
+    many_games,
+    sample_games,
+    served,
+    served_blob,
+    with_tag,
+    zstd_frames,
+)
 
 PLAN = Plan(shard_games=60, chunk_games=20, chunk_cap=4, cell_target=1000)
 CODE = Code("a" * 64, "b" * 40)
@@ -214,8 +224,51 @@ def test_the_end_of_the_file_is_checked_against_the_listed_size_and_hash(
     for name in ("hash", "size"):
         saved = json.loads((tmp_path / name / "drive" / "manifest.json").read_text())
         assert saved["complete"] is False
-        assert saved["games_read"] == 230
+        assert saved["games_read"] == 180
         assert not (tmp_path / name / "drive" / "data_card.txt").exists()
+
+
+@pytest.mark.parametrize("fraction", [0.2, 0.5, 0.66, 0.95, 0.999])
+def test_a_stream_the_server_closes_early_leaves_nothing_a_later_run_would_trust(
+    tmp_path: Path, fraction: float
+) -> None:
+    straight = job(tmp_path, "straight")
+    opener, source = served(TEXT)
+
+    with pytest.raises((IncompleteStream, zstandard.ZstdError)):
+        job(tmp_path, "cut", served_as=(cut(opener, fraction), source))
+    resumed = job(tmp_path, "cut", served_as=(opener, source))
+
+    assert resumed == straight
+    assert rows_of(tmp_path / "cut") == rows_of(tmp_path / "straight")
+    assert (tmp_path / "cut" / "drive" / "data_card.txt").read_text() == (
+        tmp_path / "straight" / "drive" / "data_card.txt"
+    ).read_text()
+
+
+def test_a_stream_that_ends_inside_the_last_game_of_a_full_shard_is_not_recorded(
+    tmp_path: Path,
+) -> None:
+    straight = job(tmp_path, "straight")
+    _, source = served(TEXT)
+    next_game = TEXT.rfind("[Event ", 0, TEXT.index("g0000060"))
+    short, _ = served(TEXT[: next_game - 200])
+
+    with pytest.raises(IncompleteStream):
+        job(tmp_path, "cut", served_as=(short, source))
+    assert not list((tmp_path / "cut" / "drive").rglob("*.parquet"))
+    resumed = job(tmp_path, "cut", served_as=(served(TEXT)[0], source))
+
+    assert resumed == straight
+    assert rows_of(tmp_path / "cut") == rows_of(tmp_path / "straight")
+
+
+def test_a_stream_that_ends_exactly_after_a_full_shard_is_complete_at_once(
+    tmp_path: Path,
+) -> None:
+    done = job(tmp_path, text=many_games(120))
+
+    assert done.complete and done.shards == 2 and done.games_read == 120
 
 
 def test_a_dry_run_does_not_claim_the_month_was_read(tmp_path: Path) -> None:
@@ -432,3 +485,165 @@ def test_the_command_line_refuses_bad_values(tmp_path: Path, bad: list[str]) -> 
 
     with pytest.raises(SystemExit):
         data.main(arguments)
+
+
+def test_a_bad_game_time_neither_stops_the_job_nor_reaches_the_outputs(
+    tmp_path: Path,
+) -> None:
+    games = sample_games()[:4]
+    stamped = [
+        with_tag(with_tag(g, "UTCDate", "2026.11.02"), "UTCTime", "03:04:05")
+        for g in games[:2]
+    ]
+    garbled = [
+        with_tag(with_tag(games[2], "UTCDate", "Zebulon_Quirkle"), "UTCTime", "XX"),
+        with_tag(with_tag(games[3], "UTCDate", "2026.11.03"), "UTCTime", "@@@@"),
+    ]
+    data_bytes = ("".join(stamped + garbled)).encode().replace(b'"@@@@"', b'"\xff\xfe"')
+    opener, source = served_blob(zstd_frames(data_bytes))
+
+    done = run(
+        Plan(10, 5, 4, 1000),
+        source,
+        opener,
+        tmp_path / "drive",
+        tmp_path / "disk",
+        CODE,
+        log=lambda _: None,
+    )
+
+    assert done.first_game == done.last_game == "2026.11.02 03:04:05"
+    everything = b"".join(p.read_bytes() for p in (tmp_path / "drive").rglob("*.*"))
+    assert b"Zebulon" not in everything
+
+
+def drive_of(tmp_path: Path) -> Path:
+    return tmp_path / "run" / "drive"
+
+
+def test_a_missing_shard_file_stops_a_resume(tmp_path: Path) -> None:
+    job(tmp_path, max_shards=2)
+    (drive_of(tmp_path) / "validation" / "shard-00001.parquet").unlink()
+
+    with pytest.raises(ManifestError, match="validation/shard-00001.parquet"):
+        job(tmp_path)
+
+
+def test_a_shard_file_with_other_rows_than_recorded_stops_a_resume(
+    tmp_path: Path,
+) -> None:
+    job(tmp_path, max_shards=2)
+    path = drive_of(tmp_path) / "train" / "shard-00000.parquet"
+    table = pq.read_table(path)
+    pq.write_table(table.slice(0, table.num_rows - 1), path)
+
+    with pytest.raises(ManifestError, match="train/shard-00000.parquet"):
+        job(tmp_path)
+
+
+def test_a_shard_file_that_cannot_be_read_stops_a_resume(tmp_path: Path) -> None:
+    job(tmp_path, max_shards=1)
+    (drive_of(tmp_path) / "test" / "shard-00000.parquet").write_bytes(b"not parquet")
+
+    with pytest.raises(ManifestError, match="test/shard-00000.parquet"):
+        job(tmp_path)
+
+
+def test_a_manifest_that_does_not_list_the_shards_it_counts_stops_a_resume(
+    tmp_path: Path,
+) -> None:
+    job(tmp_path, max_shards=2)
+    path = drive_of(tmp_path) / "manifest.json"
+    saved = json.loads(path.read_text())
+    del saved["files"]["train/shard-00001.parquet"]
+    path.write_text(json.dumps(saved))
+
+    with pytest.raises(ManifestError, match="does not list"):
+        job(tmp_path)
+
+
+def test_a_finished_folder_with_a_missing_shard_is_not_called_complete(
+    tmp_path: Path,
+) -> None:
+    job(tmp_path)
+    (drive_of(tmp_path) / "train" / "shard-00003.parquet").unlink()
+
+    with pytest.raises(ManifestError, match="train/shard-00003.parquet"):
+        job(tmp_path)
+
+
+def test_a_second_job_on_the_same_folder_is_refused_while_one_is_running(
+    tmp_path: Path,
+) -> None:
+    refused: list[str] = []
+
+    def other_session(message: str) -> None:
+        if not refused:
+            with pytest.raises(LockHeld) as held:
+                job(tmp_path, "run", max_shards=1)
+            refused.append(str(held.value))
+
+    opener, source = served(TEXT)
+    run(
+        PLAN,
+        source,
+        opener,
+        tmp_path / "run" / "drive",
+        tmp_path / "run" / "disk",
+        CODE,
+        max_shards=1,
+        log=other_session,
+    )
+
+    assert "run.lock" in refused[0]
+    assert not (tmp_path / "run" / "drive" / "run.lock").exists()
+    assert job(tmp_path, "run", max_shards=1).shards == 2
+
+
+def test_a_lock_left_behind_is_broken_on_request(tmp_path: Path) -> None:
+    drive = tmp_path / "run" / "drive"
+    drive.mkdir(parents=True)
+    (drive / "run.lock").write_text("started 2026-12-09T10:00:00+00:00\n")
+    opener, source = served(TEXT)
+
+    with pytest.raises(LockHeld):
+        job(tmp_path, max_shards=1)
+    done = run(
+        PLAN,
+        source,
+        opener,
+        drive,
+        tmp_path / "run" / "disk",
+        CODE,
+        max_shards=1,
+        break_lock=True,
+        log=lambda _: None,
+    )
+
+    assert done.shards == 1 and not (drive / "run.lock").exists()
+
+
+def test_a_refused_job_lets_go_of_the_lock(tmp_path: Path) -> None:
+    job(tmp_path, max_shards=1)
+
+    with pytest.raises(ManifestError):
+        job(tmp_path, code=Code("c" * 64, "b" * 40))
+    assert not (tmp_path / "run" / "drive" / "run.lock").exists()
+
+
+def test_the_command_line_can_break_a_stale_lock(tmp_path: Path) -> None:
+    opener, source = served(many_games(12))
+    (tmp_path / "drive").mkdir()
+    (tmp_path / "drive" / "run.lock").write_text("started 2026-12-09T10:00:00+00:00\n")
+    arguments = [
+        "--out-dir", str(tmp_path / "drive"),
+        "--work-dir", str(tmp_path / "disk"),
+        "--zip-sha256", "a" * 64,
+        "--commit", "b" * 40,
+    ]  # fmt: skip
+
+    with pytest.raises(LockHeld):
+        data.main(arguments, source=source, open_stream=opener)
+    assert (
+        data.main([*arguments, "--break-lock"], source=source, open_stream=opener) == 0
+    )
