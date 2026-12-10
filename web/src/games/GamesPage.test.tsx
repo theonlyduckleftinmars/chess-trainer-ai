@@ -24,6 +24,7 @@ import {
   shownIds,
 } from "@/test/gamesServer";
 import { click, type } from "@/test/helpers";
+import { lineText } from "@/test/lineText";
 import { APP_NAME } from "@/lib/appName";
 
 const minutesAgo = (minutes: number) =>
@@ -538,7 +539,9 @@ test("the goal line gives each goal's site, time control and ratings with a way 
 
   expect(
     screen.getByText(
-      /Goals: chess.com Rapid 850 to 1000; Lichess Blitz 1200 to 1400/,
+      lineText(
+        /Goals: chess.com Rapid 850 to 1000; Lichess Blitz 1200 to 1400/,
+      ),
     ),
   ).toBeDefined();
   expect(
@@ -560,7 +563,9 @@ test("the goal line names a chess.com daily goal Daily and a Lichess one Corresp
 
   expect(
     screen.getByText(
-      /Goals: chess.com Daily 850 to 1000; Lichess Correspondence 850 to 1000/,
+      lineText(
+        /Goals: chess.com Daily 850 to 1000; Lichess Correspondence 850 to 1000/,
+      ),
     ),
   ).toBeDefined();
 });
@@ -569,7 +574,9 @@ test("a single goal reads as Goal", async () => {
   gamesBackend();
   await openGames();
 
-  expect(screen.getByText(/Goal: chess.com Rapid 850 to 1000/)).toBeDefined();
+  expect(
+    screen.getByText(lineText(/Goal: chess.com Rapid 850 to 1000/)),
+  ).toBeDefined();
 });
 
 test("with no goal it says so and offers to set one", async () => {
@@ -595,7 +602,7 @@ test("a goal line that cannot load says so with Try again", async () => {
   up = true;
   click("Try again");
 
-  await screen.findByText(/Goal: chess.com Rapid 850 to 1000/);
+  await screen.findByText(lineText(/Goal: chess.com Rapid 850 to 1000/));
 });
 
 test("when the accounts cannot load it shows one failure with Try again and nothing else", async () => {
@@ -661,19 +668,25 @@ test("a goal line that fails to load again keeps the goals, with a notice and Tr
       up ? reply([aGoal()]) : failure(503, "service_unavailable", "req-goals"),
   });
   await openGames();
-  expect(screen.getByText(/Goal: chess.com Rapid 850 to 1000/)).toBeDefined();
+  expect(
+    screen.getByText(lineText(/Goal: chess.com Rapid 850 to 1000/)),
+  ).toBeDefined();
 
   up = false;
   showAgain();
 
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("Request ID: req-goals");
-  expect(screen.getByText(/Goal: chess.com Rapid 850 to 1000/)).toBeDefined();
+  expect(
+    screen.getByText(lineText(/Goal: chess.com Rapid 850 to 1000/)),
+  ).toBeDefined();
   up = true;
   click("Try again");
 
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-  expect(screen.getByText(/Goal: chess.com Rapid 850 to 1000/)).toBeDefined();
+  expect(
+    screen.getByText(lineText(/Goal: chess.com Rapid 850 to 1000/)),
+  ).toBeDefined();
 });
 
 test("a list with no games keeps saying so when it fails to load again, with a notice", async () => {

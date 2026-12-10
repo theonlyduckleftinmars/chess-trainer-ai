@@ -1,6 +1,14 @@
 import { expect, test } from "vitest";
 import { aGame } from "@/test/fakeServer";
-import { ago, countsText, dayOf, describeGame, unit } from "./describe";
+import {
+  ago,
+  countParts,
+  countsText,
+  dayOf,
+  describeGame,
+  gameParts,
+  unit,
+} from "./describe";
 import type { Game } from "@/lib/endpoints";
 
 const now = new Date("2026-12-08T12:00:00Z");
@@ -34,6 +42,26 @@ test.each([
   ],
 ])("describes %j", (overrides, text) => {
   expect(describeGame(game(overrides), now)).toBe(text);
+});
+
+test("splits a game into the parts a row shows", () => {
+  expect(gameParts(game({ result: "draw", user_color: "black" }), now)).toEqual(
+    {
+      result: "Draw",
+      side: "as Black",
+      timeClass: "Rapid",
+      ratings: "850 vs 872",
+      day: "Dec 7",
+    },
+  );
+});
+
+test("lists only the severities that happened, in order", () => {
+  expect(countParts({ inaccuracy: 3, mistake: 0, blunder: 1 })).toEqual([
+    { severity: "inaccuracy", text: "3 inaccuracies" },
+    { severity: "blunder", text: "1 blunder" },
+  ]);
+  expect(countParts({ inaccuracy: 0, mistake: 0, blunder: 0 })).toEqual([]);
 });
 
 test("adds the year to a date from another year", () => {

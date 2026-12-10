@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { aGame, aSync, failure, page, reply } from "@/test/fakeServer";
 import { gamesBackend, openGames } from "@/test/gamesServer";
 import { click } from "@/test/helpers";
+import { lineText } from "@/test/lineText";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -85,7 +86,7 @@ test.each([
   await openGames();
 
   const [row] = rows();
-  expect(within(row).getByText(text)).toBeDefined();
+  expect(within(row).getByText(lineText(text))).toBeDefined();
   const buttons = within(row).queryAllByRole("button");
   expect(buttons.map((b) => b.textContent)).toEqual(button ? [button] : []);
 });
@@ -271,7 +272,7 @@ test("a review that was already made shows its result once the page reloads", as
 
   click("Review: Won as White, Rapid, 850 vs 872, Dec 7");
 
-  await screen.findByText("2 mistakes, 1 blunder");
+  await screen.findByText(lineText("2 mistakes, 1 blunder"));
 });
 
 test("at the daily limit every Review and Try again button is disabled and one line says when reviews start again", async () => {
@@ -372,4 +373,28 @@ test("a game with no opening yet shows no opening line", async () => {
 
   const link = screen.getByRole("link", { name: /^Won as White/ });
   expect(link.nextElementSibling?.textContent).toBe("Not reviewed");
+});
+
+test("each count keeps its words and gets a shape that assistive technology skips", async () => {
+  const counts = { inaccuracy: 3, mistake: 1, blunder: 1 };
+  gamesBackend({
+    "GET /games": () => page([aGame({ analysis_status: "done", counts })]),
+  });
+  await openGames();
+
+  const line = within(rows()[0]).getByText(
+    lineText("3 inaccuracies, 1 mistake, 1 blunder"),
+  );
+
+  expect(line.querySelectorAll("[aria-hidden=true]")).toHaveLength(3);
+});
+
+test("the result word beside a row is hidden from assistive technology, which reads it through the link", async () => {
+  gamesBackend({ "GET /games": () => page([aGame({ result: "loss" })]) });
+  await openGames();
+
+  const word = within(rows()[0]).getByText("Lost");
+
+  expect(word.getAttribute("aria-hidden")).toBe("true");
+  expect(screen.getByRole("link", { name: /^Lost as White/ })).toBeDefined();
 });

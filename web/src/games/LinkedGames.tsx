@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { FailureNotice } from "@/components/FailureNotice";
 import {
   accountsQuery,
   isRunning,
@@ -10,6 +9,7 @@ import {
 import type { GameFilter } from "@/lib/gameFilter";
 import type { BeginImport } from "@/lib/useBeginImport";
 import { useEnded } from "@/lib/useEnded";
+import { Failure } from "./Failure";
 import { AccountLines } from "./AccountLines";
 import { GameList } from "./GameList";
 import { GoalLine } from "./GoalLine";
@@ -49,10 +49,7 @@ export function LinkedGames({
         reviewing={list.reviewing}
       />
       {latest.isError && (
-        <FailureNotice
-          error={latest.error}
-          onRetry={() => void latest.refetch()}
-        />
+        <Failure error={latest.error} onRetry={() => void latest.refetch()} />
       )}
       <GoalLine />
       <GameList
