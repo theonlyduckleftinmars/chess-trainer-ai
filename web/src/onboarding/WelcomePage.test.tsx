@@ -17,6 +17,7 @@ import {
   reply,
 } from "@/test/fakeServer";
 import { click, renderAt, session, type } from "@/test/helpers";
+import { APP_NAME } from "@/lib/appName";
 
 afterEach(() => {
   focusManager.setFocused(undefined);
@@ -63,7 +64,7 @@ test("step 1 asks for a site and a username and can be skipped", async () => {
   emptyAccount();
   await openWelcome();
 
-  expect(document.title).toBe("Welcome | Chess Coach");
+  expect(document.title).toBe(`Welcome | ${APP_NAME}`);
   expect(
     screen.getByRole("heading", {
       level: 2,

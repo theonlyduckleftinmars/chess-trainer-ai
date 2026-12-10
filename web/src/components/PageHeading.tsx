@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
-
-const APP_NAME = "Chess Coach";
+import { APP_NAME } from "@/lib/appName";
 
 export function PageHeading({
   children,

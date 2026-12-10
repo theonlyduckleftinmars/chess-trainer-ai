@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { APP_NAME } from "../src/lib/appName.ts";
 import game from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
@@ -120,4 +121,13 @@ test("the shipped stylesheet holds no rule that only a test file asked for", asy
   expect(css).toContain("--background");
   expect(css).not.toMatch(/--color-(?:white|black|[a-z]+-\d{2,3})\b/);
   expect(css).not.toContain("bg-\\[red\\]");
+});
+
+test("the page is named before any script runs", async ({ page }) => {
+  const response = await page.request.get("/");
+
+  const html = await response.text();
+
+  expect(html).toContain(`<title>${APP_NAME}</title>`);
+  expect(html).not.toContain("%APP_NAME%");
 });

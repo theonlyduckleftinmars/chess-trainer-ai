@@ -25,6 +25,7 @@ import {
   type,
   withSession,
 } from "@/test/helpers";
+import { APP_NAME } from "@/lib/appName";
 
 type Handlers = Parameters<typeof fakeServer>[0];
 
@@ -53,7 +54,7 @@ beforeEach(() => {
 test("shows the four sections under their own title", async () => {
   await openSettings();
 
-  expect(document.title).toBe("Settings | Chess Coach");
+  expect(document.title).toBe(`Settings | ${APP_NAME}`);
   expect(
     screen.getByRole("heading", { level: 1, name: "Settings" }),
   ).toBeDefined();

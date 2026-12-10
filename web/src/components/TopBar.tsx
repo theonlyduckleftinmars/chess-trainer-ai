@@ -3,6 +3,7 @@ import { useState } from "react";
 import { generalMessage } from "@/auth/messages";
 import { signOutHere, useUserId } from "@/auth/session";
 import { Button } from "@/components/ui/button";
+import { APP_NAME } from "@/lib/appName";
 import { cn, textLink } from "@/lib/utils";
 
 function SignOutButton() {
@@ -70,7 +71,7 @@ export function TopBar({ wide = false }: { wide?: boolean }) {
         )}
       >
         <Link to="/" className="font-semibold">
-          Chess Coach
+          {APP_NAME}
         </Link>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Actions userId={userId} />
