@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
+import { rowLink, sectionTitle } from "@/components/printStyles";
 import { SideMark } from "@/components/SideMark";
 import {
   Table,
@@ -15,7 +16,6 @@ import type { RepertoireFilter } from "@/lib/gameFilter";
 import { cn } from "@/lib/utils";
 import { colorNames, type Color } from "@/lib/vocab";
 import { exitMove, percent } from "./format";
-import { targetLink } from "./styles";
 
 const NOT_AVAILABLE = "n/a";
 const wrapped = "whitespace-normal";
@@ -52,7 +52,7 @@ export function RepertoireTable({
     <section className="grid min-w-0 gap-3">
       <h2
         id={headingId}
-        className="flex items-center gap-2 text-[1.375rem] leading-[1.2] font-bold font-stretch-[80%]"
+        className={cn("flex items-center gap-2", sectionTitle)}
       >
         <SideMark black={side === "black"} className="size-4" />
         As {colorNames[side]}
@@ -78,7 +78,7 @@ export function RepertoireTable({
                   to="/games"
                   search={{ opening: row.opening, color: side, ...filter }}
                   className={cn(
-                    targetLink,
+                    rowLink,
                     "max-sm:text-sm max-sm:leading-tight max-sm:font-stretch-[90%]",
                   )}
                 >

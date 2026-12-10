@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { FailureNotice } from "@/components/FailureNotice";
 import { PageHeading } from "@/components/PageHeading";
+import { notice, rowLink } from "@/components/printStyles";
 import { unit } from "@/games/describe";
 import { repertoireQuery, type Repertoire } from "@/lib/endpoints";
 import type { RepertoireFilter } from "@/lib/gameFilter";
@@ -9,11 +10,15 @@ import { cn } from "@/lib/utils";
 import { namedLinesMeaning } from "@/lib/vocab";
 import { RepertoireFilters } from "./RepertoireFilters";
 import { RepertoireTable } from "./RepertoireTable";
-import { notice, targetLink } from "./styles";
+
+const noticeWithLink = cn(
+  notice,
+  "flex w-fit max-w-full flex-wrap items-center gap-x-4 gap-y-2",
+);
 
 function GamesLink({ children }: { children: string }) {
   return (
-    <Link to="/games" className={targetLink}>
+    <Link to="/games" className={rowLink}>
       {children}
     </Link>
   );
@@ -21,7 +26,7 @@ function GamesLink({ children }: { children: string }) {
 
 function Untagged({ count }: { count: number }) {
   return (
-    <p className={notice}>
+    <p className={noticeWithLink}>
       {`${unit(count, "game")} ${count === 1 ? "isn't" : "aren't"} labelled yet. Press Sync.`}{" "}
       <GamesLink>Go to your games</GamesLink>
     </p>
@@ -43,9 +48,9 @@ function Results({
       {empty ? (
         data.untagged_games === 0 &&
         (filtered ? (
-          <p className={notice}>No games match these filters.</p>
+          <p className={noticeWithLink}>No games match these filters.</p>
         ) : (
-          <p className={notice}>
+          <p className={noticeWithLink}>
             There are no games to show yet.{" "}
             <GamesLink>Go to your games</GamesLink>
           </p>
@@ -84,12 +89,10 @@ export function RepertoirePage() {
       <RepertoireFilters filter={filter} />
       <div className="mt-8 grid gap-8">
         {repertoire.isError && (
-          <div className={cn(notice, "[&_button]:h-11")}>
-            <FailureNotice
-              error={repertoire.error}
-              onRetry={() => void repertoire.refetch()}
-            />
-          </div>
+          <FailureNotice
+            error={repertoire.error}
+            onRetry={() => void repertoire.refetch()}
+          />
         )}
         {repertoire.data ? (
           <Results data={repertoire.data} filter={filter} />

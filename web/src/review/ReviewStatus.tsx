@@ -1,13 +1,13 @@
 import { FailureNotice } from "@/components/FailureNotice";
-import { Button } from "@/components/ui/button";
+import { FormButton } from "@/components/FormButton";
 import { LimitLine } from "@/games/LimitLine";
 import { useReviewLimit } from "@/games/useReviewLimit";
 import { REVIEW_LIMIT_REACHED } from "@/games/useReview";
 import { reviewFailureMessage } from "@/lib/apiMessages";
 import { isReviewing, type GameDetail } from "@/lib/endpoints";
-import { cn } from "@/lib/utils";
 import { reviewWords } from "@/lib/vocab";
-import { notice, panel, phoneTarget } from "./styles";
+import { cn } from "@/lib/utils";
+import { panel } from "./styles";
 import { useStartReview } from "./useStartReview";
 
 export function StartReview({
@@ -24,19 +24,17 @@ export function StartReview({
 
   return (
     <>
-      <Button
-        className={cn(phoneTarget, className)}
-        disabled={start.isPending || limit.reached}
-        aria-busy={start.isPending || undefined}
+      <FormButton
+        className={className}
+        disabled={limit.reached}
+        busy={start.isPending}
         onClick={() => start.mutate()}
       >
         {children}
-      </Button>
+      </FormButton>
       <LimitLine reached={limit.reached} />
       {start.error && start.error.code !== REVIEW_LIMIT_REACHED && (
-        <div className={notice}>
-          <FailureNotice error={start.error} />
-        </div>
+        <FailureNotice error={start.error} />
       )}
     </>
   );

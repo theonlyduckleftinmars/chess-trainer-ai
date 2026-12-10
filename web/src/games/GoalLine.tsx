@@ -1,13 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, type ReactNode } from "react";
+import { FailureNotice } from "@/components/FailureNotice";
+import { rowLink } from "@/components/printStyles";
 import { goalsQuery, type Goal } from "@/lib/endpoints";
-import { cn } from "@/lib/utils";
+import { cn, textLink } from "@/lib/utils";
 import { siteNames, timeClassLabel } from "@/lib/vocab";
-import { Failure } from "./Failure";
-import { link } from "./styles";
-
-const targetLink = cn(link, "inline-flex min-h-11 items-center");
 
 function Strip({ children }: { children: ReactNode }) {
   return (
@@ -22,7 +20,7 @@ function Goals({ goals }: { goals: Goal[] }) {
     return (
       <p>
         No goal set.{" "}
-        <Link to="/settings" className={link}>
+        <Link to="/settings" className={textLink}>
           Set a goal
         </Link>
       </p>
@@ -49,7 +47,7 @@ function Goals({ goals }: { goals: Goal[] }) {
       </p>
       <Link
         to="/settings"
-        className={cn(targetLink, "ml-auto")}
+        className={cn(rowLink, "ml-auto")}
         aria-label="Change your goals"
       >
         Change
@@ -69,7 +67,7 @@ export function GoalLine() {
     );
   }
   const failure = goals.isError && (
-    <Failure error={goals.error} onRetry={() => void goals.refetch()} />
+    <FailureNotice error={goals.error} onRetry={() => void goals.refetch()} />
   );
   if (goals.data === undefined) return failure;
   return (

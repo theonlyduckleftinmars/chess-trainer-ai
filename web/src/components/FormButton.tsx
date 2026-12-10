@@ -35,15 +35,21 @@ export function FormButton({
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       className={cn(
-        "h-auto min-h-11 px-4 text-center whitespace-normal has-[>svg]:px-4",
+        "h-auto min-h-11 px-4 text-center font-semibold whitespace-normal has-[>svg]:px-4",
         looks[variant ?? "default"],
         inactive,
         className,
       )}
       {...props}
     >
-      {busy && <Spinner />}
-      {busy && busyLabel ? busyLabel : children}
+      {busy ? (
+        <>
+          <Spinner />
+          {busyLabel ?? children}
+        </>
+      ) : (
+        children
+      )}
     </Button>
   );
 }

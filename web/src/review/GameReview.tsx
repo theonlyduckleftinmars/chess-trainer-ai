@@ -3,12 +3,13 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { PageHeading } from "@/components/PageHeading";
-import { Button } from "@/components/ui/button";
+import { FormButton } from "@/components/FormButton";
+import { notice, rowLink, sectionTitle } from "@/components/printStyles";
 import { describeGame } from "@/games/describe";
 import type { ApiError } from "@/lib/api";
 import { isReviewing, type GameDetail } from "@/lib/endpoints";
 import { useEnded } from "@/lib/useEnded";
-import { cn } from "@/lib/utils";
+import { cn, textLink } from "@/lib/utils";
 import { siteNames, timeClassLabel } from "@/lib/vocab";
 import { Board } from "./Board";
 import { Controls } from "./Controls";
@@ -28,15 +29,7 @@ import {
 } from "./position";
 import { ReviewAgain } from "./ReviewAgain";
 import { ReviewStatus } from "./ReviewStatus";
-import {
-  ICON_STROKE,
-  iconWithText,
-  link,
-  notice,
-  panel,
-  quietButton,
-  sectionTitle,
-} from "./styles";
+import { ICON_STROKE, panel } from "./styles";
 import { useArrowKeys } from "./useArrowKeys";
 import { WinningChances } from "./WinningChances";
 
@@ -44,10 +37,7 @@ export function BackLink() {
   return (
     <Link
       to="/games"
-      className={cn(
-        link,
-        "inline-flex min-h-11 items-center gap-2 no-underline hover:underline",
-      )}
+      className={cn(rowLink, "gap-2 no-underline hover:underline")}
     >
       <ArrowLeft
         aria-hidden="true"
@@ -74,7 +64,7 @@ function JudgedLine({ game }: { game: GameDetail }) {
     <p>
       No goal set for {siteNames[game.site]}{" "}
       {timeClassLabel(game.site, game.time_class)}.{" "}
-      <Link to="/settings" className={link}>
+      <Link to="/settings" className={textLink}>
         Set a goal
       </Link>
     </p>
@@ -127,11 +117,7 @@ export function GameReview({
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <BackLink />
         {url && (
-          <Button
-            asChild
-            variant="outline"
-            className={cn(quietButton, iconWithText)}
-          >
+          <FormButton asChild variant="outline">
             <a href={url} target="_blank" rel="noopener noreferrer">
               View on {siteNames[game.site]}
               <ExternalLink
@@ -141,7 +127,7 @@ export function GameReview({
               />
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
-          </Button>
+          </FormButton>
         )}
       </div>
       <div className="[&>h1]:mb-0">
@@ -161,11 +147,7 @@ export function GameReview({
           {problem}
         </p>
       )}
-      {failure && (
-        <div className={notice}>
-          <FailureNotice error={failure} onRetry={onRetry} />
-        </div>
-      )}
+      {failure && <FailureNotice error={failure} onRetry={onRetry} />}
       <div className="grid items-start gap-4 md:grid-cols-2 md:grid-rows-[auto_1fr] md:gap-x-6">
         <div className="grid min-w-0 gap-4 md:col-start-1 md:row-span-2 md:row-start-1">
           <Board

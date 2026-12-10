@@ -2,15 +2,14 @@ import { Link } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
+import { FormButton } from "@/components/FormButton";
 import { SideMark } from "@/components/SideMark";
-import { Button } from "@/components/ui/button";
 import { apiMessage, reviewFailureMessage } from "@/lib/apiMessages";
 import { isReviewing, type Game } from "@/lib/endpoints";
 import { cn } from "@/lib/utils";
 import { reviewWords } from "@/lib/vocab";
 import { Counts } from "./Counts";
 import { countParts, countsText, describeGame, gameParts } from "./describe";
-import { phoneTarget, quietButton } from "./styles";
 import { REVIEW_LIMIT_REACHED, useReview } from "./useReview";
 
 const reviewCell =
@@ -116,23 +115,19 @@ export function GameRow({
       )}
       <ReviewLine game={game} />
       {canReview && (
-        <Button
+        <FormButton
           variant={failed ? "outline" : "default"}
-          size="sm"
-          className={cn(
-            "relative col-start-3 row-start-3 mt-2 ml-3 self-center px-4 font-semibold md:col-start-4 md:row-span-2 md:row-start-1 md:mt-0",
-            failed && quietButton,
-            phoneTarget,
-          )}
+          className="relative col-start-3 row-start-3 mt-2 ml-3 self-center md:col-start-4 md:row-span-2 md:row-start-1 md:mt-0"
           aria-label={`${label}: ${summary}`}
-          disabled={paused || review.isPending}
+          disabled={paused}
+          busy={review.isPending}
           onClick={() => {
             link.current?.focus();
             review.mutate();
           }}
         >
           {label}
-        </Button>
+        </FormButton>
       )}
       {paused && review.error?.code === REVIEW_LIMIT_REACHED && (
         <p className={cn(noteCell, "text-muted-foreground")}>
