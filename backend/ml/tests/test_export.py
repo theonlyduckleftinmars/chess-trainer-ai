@@ -225,6 +225,84 @@ def test_a_folder_whose_export_was_scored_is_refused_before_anything_is_overwrit
     assert not disk.exists() or list(disk.iterdir()) == []
 
 
+def snapshot(folder: Path) -> dict[str, tuple[bytes, int]]:
+    return {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in folder.iterdir()}
+
+
+def export_again(
+    tmp_path: Path, checkpoint: Path | None = None, log: list[str] | None = None
+) -> None:
+    sink = [] if log is None else log
+    export(
+        checkpoint or tmp_path / "best.pt",
+        FIXTURE_PATH,
+        tmp_path / "drive",
+        tmp_path / "disk",
+        CODE,
+        log=sink.append,
+    )
+
+
+def test_a_folder_that_holds_an_export_of_the_same_checkpoint_is_left_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_threads: None
+) -> None:
+    out, disk = exported(tmp_path)
+    before = snapshot(out)
+    monkeypatch.setattr(exporter, "write_onnx", lambda *a: pytest.fail("exported"))
+    lines: list[str] = []
+
+    export_again(tmp_path, log=lines)
+
+    assert snapshot(out) == before
+    assert list(disk.iterdir()) == []
+    assert not (out / LOCK).exists()
+    assert any("already holds an export of this checkpoint" in n for n in lines)
+
+
+def test_a_different_checkpoint_is_exported_as_before(
+    tmp_path: Path, two_threads: None
+) -> None:
+    out, _ = exported(tmp_path)
+    first = read_record(out)["checkpoint"]["sha256"]
+
+    export_again(tmp_path, write_checkpoint(tmp_path / "other.pt", seed=1))
+
+    assert read_record(out)["checkpoint"]["sha256"] != first
+
+
+@pytest.mark.parametrize("damage", ["file", "record", "parity", "gone"])
+def test_an_export_that_does_not_match_its_record_is_made_again(
+    tmp_path: Path, two_threads: None, damage: str
+) -> None:
+    out, _ = exported(tmp_path)
+    good = snapshot(out)
+    record = json.loads((out / "export.json").read_text())
+    if damage == "file":
+        (out / "rapid.onnx").write_bytes(b"changed")
+    elif damage == "record":
+        (out / "export.json").write_text("{}")
+    elif damage == "parity":
+        record["parity"]["blitz"]["passed"] = False
+        (out / "export.json").write_text(json.dumps(record))
+    else:
+        (out / "blitz.onnx").unlink()
+
+    export_again(tmp_path)
+
+    assert {n: b for n, (b, _) in snapshot(out).items()} == {
+        n: b for n, (b, _) in good.items()
+    }
+
+
+def test_a_checkpoint_that_cannot_be_read_is_not_taken_for_an_export_of_itself(
+    tmp_path: Path, two_threads: None
+) -> None:
+    out, _ = exported(tmp_path)
+
+    with pytest.raises(CheckpointError):
+        export_again(tmp_path, tmp_path / "missing.pt")
+
+
 def test_a_file_that_fails_parity_stops_the_job_before_anything_is_published(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_threads: None
 ) -> None:
