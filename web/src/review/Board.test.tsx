@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { act, render, screen } from "@testing-library/react";
 import { Chessboard } from "react-chessboard";
 import { expect, test, vi } from "vitest";
@@ -42,7 +43,14 @@ function motionPreference(reduce: boolean) {
 }
 
 test("is one image named for the position, with the board inside an inert wrapper", () => {
-  render(<Board view={plain} label="Starting position." orientation="white" />);
+  render(
+    <Board
+      view={plain}
+      label="Starting position."
+      caption="Starting position."
+      orientation="white"
+    />,
+  );
 
   const image = screen.getByRole("img", { name: "Starting position." });
   expect(image.firstElementChild?.hasAttribute("inert")).toBe(true);
@@ -50,7 +58,7 @@ test("is one image named for the position, with the board inside an inert wrappe
 });
 
 test("shows the position from the side it is asked for, without dragging", () => {
-  render(<Board view={plain} label="x" orientation="black" />);
+  render(<Board view={plain} label="x" caption="x" orientation="black" />);
 
   expect(lastOptions()).toMatchObject({
     position: START,
@@ -69,6 +77,7 @@ test("marks the played squares and draws the better move", () => {
         human: null,
       }}
       label="x"
+      caption="x"
       orientation="white"
     />,
   );
@@ -90,6 +99,7 @@ test("draws the move players near the goal play as a second arrow of another col
         human: { from: "g1", to: "f3", san: "Nf3" },
       }}
       label="x"
+      caption="x"
       orientation="white"
     />,
   );
@@ -112,6 +122,7 @@ test("draws only that arrow when there is no better move", () => {
         human: { from: "g1", to: "f3", san: "Nf3" },
       }}
       label="x"
+      caption="x"
       orientation="white"
     />,
   );
@@ -122,7 +133,7 @@ test("draws only that arrow when there is no better move", () => {
 });
 
 test("marks and draws nothing for an ordinary position", () => {
-  render(<Board view={plain} label="x" orientation="white" />);
+  render(<Board view={plain} label="x" caption="x" orientation="white" />);
 
   expect(lastOptions()?.squareStyles).toEqual({});
   expect(lastOptions()?.arrows).toEqual([]);
@@ -130,21 +141,21 @@ test("marks and draws nothing for an ordinary position", () => {
 
 test("animates pieces unless the player prefers reduced motion", () => {
   motionPreference(false);
-  render(<Board view={plain} label="x" orientation="white" />);
+  render(<Board view={plain} label="x" caption="x" orientation="white" />);
 
   expect(lastOptions()?.showAnimations).toBe(true);
 });
 
 test("does not animate when the player prefers reduced motion", () => {
   motionPreference(true);
-  render(<Board view={plain} label="x" orientation="white" />);
+  render(<Board view={plain} label="x" caption="x" orientation="white" />);
 
   expect(lastOptions()?.showAnimations).toBe(false);
 });
 
 test("follows the preference when it changes while the page is open", () => {
   const change = motionPreference(false);
-  render(<Board view={plain} label="x" orientation="white" />);
+  render(<Board view={plain} label="x" caption="x" orientation="white" />);
   expect(lastOptions()?.showAnimations).toBe(true);
 
   change(true);
@@ -152,4 +163,73 @@ test("follows the preference when it changes while the page is open", () => {
 
   change(false);
   expect(lastOptions()?.showAnimations).toBe(true);
+});
+
+test("prints the caption and the key under the image, hidden from screen readers", () => {
+  render(
+    <Board
+      view={plain}
+      label="Chess board. Starting position."
+      caption="Starting position."
+      orientation="white"
+    />,
+  );
+
+  const image = screen.getByRole("img", {
+    name: "Chess board. Starting position.",
+  });
+  const caption = screen.getByText("Starting position.");
+  expect(caption.getAttribute("aria-hidden")).toBe("true");
+  expect(image.contains(caption)).toBe(false);
+  for (const text of [
+    "Better move",
+    "Players near your goal",
+    "The move you played",
+  ]) {
+    const row = screen.getByText(text);
+    expect(row.closest("[aria-hidden=true]")).not.toBeNull();
+    expect(image.contains(row)).toBe(false);
+  }
+});
+
+test("slides pieces for 200 ms and paints every arrow at full strength", () => {
+  render(<Board view={plain} label="x" caption="x" orientation="white" />);
+
+  expect(lastOptions()).toMatchObject({
+    animationDurationInMs: 200,
+    arrowOptions: { opacity: 1, arrowStartOffset: 0 },
+  });
+});
+
+test("takes every board colour from a token that index.css defines", async () => {
+  const tokens = await readFile("src/index.css", "utf8");
+  render(
+    <Board
+      view={{
+        fen: START,
+        played: { from: "e2", to: "e4" },
+        better: { from: "d2", to: "d4" },
+        human: { from: "g1", to: "f3", san: "Nf3" },
+      }}
+      label="x"
+      caption="x"
+      orientation="white"
+    />,
+  );
+
+  const { arrows, squareStyles, ...rest } = lastOptions() ?? {};
+  const used = JSON.stringify([arrows, squareStyles, rest]).matchAll(
+    /var\((--[a-z-]+)\)/g,
+  );
+  const names = new Set([...used].map((found) => found[1]));
+  expect([...names].sort()).toEqual([
+    "--arrow-better",
+    "--arrow-goal",
+    "--mark-played",
+    "--sq-coord-on-dark",
+    "--sq-coord-on-light",
+    "--sq-dark",
+    "--sq-light",
+  ]);
+  for (const name of names) expect(tokens).toContain(`${name}:`);
 });
