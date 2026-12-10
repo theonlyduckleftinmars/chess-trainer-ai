@@ -57,6 +57,38 @@ def test_a_dead_run_may_reuse_its_folder_and_new_names_are_for_new_exports() -> 
     assert "every new try" not in settings and "second try" not in settings
 
 
+def flat(marker: str) -> str:
+    return re.sub(r"\s*#\s*", " ", cell_with(marker, "eval"))
+
+
+def test_the_notebook_says_a_rerun_after_a_dropped_session_continues() -> None:
+    settings, job = flat("PER_CELL = "), flat('"ml.evaluate"')
+
+    assert "continues from what it saved in that folder" in settings
+    assert "once, at the end" in job and "run this cell again" in job
+    assert "it continues where it stopped" in job
+    assert "BREAK_LOCK = True once" in job
+    assert "a second scoring" not in job
+
+
+def test_the_notebook_says_stockfish_runs_first_and_its_rate_shows_early() -> None:
+    job = flat('"ml.evaluate"')
+
+    assert "Stockfish plays first" in job
+    assert "the rate and the minutes left every 30 seconds" in job
+    assert "within a few minutes" in job
+    assert "cannot resume" not in job and "not resumable" not in job
+
+
+def test_per_cell_is_set_before_the_first_run_and_leaves_stockfish_alone() -> None:
+    settings = flat("PER_CELL = ")
+
+    assert "Set it before the first run" in settings
+    assert "delete the scores-*.json files" in settings
+    assert "Stockfish's saved results are kept" in settings
+    assert "the first lines of the scoring cell" not in settings
+
+
 def test_one_cell_installs_the_train_and_eval_groups_and_nothing_else() -> None:
     install = cell_with('run(UV, "sync", "--locked", "--group", "train"', "eval")
 

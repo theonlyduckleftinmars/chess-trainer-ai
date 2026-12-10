@@ -93,19 +93,26 @@ is merged and the zip is built as for the other jobs.
    checks its SHA-256 before writing anything, and the job refuses an engine that does
    not call itself Stockfish 19. D27's settings: 250,000 nodes, one thread, 64 MB hash,
    and a time guard of 30 seconds a position. Each position is a new game, numbered
-   across the run, so the answers do not depend on order.
+   across the run, so the answers do not depend on order. Stockfish plays first, before
+   either model is scored, because its choices depend only on the fixed subsample and
+   these settings. The job saves them in the report folder as it goes
+   (`stockfish_results.json`, written then renamed every 250 positions), with the
+   engine, node limit, thread and hash settings, the subsample seed and a hash of the
+   test shards. A rerun in that folder continues from them and refuses a file that does
+   not match. It prints the rate and the minutes left every 30 seconds.
 4. **Before the test split is opened,** the job checks everything that can fail: that
    our files are the ones `export.json` lists, the benchmark file (it must say Stockfish
    19 at 250,000 nodes), that Maia-2's two files give the fixture's top three within 1e-4,
-   and that the engine starts and has the right name. A run cannot resume, so these
-   come first. Only then does it open the test shards (the train and validation shards
-   are never opened).
+   and that the engine starts and has the right name. Only then does it open the test
+   shards (the train and validation shards are never opened).
 5. **Scoring.** One function scores both models, through `app.maia_encoding`: top-1,
    top-3 and log-loss, macro over the 11 rating groups per time class, per cell, for
    positions where the mover's and the opponent's groups are 2 or more apart, and pooled
    by half-move band and by clock band. Blitz files score blitz rows and rapid files
    rapid rows. It prints the positions done, the rate and the time left every 30
-   seconds, so the first lines show whether the run fits the session.
+   seconds. Each model's scores on each time class are saved in the report folder
+   (`scores-ours-blitz.json` and so on) when that pass ends, with the model file's hash,
+   the code zip and the subsample, so a rerun redoes only the passes that did not end.
 6. **The whole test split** is scored by default, the same positions for both models.
    `PER_CELL` (at least 10,000) is only for a run that will not fit a session: it takes
    that many positions from each of the 22 cells in a seeded shuffle. Stockfish plays
@@ -122,8 +129,13 @@ is merged and the zip is built as for the other jobs.
    a verdict. The report is the only text to bring back, and none of it is committed.
 8. **Scored once.** A report folder that already holds a report is refused, and so is an
    export that has been scored (the run writes `scored.json` into the export folder
-   after the report). A run that died wrote no report and can use its folder again. A
-   new export and report name are only for a new export from a new training run.
+   after the report), and so is exporting into a folder whose export was scored. A
+   refusal leaves no folder behind. A run that died wrote no report and can use its
+   folder again, and continues from what it saved there: that is the same scoring, not a
+   second one, because the report and `scored.json` still come once, at the end, and
+   saved results are used only when they match this run. Saved results never cross
+   folders, and once a scoring has finished, no folder can continue an unfinished one.
+   A new export and report name are only for a new export from a new training run.
 
 ## torch in the lock
 
