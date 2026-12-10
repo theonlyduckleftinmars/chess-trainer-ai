@@ -132,3 +132,40 @@ test("the keyboard-focused current move shows a ring apart from its fill", async
 
   await expectFocusRing(page, page.locator("button[aria-current='true']"));
 });
+
+function shellControls(page: Page) {
+  return page
+    .getByRole("banner")
+    .or(page.getByRole("contentinfo"))
+    .locator("a, button");
+}
+
+test("every keyboard-focused link and button in the top bar and footer shows a ring apart from the band", async ({
+  page,
+}) => {
+  await answerApi(page, {
+    "GET /chess-accounts": { data: [] },
+    "GET /goals": { data: [] },
+  });
+  await answerAuth(page, signInAs("a"));
+  await seed(page, "a");
+  await page.goto("/settings");
+
+  const controls = shellControls(page);
+  await expect(controls).toHaveCount(5);
+  for (const control of await controls.all()) {
+    await expectFocusRing(page, control);
+  }
+});
+
+test("the top bar's Sign in link shows a ring apart from the band when signed out", async ({
+  page,
+}) => {
+  await page.goto("/sign-in");
+
+  const controls = shellControls(page);
+  await expect(controls).toHaveCount(2);
+  for (const control of await controls.all()) {
+    await expectFocusRing(page, control);
+  }
+});

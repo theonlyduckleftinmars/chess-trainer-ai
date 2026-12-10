@@ -16,13 +16,14 @@ import { ResetPasswordPage } from "@/auth/ResetPasswordPage";
 import { isSignedIn } from "@/auth/session";
 import { SignInPage } from "@/auth/SignInPage";
 import { SignUpPage } from "@/auth/SignUpPage";
+import { Footer } from "@/components/Footer";
 import { ErrorPage, NotFoundPage } from "@/components/StatusPages";
 import { SignedInOnly } from "@/components/SignedInOnly";
 import { TopBar } from "@/components/TopBar";
 import { GamesPage } from "@/games/GamesPage";
 import { LandingPage } from "@/landing/LandingPage";
 import { gameFilterSchema, repertoireFilterSchema } from "@/lib/gameFilter";
-import { cn } from "@/lib/utils";
+import { cn, frame } from "@/lib/utils";
 import { hasAccountAndGoal } from "@/onboarding/firstPage";
 import { WelcomePage } from "@/onboarding/WelcomePage";
 import { RepertoirePage } from "@/repertoire/RepertoirePage";
@@ -41,9 +42,10 @@ function RootLayout() {
   return (
     <>
       <TopBar wide={wide} />
-      <main className={cn("mx-auto p-6", wide ? "max-w-5xl" : "max-w-2xl")}>
+      <main className={cn("pt-6 pb-16 sm:pt-8", frame(wide))}>
         <Outlet />
       </main>
+      <Footer wide={wide} />
     </>
   );
 }

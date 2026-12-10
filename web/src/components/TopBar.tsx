@@ -4,7 +4,43 @@ import { generalMessage } from "@/auth/messages";
 import { signOutHere, useUserId } from "@/auth/session";
 import { Button } from "@/components/ui/button";
 import { APP_NAME } from "@/lib/appName";
-import { cn, textLink } from "@/lib/utils";
+import { cn, frame } from "@/lib/utils";
+
+const onBand =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground";
+const bandButton = cn(
+  "h-11 border-primary-foreground/55 bg-transparent px-4 font-semibold text-primary-foreground shadow-none",
+  "hover:bg-primary-foreground/12 hover:text-primary-foreground",
+  "focus-visible:border-primary-foreground focus-visible:ring-primary-foreground focus-visible:ring-offset-primary",
+);
+const navLink = cn(
+  onBand,
+  "inline-flex min-h-11 items-center border-y-3 border-transparent px-3 font-medium text-on-spot-2 transition-colors hover:text-primary-foreground",
+  "aria-[current=page]:border-b-primary-foreground aria-[current=page]:text-primary-foreground",
+);
+
+function Wordmark() {
+  return (
+    <Link
+      to="/"
+      className={cn(
+        onBand,
+        "inline-flex min-h-11 items-center gap-2 text-[1.375rem] font-extrabold tracking-[-0.01em] font-stretch-[68%]",
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className="grid size-[1.375rem] grid-cols-2 grid-rows-2 border-[1.5px] border-current"
+      >
+        <span className="bg-current" />
+        <span />
+        <span />
+        <span className="bg-current" />
+      </span>
+      {APP_NAME}
+    </Link>
+  );
+}
 
 function SignOutButton() {
   const navigate = useNavigate();
@@ -20,39 +56,56 @@ function SignOutButton() {
   }
 
   return (
-    <>
+    <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
       {failed && (
-        <span role="alert" className="text-sm text-destructive">
+        <span
+          role="alert"
+          className="rounded-sm bg-background px-2 py-1 text-sm text-destructive"
+        >
           {generalMessage}
         </span>
       )}
-      <Button variant="outline" size="sm" onClick={signOut}>
+      <Button
+        variant="outline"
+        size="sm"
+        className={bandButton}
+        onClick={signOut}
+      >
         Sign out
       </Button>
-    </>
+    </div>
   );
 }
 
 function Actions({ userId }: { userId: string | null | undefined }) {
-  if (userId === undefined) return <span className="text-sm">Loading...</span>;
+  if (userId === undefined) {
+    return <span className="ml-auto text-sm">Loading...</span>;
+  }
   if (userId === null) {
     return (
-      <Button asChild variant="outline" size="sm">
+      <Button
+        asChild
+        variant="outline"
+        size="sm"
+        className={cn(bandButton, "ml-auto")}
+      >
         <Link to="/sign-in">Sign in</Link>
       </Button>
     );
   }
   return (
     <>
-      <Link to="/games" className={textLink}>
-        Games
-      </Link>
-      <Link to="/repertoire" className={textLink}>
-        Repertoire
-      </Link>
-      <Link to="/settings" className={textLink}>
-        Settings
-      </Link>
+      <div className="flex gap-1 max-sm:order-3 max-sm:-mx-6 max-sm:grow max-sm:basis-full max-sm:border-t max-sm:border-primary-foreground/18 max-sm:px-3">
+        <Link to="/games" className={navLink}>
+          Games
+        </Link>
+        <Link to="/repertoire" className={navLink}>
+          Repertoire
+        </Link>
+        <Link to="/settings" className={navLink}>
+          Settings
+        </Link>
+      </div>
       <SignOutButton />
     </>
   );
@@ -62,20 +115,16 @@ export function TopBar({ wide = false }: { wide?: boolean }) {
   const userId = useUserId();
 
   return (
-    <header className="border-b">
+    <header className="bg-primary text-primary-foreground">
       <nav
         aria-label="Main"
         className={cn(
-          "mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-4",
-          wide ? "max-w-5xl" : "max-w-2xl",
+          "flex min-h-14 flex-wrap items-center gap-x-3 sm:gap-x-6",
+          frame(wide),
         )}
       >
-        <Link to="/" className="font-semibold">
-          {APP_NAME}
-        </Link>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Actions userId={userId} />
-        </div>
+        <Wordmark />
+        <Actions userId={userId} />
       </nav>
     </header>
   );

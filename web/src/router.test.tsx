@@ -100,6 +100,37 @@ test("the top bar links Games, Repertoire, Settings and Sign out, in that order"
   ).toBe("/repertoire");
 });
 
+test("the top bar marks the page you are on", async () => {
+  await renderAt("/settings", session);
+
+  const nav = screen.getByRole("navigation", { name: "Main" });
+  expect(
+    within(nav)
+      .getByRole("link", { name: "Settings" })
+      .getAttribute("aria-current"),
+  ).toBe("page");
+  expect(
+    within(nav)
+      .getByRole("link", { name: "Games" })
+      .getAttribute("aria-current"),
+  ).toBeNull();
+});
+
+test.each([
+  ["/", undefined],
+  ["/sign-in", undefined],
+  ["/games", session],
+])(
+  "%s ends with one footer crediting Stockfish, Maia-2 and Lichess",
+  async (path, signedIn) => {
+    await renderAt(path, signedIn);
+
+    const footer = screen.getByRole("contentinfo");
+    expect(footer.textContent).toMatch(/Stockfish.*Maia-2.*Lichess/);
+    expect(within(footer).queryAllByRole("link")).toEqual([]);
+  },
+);
+
 test.each([
   ["/repertoire", "Your repertoire"],
   ["/repertoire?site=lichess&time_class=blitz", "Your repertoire"],
