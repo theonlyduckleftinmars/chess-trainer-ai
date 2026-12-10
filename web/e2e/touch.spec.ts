@@ -204,3 +204,49 @@ for (const width of [375, 1280]) {
     await expectTarget(dialog.getByRole("button", { name: "Unlink" }));
   });
 }
+
+const COLUMN_EDGE = 24;
+
+for (const [state, accounts, goals] of [
+  ["no account and no goal", [], []],
+  [
+    "a linked account and a goal",
+    [savedAccount],
+    [
+      {
+        site: "chesscom",
+        time_class: "rapid",
+        current_rating: 850,
+        goal_rating: 1000,
+      },
+    ],
+  ],
+] as const) {
+  test(`every control on the settings page with ${state} fits the column, at 320 pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await answerApi(page, {
+      "GET /chess-accounts": { data: accounts },
+      "GET /goals": { data: goals },
+    });
+    await answerAuth(page, signInAs("a"));
+    await seed(page, "a");
+    await page.goto("/settings");
+    await expect(page.getByRole("heading", { name: "Password" })).toBeVisible();
+
+    const controls = await page
+      .getByRole("main")
+      .locator("a, button, input, select")
+      .all();
+    for (const control of controls) {
+      const box = await control.boundingBox();
+      const name = await control.evaluate((el) => el.outerHTML.slice(0, 80));
+      if (!box) throw new Error(`${name} has no size`);
+      expect(box.x, name).toBeGreaterThanOrEqual(COLUMN_EDGE);
+      expect(box.x + box.width, name).toBeLessThanOrEqual(
+        320 - COLUMN_EDGE + 0.5,
+      );
+    }
+  });
+}
