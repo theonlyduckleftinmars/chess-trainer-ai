@@ -87,7 +87,6 @@ dependencies = [
     { name = "chess" },
     { name = "numpy" },
     { name = "pyarrow" },
-    { name = "torch" },
     { name = "zstandard" },
 ]
 
@@ -98,13 +97,15 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
+train = [
+    { name = "torch" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "chess", specifier = "==2.0.0" },
     { name = "numpy", specifier = "==2.5.5" },
     { name = "pyarrow", specifier = "==26.0.1" },
-    { name = "torch", specifier = "==2.15.0" },
     { name = "zstandard", specifier = "==0.26.0" },
 ]
 
@@ -115,6 +116,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "ruff", specifier = ">=0.17.6" },
 ]
+train = [{ name = "torch", specifier = "==2.15.0" }]
 
 [[package]]
 name = "colorama"
