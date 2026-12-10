@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import game from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi } from "./fakeApi";
+import { answerRepertoire } from "./repertoireData";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
 const MIN_CONTRAST = 3;
@@ -214,6 +215,25 @@ for (const width of SHELL_WIDTHS) {
     const controls = shellControls(page);
     await expect(controls).toHaveCount(5);
     for (const control of await controls.all()) {
+      await expectFocusRing(page, control, ALL_EDGES);
+    }
+  });
+}
+
+for (const width of [320, 1280]) {
+  test(`every keyboard-focused filter, notice link and opening link on the repertoire page shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await answerRepertoire(page);
+    await answerAuth(page, signInAs("a"));
+    await seed(page, "a");
+    await page.goto("/repertoire");
+
+    const controls = page.getByRole("main").locator("select, a");
+    await expect(controls).toHaveCount(5);
+    for (const control of await controls.all()) {
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur());
       await expectFocusRing(page, control, ALL_EDGES);
     }
   });

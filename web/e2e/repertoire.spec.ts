@@ -2,74 +2,17 @@ import { expect, test, type Page } from "@playwright/test";
 import { answerApi, API_ORIGIN } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { expectReadable } from "./readable";
+import { answerRepertoire, repertoire, widestNames } from "./repertoireData";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
-const row = {
-  opening: "Sicilian Defense",
-  games: 10,
-  wins: 6,
-  draws: 1,
-  losses: 3,
-  left_book_first: 0.4,
-  average_exit_ply: 11.6,
-};
-const repertoire = {
-  untagged_games: 2,
-  left_out: { white: 12, black: 0 },
-  white: [
-    row,
-    {
-      ...row,
-      opening: "Scandinavian Defense",
-      games: 100,
-      wins: 100,
-      draws: 0,
-      losses: 0,
-      left_book_first: 1,
-      average_exit_ply: 20.3,
-    },
-  ],
-  black: [],
-};
-const game = {
-  id: "00000000-0000-4000-8000-000000000001",
-  site: "chesscom",
-  external_id: "live-1",
-  played_at: "2026-12-07T12:00:00Z",
-  time_class: "rapid",
-  user_color: "white",
-  result: "win",
-  user_rating: 850,
-  opponent_rating: 872,
-  analysis_status: "none",
-  analysis_error: null,
-  opening: { eco: "B90", name: "Sicilian Defense: Najdorf Variation" },
-  counts: null,
-};
-
-async function openRepertoire(page: Page) {
+async function openRepertoire(page: Page, data: unknown = repertoire) {
   const asked: string[] = [];
   page.on("request", (request) => {
     if (request.url().startsWith(API_ORIGIN)) {
       asked.push(request.url().slice(API_ORIGIN.length));
     }
   });
-  await answerApi(page, {
-    "GET /repertoire": (_body, _token, url) => ({
-      data:
-        url.searchParams.get("site") === "lichess"
-          ? { ...repertoire, untagged_games: 0, white: [] }
-          : repertoire,
-    }),
-    "GET /chess-accounts": {
-      data: [
-        { site: "chesscom", username: "rook_roller", last_synced_at: null },
-      ],
-    },
-    "GET /goals": { data: [] },
-    "GET /syncs/latest": { data: null },
-    "GET /games": { data: [game], meta: { next_cursor: null } },
-  });
+  await answerRepertoire(page, data);
   await answerAuth(page, signInAs("a"));
   await seed(page, "a");
   await page.goto("/repertoire");
@@ -132,3 +75,75 @@ test("on a phone the repertoire fits the page and its links are big enough to pr
   }));
   expect(widths.page).toBeLessThanOrEqual(widths.window);
 });
+
+for (const width of [320, 360]) {
+  test(`at ${width} pixels the table holds the widest opening names and the page does not scroll sideways`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openRepertoire(page, widestNames);
+
+    const fits = await page.evaluate(() => {
+      const table = document.querySelector('[data-slot="table-container"]');
+      return {
+        table: !!table && table.scrollWidth <= table.clientWidth,
+        page: document.documentElement.scrollWidth <= window.innerWidth,
+      };
+    });
+    expect(fits).toEqual({ table: true, page: true });
+  });
+}
+
+test("a row washes with the spot tint under the pointer", async ({ page }) => {
+  await openRepertoire(page);
+
+  const row = page.getByRole("row", { name: /^Sicilian Defense/ });
+  const background = () =>
+    row.evaluate((node) => getComputedStyle(node).backgroundColor);
+  const before = await background();
+  await row.hover();
+  await expectReadable(page.locator("main"));
+
+  expect(await background()).not.toBe(before);
+});
+
+const failed = { status: 503, data: null, error: "service_unavailable" };
+const nothing = {
+  untagged_games: 0,
+  left_out: { white: 0, black: 0 },
+  white: [],
+  black: [],
+};
+
+for (const [state, answer, text] of [
+  ["failed", failed, "Request ID: req-e2e"],
+  ["empty", { data: nothing }, "There are no games to show yet."],
+  [
+    "unlabelled",
+    { data: { ...nothing, untagged_games: 3 } },
+    "3 games aren't labelled",
+  ],
+] as const) {
+  test(`the ${state} repertoire is readable and its buttons and links suit a phone`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await answerApi(page, {
+      "GET /repertoire": answer,
+      "GET /chess-accounts": { data: [] },
+      "GET /goals": { data: [] },
+    });
+    await answerAuth(page, signInAs("a"));
+    await seed(page, "a");
+    await page.goto("/repertoire");
+
+    await expect(page.getByText(text)).toBeVisible();
+    await expectReadable(page.locator("main"));
+    for (const target of await page
+      .getByRole("main")
+      .locator("a, button, select")
+      .all()) {
+      expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+}
