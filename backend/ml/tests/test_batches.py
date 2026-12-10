@@ -23,7 +23,7 @@ from ml.batches import (
     read_shards,
 )
 from ml.folder import check_folder
-from tests.training_support import build_data
+from tests.training_support import LINUX_ONLY, build_data
 
 START = chess.STARTING_FEN
 BLACK_TO_MOVE = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"
@@ -228,4 +228,17 @@ def test_a_loader_started_part_way_gives_the_rest_of_the_same_batches(
     assert len(whole) == len(source) > 6
     assert len(rest) == len(whole) - 5
     for left, right in zip(whole[5:], rest, strict=True):
+        assert all(torch.equal(a, b) for a, b in zip(left, right, strict=True))
+
+
+@LINUX_ONLY
+def test_two_loader_workers_give_the_same_batches_as_none(data_dir: Path) -> None:
+    table = read_shards(check_folder(data_dir).train)
+    source = BatchSource(table, epoch_order(table.num_rows, 1, 0), 32, drop_last=True)
+
+    alone = list(loader_of(source, start=3, workers=0, pin=False))
+    shared = list(loader_of(source, start=3, workers=2, pin=False))
+
+    assert len(shared) == len(alone) > 5
+    for left, right in zip(alone, shared, strict=True):
         assert all(torch.equal(a, b) for a, b in zip(left, right, strict=True))

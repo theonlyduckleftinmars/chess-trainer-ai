@@ -31,7 +31,7 @@ from ml.train import (
     train,
 )
 from tests.pipeline_support import LineSpy
-from tests.training_support import CODE, build_data
+from tests.training_support import CODE, LINUX_ONLY, build_data
 
 SETTINGS = Settings(epochs=2, batch_size=16, warmup_steps=5)
 STEPS_PER_EPOCH = 40
@@ -522,3 +522,17 @@ def test_a_crash_before_the_best_model_is_written_is_made_good_on_resume(
     found = read_run(tmp_path)
     assert found["complete"] is True and found["best"]["epoch"] == 1
     assert load_file(tmp_path / "run" / "drive" / "best.pt")["epoch"] == 1
+
+
+@LINUX_ONLY
+def test_training_runs_with_two_loader_workers_the_default_on_colab(
+    tiny: None, data_dir: Path, tmp_path: Path
+) -> None:
+    assert Options().workers == 2
+
+    once = Settings(epochs=1, batch_size=16, warmup_steps=5)
+
+    progress = go(data_dir, tmp_path, settings=once, workers=2)
+
+    assert progress.step == STEPS_PER_EPOCH
+    assert read_run(tmp_path)["complete"] is True

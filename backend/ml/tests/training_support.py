@@ -1,10 +1,16 @@
+import sys
 from pathlib import Path
+
+import pytest
 
 from ml.data import Code, run
 from ml.settings import Plan
 from tests.pipeline_support import many_games, served
 
 CODE = Code("a" * 64, "b" * 40)
+LINUX_ONLY = pytest.mark.skipif(
+    sys.platform != "linux", reason="data loader workers are tested where Colab runs"
+)
 DATA_PLAN = Plan(shard_games=60, chunk_games=20, chunk_cap=4, cell_target=1000)
 
 
