@@ -1,10 +1,20 @@
-import { Chessboard } from "react-chessboard";
+import type { ReactNode } from "react";
+import { Chessboard, defaultArrowOptions } from "react-chessboard";
 import type { BoardView, Squares } from "./position";
 import { useReducedMotion } from "./useReducedMotion";
 
-const PLAYED_SQUARE = { boxShadow: "inset 0 0 0 4px rgb(234 88 12)" };
-const BETTER_ARROW = "rgb(22 163 74)";
-const HUMAN_ARROW = "rgb(37 99 235)";
+const ARROW_OPACITY = 1;
+const PIECE_SLIDE_MS = 200;
+const PLAYED_SQUARE = { boxShadow: "inset 0 0 0 0.25rem var(--mark-played)" };
+const BETTER_ARROW = "var(--arrow-better)";
+const HUMAN_ARROW = "var(--arrow-goal)";
+const ARROW_OPTIONS = { ...defaultArrowOptions, opacity: ARROW_OPACITY };
+const SQUARE_OPTIONS = {
+  lightSquareStyle: { backgroundColor: "var(--sq-light)" },
+  darkSquareStyle: { backgroundColor: "var(--sq-dark)" },
+  lightSquareNotationStyle: { color: "var(--sq-coord-on-light)" },
+  darkSquareNotationStyle: { color: "var(--sq-coord-on-dark)" },
+};
 
 const arrow = ({ from, to }: Squares, color: string) => ({
   startSquare: from,
@@ -12,37 +22,111 @@ const arrow = ({ from, to }: Squares, color: string) => ({
   color,
 });
 
+function ArrowSwatch({ className }: { className: string }) {
+  return (
+    <svg
+      viewBox="0 0 36 12"
+      className={`h-5 w-11 flex-none border border-border bg-sq-light p-1 ${className}`}
+    >
+      <line
+        x1="2"
+        y1="6"
+        x2="25"
+        y2="6"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+      />
+      <polygon points="34,6 24,0.5 24,11.5" stroke="none" />
+    </svg>
+  );
+}
+
+function KeyRow({ swatch, children }: { swatch: ReactNode; children: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      {swatch}
+      {children}
+    </div>
+  );
+}
+
+function Key() {
+  return (
+    <div aria-hidden="true" className="grid gap-2 text-sm">
+      <KeyRow
+        swatch={
+          <ArrowSwatch className="fill-arrow-better stroke-arrow-better" />
+        }
+      >
+        Better move
+      </KeyRow>
+      <KeyRow
+        swatch={<ArrowSwatch className="fill-arrow-goal stroke-arrow-goal" />}
+      >
+        Players near your goal
+      </KeyRow>
+      <KeyRow
+        swatch={
+          <span className="grid h-5 w-11 flex-none place-items-center border border-border bg-sq-light">
+            <span className="size-3.5 border-[0.1875rem] border-mark-played" />
+          </span>
+        }
+      >
+        The move you played
+      </KeyRow>
+    </div>
+  );
+}
+
 export function Board({
   view,
   label,
+  caption,
   orientation,
 }: {
   view: BoardView;
   label: string;
+  caption: string;
   orientation: "white" | "black";
 }) {
   const reducedMotion = useReducedMotion();
   const { played, better, human } = view;
 
   return (
-    <div role="img" aria-label={label}>
-      <div inert>
-        <Chessboard
-          options={{
-            position: view.fen,
-            boardOrientation: orientation,
-            allowDragging: false,
-            showAnimations: !reducedMotion,
-            squareStyles: played
-              ? { [played.from]: PLAYED_SQUARE, [played.to]: PLAYED_SQUARE }
-              : {},
-            arrows: [
-              ...(better ? [arrow(better, BETTER_ARROW)] : []),
-              ...(human ? [arrow(human, HUMAN_ARROW)] : []),
-            ],
-          }}
-        />
+    <div className="grid gap-3">
+      <div
+        role="img"
+        aria-label={label}
+        className="board-plate border-2 border-board-frame"
+      >
+        <div inert>
+          <Chessboard
+            options={{
+              ...SQUARE_OPTIONS,
+              position: view.fen,
+              boardOrientation: orientation,
+              allowDragging: false,
+              showAnimations: !reducedMotion,
+              animationDurationInMs: PIECE_SLIDE_MS,
+              arrowOptions: ARROW_OPTIONS,
+              squareStyles: played
+                ? { [played.from]: PLAYED_SQUARE, [played.to]: PLAYED_SQUARE }
+                : {},
+              arrows: [
+                ...(human ? [arrow(human, HUMAN_ARROW)] : []),
+                ...(better ? [arrow(better, BETTER_ARROW)] : []),
+              ],
+            }}
+          />
+        </div>
       </div>
+      <p
+        aria-hidden="true"
+        className="border-t border-foreground pt-2 text-sm leading-snug"
+      >
+        {caption}
+      </p>
+      <Key />
     </div>
   );
 }
