@@ -134,9 +134,11 @@ async function expectFocusRing(
   page: Page,
   target: Locator,
   edges: readonly Edge[] = ["left"],
+  drawn: Locator = target,
 ) {
-  await target.scrollIntoViewIfNeeded();
-  const box = await target.boundingBox();
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await drawn.scrollIntoViewIfNeeded();
+  const box = await drawn.boundingBox();
   const view = page.viewportSize();
   if (!box || !view) throw new Error("the button has no size");
   const strips = edges.map((edge) => ({ edge, ...stripAt(edge, box, view) }));
@@ -230,6 +232,34 @@ for (const width of [320, 1280]) {
     await expect(controls).toHaveCount(2);
     for (const control of await controls.all()) {
       await expectFocusRing(page, control, ALL_EDGES);
+    }
+  });
+}
+
+for (const width of [375, 1280]) {
+  test(`every keyboard-focused link and goal option on the landing page shows a ring on all four sides at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+
+    const main = page.getByRole("main");
+    const links = main.getByRole("link");
+    await expect(links).toHaveCount(6);
+    for (const link of await links.all()) {
+      await expectFocusRing(page, link, ALL_EDGES);
+    }
+
+    const options = main.getByRole("radio");
+    await expect(options).toHaveCount(3);
+    for (const option of await options.all()) {
+      const id = await option.getAttribute("id");
+      await expectFocusRing(
+        page,
+        option,
+        ALL_EDGES,
+        main.locator(`label[for="${id}"]`),
+      );
     }
   });
 }
