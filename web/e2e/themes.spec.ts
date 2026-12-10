@@ -155,7 +155,41 @@ function aGame(n: number) {
   };
 }
 
-async function openGames(page: Page, delayMs: number) {
+const IMPORT_LINE = {
+  id: "00000000-0000-4000-8000-0000000000aa",
+  site: "chesscom",
+  status: "done",
+  imported_count: 100,
+  skipped_count: 6,
+  error_code: null,
+};
+
+const GOALS = [
+  {
+    site: "chesscom",
+    time_class: "rapid",
+    current_rating: 850,
+    goal_rating: 1000,
+  },
+  {
+    site: "lichess",
+    time_class: "blitz",
+    current_rating: 900,
+    goal_rating: 1100,
+  },
+  {
+    site: "lichess",
+    time_class: "correspondence",
+    current_rating: 1200,
+    goal_rating: 1400,
+  },
+];
+
+async function openGames(
+  page: Page,
+  delayMs: number,
+  { imported = false, goals = 1 }: { imported?: boolean; goals?: number } = {},
+) {
   await answerApi(
     page,
     {
@@ -169,16 +203,9 @@ async function openGames(page: Page, delayMs: number) {
         ],
       },
       "GET /goals": {
-        data: [
-          {
-            site: "chesscom",
-            time_class: "rapid",
-            current_rating: 850,
-            goal_rating: 1000,
-          },
-        ],
+        data: GOALS.slice(0, goals),
       },
-      "GET /syncs/latest": { data: null },
+      "GET /syncs/latest": { data: imported ? IMPORT_LINE : null },
       "GET /games": {
         data: Array.from({ length: 20 }, (_, n) => aGame(n + 1)),
         meta: { next_cursor: null },
@@ -218,4 +245,16 @@ for (const [width, height] of [
 
     expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
   });
+
+  for (const goals of [1, 3]) {
+    test(`the games page moves by 0.1 at most with an import line and ${goals} goal${goals === 1 ? "" : "s"}, at ${width} pixels`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+
+      await openGames(page, SLOW_ANSWER_MS, { imported: true, goals });
+
+      expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
+    });
+  }
 }
