@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from ml.partial import PartialError, load, save
+from ml.partial import PartialError, load, save, write
 
 IDENTITY = {"engine": "Stockfish 19", "nodes": 250_000, "per_cell": None}
 
@@ -16,6 +16,23 @@ def test_saved_results_come_back_when_the_run_is_the_same(tmp_path: Path) -> Non
     assert found is not None and found["moves"] == ["e2e4", "e7e5"]
     assert sorted(p.name for p in drive.iterdir()) == ["results.json"]
     assert list(disk.iterdir()) == []
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_publishing_to_the_work_folder_itself_keeps_the_file(
+    tmp_path: Path, linked: bool
+) -> None:
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    work = folder
+    if linked:
+        work = tmp_path / "link"
+        work.symlink_to(folder)
+
+    write("r.json", "text", work, folder / "r.json")
+
+    assert [p.name for p in folder.iterdir()] == ["r.json"]
+    assert (folder / "r.json").read_text() == "text"
 
 
 def test_a_second_save_replaces_the_first_whole(tmp_path: Path) -> None:
