@@ -623,6 +623,23 @@ def test_a_smaller_per_cell_keeps_what_stockfish_saved(
     assert re.search(r"Positions scored: \d+ of 36, 2 per cell, seed", text)
 
 
+def test_the_stockfish_identity_is_pinned_so_a_change_to_the_engine_call_is_noticed(
+    world: World, tmp_path: Path
+) -> None:
+    run(world, tmp_path)
+
+    saved = json.loads((tmp_path / "out" / STOCKFISH_FILE).read_text())
+    assert set(saved["identity"]) == {
+        "engine",
+        "nodes",
+        "threads",
+        "hash_mb",
+        "seed",
+        "shards",
+        "positions",
+    }
+
+
 def test_a_resume_on_other_test_shards_is_refused(
     world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -767,3 +784,69 @@ def test_what_a_dead_run_saved_never_lets_a_second_folder_score_a_scored_export(
     with pytest.raises(EvaluationError, match="export was already scored"):
         run(world, tmp_path, paths=shared)
     assert not (tmp_path / "out" / REPORT).exists()
+
+
+def finished_but_for_the_report(world: World, tmp_path: Path) -> None:
+    """The state of a session that dropped after the last pass, before the report."""
+    run(world, tmp_path)
+    (tmp_path / "out" / REPORT).unlink()
+    (tmp_path / "ours-out" / "scored.json").unlink()
+
+
+def edited(path: Path, **changes: Any) -> None:
+    saved = json.loads(path.read_text())
+    saved.update(changes)
+    path.write_text(json.dumps(saved))
+
+
+def test_all_five_saved_files_are_checked_before_the_engine_plays_and_each_is_named(
+    world: World, tmp_path: Path
+) -> None:
+    finished_but_for_the_report(world, tmp_path)
+    folder = tmp_path / "out"
+    for name, field in (
+        (STOCKFISH_FILE, "nodes"),
+        (SCORE_FILES[0], "model"),
+        (SCORE_FILES[3], "zip_sha256"),
+    ):
+        saved = json.loads((folder / name).read_text())
+        edited(folder / name, identity={**saved["identity"], field: "other"})
+    edited(folder / SCORE_FILES[2], top1=[True])
+    again = FirstLegal()
+
+    with pytest.raises(PartialError) as refused:
+        run(world, tmp_path, engine=again)
+
+    message = str(refused.value)
+    for name in (STOCKFISH_FILE, SCORE_FILES[0], SCORE_FILES[2], SCORE_FILES[3]):
+        assert name in message
+    assert SCORE_FILES[1] not in message
+    assert message.count("differs in") == 3 and message.count("do not fit") == 1
+    assert again.asked == [] and not (folder / REPORT).exists()
+    assert not (folder / LOCK).exists()
+
+
+def test_a_score_file_that_does_not_belong_stops_a_half_done_stockfish_stage(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped_in_stockfish(world, tmp_path, monkeypatch)
+    folder = tmp_path / "out"
+    (folder / SCORE_FILES[0]).write_text(json.dumps({"identity": {"model": "x"}}))
+    before = (folder / STOCKFISH_FILE).read_bytes()
+    again = FirstLegal()
+
+    with pytest.raises(PartialError, match="differs in: .*model"):
+        run(world, tmp_path, engine=again)
+
+    assert again.asked == [] and (folder / STOCKFISH_FILE).read_bytes() == before
+
+
+def test_saved_files_that_all_belong_to_the_run_are_all_used(
+    world: World, tmp_path: Path
+) -> None:
+    finished_but_for_the_report(world, tmp_path)
+    again = FirstLegal()
+
+    text = run(world, tmp_path, engine=again)
+
+    assert again.asked == [] and (tmp_path / "out" / REPORT).read_text() == text

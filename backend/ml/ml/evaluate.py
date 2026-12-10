@@ -183,20 +183,21 @@ def _saved_moves(saved: dict[str, Any] | None, count: int) -> list[str]:
     return moves
 
 
-def _stockfish(
-    parts: list[Part], engine: Player, shards: str, paths: Paths, log: Log
-) -> list[str]:
-    """Stockfish's first choice for every position it plays, class by class. It does
-    not depend on either model, so it comes first, and a rerun in the same report
-    folder continues from the results saved there.
-    """
-    fens = [
+def _fens(parts: list[Part]) -> list[str]:
+    return [
         fen
         for part in parts
         for fen, keep in zip(part.rows["fen"], part.engine, strict=True)
         if keep
     ]
-    identity = {
+
+
+def _stockfish_identity(fens: list[str], shards: str) -> dict[str, Any]:
+    """Everything that decides what Stockfish answers. A change to how the engine is
+    started or called (its options, its limit) must add a field here, or results saved
+    before the change would be taken for results after it.
+    """
+    return {
         "engine": ENGINE_NAME,
         "nodes": NODE_LIMIT,
         "threads": THREADS,
@@ -205,17 +206,16 @@ def _stockfish(
         "shards": shards,
         "positions": hashlib.sha256("\n".join(fens).encode()).hexdigest(),
     }
-    saved = partial.load(STOCKFISH_RESULTS, identity, paths.out_dir)
-    done = _saved_moves(saved, len(fens))
-    log(f"Stockfish plays {len(fens)} positions, {len(done)} already saved")
 
-    def keep(moves: Sequence[str]) -> None:
-        payload = {"moves": moves}
-        partial.save(
-            STOCKFISH_RESULTS, identity, payload, paths.work_dir, paths.out_dir
-        )
 
-    return best_moves(engine, fens, Progress(log, "Stockfish"), done, keep)
+def _score_name(who: str, part: Part) -> str:
+    return f"scores-{who}-{part.name}.json"
+
+
+def _score_identity(
+    shared: dict[str, Any], models: Models, who: str, part: Part
+) -> dict[str, Any]:
+    return {**shared, "model": models.sha256[(who, part.name)]}
 
 
 def _saved_scores(saved: dict[str, Any], count: int, name: str) -> Scores:
@@ -236,19 +236,89 @@ def _saved_scores(saved: dict[str, Any], count: int, name: str) -> Scores:
     return found
 
 
-def _scores(
-    who: str, infer: Infer, part: Part, identity: dict[str, Any], paths: Paths, log: Log
-) -> Scores:
-    """One model's scores on one time class, from the file a run that stopped saved
-    if there is one. The file is bound to the model file and the code, so it can only
-    continue the same scoring.
+class Saved(NamedTuple):
+    moves: list[str]
+    scores: dict[str, Scores]
+
+
+def _saved(
+    parts: list[Part],
+    fens: list[str],
+    models: Models,
+    shards: str,
+    shared: dict[str, Any],
+    paths: Paths,
+) -> Saved:
+    """What an earlier run saved in the report folder: Stockfish's results and the four
+    passes. All five are checked together before the engine plays, so a file that does
+    not belong is found in minutes and not hours in, and every one is named at once.
     """
-    name = f"scores-{who}-{part.name}.json"
+    problems: list[str] = []
+    moves: list[str] = []
+    scores: dict[str, Scores] = {}
+    try:
+        identity = _stockfish_identity(fens, shards)
+        found = partial.load(STOCKFISH_RESULTS, identity, paths.out_dir)
+        moves = _saved_moves(found, len(fens))
+    except partial.PartialError as error:
+        problems.append(str(error))
+    for part in parts:
+        for who in ("ours", "maia"):
+            name = _score_name(who, part)
+            try:
+                identity = _score_identity(shared, models, who, part)
+                found = partial.load(name, identity, paths.out_dir)
+                if found is not None:
+                    scores[name] = _saved_scores(found, len(part.rows["fen"]), name)
+            except partial.PartialError as error:
+                problems.append(str(error))
+    if problems:
+        raise partial.PartialError("\n".join(problems))
+    return Saved(moves, scores)
+
+
+def _stockfish(
+    fens: list[str],
+    done: list[str],
+    shards: str,
+    engine: Player,
+    paths: Paths,
+    log: Log,
+) -> list[str]:
+    """Stockfish's first choice for every position it plays, class by class. It does
+    not depend on either model, so it comes first, and a rerun in the same report
+    folder continues from the results saved there.
+    """
+    identity = _stockfish_identity(fens, shards)
+    log(f"Stockfish plays {len(fens)} positions, {len(done)} already saved")
+
+    def keep(moves: Sequence[str]) -> None:
+        payload = {"moves": moves}
+        partial.save(
+            STOCKFISH_RESULTS, identity, payload, paths.work_dir, paths.out_dir
+        )
+
+    return best_moves(engine, fens, Progress(log, "Stockfish"), done, keep)
+
+
+def _scores(
+    who: str,
+    infer: Infer,
+    part: Part,
+    identity: dict[str, Any],
+    saved: Scores | None,
+    paths: Paths,
+    log: Log,
+) -> Scores:
+    """One model's scores on one time class: the saved ones if a run that stopped left
+    them, else scored now and saved. The file is bound to the model file and the code,
+    so it can only continue the same scoring.
+    """
+    name = _score_name(who, part)
     label = f"{'ours' if who == 'ours' else 'Maia-2'} {part.name}"
-    saved = partial.load(name, identity, paths.out_dir)
     if saved is not None:
         log(f"{label}: scores found in {name}")
-        return _saved_scores(saved, len(part.rows["fen"]), name)
+        return saved
     found = score_rows(infer, part.rows, progress=Progress(log, label))
     payload = {k: getattr(found, k).tolist() for k in ("top1", "top3", "loss")}
     partial.save(name, identity, payload, paths.work_dir, paths.out_dir)
@@ -256,7 +326,12 @@ def _scores(
 
 
 def _score(
-    parts: list[Part], models: Models, shared: dict[str, Any], paths: Paths, log: Log
+    parts: list[Part],
+    models: Models,
+    shared: dict[str, Any],
+    saved: dict[str, Scores],
+    paths: Paths,
+    log: Log,
 ) -> list[Scored]:
     found = []
     for part in parts:
@@ -265,7 +340,8 @@ def _score(
                 who,
                 infer[part.name],
                 part,
-                {**shared, "model": models.sha256[(who, part.name)]},
+                _score_identity(shared, models, who, part),
+                saved.get(_score_name(who, part)),
                 paths,
                 log,
             )
@@ -443,7 +519,6 @@ def _run(
     log(f"Scoring {len(picks.rows)} of {table.num_rows} test positions")
     parts = _parts(table.take(picks.rows).to_pydict(), picks)
     shards = _shards_sha256(split)
-    moves = _stockfish(parts, engine, shards, paths, log)
     shared = {
         "shards": shards,
         "seed": SEED,
@@ -451,7 +526,10 @@ def _run(
         "zip_sha256": code.zip_sha256,
         "commit": code.commit,
     }
-    scored = _score(parts, models, shared, paths, log)
+    fens = _fens(parts)
+    saved = _saved(parts, fens, models, shards, shared, paths)
+    moves = _stockfish(fens, saved.moves, shards, engine, paths, log)
+    scored = _score(parts, models, shared, saved.scores, paths, log)
     engines = _engine_reports(scored, moves)
     reports = [_class_report(part, engines[part.name]) for part in scored]
     facts = _facts(
