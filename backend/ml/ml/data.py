@@ -138,7 +138,9 @@ def run(
             shard = read_shard(
                 games, manifest.games_read, plan, manifest.counts.get("cells", {})
             )
-            ended = shard.games < plan.shard_games
+            ended = shard.games < plan.shard_games or reader.exhausted
+            if ended:
+                check_complete(stream, source)
             if shard.games:
                 manifest = _write_shard(manifest, shard, out_dir, work_dir)
                 written += 1
@@ -148,7 +150,6 @@ def run(
                     f"{manifest.games_read:,} games read, {rows:,} positions"
                 )
         if ended:
-            check_complete(stream, source)
             manifest = replace(manifest, complete=True)
             save(manifest, work_dir, out_dir)
     log(f"Data card SHA-256: {_write_card(manifest, source, out_dir, work_dir)}")

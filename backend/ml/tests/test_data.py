@@ -7,6 +7,7 @@ from typing import Any
 
 import pyarrow.parquet as pq
 import pytest
+import zstandard
 
 from ml import data
 from ml.data import Code, run
@@ -20,7 +21,7 @@ from ml.rows import SCHEMA
 from ml.settings import SPLITS, Plan
 from ml.shard import Shard
 from ml.shard import read_shard as real_read_shard
-from tests.pipeline_support import many_games, sample_games, served, with_tag
+from tests.pipeline_support import cut, many_games, sample_games, served, with_tag
 
 PLAN = Plan(shard_games=60, chunk_games=20, chunk_cap=4, cell_target=1000)
 CODE = Code("a" * 64, "b" * 40)
@@ -214,8 +215,51 @@ def test_the_end_of_the_file_is_checked_against_the_listed_size_and_hash(
     for name in ("hash", "size"):
         saved = json.loads((tmp_path / name / "drive" / "manifest.json").read_text())
         assert saved["complete"] is False
-        assert saved["games_read"] == 230
+        assert saved["games_read"] == 180
         assert not (tmp_path / name / "drive" / "data_card.txt").exists()
+
+
+@pytest.mark.parametrize("fraction", [0.2, 0.5, 0.66, 0.95, 0.999])
+def test_a_stream_the_server_closes_early_leaves_nothing_a_later_run_would_trust(
+    tmp_path: Path, fraction: float
+) -> None:
+    straight = job(tmp_path, "straight")
+    opener, source = served(TEXT)
+
+    with pytest.raises((IncompleteStream, zstandard.ZstdError)):
+        job(tmp_path, "cut", served_as=(cut(opener, fraction), source))
+    resumed = job(tmp_path, "cut", served_as=(opener, source))
+
+    assert resumed == straight
+    assert rows_of(tmp_path / "cut") == rows_of(tmp_path / "straight")
+    assert (tmp_path / "cut" / "drive" / "data_card.txt").read_text() == (
+        tmp_path / "straight" / "drive" / "data_card.txt"
+    ).read_text()
+
+
+def test_a_stream_that_ends_inside_the_last_game_of_a_full_shard_is_not_recorded(
+    tmp_path: Path,
+) -> None:
+    straight = job(tmp_path, "straight")
+    _, source = served(TEXT)
+    next_game = TEXT.rfind("[Event ", 0, TEXT.index("g0000060"))
+    short, _ = served(TEXT[: next_game - 200])
+
+    with pytest.raises(IncompleteStream):
+        job(tmp_path, "cut", served_as=(short, source))
+    assert not list((tmp_path / "cut" / "drive").rglob("*.parquet"))
+    resumed = job(tmp_path, "cut", served_as=(served(TEXT)[0], source))
+
+    assert resumed == straight
+    assert rows_of(tmp_path / "cut") == rows_of(tmp_path / "straight")
+
+
+def test_a_stream_that_ends_exactly_after_a_full_shard_is_complete_at_once(
+    tmp_path: Path,
+) -> None:
+    done = job(tmp_path, text=many_games(120))
+
+    assert done.complete and done.shards == 2 and done.games_read == 120
 
 
 def test_a_dry_run_does_not_claim_the_month_was_read(tmp_path: Path) -> None:

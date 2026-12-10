@@ -89,3 +89,9 @@ def served(text: str, frames: int = 2) -> tuple[Callable[[], ByteSource], Source
         hashlib.sha256(blob).hexdigest(),
     )
     return (lambda: io.BytesIO(blob)), source
+
+
+def cut(opener: Callable[[], ByteSource], fraction: float) -> Callable[[], ByteSource]:
+    """The same stream, closed early by the server."""
+    blob = opener().read()
+    return lambda: io.BytesIO(blob[: int(len(blob) * fraction)])

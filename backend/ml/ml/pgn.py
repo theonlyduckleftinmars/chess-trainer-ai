@@ -47,6 +47,7 @@ class GameReader:
     def __init__(self, lines: Iterable[bytes]) -> None:
         self._lines = iter(lines)
         self._first: bytes | None = None
+        self.exhausted = False
 
     def skip(self, count: int) -> None:
         """Passes `count` games by counting their `[Event ` lines, so the next game
@@ -59,6 +60,7 @@ class GameReader:
                     self._first = line
                     return
                 seen += 1
+        self.exhausted = True
         if seen < count:
             raise ValueError(f"The stream has only {seen} games, not {count}")
 
@@ -75,6 +77,7 @@ class GameReader:
                 headers.append(line)
             elif headers:
                 movetext.append(line)
+        self.exhausted = True
         if headers:
             yield RawGame(headers, movetext)
 

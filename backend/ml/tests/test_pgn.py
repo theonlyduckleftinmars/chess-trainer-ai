@@ -215,3 +215,22 @@ def test_a_header_line_without_quotes_is_skipped() -> None:
     tags = read_tags([b"[Site ]\n", b'[TimeControl "60+0"]\n'])
 
     assert tags == {"TimeControl": b"60+0"}
+
+
+def test_the_reader_knows_it_has_seen_the_end_only_when_it_has() -> None:
+    games = sample_games()[:3]
+    reader = GameReader(io.BytesIO("".join(games).encode()))
+    reading = reader.games()
+
+    next(reading)
+    next(reading)
+    assert not reader.exhausted
+    next(reading)
+    assert reader.exhausted
+
+    skipped = GameReader(io.BytesIO("".join(games).encode()))
+    skipped.skip(1)
+    assert not skipped.exhausted
+    all_skipped = GameReader(io.BytesIO("".join(games).encode()))
+    all_skipped.skip(3)
+    assert all_skipped.exhausted
