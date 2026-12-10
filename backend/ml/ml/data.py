@@ -7,6 +7,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 from ml.card import render
@@ -29,7 +30,7 @@ from ml.manifest import (
     save,
 )
 from ml.pgn import GameReader
-from ml.settings import Plan
+from ml.settings import SPLITS, Plan
 from ml.shard import Shard, read_shard
 
 CARD = "data_card.txt"
@@ -66,6 +67,25 @@ def _same_job(manifest: Manifest, source: Source, code: Code) -> bool:
         and manifest.zip_sha256 == code.zip_sha256
         and manifest.commit == code.commit
     )
+
+
+def _check_shards(manifest: Manifest, out_dir: Path) -> None:
+    expected = {
+        f"{split}/shard-{number:05d}.parquet"
+        for number in range(manifest.shards)
+        for split in SPLITS
+    }
+    if set(manifest.files) != expected:
+        raise ManifestError("The manifest does not list the shards it counts")
+    for name, rows in manifest.files.items():
+        try:
+            found = pq.ParquetFile(out_dir / name).metadata.num_rows
+        except (OSError, pa.ArrowException) as error:
+            raise ManifestError(
+                f"A shard file is missing or unreadable: {name}"
+            ) from error
+        if found != rows:
+            raise ManifestError(f"A shard file holds {found} rows, not {rows}: {name}")
 
 
 def _write_shard(
@@ -125,6 +145,7 @@ def run(
             "This folder holds data from another month or another version of the "
             "code. Use a new folder"
         )
+    _check_shards(manifest, out_dir)
     if manifest.complete:
         log(f"Already complete: {manifest.shards} shards")
         return manifest

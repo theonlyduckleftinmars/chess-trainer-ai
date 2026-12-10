@@ -514,3 +514,58 @@ def test_a_bad_game_time_neither_stops_the_job_nor_reaches_the_outputs(
     assert done.first_game == done.last_game == "2026.11.02 03:04:05"
     everything = b"".join(p.read_bytes() for p in (tmp_path / "drive").rglob("*.*"))
     assert b"Zebulon" not in everything
+
+
+def drive_of(tmp_path: Path) -> Path:
+    return tmp_path / "run" / "drive"
+
+
+def test_a_missing_shard_file_stops_a_resume(tmp_path: Path) -> None:
+    job(tmp_path, max_shards=2)
+    (drive_of(tmp_path) / "validation" / "shard-00001.parquet").unlink()
+
+    with pytest.raises(ManifestError, match="validation/shard-00001.parquet"):
+        job(tmp_path)
+
+
+def test_a_shard_file_with_other_rows_than_recorded_stops_a_resume(
+    tmp_path: Path,
+) -> None:
+    job(tmp_path, max_shards=2)
+    path = drive_of(tmp_path) / "train" / "shard-00000.parquet"
+    table = pq.read_table(path)
+    pq.write_table(table.slice(0, table.num_rows - 1), path)
+
+    with pytest.raises(ManifestError, match="train/shard-00000.parquet"):
+        job(tmp_path)
+
+
+def test_a_shard_file_that_cannot_be_read_stops_a_resume(tmp_path: Path) -> None:
+    job(tmp_path, max_shards=1)
+    (drive_of(tmp_path) / "test" / "shard-00000.parquet").write_bytes(b"not parquet")
+
+    with pytest.raises(ManifestError, match="test/shard-00000.parquet"):
+        job(tmp_path)
+
+
+def test_a_manifest_that_does_not_list_the_shards_it_counts_stops_a_resume(
+    tmp_path: Path,
+) -> None:
+    job(tmp_path, max_shards=2)
+    path = drive_of(tmp_path) / "manifest.json"
+    saved = json.loads(path.read_text())
+    del saved["files"]["train/shard-00001.parquet"]
+    path.write_text(json.dumps(saved))
+
+    with pytest.raises(ManifestError, match="does not list"):
+        job(tmp_path)
+
+
+def test_a_finished_folder_with_a_missing_shard_is_not_called_complete(
+    tmp_path: Path,
+) -> None:
+    job(tmp_path)
+    (drive_of(tmp_path) / "train" / "shard-00003.parquet").unlink()
+
+    with pytest.raises(ManifestError, match="train/shard-00003.parquet"):
+        job(tmp_path)
