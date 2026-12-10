@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
+import { SideMark } from "@/components/SideMark";
 import { Button } from "@/components/ui/button";
 import { apiMessage, reviewFailureMessage } from "@/lib/apiMessages";
 import { isReviewing, type Game } from "@/lib/endpoints";
@@ -53,18 +54,6 @@ function ReviewLine({ game }: { game: Game }) {
   );
 }
 
-function SideMark({ black }: { black: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "size-3 shrink-0 border-[1.5px] border-current",
-        black && "bg-current",
-      )}
-    />
-  );
-}
-
 export function GameRow({
   game,
   paused,
@@ -112,7 +101,7 @@ export function GameRow({
           className="flex flex-wrap items-center gap-x-4 max-md:gap-x-3"
         >
           <span className="inline-flex items-center gap-1.5">
-            <SideMark black={game.user_color === "black"} />
+            <SideMark side={game.user_color} />
             {side}
           </span>
           <span>{timeClass}</span>

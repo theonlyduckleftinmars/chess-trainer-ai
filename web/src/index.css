@@ -69,6 +69,8 @@
   --color-mark-played: var(--mark-played);
   --color-arrow-better: var(--arrow-better);
   --color-arrow-goal: var(--arrow-goal);
+  --color-piece-white: var(--piece-white);
+  --color-piece-black: var(--piece-black);
 }
 
 :root {
@@ -101,6 +103,8 @@
   --mark-played: oklch(0.44 0.15 33);
   --arrow-better: oklch(0.2 0.03 266);
   --arrow-goal: oklch(0.4 0.2 266);
+  --piece-white: oklch(0.985 0.006 266);
+  --piece-black: oklch(0.2 0.03 266);
 }
 
 @media (prefers-color-scheme: dark) {
