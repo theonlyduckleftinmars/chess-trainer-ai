@@ -15,7 +15,8 @@ def write(name: str, text: str, work_dir: Path, destination: Path) -> None:
     local = work_dir / name
     local.write_text(text)
     publish(local, destination)
-    local.unlink()
+    if not local.samefile(destination):
+        local.unlink()
 
 
 def save(

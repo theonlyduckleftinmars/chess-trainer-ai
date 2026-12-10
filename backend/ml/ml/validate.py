@@ -22,6 +22,7 @@ from ml.evaluate import (
     Scored,
     gate,
     load_scores,
+    overlap,
     parts_of,
     read_columns,
     say,
@@ -66,20 +67,20 @@ class Options:
     break_lock: bool = False
 
 
-def _overlap(first: Path, second: Path) -> bool:
-    first, second = first.resolve(), second.resolve()
-    return first.is_relative_to(second) or second.is_relative_to(first)
-
-
 def _refuse_other_folders(paths: ValidationPaths) -> None:
     """Writes go to the output folder only, and never to a folder another job owns:
     the export, Maia-2's files or the data. An output folder that holds an
     evaluation's files is an evaluation's.
     """
+    if overlap(paths.out_dir, paths.work_dir):
+        raise ValidationError(
+            "The output folder and the work folder must not be the same folder or "
+            "hold one another"
+        )
     owned = {"export": paths.ours_dir, "Maia-2": paths.maia_dir, "data": paths.data_dir}
     for mine in (paths.out_dir, paths.work_dir):
         for name, folder in owned.items():
-            if _overlap(mine, folder):
+            if overlap(mine, folder):
                 raise ValidationError(f"{mine.name} overlaps the {name} folder")
     named = (EVALUATION_REPORT, STOCKFISH_RESULTS)
     held = [n for n in named if (paths.out_dir / n).exists()]

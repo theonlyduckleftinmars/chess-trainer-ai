@@ -155,6 +155,11 @@ def gate(maia: dict[str, Infer], fixture: Path) -> int:
     return len(positions)
 
 
+def overlap(first: Path, second: Path) -> bool:
+    first, second = first.resolve(), second.resolve()
+    return first.is_relative_to(second) or second.is_relative_to(first)
+
+
 def say(line: str) -> None:
     print(line, flush=True)
 
@@ -532,6 +537,14 @@ def _refuse_a_second_scoring(paths: Paths) -> None:
         )
 
 
+def _refuse_shared_folders(paths: Paths) -> None:
+    if overlap(paths.out_dir, paths.work_dir):
+        raise EvaluationError(
+            "The report folder and the work folder must not be the same folder or "
+            "hold one another"
+        )
+
+
 def _run(
     paths: Paths,
     code: Code,
@@ -607,6 +620,7 @@ def evaluate(
     lock so that a refusal leaves no folder behind, and again inside it. Nothing is
     read from the train or validation shards.
     """
+    _refuse_shared_folders(paths)
     _refuse_a_second_scoring(paths)
     with locked(paths.out_dir, options.break_lock):
         return _evaluate_locked(paths, code, options, log)

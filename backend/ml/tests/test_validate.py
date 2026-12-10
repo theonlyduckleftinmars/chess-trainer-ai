@@ -344,7 +344,7 @@ def test_maia_files_that_fail_the_fixture_stop_the_run_before_any_position_is_re
     assert not list((tmp_path / "val").glob("validation-scores-*"))
 
 
-def test_the_positions_are_read_after_the_gate_and_checked_against_the_tally_again(
+def test_the_count_columns_are_read_first_then_every_column_with_four_models_open(
     world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     opened, reads = watched(monkeypatch)
@@ -354,6 +354,32 @@ def test_the_positions_are_read_after_the_gate_and_checked_against_the_tally_aga
     assert reads == [COUNT_COLUMNS, evaluation.COLUMNS]
     assert len(opened) == 4
     assert set(COUNT_COLUMNS) == {"time_class", "mover_rating", "half_move"}
+
+
+def test_rows_that_read_differently_the_second_time_are_refused_before_any_scoring(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = read_columns
+
+    def changed_on_the_second_read(files: Any, columns: list[str]) -> pa.Table:
+        table: pa.Table = real(files, columns)
+        if columns == COUNT_COLUMNS:
+            return table
+        classes = table.column("time_class").to_pylist()
+        classes[0] = "rapid" if classes[0] == "blitz" else "blitz"
+        return table.set_column(
+            table.schema.get_field_index("time_class"), "time_class", pa.array(classes)
+        )
+
+    monkeypatch.setattr(validation, "read_columns", changed_on_the_second_read)
+
+    with pytest.raises(
+        ValidationError, match="do not hold the rows the manifest counts"
+    ):
+        run(world, tmp_path)
+
+    assert not (tmp_path / "val" / REPORT).exists()
+    assert not list((tmp_path / "val").glob("validation-scores-*"))
 
 
 def test_a_missing_model_file_or_a_changed_export_is_refused_before_scoring(
@@ -440,6 +466,20 @@ def test_the_export_maia_and_data_folders_are_never_the_output_or_the_work_folde
 
     assert snapshot(*owned.values()) == before
     assert not any(taken.rglob(LOCK))
+
+
+@pytest.mark.parametrize("where", ["same", "work in out", "out in work"])
+def test_equal_or_overlapping_output_and_work_folders_are_refused_first(
+    world: World, tmp_path: Path, where: str
+) -> None:
+    out = tmp_path / "val"
+    work = {"same": out, "work in out": out / "disk", "out in work": tmp_path}[where]
+    before = snapshot(tmp_path)
+
+    with pytest.raises(ValidationError, match="output folder and the work folder"):
+        run(world, tmp_path, paths=paths_of(world, tmp_path)._replace(work_dir=work))
+
+    assert snapshot(tmp_path) == before
 
 
 @pytest.mark.parametrize(
