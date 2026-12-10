@@ -103,3 +103,15 @@ def test_a_named_file_is_written_whole_or_not_at_all(tmp_path: Path) -> None:
 
     assert names(tmp_path / "drive") == ["best.pt"]
     assert load_file(tmp_path / "drive" / "best.pt")["step"] == 3
+
+
+def test_a_file_saved_with_one_folder_for_disk_and_drive_is_kept(
+    tmp_path: Path,
+) -> None:
+    save_file(payload(3), "best.pt", tmp_path, tmp_path)
+    save_checkpoint(payload(5), 5, tmp_path, tmp_path)
+
+    assert names(tmp_path) == ["best.pt", "checkpoint-000000005.pt"]
+    loaded = load_latest(tmp_path, log=lambda _: None)
+    assert loaded is not None and loaded["step"] == 5
+    assert load_file(tmp_path / "best.pt")["step"] == 3
