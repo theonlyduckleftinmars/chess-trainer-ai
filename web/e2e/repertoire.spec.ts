@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { answerApi, API_ORIGIN } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
+import { expectReadable } from "./readable";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
 const row = {
@@ -75,6 +76,7 @@ async function openRepertoire(page: Page) {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Your repertoire",
   );
+  await expectReadable(page.locator("body"));
   return asked;
 }
 
