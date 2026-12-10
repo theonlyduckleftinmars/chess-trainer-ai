@@ -85,10 +85,19 @@ is merged and the zip is built as for the other jobs.
    signature, then runs the 61 positions of `maia2_reference.json` through PyTorch and
    ONNX Runtime: the same top three moves in the same order, chances within 1e-4.
    Nothing reaches Drive unless both files pass. `export.json` records the hashes, the
-   checkpoint and the parity numbers.
+   checkpoint and the parity numbers. A folder that already holds an export of the same
+   checkpoint (its SHA-256 equals the one in `export.json`, and both files are the ones
+   the record lists and passed parity) is left as it is, so a new session does not make
+   the files again.
 2. **Maia-2's files.** The notebook downloads the pinned weights, checks each SHA-256 (the
    values in `backend/Dockerfile`, which a test compares) and runs
-   `backend/maia_export/export.py` in that project's own locked environment.
+   `backend/maia_export/export.py` in that project's own locked environment. Maia-2's
+   export is not byte for byte the same twice (the same weights gave two different pairs
+   of hashes, both passing the fixture), and saved scores are bound to the file's bytes.
+   So the two files and `LICENSE-maia2` are exported once and kept in one Drive folder
+   (`maia2`), each copied under a temporary name and renamed, the licence last. Every
+   later session reuses them when all three are there, and neither downloads nor
+   exports. The fixture check still runs every time.
 3. **Stockfish.** The notebook downloads the Stockfish 19 release the Dockerfile uses,
    checks its SHA-256 before writing anything, and the job refuses an engine that does
    not call itself Stockfish 19. D27's settings: 250,000 nodes, one thread, 64 MB hash,
@@ -104,7 +113,9 @@ is merged and the zip is built as for the other jobs.
    our files are the ones `export.json` lists, the benchmark file (it must say Stockfish
    19 at 250,000 nodes), that Maia-2's two files give the fixture's top three within 1e-4,
    and that the engine starts and has the right name. Only then does it open the test
-   shards (the train and validation shards are never opened).
+   shards (the train and validation shards are never opened). Then, before the engine
+   plays, every saved file (Stockfish's and the four passes) is checked against this
+   run, and each one that does not belong is named in one message.
 5. **Scoring.** One function scores both models, through `app.maia_encoding`: top-1,
    top-3 and log-loss, macro over the 11 rating groups per time class, per cell, for
    positions where the mover's and the opponent's groups are 2 or more apart, and pooled
@@ -130,12 +141,13 @@ is merged and the zip is built as for the other jobs.
 8. **Scored once.** A report folder that already holds a report is refused, and so is an
    export that has been scored (the run writes `scored.json` into the export folder
    after the report), and so is exporting into a folder whose export was scored. A
-   refusal leaves no folder behind. A run that died wrote no report and can use its
-   folder again, and continues from what it saved there: that is the same scoring, not a
-   second one, because the report and `scored.json` still come once, at the end, and
-   saved results are used only when they match this run. Saved results never cross
-   folders, and once a scoring has finished, no folder can continue an unfinished one.
-   A new export and report name are only for a new export from a new training run.
+   refusal leaves no folder behind, and the check runs once more just before the report
+   is written. A run that died wrote no report and can use its folder again, and
+   continues from what it saved there: that is the same scoring, not a second one,
+   because the report and `scored.json` still come once, at the end, and saved results
+   are used only when they match this run. Saved results never cross folders, and once a
+   scoring has finished, no folder can continue an unfinished one. A new export and
+   report name are only for a new export from a new training run.
 
 ## torch in the lock
 
