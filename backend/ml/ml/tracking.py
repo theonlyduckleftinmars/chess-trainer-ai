@@ -8,7 +8,7 @@ from typing import Any
 import torch
 
 from ml.config import Settings
-from ml.manifest import publish
+from ml.partial import write
 
 RUN_FILE = "run.json"
 BEST_FILE = "best.pt"
@@ -99,8 +99,5 @@ def run_document(
 
 
 def write_run_file(document: dict[str, Any], work_dir: Path, out_dir: Path) -> None:
-    work_dir.mkdir(parents=True, exist_ok=True)
-    local = work_dir / RUN_FILE
-    local.write_text(json.dumps(document, indent=1, sort_keys=True) + "\n")
-    publish(local, out_dir / RUN_FILE)
-    local.unlink()
+    text = json.dumps(document, indent=1, sort_keys=True) + "\n"
+    write(RUN_FILE, text, work_dir, out_dir / RUN_FILE)

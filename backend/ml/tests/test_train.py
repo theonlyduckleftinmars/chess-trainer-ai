@@ -629,7 +629,7 @@ def test_the_best_model_is_written_after_the_checkpoint_and_the_run_file(
         real_publish(source, destination)
 
     monkeypatch.setattr("ml.checkpoint.publish", spy)
-    monkeypatch.setattr("ml.tracking.publish", spy)
+    monkeypatch.setattr("ml.partial.publish", spy)
 
     go(data_dir, tmp_path, settings=Settings(epochs=1, batch_size=16, warmup_steps=5))
 
