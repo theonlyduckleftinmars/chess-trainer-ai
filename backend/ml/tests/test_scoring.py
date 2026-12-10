@@ -16,6 +16,7 @@ from ml.scoring import (
     ScoringError,
     banded,
     groups_of,
+    report,
     score_rows,
     summarize,
 )
@@ -256,6 +257,19 @@ def test_progress_lines_give_the_count_the_rate_and_the_time_left() -> None:
     assert lines == [
         "ours blitz: 4 of 8 positions, 2.0 per second, about 1 min left",
         "ours blitz: all 8 positions in 4 seconds",
+    ]
+
+
+def test_progress_after_a_resume_leaves_the_earlier_positions_out_of_the_rate() -> None:
+    lines: list[str] = []
+    progress = Progress(lines.append, "x", lambda: 2.0, every=1.0, before=6)
+
+    report(progress, 8, 10, 0.0, 0.0)
+    report(progress, 10, 10, 0.0, 0.0)
+
+    assert lines == [
+        "x: 8 of 10 positions, 1.0 per second, about 1 min left",
+        "x: all 10 positions, the last 4 in 2 seconds",
     ]
 
 

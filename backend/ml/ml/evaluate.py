@@ -1,5 +1,5 @@
 import argparse
-import itertools
+import hashlib
 import json
 import sys
 from collections.abc import Callable, Sequence
@@ -14,6 +14,7 @@ import pyarrow.parquet as pq
 from numpy.typing import NDArray
 
 from ml import benchmark as benchmark_games
+from ml import partial
 from ml.arguments import hex_digits, positive
 from ml.data import Code
 from ml.export_record import FILE_NAMES, SCORED, read_record, sha256_of
@@ -21,7 +22,6 @@ from ml.fixture import TOLERANCE, load, mismatches
 from ml.folder import EvalSplit, check_test
 from ml.interval import paired_interval
 from ml.lock import locked
-from ml.manifest import publish
 from ml.onnx_runtime import Infer, open_model
 from ml.report import BandReport, BenchmarkRow, ClassReport, Engine, render
 from ml.rows import Bands
@@ -49,6 +49,7 @@ from ml.subsample import MIN_PER_CELL, SEED, STOCKFISH_PER_CELL, Picks, cells_of
 from ml.verdict import compare, judge
 
 REPORT = "report.txt"
+STOCKFISH_RESULTS = "stockfish_results.json"
 COLUMNS = [
     "fen",
     "move",
@@ -94,14 +95,20 @@ class Options:
 
 
 @dataclass(frozen=True)
-class Scored:
+class Part:
+    """The positions of one time class."""
+
     name: str
     rows: dict[str, list[Any]]
     groups: Groups
     games: NDArray[np.int64]
+    engine: NDArray[np.bool_]
+
+
+@dataclass(frozen=True)
+class Scored(Part):
     ours: Scores
     maia: Scores
-    engine: NDArray[np.bool_]
 
 
 class Models:
@@ -138,44 +145,105 @@ def say(line: str) -> None:
     print(line, flush=True)
 
 
-def _score(
-    data: dict[str, list[Any]], picks: Picks, models: Models, log: Log
-) -> list[Scored]:
+def _parts(data: dict[str, list[Any]], picks: Picks) -> list[Part]:
     index = {name: n for n, (name, _, _) in enumerate(TIME_CLASSES)}
     classes = np.array([index[c] for c in data["time_class"]], np.int64)
     found = []
     for number, (name, _, _) in enumerate(TIME_CLASSES):
         wanted = np.flatnonzero(classes == number)
         rows = {key: [data[key][i] for i in wanted] for key in COLUMNS}
-        found.append(
-            Scored(
-                name,
-                rows,
-                groups_of(rows),
-                np.unique(rows["game_hash"], return_inverse=True)[1].astype(np.int64),
-                score_rows(
-                    models.ours[name], rows, progress=Progress(log, f"ours {name}")
-                ),
-                score_rows(
-                    models.maia[name], rows, progress=Progress(log, f"Maia-2 {name}")
-                ),
-                picks.stockfish[wanted],
-            )
-        )
+        games = np.unique(rows["game_hash"], return_inverse=True)[1].astype(np.int64)
+        found.append(Part(name, rows, groups_of(rows), games, picks.stockfish[wanted]))
     return found
 
 
-def _engine_reports(
-    scored: list[Scored], engine: Player, log: Log
-) -> dict[str, Engine]:
+def _shards_sha256(split: EvalSplit) -> str:
+    lines = [split.card_sha256, *(f"{f.name} {sha256_of(f)}" for f in split.files)]
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+def _saved_moves(saved: dict[str, Any] | None, count: int) -> list[str]:
+    if saved is None:
+        return []
+    moves = saved.get("moves")
+    if (
+        not isinstance(moves, list)
+        or len(moves) > count
+        or not all(isinstance(move, str) for move in moves)
+    ):
+        raise partial.PartialError(
+            f"{STOCKFISH_RESULTS} holds results that do not fit these positions. "
+            "Delete it to start this part again"
+        )
+    return moves
+
+
+def _stockfish(
+    parts: list[Part], engine: Player, shards: str, paths: Paths, log: Log
+) -> list[str]:
+    """Stockfish's first choice for every position it plays, class by class. It does
+    not depend on either model, so it comes first, and a rerun in the same report
+    folder continues from the results saved there.
+    """
+    fens = [
+        fen
+        for part in parts
+        for fen, keep in zip(part.rows["fen"], part.engine, strict=True)
+        if keep
+    ]
+    identity = {
+        "engine": ENGINE_NAME,
+        "nodes": NODE_LIMIT,
+        "threads": THREADS,
+        "hash_mb": HASH_MB,
+        "seed": SEED,
+        "shards": shards,
+        "positions": hashlib.sha256("\n".join(fens).encode()).hexdigest(),
+    }
+    saved = partial.load(STOCKFISH_RESULTS, identity, paths.out_dir)
+    done = _saved_moves(saved, len(fens))
+    log(f"Stockfish plays {len(fens)} positions, {len(done)} already saved")
+
+    def keep(moves: Sequence[str]) -> None:
+        payload = {"moves": moves}
+        partial.save(
+            STOCKFISH_RESULTS, identity, payload, paths.work_dir, paths.out_dir
+        )
+
+    return best_moves(engine, fens, Progress(log, "Stockfish"), done, keep)
+
+
+def _score(parts: list[Part], models: Models, log: Log) -> list[Scored]:
+    return [
+        Scored(
+            part.name,
+            part.rows,
+            part.groups,
+            part.games,
+            part.engine,
+            score_rows(
+                models.ours[part.name],
+                part.rows,
+                progress=Progress(log, f"ours {part.name}"),
+            ),
+            score_rows(
+                models.maia[part.name],
+                part.rows,
+                progress=Progress(log, f"Maia-2 {part.name}"),
+            ),
+        )
+        for part in parts
+    ]
+
+
+def _engine_reports(scored: list[Scored], moves: Sequence[str]) -> dict[str, Engine]:
     reports = {}
-    games = itertools.count()
+    taken = 0
     for part in scored:
         mask = part.engine
-        fens = [f for f, keep in zip(part.rows["fen"], mask, strict=True) if keep]
         played = [m for m, keep in zip(part.rows["move"], mask, strict=True) if keep]
-        log(f"{part.name}: Stockfish plays {len(fens)} positions")
-        chosen = best_moves(engine, fens, log, games)
+        chosen = moves[taken : taken + len(played)]
+        taken += len(played)
         hits = np.array(chosen, dtype=str) == np.array(played, dtype=str)
         groups = part.groups.select(mask)
         reports[part.name] = Engine(
@@ -317,14 +385,6 @@ def _refuse_a_second_scoring(paths: Paths) -> None:
         )
 
 
-def _publish(name: str, text: str, work_dir: Path, destination: Path) -> None:
-    work_dir.mkdir(parents=True, exist_ok=True)
-    local = work_dir / name
-    local.write_text(text)
-    publish(local, destination)
-    local.unlink()
-
-
 def _run(
     paths: Paths,
     code: Code,
@@ -338,8 +398,11 @@ def _run(
     table = read_test(split.files)
     picks = pick(_cells(table), options.per_cell, options.stockfish_per_cell)
     log(f"Scoring {len(picks.rows)} of {table.num_rows} test positions")
-    scored = _score(table.take(picks.rows).to_pydict(), picks, models, log)
-    engines = _engine_reports(scored, engine, log)
+    parts = _parts(table.take(picks.rows).to_pydict(), picks)
+    shards = _shards_sha256(split)
+    moves = _stockfish(parts, engine, shards, paths, log)
+    scored = _score(parts, models, log)
+    engines = _engine_reports(scored, moves)
     reports = [_class_report(part, engines[part.name]) for part in scored]
     facts = _facts(
         record, code, split, picks, table.num_rows, options, paths.maia_dir, gated
@@ -349,20 +412,24 @@ def _run(
         facts.append(("Benchmark file SHA-256", sha256_of(paths.benchmark)))
         extra = _benchmark(benchmark, models)
     text = render(facts, reports, extra)
-    _publish(REPORT, text, paths.work_dir, paths.out_dir / REPORT)
+    partial.write(REPORT, text, paths.work_dir, paths.out_dir / REPORT)
     marker = {
         "report_folder": paths.out_dir.name,
         "zip_sha256": code.zip_sha256,
         "commit": code.commit,
     }
-    _publish(SCORED, json.dumps(marker) + "\n", paths.work_dir, paths.ours_dir / SCORED)
+    partial.write(
+        SCORED, json.dumps(marker) + "\n", paths.work_dir, paths.ours_dir / SCORED
+    )
     return text
 
 
 def _evaluate_locked(paths: Paths, code: Code, options: Options, log: Log) -> str:
     """Everything that can fail cheaply comes before the test split is opened: the
-    export, the benchmark file, Maia-2's files and the engine. A run cannot resume, so
-    a late failure costs the whole scoring.
+    export, the benchmark file, Maia-2's files and the engine. Past that point a run
+    that stops continues from what it saved in the report folder, which is the same
+    scoring and not a second one: the report and `scored.json` still come only at the
+    end, once.
     """
     _refuse_a_second_scoring(paths)
     record = read_record(paths.ours_dir)
@@ -378,8 +445,10 @@ def evaluate(
     paths: Paths, code: Code, options: Options = Options(), log: Log = say
 ) -> str:
     """Scores our two files and Maia-2's on the test split, once, and writes the report.
-    Nothing is read from the train or validation shards. A second scoring is refused
-    before the lock so that a refusal leaves no folder behind, and again inside it.
+    Stockfish plays first. A rerun in the same report folder after a dropped session
+    continues from the results saved there. A second scoring is refused before the
+    lock so that a refusal leaves no folder behind, and again inside it. Nothing is
+    read from the train or validation shards.
     """
     _refuse_a_second_scoring(paths)
     with locked(paths.out_dir, options.break_lock):

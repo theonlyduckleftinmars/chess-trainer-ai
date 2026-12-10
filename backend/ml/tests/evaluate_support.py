@@ -36,6 +36,21 @@ class FirstLegal:
         return chess.engine.PlayResult(next(iter(board.legal_moves)), None)
 
 
+class Drops(FirstLegal):
+    """An engine whose session ends after `after` positions."""
+
+    def __init__(self, after: int) -> None:
+        super().__init__()
+        self.after = after
+
+    def play(
+        self, board: chess.Board, limit: chess.engine.Limit, *, game: object = None
+    ) -> chess.engine.PlayResult:
+        if len(self.asked) == self.after:
+            raise OSError("the session ended")
+        return super().play(board, limit, game=game)
+
+
 def engine_of(engine: FirstLegal) -> Callable[[Path], AbstractContextManager[Player]]:
     @contextlib.contextmanager
     def started(path: Path) -> Iterator[Player]:

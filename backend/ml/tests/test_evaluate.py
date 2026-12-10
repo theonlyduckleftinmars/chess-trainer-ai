@@ -14,6 +14,7 @@ import pytest
 import torch
 
 import ml.evaluate as evaluation
+import ml.stockfish as stockfish_module
 from ml import benchmark as benchmark_module
 from ml import interval, scoring
 from ml.batches import DataError
@@ -21,12 +22,14 @@ from ml.benchmark import BenchmarkError
 from ml.evaluate import REPORT, EvaluationError, GateError, Options, Paths, evaluate
 from ml.export_record import RecordError
 from ml.lock import LOCK, LockHeld
+from ml.partial import PartialError
 from ml.scoring import Scores
 from ml.stockfish import StockfishError
 from ml.subsample import MIN_PER_CELL, STOCKFISH_PER_CELL
 from tests.eval_support import tiny_architecture
 from tests.evaluate_support import (
     BENCHMARK,
+    Drops,
     FirstLegal,
     World,
     engine_of,
@@ -187,6 +190,7 @@ def test_a_refused_second_run_leaves_no_report_folder_behind(
 ) -> None:
     run(world, tmp_path)
     scored = world.paths._replace(ours_dir=tmp_path / "ours-out")
+    before = sorted(p.name for p in (tmp_path / "out").iterdir())
 
     with pytest.raises(EvaluationError, match="export was already scored"):
         run(world, tmp_path, "other", paths=scored)
@@ -195,7 +199,7 @@ def test_a_refused_second_run_leaves_no_report_folder_behind(
     assert not (tmp_path / "other-disk").exists()
     with pytest.raises(EvaluationError, match="already holds a report"):
         run(world, tmp_path, paths=scored)
-    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == [REPORT]
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == before
 
 
 def test_the_same_export_in_two_copies_gives_the_same_report(
@@ -512,3 +516,134 @@ def test_the_default_log_flushes_every_line() -> None:
         evaluation.say("hello")
 
     assert stream.getvalue() == "hello\n" and stream.flushes >= 1
+
+
+STOCKFISH_FILE = evaluation.STOCKFISH_RESULTS
+
+
+def test_stockfish_plays_every_position_before_either_model_is_scored(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    engine = FirstLegal()
+    asked_at_scoring: list[int] = []
+    real = scoring.score_rows
+
+    def spy(*arguments: Any, **keywords: Any) -> Scores:
+        asked_at_scoring.append(len(engine.asked))
+        return real(*arguments, **keywords)
+
+    monkeypatch.setattr(evaluation, "score_rows", spy)
+
+    run(world, tmp_path, engine=engine)
+
+    assert len(asked_at_scoring) >= 4 and set(asked_at_scoring) == {36}
+
+
+def test_the_stockfish_results_are_saved_with_what_they_depend_on(
+    world: World, tmp_path: Path
+) -> None:
+    run(world, tmp_path)
+
+    saved = json.loads((tmp_path / "out" / STOCKFISH_FILE).read_text())
+    assert saved["identity"]["engine"] == "Stockfish 19"
+    assert saved["identity"]["nodes"] == 250_000
+    assert saved["identity"]["seed"] == 20_261_210
+    assert re.fullmatch("[0-9a-f]{64}", saved["identity"]["shards"])
+    assert len(saved["moves"]) == 36
+    assert list((tmp_path / "out-disk").iterdir()) == []
+
+
+def dropped_in_stockfish(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, after: int = 25
+) -> Drops:
+    monkeypatch.setattr(stockfish_module, "SAVE_EVERY", 10)
+    engine = Drops(after)
+    with pytest.raises(StockfishError):
+        run(world, tmp_path, engine=engine)
+    return engine
+
+
+def test_a_run_that_dies_in_stockfish_continues_from_what_it_saved(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped = dropped_in_stockfish(world, tmp_path, monkeypatch)
+    saved = json.loads((tmp_path / "out" / STOCKFISH_FILE).read_text())["moves"]
+    assert len(saved) == 20 and len(dropped.asked) == 25
+    assert not (tmp_path / "out" / REPORT).exists()
+    assert not (tmp_path / "ours-out" / "scored.json").exists()
+    straight, lines = FirstLegal(), list[str]()
+    expected = run(world, tmp_path, "straight", engine=straight)
+
+    again = FirstLegal()
+    text = run(world, tmp_path, engine=again, log=lines.append)
+
+    assert again.asked == straight.asked[20:]
+    assert again.games == list(range(20, 36))
+    assert text == expected
+    assert "Stockfish plays 36 positions, 20 already saved" in lines
+    assert (tmp_path / "out" / REPORT).read_text() == text
+    assert not (tmp_path / "out" / LOCK).exists()
+
+
+@pytest.mark.parametrize(
+    "field", ["engine", "nodes", "threads", "hash_mb", "seed", "shards", "positions"]
+)
+def test_a_resume_refuses_stockfish_results_made_for_something_else(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str
+) -> None:
+    dropped_in_stockfish(world, tmp_path, monkeypatch)
+    path = tmp_path / "out" / STOCKFISH_FILE
+    saved = json.loads(path.read_text())
+    saved["identity"][field] = "something else"
+    path.write_text(json.dumps(saved))
+    again = FirstLegal()
+
+    with pytest.raises(PartialError, match=f"differs in: {field}"):
+        run(world, tmp_path, engine=again)
+
+    assert again.asked == [] and not (tmp_path / "out" / REPORT).exists()
+    assert not (tmp_path / "out" / LOCK).exists()
+
+
+def test_a_smaller_per_cell_keeps_what_stockfish_saved(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(stockfish_module, "SAVE_EVERY", 2)
+    probe = FirstLegal()
+    run(world, tmp_path, "probe", engine=probe, stockfish_per_cell=1)
+    played = len(probe.asked)
+    assert played >= 4
+    with pytest.raises(StockfishError):
+        run(world, tmp_path, engine=Drops(played - 1), stockfish_per_cell=1)
+    again = FirstLegal()
+
+    text = run(world, tmp_path, engine=again, stockfish_per_cell=1, per_cell=2)
+
+    assert 0 < len(again.asked) < played
+    assert re.search(r"Positions scored: \d+ of 36, 2 per cell, seed", text)
+
+
+def test_a_resume_on_other_test_shards_is_refused(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped_in_stockfish(world, tmp_path, monkeypatch)
+    copy = tmp_path / "data"
+    shutil.copytree(world.paths.data_dir, copy)
+    card = copy / "data_card.txt"
+    card.write_text(card.read_text() + "\n")
+
+    with pytest.raises(PartialError, match="differs in: shards"):
+        run(world, tmp_path, paths=world.paths._replace(data_dir=copy))
+
+
+def test_stockfish_results_that_do_not_fit_the_positions_are_refused(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped_in_stockfish(world, tmp_path, monkeypatch)
+    path = tmp_path / "out" / STOCKFISH_FILE
+    saved = json.loads(path.read_text())
+
+    for moves in (["e2e4"] * 37, "e2e4", [1, 2], None):
+        path.write_text(json.dumps({**saved, "moves": moves}))
+        with pytest.raises(PartialError, match="do not fit"):
+            run(world, tmp_path)

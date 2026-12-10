@@ -28,14 +28,17 @@ class ScoringError(Exception):
 
 @dataclass(frozen=True)
 class Progress:
-    """Where to say how far scoring has come: a line every `every` seconds with the
+    """Where to say how far a job has come: a line every `every` seconds with the
     rate and the time left, so a run that will not fit a session shows it early.
+    `before` is how many positions were done in an earlier session: they count as done
+    but not toward the rate.
     """
 
     log: Callable[[str], None]
     label: str
     clock: Callable[[], float] = time.monotonic
     every: float = LOG_SECONDS
+    before: int = 0
 
 
 class Scores(NamedTuple):
@@ -87,7 +90,7 @@ def groups_of(rows: Mapping[str, Sequence[Any]]) -> Groups:
 def _said(
     progress: Progress, done: int, count: int, started: float, now: float
 ) -> None:
-    rate = done / max(now - started, 1e-9)
+    rate = (done - progress.before) / max(now - started, 1e-9)
     left = math.ceil((count - done) / rate / 60)
     progress.log(
         f"{progress.label}: {done} of {count} positions, {rate:.1f} per second, "
@@ -95,14 +98,14 @@ def _said(
     )
 
 
-def _report(
+def report(
     progress: Progress, done: int, count: int, started: float, last: float
 ) -> float:
     now = progress.clock()
     if done == count:
-        progress.log(
-            f"{progress.label}: all {count} positions in {now - started:.0f} seconds"
-        )
+        seconds = f"{now - started:.0f} seconds"
+        part = f", the last {count - progress.before}" if progress.before else ""
+        progress.log(f"{progress.label}: all {count} positions{part} in {seconds}")
     elif now - last >= progress.every:
         _said(progress, done, count, started, now)
         return now
@@ -161,7 +164,7 @@ def score_rows(
         for n, found, row in zip(numbers, encoded, logits, strict=True):
             top1[n], top3[n], loss[n] = _outcome(found, row, rows["move"][n], n)
         if progress is not None:
-            last = _report(progress, numbers.stop, count, started, last)
+            last = report(progress, numbers.stop, count, started, last)
     return Scores(top1, top3, loss)
 
 
