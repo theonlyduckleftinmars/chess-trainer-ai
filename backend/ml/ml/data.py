@@ -1,7 +1,6 @@
 import argparse
 import contextlib
 import hashlib
-import re
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -9,6 +8,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
+from ml.arguments import hex_digits, positive
 from ml.card import render
 from ml.lichess import (
     SOURCE,
@@ -155,21 +155,6 @@ def run(
     return manifest
 
 
-def _hex(length: int) -> Callable[[str], str]:
-    def check(value: str) -> str:
-        if not re.fullmatch(f"[0-9a-f]{{{length}}}", value):
-            raise argparse.ArgumentTypeError(f"expected {length} lowercase hex digits")
-        return value
-
-    return check
-
-
-def _positive(value: str) -> int:
-    if not value.isdigit() or int(value) < 1:
-        raise argparse.ArgumentTypeError("expected a whole number from 1")
-    return int(value)
-
-
 def main(
     argv: Sequence[str] | None = None,
     source: Source = SOURCE,
@@ -178,9 +163,9 @@ def main(
     parser = argparse.ArgumentParser(prog="python -m ml.data")
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
-    parser.add_argument("--zip-sha256", type=_hex(64), required=True)
-    parser.add_argument("--commit", type=_hex(40), required=True)
-    parser.add_argument("--shards", type=_positive)
+    parser.add_argument("--zip-sha256", type=hex_digits(64), required=True)
+    parser.add_argument("--commit", type=hex_digits(40), required=True)
+    parser.add_argument("--shards", type=positive)
     args = parser.parse_args(argv)
     run(
         Plan(),
