@@ -192,6 +192,35 @@ test("prints the caption and the key under the image, hidden from screen readers
   }
 });
 
+test("prints only the key rows it is given, and no key when it is given none", () => {
+  const { rerender } = render(
+    <Board
+      view={plain}
+      label="x"
+      caption="x"
+      orientation="white"
+      keyRows={["better", "played"]}
+    />,
+  );
+
+  expect(screen.getByText("Better move")).toBeDefined();
+  expect(screen.getByText("The move you played")).toBeDefined();
+  expect(screen.queryByText("Players near your goal")).toBeNull();
+
+  rerender(
+    <Board
+      view={plain}
+      label="x"
+      caption="x"
+      orientation="white"
+      keyRows={[]}
+    />,
+  );
+
+  expect(screen.queryByText("Better move")).toBeNull();
+  expect(screen.queryByText("The move you played")).toBeNull();
+});
+
 test("slides pieces for 200 ms and paints every arrow at full strength", () => {
   render(<Board view={plain} label="x" caption="x" orientation="white" />);
 

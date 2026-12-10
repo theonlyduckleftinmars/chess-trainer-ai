@@ -15,11 +15,13 @@ function exitText(exit: GameDetail["book_exit"]) {
 export function OpeningLine({ game }: { game: GameDetail }) {
   if (!game.opening) return null;
   return (
-    <div className="grid gap-1">
+    <>
       <p>
         Opening: {game.opening.name}. {exitText(game.book_exit)}
       </p>
-      <p className="text-sm text-muted-foreground">{namedLinesMeaning}</p>
-    </div>
+      <p className="max-w-[65ch] text-sm text-muted-foreground">
+        {namedLinesMeaning}
+      </p>
+    </>
   );
 }

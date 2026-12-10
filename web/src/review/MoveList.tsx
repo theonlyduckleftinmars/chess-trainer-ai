@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import type { FlaggedMove } from "@/lib/endpoints";
-import { severityName } from "./labels";
+import { cn } from "@/lib/utils";
+import { severityMark, severityName } from "./labels";
 import type { Replay } from "./position";
-
-const MARKS = { inaccuracy: "?!", mistake: "?", blunder: "??" } as const;
+import { insetRing, sectionTitle } from "./styles";
 
 function Move({
   replayed,
@@ -27,14 +27,25 @@ function Move({
     <Button
       variant={current ? "default" : "ghost"}
       size="sm"
-      className="h-9 px-2"
+      className={cn(
+        "h-11 min-w-11 justify-start gap-0.5 rounded-[3px] px-3 font-[550] md:rounded-none",
+        insetRing,
+      )}
       aria-current={current ? "true" : undefined}
       onClick={() => onSelect(halfMove)}
     >
       {san}
       {mistake && (
         <>
-          <span aria-hidden="true">{MARKS[mistake.severity]}</span>
+          <span
+            aria-hidden="true"
+            className={cn(
+              "text-sm font-extrabold tracking-[-0.02em]",
+              !current && "text-destructive",
+            )}
+          >
+            {severityMark[mistake.severity]}
+          </span>
           <span className="sr-only"> {severityName(mistake.severity)}</span>
         </>
       )}
@@ -74,16 +85,21 @@ export function MoveList({
 
   return (
     <section aria-labelledby={headingId} className="grid content-start gap-2">
-      <h2 id={headingId} className="font-semibold">
+      <h2 id={headingId} className={sectionTitle}>
         Moves
       </h2>
       <ol
         ref={list}
-        className="relative flex flex-wrap gap-x-3 gap-y-1 md:max-h-56 md:overflow-y-auto"
+        className="relative flex flex-wrap items-center md:block md:max-h-96 md:overflow-y-auto md:border-t md:bg-paper"
       >
         {fullMoves.map((number) => (
-          <li key={number} className="flex items-center gap-1">
-            <span className="text-sm">{number}.</span>
+          <li
+            key={number}
+            className="flex items-center md:grid md:grid-cols-[2.5rem_1fr_1fr] md:border-b"
+          >
+            <span className="pr-1 pl-2 text-sm text-muted-foreground md:flex md:h-full md:items-center md:bg-background md:pl-3">
+              {number}.
+            </span>
             {[2 * number - 1, 2 * number]
               .filter((halfMove) => halfMove <= replayed.sans.length)
               .map((halfMove) => (

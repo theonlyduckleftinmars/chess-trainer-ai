@@ -15,6 +15,7 @@ import {
   reviewBackend,
 } from "@/test/reviewServer";
 import { reviewedGame } from "@/test/reviewedGame";
+import { lineText } from "@/test/lineText";
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -68,7 +69,9 @@ test("polls every 3 seconds while the review runs, shows the review when it is d
   expect(
     screen.getByRole("img", { name: /^Your winning chances/ }),
   ).toBeDefined();
-  expect(screen.getByText("Judged against your goal of 1700")).toBeDefined();
+  expect(
+    screen.getByText(lineText("Judged against your goal of 1700")),
+  ).toBeDefined();
   expect(boardLabel()).toContain(FIRST_MISTAKE);
   expect(statuses()).toContain("Review finished.");
   expect(statuses()).not.toContain("Reviewing this game.");
@@ -264,6 +267,9 @@ test("a game that cannot be loaded says what to do after three tries, and Try ag
   expect(
     screen.getByRole("heading", { level: 1, name: "Game review" }),
   ).toBeDefined();
+  expect(
+    within(screen.getByRole("main")).getByRole("link", { name: "Games" }),
+  ).toBeDefined();
   expect(callsTo(server, GET)).toHaveLength(3);
   up = true;
 
@@ -282,7 +288,9 @@ test("a goal changed in the settings of another tab shows the new judgement when
   let answer = reviewedGame;
   const server = reviewBackend(undefined, { [GET]: () => reply(answer) });
   await openReview();
-  expect(screen.getByText("Judged against your goal of 1700")).toBeDefined();
+  expect(
+    screen.getByText(lineText("Judged against your goal of 1700")),
+  ).toBeDefined();
   expect(
     screen.getByRole("heading", { name: "Your mistakes (5)" }),
   ).toBeDefined();
@@ -291,7 +299,7 @@ test("a goal changed in the settings of another tab shows the new judgement when
   answer = lowerGoal;
   act(() => focusManager.setFocused(true));
 
-  await screen.findByText("Judged against your goal of 1000");
+  await screen.findByText(lineText("Judged against your goal of 1000"));
   expect(
     screen.getByRole("heading", { name: "Your mistakes (2)" }),
   ).toBeDefined();

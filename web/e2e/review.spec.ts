@@ -4,6 +4,15 @@ import { answerApi } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { expectReadable } from "./readable";
 
+type Severity = "inaccuracy" | "mistake" | "blunder";
+
+const MARKS: Record<Severity, string> = {
+  inaccuracy: "?!",
+  mistake: "?",
+  blunder: "??",
+};
+const MIN_TARGET = 44;
+const CONTROLS_GAP = 16;
 const PATH = `/games/${game.id}`;
 const TITLE = "Won as White, Blitz, 1436 vs 1506, Dec 7";
 const FIRST_MISTAKE =
@@ -112,6 +121,15 @@ test("a reviewed game loads with its board and graph, and every control works, u
   await expect(page.locator("[data-piece]")).toHaveCount(32);
   await expect(page.locator("svg.recharts-surface")).toBeVisible();
   await expect(page.locator(".recharts-reference-dot")).toHaveCount(5);
+  await expect(page.locator(".recharts-reference-dot text")).toHaveText(
+    game.flagged.map((mistake) => MARKS[mistake.severity as Severity]),
+  );
+  await expect(page.locator(".recharts-reference-dot circle")).toHaveCount(
+    game.flagged.filter((mistake) => mistake.severity !== "blunder").length,
+  );
+  await expect(page.locator(".recharts-reference-dot rect")).toHaveCount(
+    game.flagged.filter((mistake) => mistake.severity === "blunder").length,
+  );
   await expect(page.locator("marker[id$='-d2-d4']")).toHaveCount(1);
   await expect(
     page.getByRole("link", { name: /^View on chess\.com/ }),
@@ -450,6 +468,57 @@ test.describe("on the narrowest phone", () => {
     await expectNoSidewaysScroll(page);
   });
 });
+
+for (const width of [320, 375, 768, 1280]) {
+  test(`every move button is at least 44 pixels wide and tall, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openReview(page, withTheLine);
+
+    const buttons = page
+      .getByRole("region", { name: "Moves" })
+      .getByRole("button");
+    await expect(buttons).toHaveCount(game.moves.length);
+    for (const button of await buttons.all()) {
+      const box = await button.boundingBox();
+      if (!box) throw new Error("a move button has no size");
+      expect(box.width, await button.innerText()).toBeGreaterThanOrEqual(
+        MIN_TARGET,
+      );
+      expect(box.height, await button.innerText()).toBeGreaterThanOrEqual(
+        MIN_TARGET,
+      );
+    }
+  });
+}
+
+const withALineAndReviewAgain = { ...withALongLine, review_outdated: true };
+
+for (const [state, answer] of [
+  ["a plain review", game],
+  ["a line for the mistake", withALongLine],
+  ["Review again", outdatedReview],
+  ["a line and Review again", withALineAndReviewAgain],
+] as const) {
+  for (const width of [375, 768, 1024, 1280]) {
+    test(`the buttons sit ${CONTROLS_GAP} pixels under the board and its key with ${state}, at ${width} pixels`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openReview(page, answer);
+
+      const boardBox = await board(page).locator("xpath=..").boundingBox();
+      const buttonBox = await page
+        .getByRole("button", { name: "Go to the start" })
+        .boundingBox();
+      if (!boardBox || !buttonBox) throw new Error("the page has no size");
+      expect(
+        Math.abs(buttonBox.y - (boardBox.y + boardBox.height) - CONTROLS_GAP),
+      ).toBeLessThanOrEqual(1);
+    });
+  }
+}
 
 test.describe("on a wide screen", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
