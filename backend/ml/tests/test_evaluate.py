@@ -159,6 +159,24 @@ def test_a_report_folder_that_holds_a_report_is_refused_without_inviting_a_secon
     assert "new folder" not in message.replace("into a new folder", "")
 
 
+@pytest.mark.parametrize("where", ["same", "work in out", "out in work"])
+def test_equal_or_overlapping_report_and_work_folders_are_refused_first(
+    world: World, tmp_path: Path, where: str
+) -> None:
+    ours = tmp_path / "ours"
+    shutil.copytree(world.paths.ours_dir, ours)
+    out = tmp_path / "out"
+    work = {"same": out, "work in out": out / "disk", "out in work": tmp_path}[where]
+    paths = world.paths._replace(ours_dir=ours, out_dir=out, work_dir=work)
+    before = sorted(str(p) for p in tmp_path.rglob("*"))
+
+    with pytest.raises(EvaluationError, match="report folder and the work folder"):
+        evaluate(paths, CODE, options_with(FirstLegal()), log=lambda _: None)
+
+    assert sorted(str(p) for p in tmp_path.rglob("*")) == before
+    assert not (ours / "scored.json").exists()
+
+
 def test_a_run_that_died_wrote_no_report_and_can_use_its_folder_again(
     world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

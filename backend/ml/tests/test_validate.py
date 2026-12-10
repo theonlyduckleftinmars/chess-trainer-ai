@@ -442,6 +442,20 @@ def test_the_export_maia_and_data_folders_are_never_the_output_or_the_work_folde
     assert not any(taken.rglob(LOCK))
 
 
+@pytest.mark.parametrize("where", ["same", "work in out", "out in work"])
+def test_equal_or_overlapping_output_and_work_folders_are_refused_first(
+    world: World, tmp_path: Path, where: str
+) -> None:
+    out = tmp_path / "val"
+    work = {"same": out, "work in out": out / "disk", "out in work": tmp_path}[where]
+    before = snapshot(tmp_path)
+
+    with pytest.raises(ValidationError, match="output folder and the work folder"):
+        run(world, tmp_path, paths=paths_of(world, tmp_path)._replace(work_dir=work))
+
+    assert snapshot(tmp_path) == before
+
+
 @pytest.mark.parametrize(
     "held",
     [
