@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,7 @@ from ml.settings import SPLITS, Plan
 from ml.shard import Shard
 from ml.shard import read_shard as real_read_shard
 from tests.pipeline_support import (
+    LineSpy,
     cut,
     many_games,
     sample_games,
@@ -462,6 +464,32 @@ def test_the_command_line_takes_the_hashes_and_an_optional_shard_limit(
         json.loads((tmp_path / "drive" / "manifest.json").read_text())["commit"]
         == "b" * 40
     )
+
+
+def test_the_command_flushes_each_line_as_it_is_logged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opener, source = served(many_games(12))
+    spy = LineSpy()
+    monkeypatch.setattr(sys, "stdout", spy)
+
+    data.main(
+        [
+            "--out-dir",
+            str(tmp_path / "drive"),
+            "--work-dir",
+            str(tmp_path / "disk"),
+            "--zip-sha256",
+            "a" * 64,
+            "--commit",
+            "b" * 40,
+        ],  # fmt: skip
+        source=source,
+        open_stream=opener,
+    )
+
+    assert "Shard 0 written" in spy.getvalue()
+    assert spy.unflushed_lines == 0
 
 
 @pytest.mark.parametrize(

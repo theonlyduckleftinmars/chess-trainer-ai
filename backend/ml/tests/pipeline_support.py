@@ -98,3 +98,25 @@ def cut(opener: Callable[[], ByteSource], fraction: float) -> Callable[[], ByteS
     """The same stream, closed early by the server."""
     blob = opener().read()
     return lambda: io.BytesIO(blob[: int(len(blob) * fraction)])
+
+
+class LineSpy(io.StringIO):
+    """A stdout that counts finished lines not flushed before the next write."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.after_line = False
+        self.late = 0
+
+    def write(self, text: str) -> int:
+        self.late += self.after_line
+        self.after_line = text.endswith("\n")
+        return super().write(text)
+
+    def flush(self) -> None:
+        self.after_line = False
+        super().flush()
+
+    @property
+    def unflushed_lines(self) -> int:
+        return self.late + self.after_line

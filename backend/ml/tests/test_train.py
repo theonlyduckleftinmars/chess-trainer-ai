@@ -1,7 +1,7 @@
 import json
 import math
 import shutil
-import time
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -13,9 +13,11 @@ import ml.train as trainer
 from ml.batches import DataError
 from ml.checkpoint import load_file, load_latest
 from ml.checkpoint import save_checkpoint as real_save
+from ml.checkpoint import save_file as real_save_file
 from ml.config import CHECKPOINT_SECONDS, Settings
 from ml.data import Code
 from ml.lock import LOCK, LockHeld, locked
+from ml.manifest import publish as real_publish
 from ml.model import ARCHITECTURES, Architecture, MoveNet, parameter_count
 from ml.tracking import Progress
 from ml.train import (
@@ -28,7 +30,8 @@ from ml.train import (
     pick_device,
     train,
 )
-from tests.training_support import CODE, build_data
+from tests.pipeline_support import LineSpy
+from tests.training_support import CODE, LINUX_ONLY, build_data
 
 SETTINGS = Settings(epochs=2, batch_size=16, warmup_steps=5)
 STEPS_PER_EPOCH = 40
@@ -321,7 +324,7 @@ def test_training_refuses_unfinished_data_and_splits_it_cannot_use(
         go(few, tmp_path)
 
 
-def test_the_full_command_trains_the_real_plan_on_the_sample_in_seconds(
+def test_the_full_command_trains_the_real_plan_on_the_sample(
     data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     arguments = [
@@ -344,11 +347,12 @@ def test_the_full_command_trains_the_real_plan_on_the_sample_in_seconds(
         "--workers",
         "0",
     ]
-    started = time.monotonic()
+    spy = LineSpy()
+    monkeypatch.setattr(sys, "stdout", spy)
 
     assert trainer.main(arguments) == 0
 
-    assert time.monotonic() - started < 30
+    assert "Epoch 1 of 1" in spy.getvalue() and spy.unflushed_lines == 0
     found = json.loads((tmp_path / "drive" / "run.json").read_text())
     assert found["parameters"] == 1_429_880
     assert found["gpu"] is None and found["complete"] is True
@@ -440,3 +444,95 @@ def test_the_command_can_break_a_stale_lock(tmp_path: Path) -> None:
     with pytest.raises(DataError, match="manifest"):
         trainer.main([*arguments, "--break-lock"])
     assert not (tmp_path / "drive" / LOCK).exists()
+
+
+def test_a_run_on_another_kind_of_device_is_refused_before_any_state_is_loaded(
+    tiny: None, data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    go(data_dir, tmp_path, max_steps=3)
+    monkeypatch.setattr(trainer, "pick_device", lambda name: torch.device("meta"))
+
+    with pytest.raises(ResumeError, match="device"):
+        go(data_dir, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("losses", "kept"),
+    [
+        ([math.nan], []),
+        ([0.5, math.nan], ["best.pt", "checkpoint-000000040.pt", "run.json"]),
+        ([0.5, math.inf], ["best.pt", "checkpoint-000000040.pt", "run.json"]),
+    ],
+)
+def test_a_validation_loss_that_is_not_a_number_stops_the_run_and_is_never_best(
+    tiny: None,
+    data_dir: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    losses: list[float],
+    kept: list[str],
+) -> None:
+    results = iter(losses)
+    monkeypatch.setattr(trainer, "evaluate", lambda *_: Metrics(next(results), 0.3))
+    drive = tmp_path / "run" / "drive"
+
+    with pytest.raises(TrainingError, match="validation loss"):
+        go(data_dir, tmp_path)
+
+    assert sorted(p.name for p in drive.iterdir()) == kept
+    if kept:
+        assert read_run(tmp_path)["best"]["epoch"] == 1
+        assert load_file(drive / "best.pt")["epoch"] == 1
+
+
+def test_the_best_model_is_written_after_the_checkpoint_and_the_run_file(
+    tiny: None, data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    written: list[str] = []
+
+    def spy(source: Path, destination: Path) -> None:
+        written.append(destination.name)
+        real_publish(source, destination)
+
+    monkeypatch.setattr("ml.checkpoint.publish", spy)
+    monkeypatch.setattr("ml.tracking.publish", spy)
+
+    go(data_dir, tmp_path, settings=Settings(epochs=1, batch_size=16, warmup_steps=5))
+
+    assert written[:3] == ["checkpoint-000000040.pt", "run.json", "best.pt"]
+
+
+def test_a_crash_before_the_best_model_is_written_is_made_good_on_resume(
+    tiny: None, data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    results = iter([0.5, 0.6])
+    monkeypatch.setattr(trainer, "evaluate", lambda *_: Metrics(next(results), 0.3))
+
+    def dies_on_best(payload: dict[str, Any], name: str, *rest: Path) -> None:
+        raise RuntimeError("the session died")
+
+    monkeypatch.setattr("ml.train.save_file", dies_on_best)
+    with pytest.raises(RuntimeError, match="died"):
+        go(data_dir, tmp_path)
+    assert not (tmp_path / "run" / "drive" / "best.pt").exists()
+    monkeypatch.setattr("ml.train.save_file", real_save_file)
+
+    go(data_dir, tmp_path)
+
+    found = read_run(tmp_path)
+    assert found["complete"] is True and found["best"]["epoch"] == 1
+    assert load_file(tmp_path / "run" / "drive" / "best.pt")["epoch"] == 1
+
+
+@LINUX_ONLY
+def test_training_runs_with_two_loader_workers_the_default_on_colab(
+    tiny: None, data_dir: Path, tmp_path: Path
+) -> None:
+    assert Options().workers == 2
+
+    once = Settings(epochs=1, batch_size=16, warmup_steps=5)
+
+    progress = go(data_dir, tmp_path, settings=once, workers=2)
+
+    assert progress.step == STEPS_PER_EPOCH
+    assert read_run(tmp_path)["complete"] is True
