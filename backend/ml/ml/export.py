@@ -16,7 +16,14 @@ from ml.arguments import hex_digits
 from ml.checkpoint import load_file
 from ml.config import Settings
 from ml.data import Code
-from ml.export_record import FILE_NAMES, RECORD, sha256_of
+from ml.export_record import (
+    FILE_NAMES,
+    RECORD,
+    SCORED,
+    RecordError,
+    read_record,
+    sha256_of,
+)
 from ml.fixture import TOLERANCE, TOP, Inputs, load
 from ml.lock import locked
 from ml.manifest import publish
@@ -170,6 +177,18 @@ def _record(
     }
 
 
+def holds_export_of(checkpoint: Path, out_dir: Path) -> bool:
+    """True when the folder's export was made from these checkpoint bytes and both of
+    its files are the ones its record lists and passed parity. A new session then has
+    no reason to export again, and a re-export is not byte for byte the same.
+    """
+    try:
+        record = read_record(out_dir)
+        return bool(record["checkpoint"]["sha256"] == sha256_of(checkpoint))
+    except (RecordError, OSError, KeyError, TypeError):
+        return False
+
+
 def export(
     checkpoint: Path,
     fixture: Path,
@@ -180,9 +199,18 @@ def export(
     log: Callable[[str], None] = print,
 ) -> None:
     """Our best checkpoint as `blitz.onnx` and `rapid.onnx`. Nothing reaches the output
-    folder unless both files have the signature and match PyTorch.
+    folder unless both files have the signature and match PyTorch. A folder that
+    already holds an export of the same checkpoint is left as it is.
     """
     with locked(out_dir, break_lock):
+        if (out_dir / SCORED).exists():
+            raise ExportError(
+                "The export in this folder was already scored (see its scored.json). "
+                "Export into a new folder"
+            )
+        if holds_export_of(checkpoint, out_dir):
+            log(f"{out_dir.name} already holds an export of this checkpoint. Not again")
+            return
         payload = load_file(checkpoint)
         model = build_model(payload)
         inputs = Inputs(load(fixture))

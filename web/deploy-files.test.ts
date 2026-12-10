@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { build, type Plugin } from "vite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import viteConfig from "./vite.config.ts";
@@ -6,6 +9,7 @@ import { securityHeaders } from "./security-headers.ts";
 
 const SUPABASE_URL = "https://abc.supabase.co";
 const API_URL = "https://api.example.com";
+const ASSET_CACHE = "public, max-age=31536000, immutable";
 const SETTINGS = {
   VITE_SUPABASE_URL: SUPABASE_URL,
   VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_placeholder",
@@ -33,7 +37,28 @@ const entry: Plugin = {
   load: (id) => (id === "\0virtual:entry" ? "export default 1;" : undefined),
 };
 
-async function buildHeadersFile(env: Record<string, string>) {
+const projects: string[] = [];
+
+async function writeProject(files: Record<string, string | Uint8Array>) {
+  const dir = await mkdtemp(join(tmpdir(), "deploy-files-"));
+  projects.push(dir);
+  await Promise.all(
+    Object.entries(files).map(([name, data]) =>
+      writeFile(join(dir, name), data),
+    ),
+  );
+  return dir;
+}
+
+const APP_FILES = {
+  "entry.js":
+    'import "./style.css";\nimport icon from "./icon.png";\nconsole.log(icon, () => import("./lazy.js"));\n',
+  "lazy.js": "export default 2;\n",
+  "style.css": "body { color: red; }\n",
+  "icon.png": new Uint8Array([137, 80, 78, 71, 1, 2, 3]),
+};
+
+async function buildDeploy(env: Record<string, string>, project?: string) {
   for (const [name, value] of Object.entries({
     VITE_SUPABASE_URL: "",
     VITE_SUPABASE_PUBLISHABLE_KEY: "",
@@ -46,24 +71,43 @@ async function buildHeadersFile(env: Record<string, string>) {
     configFile: false,
     envDir: false,
     logLevel: "silent",
-    plugins: [entry, deployFiles()],
-    build: { write: false, rollupOptions: { input: "virtual:entry" } },
+    ...(project ? { root: project } : {}),
+    plugins: project ? [deployFiles()] : [entry, deployFiles()],
+    build: {
+      write: false,
+      assetsInlineLimit: 0,
+      rollupOptions: {
+        input: project ? join(project, "entry.js") : "virtual:entry",
+      },
+    },
   });
   const outputs = (Array.isArray(built) ? built : [built]).flatMap((result) =>
     "output" in result ? result.output : [],
   );
   const file = outputs.find((output) => output.fileName === "_headers");
-  return file?.type === "asset" ? String(file.source) : undefined;
+  return {
+    text: file?.type === "asset" ? String(file.source) : undefined,
+    assets: outputs
+      .map((output) => output.fileName)
+      .filter((name) => name.startsWith("assets/")),
+  };
 }
 
-afterEach(() => {
+async function buildHeadersFile(env: Record<string, string>) {
+  return (await buildDeploy(env)).text;
+}
+
+afterEach(async () => {
   vi.unstubAllEnvs();
+  await Promise.all(
+    projects.splice(0).map((dir) => rm(dir, { recursive: true, force: true })),
+  );
 });
 
 describe("the _headers file", () => {
   it("holds exactly the security headers plus HSTS, for every path", () => {
     const { rule, headers } = parseHeadersFile(
-      headersFile(SUPABASE_URL, API_URL),
+      headersFile(SUPABASE_URL, API_URL, []),
     );
 
     expect(rule).toBe("/*");
@@ -74,15 +118,51 @@ describe("the _headers file", () => {
     expect(HSTS).toBe("max-age=31536000; includeSubDomains");
   });
 
-  it("caches everything under /assets/ for a year, as immutable, in a block of its own", () => {
-    const text = headersFile(SUPABASE_URL, API_URL);
+  it("caches each named asset file for a year, as immutable, in a block of its own, sorted", () => {
+    const text = headersFile(SUPABASE_URL, API_URL, [
+      "assets/index-b2.js",
+      "assets/chunk-a1.js",
+      "assets/index-c3.css",
+    ]);
 
     const blocks = text.trimEnd().split("\n\n").map(parseBlock);
 
-    expect(blocks.map((block) => block.rule)).toEqual(["/*", "/assets/*"]);
-    expect(blocks[1].headers).toEqual({
-      "Cache-Control": "public, max-age=31536000, immutable",
-    });
+    expect(blocks.map((block) => block.rule)).toEqual([
+      "/*",
+      "/assets/chunk-a1.js",
+      "/assets/index-b2.js",
+      "/assets/index-c3.css",
+    ]);
+    for (const block of blocks.slice(1)) {
+      expect(block.headers).toEqual({ "Cache-Control": ASSET_CACHE });
+    }
+    expect(text).not.toContain("/assets/*");
+  });
+
+  it.each([
+    "assets/my icon.png",
+    "assets/a*b.js",
+    "assets/:id.js",
+    "assets/a?b.js",
+    "assets/a#b.js",
+    "assets/caf\u00e9.png",
+  ])("fails the build for the asset name %s", (name) => {
+    const act = () => headersFile(SUPABASE_URL, API_URL, [name]);
+
+    expect(act).toThrow(name);
+    expect(act).toThrow(/letters, digits/);
+  });
+
+  it("allows 100 rules and fails the build for 101", () => {
+    const names = (count: number) =>
+      Array.from({ length: count }, (_, i) => `assets/chunk-${i}.js`);
+
+    const ok = headersFile(SUPABASE_URL, API_URL, names(99));
+
+    expect(ok.trimEnd().split("\n\n")).toHaveLength(100);
+    expect(() => headersFile(SUPABASE_URL, API_URL, names(100))).toThrow(
+      /101 rules.*at most 100/,
+    );
   });
 
   it("is emitted by a real build and matches the preview server's headers", async () => {
@@ -97,8 +177,56 @@ describe("the _headers file", () => {
     expect(headers["Content-Security-Policy"]).toContain(
       `connect-src 'self' ${SUPABASE_URL} ${API_URL}`,
     );
-    expect(text).toContain(
-      "\n\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n",
+  }, 60_000);
+
+  it("holds one rule for each file a real build puts under assets/, and for no other path", async () => {
+    const project = await writeProject(APP_FILES);
+
+    const { text, assets } = await buildDeploy(SETTINGS, project);
+
+    const [, ...fileBlocks] = (text ?? "")
+      .trimEnd()
+      .split("\n\n")
+      .map(parseBlock);
+    expect(assets.map((name) => name.split(".").pop()).sort()).toEqual([
+      "css",
+      "js",
+      "js",
+      "png",
+    ]);
+    expect(fileBlocks.map((block) => block.rule)).toEqual(
+      assets.map((name) => `/${name}`).sort(),
+    );
+    for (const block of fileBlocks) {
+      expect(block.rule).not.toMatch(/[*:]/);
+      expect(block.headers).toEqual({ "Cache-Control": ASSET_CACHE });
+    }
+    expect(text).not.toContain("/assets/*");
+  }, 60_000);
+
+  it("fails a real build whose asset name would not be a safe rule path", async () => {
+    const project = await writeProject({
+      ...APP_FILES,
+      "entry.js": APP_FILES["entry.js"].replace("icon.png", "my icon.png"),
+      "my icon.png": APP_FILES["icon.png"],
+    });
+
+    await expect(buildDeploy(SETTINGS, project)).rejects.toThrow(
+      /my icon.*letters, digits/,
+    );
+  }, 60_000);
+
+  it("fails a real build that would need more than 100 rules", async () => {
+    const lazy = Array.from({ length: 100 }, (_, i) => i);
+    const project = await writeProject({
+      "entry.js": `console.log(${lazy.map((i) => `() => import("./lazy-${i}.js")`).join(", ")});\n`,
+      ...Object.fromEntries(
+        lazy.map((i) => [`lazy-${i}.js`, `export default ${i};\n`]),
+      ),
+    });
+
+    await expect(buildDeploy(SETTINGS, project)).rejects.toThrow(
+      /rules.*at most 100/,
     );
   }, 60_000);
 

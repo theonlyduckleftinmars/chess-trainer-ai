@@ -262,7 +262,7 @@ railway up backend --path-as-root --service analysis-worker
 
 ### Deploy the web app
 
-The build stops unless `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `VITE_API_URL` are set, so it can't ship a blank page. It writes `dist/_headers` from `web/security-headers.ts`, plus HSTS, and `wrangler.jsonc` serves `dist/` with a single-page-app fallback and no preview addresses.
+The build stops unless `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `VITE_API_URL` are set, so it can't ship a blank page. It writes `dist/_headers` from `web/security-headers.ts`, plus HSTS, and `wrangler.jsonc` serves `dist/` with a single-page-app fallback and no preview addresses. The file also holds one exact-path rule per built file under `assets/`, each with `Cache-Control: public, max-age=31536000, immutable`, never a wildcard: with the fallback, a missing `/assets/…` address answers with `index.html`, and a wildcard would make browsers cache that page for a year. The build fails if an asset name has a character other than letters, digits, `.`, `_`, `-` or `/`, or if the file would need more than Cloudflare's 100 rules. Never roll back to the 12:45 UTC Dec 10, 2026 version, the only one with the wildcard.
 
 ```sh
 cd web
