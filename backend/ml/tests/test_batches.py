@@ -1,4 +1,5 @@
 import contextlib
+import sys
 import traceback
 from collections.abc import Iterator
 from pathlib import Path
@@ -14,7 +15,6 @@ from app.judging import bucket
 from app.maia_encoding import encode, mirror_move, vocabulary
 from ml.batches import (
     BatchSource,
-    DataError,
     LabelError,
     RowError,
     encode_rows,
@@ -104,9 +104,35 @@ def test_a_move_outside_the_vocabulary_is_refused() -> None:
         encode_rows(rows((START, "zz", 1500, 1500, "blitz")), [3])
 
 
-def test_an_unknown_time_class_is_refused() -> None:
-    with pytest.raises(DataError, match="time class"):
-        encode_rows(rows((START, "e2e4", 1500, 1500, "bullet")), [0])
+def test_an_unknown_time_class_names_the_row_and_never_shows_the_text() -> None:
+    stored = "hunter2"
+
+    with pytest.raises(RowError, match="Row 9: the time class") as error:
+        encode_rows(rows((START, "e2e4", 1500, 1500, stored)), [9])
+
+    assert error.value.__cause__ is None
+    assert "hunter2" not in "".join(traceback.format_exception(error.value))
+
+
+@pytest.mark.parametrize("fen", [START, BLACK_TO_MOVE])
+def test_a_missing_move_is_a_label_error_for_either_side(fen: str) -> None:
+    with pytest.raises(LabelError, match="Row 4") as error:
+        encode_rows(rows((fen, None, 1500, 1500, "blitz")), [4])  # type: ignore[arg-type]
+
+    assert error.value.__cause__ is None
+
+
+@pytest.mark.parametrize("column", ["mover_rating", "opponent_rating"])
+def test_a_missing_rating_names_the_row(column: str) -> None:
+    data = rows(
+        (START, "e2e4", 1500, 1500, "blitz"), (START, "d2d4", 1500, 1500, "blitz")
+    )
+    data[column][1] = None
+
+    with pytest.raises(RowError, match="Row 12: the rating") as error:
+        encode_rows(data, [11, 12])
+
+    assert error.value.__cause__ is None
 
 
 def test_the_shards_are_read_in_order_with_only_the_columns_training_needs(
@@ -242,3 +268,23 @@ def test_two_loader_workers_give_the_same_batches_as_none(data_dir: Path) -> Non
     assert len(shared) == len(alone) > 5
     for left, right in zip(alone, shared, strict=True):
         assert all(torch.equal(a, b) for a, b in zip(left, right, strict=True))
+
+
+@pytest.mark.parametrize(
+    ("platform", "workers", "expected"),
+    [
+        ("linux", 2, "fork"),
+        ("linux", 0, None),
+        ("darwin", 2, None),
+        ("win32", 2, None),
+    ],
+)
+def test_workers_are_forked_on_linux_so_they_share_the_table(
+    monkeypatch: pytest.MonkeyPatch, platform: str, workers: int, expected: str | None
+) -> None:
+    monkeypatch.setattr(sys, "platform", platform)
+    source = BatchSource(pa.table({"fen": []}), np.arange(4), 2, drop_last=True)
+
+    context = loader_of(source, 0, workers, pin=False).multiprocessing_context
+
+    assert (context and context.get_start_method()) == expected
