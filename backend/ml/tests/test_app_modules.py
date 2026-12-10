@@ -50,7 +50,7 @@ print(json.dumps(sorted(m for m in sys.modules if m.split(".")[0] in watched)))
         timeout=60,
     )
 
-    assert {"data", "make_zip", "model"} <= set(names)
+    assert {"data", "make_zip", "train", "batches", "model"} <= set(names)
     assert json.loads(done.stdout) == APP_MODULES
 
 
