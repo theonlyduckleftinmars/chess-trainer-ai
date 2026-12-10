@@ -25,6 +25,7 @@ from ml.checkpoint import load_latest, save_checkpoint, save_file
 from ml.config import CHECKPOINT_SECONDS, PLANS, Settings
 from ml.data import Code
 from ml.folder import check_folder
+from ml.lock import locked
 from ml.model import ARCHITECTURES, MoveNet, parameter_count
 from ml.tracking import (
     BEST_FILE,
@@ -55,6 +56,7 @@ class Options:
     device: str = "auto"
     workers: int = 2
     max_steps: int | None = None
+    break_lock: bool = False
     clock: Callable[[], float] = time.monotonic
 
 
@@ -303,6 +305,19 @@ def train(
     options: Options = Options(),
     log: Callable[[str], None] = print,
 ) -> Progress:
+    with locked(out_dir, options.break_lock):
+        return _train_locked(settings, data_dir, out_dir, work_dir, code, options, log)
+
+
+def _train_locked(
+    settings: Settings,
+    data_dir: Path,
+    out_dir: Path,
+    work_dir: Path,
+    code: Code,
+    options: Options,
+    log: Callable[[str], None],
+) -> Progress:
     device = pick_device(options.device)
     folder = check_folder(data_dir)
     train_table = read_shards(folder.train)
@@ -373,11 +388,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--device", choices=DEVICES, default=Options().device)
     parser.add_argument("--workers", type=int, default=Options().workers)
     parser.add_argument("--max-steps", type=positive)
+    parser.add_argument("--break-lock", action="store_true")
     args = parser.parse_args(argv)
     if args.workers < 0:
         parser.error("--workers must be 0 or more")
     settings = Settings(plan=args.plan, epochs=args.epochs, batch_size=args.batch_size)
-    options = Options(args.device, args.workers, args.max_steps)
+    options = Options(args.device, args.workers, args.max_steps, args.break_lock)
     train(
         settings,
         args.data_dir,

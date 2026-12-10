@@ -15,6 +15,7 @@ from ml.checkpoint import load_file, load_latest
 from ml.checkpoint import save_checkpoint as real_save
 from ml.config import CHECKPOINT_SECONDS, Settings
 from ml.data import Code
+from ml.lock import LOCK, LockHeld, locked
 from ml.model import ARCHITECTURES, Architecture, MoveNet, parameter_count
 from ml.tracking import Progress
 from ml.train import (
@@ -375,3 +376,67 @@ def test_the_command_refuses_a_negative_worker_count_and_a_bad_hash(
         trainer.main([*arguments, "--workers", "-1"])
     with pytest.raises(SystemExit):
         trainer.main([*arguments[:7], "NOTAHASH", *arguments[8:]])
+
+
+def test_a_second_run_in_the_same_folder_is_refused_while_the_first_holds_it(
+    tiny: None, data_dir: Path, tmp_path: Path
+) -> None:
+    drive = tmp_path / "run" / "drive"
+
+    with locked(drive):
+        with pytest.raises(LockHeld, match="run.lock"):
+            go(data_dir, tmp_path)
+        assert not list(drive.glob("checkpoint-*"))
+        assert (drive / LOCK).exists()
+
+
+def test_the_folder_is_let_go_after_a_run_whether_it_works_or_is_refused(
+    tiny: None, data_dir: Path, tmp_path: Path
+) -> None:
+    drive = tmp_path / "run" / "drive"
+    go(data_dir, tmp_path, max_steps=3)
+    assert not (drive / LOCK).exists()
+
+    with pytest.raises(ResumeError):
+        go(data_dir, tmp_path, settings=Settings(epochs=3, batch_size=16))
+    assert not (drive / LOCK).exists()
+
+    go(data_dir, tmp_path)
+    assert not (drive / LOCK).exists()
+
+
+def test_a_lock_left_by_a_dead_session_is_broken_only_on_request(
+    tiny: None, data_dir: Path, tmp_path: Path
+) -> None:
+    drive = tmp_path / "run" / "drive"
+    drive.mkdir(parents=True)
+    (drive / LOCK).write_text("started 2026-12-09T10:00:00+00:00\n")
+
+    with pytest.raises(LockHeld, match="--break-lock"):
+        go(data_dir, tmp_path)
+    progress = go(data_dir, tmp_path, break_lock=True)
+
+    assert progress.step == 80 and not (drive / LOCK).exists()
+
+
+def test_the_command_can_break_a_stale_lock(tmp_path: Path) -> None:
+    (tmp_path / "drive").mkdir()
+    (tmp_path / "drive" / LOCK).write_text("started 2026-12-09T10:00:00+00:00\n")
+    arguments = [
+        "--data-dir",
+        str(tmp_path / "no-data"),
+        "--out-dir",
+        str(tmp_path / "drive"),
+        "--work-dir",
+        str(tmp_path / "disk"),
+        "--zip-sha256",
+        CODE.zip_sha256,
+        "--commit",
+        CODE.commit,
+    ]
+
+    with pytest.raises(LockHeld):
+        trainer.main(arguments)
+    with pytest.raises(DataError, match="manifest"):
+        trainer.main([*arguments, "--break-lock"])
+    assert not (tmp_path / "drive" / LOCK).exists()
