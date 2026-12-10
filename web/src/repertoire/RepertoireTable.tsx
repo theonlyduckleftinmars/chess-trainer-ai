@@ -11,12 +11,15 @@ import {
 import { unit } from "@/games/describe";
 import type { RepertoireRow } from "@/lib/endpoints";
 import type { RepertoireFilter } from "@/lib/gameFilter";
-import { cn, textLink } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { colorNames, type Color } from "@/lib/vocab";
 import { exitMove, percent } from "./format";
+import { targetLink } from "./styles";
 
 const NOT_AVAILABLE = "n/a";
 const wrapped = "whitespace-normal";
+const numeric = "text-right";
+const absent = "text-muted-foreground";
 const columns = [
   "Opening",
   "Games",
@@ -38,17 +41,34 @@ export function RepertoireTable({
 }) {
   const headingId = useId();
 
-  if (rows.length === 0) return <p>No games as {colorNames[side]}.</p>;
+  if (rows.length === 0) {
+    return (
+      <p className="text-muted-foreground">No games as {colorNames[side]}.</p>
+    );
+  }
   return (
-    <section className="grid min-w-0 gap-2">
-      <h2 id={headingId} className="font-semibold">
+    <section className="grid min-w-0 gap-3">
+      <h2
+        id={headingId}
+        className="flex items-center gap-2 text-[1.375rem] leading-[1.2] font-bold font-stretch-[80%]"
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "size-4 shrink-0 border-[1.5px] border-current",
+            side === "black" && "bg-current",
+          )}
+        />
         As {colorNames[side]}
       </h2>
-      <Table aria-labelledby={headingId}>
+      <Table aria-labelledby={headingId} className="tabular-nums">
         <TableHeader>
           <TableRow>
-            {columns.map((name) => (
-              <TableHead key={name} className={wrapped}>
+            {columns.map((name, index) => (
+              <TableHead
+                key={name}
+                className={cn(wrapped, index > 0 && numeric)}
+              >
                 {name}
               </TableHead>
             ))}
@@ -62,21 +82,27 @@ export function RepertoireTable({
                   to="/games"
                   search={{ opening: row.opening, color: side, ...filter }}
                   className={cn(
-                    textLink,
-                    "max-md:inline-flex max-md:min-h-11 max-md:items-center",
+                    targetLink,
+                    "max-sm:text-sm max-sm:leading-tight",
                   )}
                 >
                   {row.opening}
                 </Link>
               </TableCell>
-              <TableCell>{row.games}</TableCell>
-              <TableCell>{percent(row.wins / row.games)}</TableCell>
-              <TableCell>
+              <TableCell className={numeric}>{row.games}</TableCell>
+              <TableCell className={numeric}>
+                {percent(row.wins / row.games)}
+              </TableCell>
+              <TableCell
+                className={cn(numeric, row.left_book_first === null && absent)}
+              >
                 {row.left_book_first === null
                   ? NOT_AVAILABLE
                   : percent(row.left_book_first)}
               </TableCell>
-              <TableCell>
+              <TableCell
+                className={cn(numeric, row.average_exit_ply === null && absent)}
+              >
                 {row.average_exit_ply === null
                   ? NOT_AVAILABLE
                   : exitMove(row.average_exit_ply)}
@@ -86,7 +112,7 @@ export function RepertoireTable({
         </TableBody>
       </Table>
       {leftOut > 0 && (
-        <p className="text-sm">
+        <p className="text-sm text-muted-foreground">
           {`${unit(leftOut, "more opening")} with fewer games ${leftOut === 1 ? "isn't" : "aren't"} shown.`}
         </p>
       )}
