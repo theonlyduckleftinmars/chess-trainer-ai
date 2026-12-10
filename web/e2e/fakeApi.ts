@@ -11,7 +11,11 @@ type Answer = {
 type Answerer =
   Answer | ((body: unknown, token: string | undefined, url: URL) => Answer);
 
-export async function answerApi(page: Page, answers: Record<string, Answerer>) {
+export async function answerApi(
+  page: Page,
+  answers: Record<string, Answerer>,
+  { delayMs = 0 }: { delayMs?: number } = {},
+) {
   const calls: { key: string; body: unknown; token: string | undefined }[] = [];
   await page.route(`${API_ORIGIN}/**`, async (route) => {
     const request = route.request();
@@ -38,6 +42,7 @@ export async function answerApi(page: Page, answers: Record<string, Answerer>) {
     } = typeof answer === "function"
       ? answer(body, token, url)
       : (answer ?? { status: 500, data: null });
+    if (delayMs > 0) await new Promise((done) => setTimeout(done, delayMs));
     await route.fulfill({
       status: error && status === 200 ? 500 : status,
       headers: { ...cors, "content-type": "application/json" },

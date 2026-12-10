@@ -42,7 +42,12 @@ function RootLayout() {
   return (
     <>
       <TopBar wide={wide} />
-      <main className={cn("pt-6 pb-16 sm:pt-8", frame(wide))}>
+      <main
+        className={cn(
+          "min-h-[calc(100lvh-3.5rem)] pt-6 pb-16 sm:pt-8",
+          frame(wide),
+        )}
+      >
         <Outlet />
       </main>
       <Footer wide={wide} />
