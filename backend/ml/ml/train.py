@@ -309,6 +309,46 @@ def train(
         return _train_locked(settings, data_dir, out_dir, work_dir, code, options, log)
 
 
+def _check_sizes(train_rows: int, validation_rows: int, batch_size: int) -> int:
+    steps_per_epoch = train_rows // batch_size
+    if steps_per_epoch < 1:
+        raise TrainingError("The train split is smaller than one batch")
+    if validation_rows < 1:
+        raise TrainingError("The validation split has no rows")
+    return steps_per_epoch
+
+
+def _reporter(
+    trainer: Trainer, saver: Saver, code: Code, card: str
+) -> Callable[[Progress, bool], None]:
+    device = trainer.device
+    gpu = torch.cuda.get_device_name(device) if device.type == "cuda" else None
+
+    def report(now: Progress, complete: bool) -> None:
+        document = run_document(
+            trainer.settings,
+            code.zip_sha256,
+            code.commit,
+            card,
+            parameter_count(trainer.model),
+            gpu,
+            now,
+            complete,
+        )
+        write_run_file(document, saver.work_dir, saver.out_dir)
+
+    return report
+
+
+def _epoch_line(record: EpochRecord, epochs: int) -> str:
+    return (
+        f"Epoch {record.epoch} of {epochs}: "
+        f"train loss {record.train_loss:.3f}, top-1 {record.train_top1:.3f}; "
+        f"validation loss {record.validation_loss:.3f}, "
+        f"top-1 {record.validation_top1:.3f}"
+    )
+
+
 def _train_locked(
     settings: Settings,
     data_dir: Path,
@@ -322,41 +362,21 @@ def _train_locked(
     folder = check_folder(data_dir)
     train_table = read_shards(folder.train)
     validation_table = read_shards(folder.validation)
-    card = folder.card_sha256
+    rows = (train_table.num_rows, validation_table.num_rows)
     size = settings.batch_size
-    steps_per_epoch = train_table.num_rows // size
-    if steps_per_epoch < 1:
-        raise TrainingError("The train split is smaller than one batch")
-    if validation_table.num_rows < 1:
-        raise TrainingError("The validation split has no rows")
-    signature = _signature(
-        settings, code, card, (train_table.num_rows, validation_table.num_rows)
-    )
+    steps_per_epoch = _check_sizes(*rows, size)
+    signature = _signature(settings, code, folder.card_sha256, rows)
     trainer = Trainer.create(settings, device, steps_per_epoch * settings.epochs)
     progress = _resume(trainer, signature, out_dir, log)
     saver = Saver(trainer, signature, work_dir, out_dir, options.clock)
+    report = _reporter(trainer, saver, code, folder.card_sha256)
     validation = BatchSource(
-        validation_table, np.arange(validation_table.num_rows), size, drop_last=False
+        validation_table, np.arange(rows[1]), size, drop_last=False
     )
-    gpu = torch.cuda.get_device_name(device) if device.type == "cuda" else None
-
-    def report(now: Progress, complete: bool) -> None:
-        document = run_document(
-            settings,
-            code.zip_sha256,
-            code.commit,
-            card,
-            parameter_count(trainer.model),
-            gpu,
-            now,
-            complete,
-        )
-        write_run_file(document, work_dir, out_dir)
-
     if progress.epoch >= settings.epochs:
         log("Training is already complete")
     while progress.epoch < settings.epochs:
-        order = epoch_order(train_table.num_rows, settings.seed, progress.epoch)
+        order = epoch_order(rows[0], settings.seed, progress.epoch)
         source = BatchSource(train_table, order, size, drop_last=True)
         progress, stopped = _train_epoch(trainer, source, progress, options, saver)
         if stopped:
@@ -364,13 +384,7 @@ def _train_locked(
             return progress
         progress = _close_epoch(trainer, progress, validation, options, saver)
         report(progress, False)
-        record = progress.history[-1]
-        log(
-            f"Epoch {record.epoch} of {settings.epochs}: "
-            f"train loss {record.train_loss:.3f}, top-1 {record.train_top1:.3f}; "
-            f"validation loss {record.validation_loss:.3f}, "
-            f"top-1 {record.validation_top1:.3f}"
-        )
+        log(_epoch_line(progress.history[-1], settings.epochs))
     report(progress, True)
     return progress
 
