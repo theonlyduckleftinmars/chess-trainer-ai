@@ -14,6 +14,10 @@ const TICK_EVERY = 20;
 const MARGIN = { top: 8, right: 12, bottom: 0, left: 0 };
 const AXIS_WIDTH = 44;
 const TICK_SIZE = 12;
+const AXIS = {
+  stroke: "var(--input)",
+  tick: { fontSize: TICK_SIZE, fill: "var(--muted-foreground)" },
+};
 
 export function positionAt(offset: number, width: number, last: number) {
   const plot = width - MARGIN.left - AXIS_WIDTH - MARGIN.right;
@@ -68,14 +72,14 @@ export function WinningChances({
           domain={[0, last]}
           ticks={ticks(last)}
           tickFormatter={(index: number) => String(moveNumber(index))}
-          tick={{ fontSize: TICK_SIZE }}
+          {...AXIS}
         />
         <YAxis
           domain={[0, 100]}
           ticks={[0, 50, 100]}
           tickFormatter={(chance: number) => `${chance}%`}
           width={AXIS_WIDTH}
-          tick={{ fontSize: TICK_SIZE }}
+          {...AXIS}
         />
         <ReferenceLine y={50} stroke="currentColor" strokeOpacity={0.4} />
         <Line

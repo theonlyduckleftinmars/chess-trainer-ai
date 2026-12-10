@@ -8,6 +8,10 @@ export default defineConfig({
   workers: 1,
   reporter: "list",
   use: { baseURL, channel: "chrome" },
+  projects: [
+    { name: "light", use: { colorScheme: "light" } },
+    { name: "dark", use: { colorScheme: "dark" } },
+  ],
   webServer: {
     command: "npm run build && npm run preview",
     url: baseURL,

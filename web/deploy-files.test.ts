@@ -12,8 +12,8 @@ const SETTINGS = {
   VITE_API_URL: API_URL,
 };
 
-function parseHeadersFile(text: string) {
-  const [rule, ...lines] = text.trimEnd().split("\n");
+function parseBlock(block: string) {
+  const [rule, ...lines] = block.trimEnd().split("\n");
   const headers: Record<string, string> = {};
   for (const line of lines) {
     expect(line).toMatch(/^ {2}[A-Za-z-]+: \S/);
@@ -21,6 +21,10 @@ function parseHeadersFile(text: string) {
     headers[name] = value.join(": ");
   }
   return { rule, headers };
+}
+
+function parseHeadersFile(text: string) {
+  return parseBlock(text.split("\n\n")[0]);
 }
 
 const entry: Plugin = {
@@ -70,6 +74,17 @@ describe("the _headers file", () => {
     expect(HSTS).toBe("max-age=31536000; includeSubDomains");
   });
 
+  it("caches everything under /assets/ for a year, as immutable, in a block of its own", () => {
+    const text = headersFile(SUPABASE_URL, API_URL);
+
+    const blocks = text.trimEnd().split("\n\n").map(parseBlock);
+
+    expect(blocks.map((block) => block.rule)).toEqual(["/*", "/assets/*"]);
+    expect(blocks[1].headers).toEqual({
+      "Cache-Control": "public, max-age=31536000, immutable",
+    });
+  });
+
   it("is emitted by a real build and matches the preview server's headers", async () => {
     const text = await buildHeadersFile(SETTINGS);
 
@@ -81,6 +96,9 @@ describe("the _headers file", () => {
     });
     expect(headers["Content-Security-Policy"]).toContain(
       `connect-src 'self' ${SUPABASE_URL} ${API_URL}`,
+    );
+    expect(text).toContain(
+      "\n\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n",
     );
   }, 60_000);
 
