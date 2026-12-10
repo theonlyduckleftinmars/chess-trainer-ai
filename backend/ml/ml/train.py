@@ -56,6 +56,7 @@ class Options:
     device: str = "auto"
     workers: int = 2
     max_steps: int | None = None
+    stop_after_epoch: int | None = None
     break_lock: bool = False
     clock: Callable[[], float] = time.monotonic
 
@@ -337,6 +338,23 @@ def _check_sizes(train_rows: int, validation_rows: int, batch_size: int) -> int:
     return steps_per_epoch
 
 
+def _last_epoch(settings: Settings, options: Options) -> int:
+    stop = options.stop_after_epoch
+    if stop is None:
+        return settings.epochs
+    if stop > settings.epochs:
+        raise TrainingError(
+            f"Stop after epoch {stop} is past the {settings.epochs} epochs scheduled"
+        )
+    return stop
+
+
+def _already_there(epoch: int, epochs: int) -> str:
+    if epoch >= epochs:
+        return "Training is already complete"
+    return f"The run already holds {epoch} epochs, so it stops here as asked"
+
+
 def _reporter(
     trainer: Trainer, saver: Saver, code: Code, card: str
 ) -> Callable[[Progress, bool], None]:
@@ -377,6 +395,7 @@ def _train_locked(
     options: Options,
     log: Callable[[str], None],
 ) -> Progress:
+    last = _last_epoch(settings, options)
     device = pick_device(options.device)
     folder = check_folder(data_dir)
     train_table = read_shards(folder.train)
@@ -393,9 +412,9 @@ def _train_locked(
         validation_table, np.arange(rows[1]), size, drop_last=False
     )
     _write_best(trainer, progress, saver)
-    if progress.epoch >= settings.epochs:
-        log("Training is already complete")
-    while progress.epoch < settings.epochs:
+    if progress.epoch >= last:
+        log(_already_there(progress.epoch, settings.epochs))
+    while progress.epoch < last:
         order = epoch_order(rows[0], settings.seed, progress.epoch)
         source = BatchSource(train_table, order, size, drop_last=True)
         progress, stopped = _train_epoch(trainer, source, progress, options, saver)
@@ -406,7 +425,7 @@ def _train_locked(
         report(progress, False)
         _write_best(trainer, progress, saver)
         log(_epoch_line(progress.history[-1], settings.epochs))
-    report(progress, True)
+    report(progress, progress.epoch >= settings.epochs)
     return progress
 
 
@@ -423,12 +442,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--device", choices=DEVICES, default=Options().device)
     parser.add_argument("--workers", type=int, default=Options().workers)
     parser.add_argument("--max-steps", type=positive)
+    parser.add_argument("--stop-after-epoch", type=positive)
     parser.add_argument("--break-lock", action="store_true")
     args = parser.parse_args(argv)
     if args.workers < 0:
         parser.error("--workers must be 0 or more")
     settings = Settings(plan=args.plan, epochs=args.epochs, batch_size=args.batch_size)
-    options = Options(args.device, args.workers, args.max_steps, args.break_lock)
+    options = Options(
+        args.device,
+        args.workers,
+        args.max_steps,
+        args.stop_after_epoch,
+        args.break_lock,
+    )
     train(
         settings,
         args.data_dir,

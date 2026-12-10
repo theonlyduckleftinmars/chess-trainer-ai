@@ -222,6 +222,124 @@ def test_a_stopped_run_leaves_a_checkpoint_to_continue_from(
     assert saved is not None and saved["step"] == 7 and saved["epoch_step"] == 7
 
 
+def test_stopping_after_epoch_one_writes_that_epochs_line_and_the_best_model(
+    tiny: None, data_dir: Path, tmp_path: Path
+) -> None:
+    said: list[str] = []
+
+    progress = train(
+        SETTINGS,
+        data_dir,
+        tmp_path / "run" / "drive",
+        tmp_path / "run" / "disk",
+        CODE,
+        Options(workers=0, stop_after_epoch=1),
+        log=said.append,
+    )
+
+    found = read_run(tmp_path)
+    assert progress.epoch == 1 and progress.step == STEPS_PER_EPOCH
+    assert found["complete"] is False and found["steps"] == STEPS_PER_EPOCH
+    assert [e["epoch"] for e in found["epochs"]] == [1]
+    assert all(math.isfinite(v) for v in found["epochs"][0].values())
+    assert found["best"]["epoch"] == 1
+    assert found["settings"]["epochs"] == 2
+    assert said[-1].startswith("Epoch 1 of 2")
+    saved = load_latest(tmp_path / "run" / "drive", print)
+    assert saved is not None and saved["step"] == STEPS_PER_EPOCH
+    assert load_file(tmp_path / "run" / "drive" / "best.pt")["epoch"] == 1
+
+
+def test_a_run_stopped_after_epoch_one_and_continued_equals_a_straight_run(
+    tiny: None, data_dir: Path, tmp_path: Path
+) -> None:
+    go(data_dir, tmp_path, "straight")
+    go(data_dir, tmp_path, "stopped", stop_after_epoch=1)
+    go(data_dir, tmp_path, "stopped")
+
+    straight = load_latest(tmp_path / "straight" / "drive", print) or {}
+    resumed = load_latest(tmp_path / "stopped" / "drive", print) or {}
+    for part in ("model", "optimizer", "schedule", "scaler", "history", "running"):
+        assert same_tensors(straight[part], resumed[part]), part
+    assert read_run(tmp_path, "stopped")["complete"] is True
+    assert (
+        read_run(tmp_path, "straight")["epochs"]
+        == read_run(tmp_path, "stopped")["epochs"]
+    )
+
+
+def test_asking_again_for_the_same_stop_trains_nothing_and_says_so(
+    tiny: None, data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    go(data_dir, tmp_path, stop_after_epoch=1)
+    before = (tmp_path / "run" / "drive" / "run.json").read_text()
+    steps = saved_steps(monkeypatch)
+    said: list[str] = []
+
+    train(
+        SETTINGS,
+        data_dir,
+        tmp_path / "run" / "drive",
+        tmp_path / "run" / "disk",
+        CODE,
+        Options(workers=0, stop_after_epoch=1),
+        log=said.append,
+    )
+
+    assert steps == []
+    assert any("stops here" in line for line in said)
+    assert (tmp_path / "run" / "drive" / "run.json").read_text() == before
+
+
+def test_stopping_after_the_last_epoch_is_a_complete_run(
+    tiny: None, data_dir: Path, tmp_path: Path
+) -> None:
+    go(data_dir, tmp_path, stop_after_epoch=2)
+
+    assert read_run(tmp_path)["complete"] is True
+
+
+def test_stopping_after_an_epoch_that_is_not_scheduled_is_refused_before_any_work(
+    tiny: None, data_dir: Path, tmp_path: Path
+) -> None:
+    with pytest.raises(TrainingError, match="past the 2 epochs"):
+        go(data_dir, tmp_path, stop_after_epoch=3)
+
+    assert list((tmp_path / "run" / "drive").iterdir()) == []
+
+
+def test_the_command_stops_after_the_epoch_it_is_given(
+    tiny: None, data_dir: Path, tmp_path: Path
+) -> None:
+    arguments = [
+        "--data-dir",
+        str(data_dir),
+        "--out-dir",
+        str(tmp_path / "drive"),
+        "--work-dir",
+        str(tmp_path / "disk"),
+        "--zip-sha256",
+        CODE.zip_sha256,
+        "--commit",
+        CODE.commit,
+        "--epochs",
+        "2",
+        "--batch-size",
+        "16",
+        "--device",
+        "cpu",
+        "--workers",
+        "0",
+    ]
+
+    assert trainer.main([*arguments, "--stop-after-epoch", "1"]) == 0
+
+    found = json.loads((tmp_path / "drive" / "run.json").read_text())
+    assert [e["epoch"] for e in found["epochs"]] == [1] and not found["complete"]
+    with pytest.raises(SystemExit):
+        trainer.main([*arguments, "--stop-after-epoch", "0"])
+
+
 def saved_steps(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     steps: list[int] = []
 
@@ -324,8 +442,21 @@ def test_training_refuses_unfinished_data_and_splits_it_cannot_use(
         go(few, tmp_path)
 
 
-def test_the_full_command_trains_the_real_plan_on_the_sample(
-    data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("plan", "parameters"),
+    [
+        ("a", 1_429_880),
+        ("b-gate", 4_093_112),
+        ("b-head", 6_852_392),
+        ("b-both", 6_983_912),
+    ],
+)
+def test_the_full_command_trains_each_real_plan_on_the_sample(
+    data_dir: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    plan: str,
+    parameters: int,
 ) -> None:
     arguments = [
         "--data-dir",
@@ -338,6 +469,8 @@ def test_the_full_command_trains_the_real_plan_on_the_sample(
         CODE.zip_sha256,
         "--commit",
         CODE.commit,
+        "--plan",
+        plan,
         "--epochs",
         "1",
         "--batch-size",
@@ -354,10 +487,11 @@ def test_the_full_command_trains_the_real_plan_on_the_sample(
 
     assert "Epoch 1 of 1" in spy.getvalue() and spy.unflushed_lines == 0
     found = json.loads((tmp_path / "drive" / "run.json").read_text())
-    assert found["parameters"] == 1_429_880
+    assert found["parameters"] == parameters
     assert found["gpu"] is None and found["complete"] is True
-    assert found["settings"]["plan"] == "a"
+    assert found["settings"]["plan"] == plan
     assert found["steps"] == 10
+    assert all(math.isfinite(e[k]) for e in found["epochs"] for k in e)
 
 
 def test_the_command_refuses_a_negative_worker_count_and_a_bad_hash(
