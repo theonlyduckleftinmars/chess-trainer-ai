@@ -4,10 +4,11 @@ import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { ErrorLine } from "@/components/ErrorLine";
+import { FormButton } from "@/components/FormButton";
 import { PageHeading } from "@/components/PageHeading";
-import { Button } from "@/components/ui/button";
+import { linkRow, rowLink } from "@/components/printStyles";
 import { firstPageFor } from "@/onboarding/firstPage";
-import { textLink } from "@/lib/utils";
 import { auth } from "./client";
 import { errorCodeOf } from "./errorCode";
 import { messageFor } from "./messages";
@@ -50,7 +51,7 @@ export function SignInPage() {
   }
 
   return (
-    <>
+    <div className="max-w-md">
       <PageHeading>Sign in</PageHeading>
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-4">
         <TextField
@@ -67,29 +68,27 @@ export function SignInPage() {
           error={errors.password?.message}
           {...register("password")}
         />
-        {refusal && (
-          <p role="alert" className="text-sm text-destructive">
-            {messageFor(refusal.code)}
-          </p>
-        )}
+        {refusal && <ErrorLine>{messageFor(refusal.code)}</ErrorLine>}
         {refusal?.code === "email_not_confirmed" && (
           <ResendButton email={refusal.email} lockedAtStart={false} />
         )}
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Signing in..." : "Sign in"}
-        </Button>
+        <FormButton type="submit" busy={isSubmitting} busyLabel="Signing in...">
+          Sign in
+        </FormButton>
       </form>
-      <p className="mt-4">
-        <Link to="/forgot-password" className={textLink}>
-          Forgot your password?
-        </Link>
-      </p>
-      <p className="mt-2">
-        New here?{" "}
-        <Link to="/sign-up" className={textLink}>
-          Create an account
-        </Link>
-      </p>
-    </>
+      <div className="mt-6 border-t pt-2">
+        <p>
+          <Link to="/forgot-password" className={rowLink}>
+            Forgot your password?
+          </Link>
+        </p>
+        <p className={linkRow}>
+          New here?{" "}
+          <Link to="/sign-up" className={rowLink}>
+            Create an account
+          </Link>
+        </p>
+      </div>
+    </div>
   );
 }
