@@ -86,7 +86,7 @@ jobs:
             [ -d /app/app ] && [ -s /app/certs/supabase-ca.pem ] && [ "$(stat -c %u /usr/local/bin/stockfish)" = 0 ] &&
             [ -s /app/app/openings_data/NOTICE.txt ] && python -c "from app.openings import book; book()" &&
             [ -s /app/models/blitz.onnx ] && [ -s /app/models/rapid.onnx ] && [ -s /app/models/LICENSE-maia2 ] &&
-            [ ! -e /app/maia_export ] &&
+            [ ! -e /app/maia_export ] && [ ! -e /app/ml ] &&
             [ -e /tmp/maia-checked ] && [ -z "$(find / -xdev -name "maia2_reference*" 2>/dev/null)" ] &&
             [ -z "$(find /app/.venv/lib -maxdepth 3 \( -name torch -o -name maia2 -o -name onnx -o -name safetensors \))" ] &&
             [ ! -e /app/tests ] && [ ! -e /app/stack_tests ] && [ ! -e /app/scripts ] && [ ! -e /app/.env ] &&

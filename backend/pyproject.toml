@@ -39,7 +39,7 @@ select = ["E", "F", "I", "S"]
 strict = true
 explicit_package_bases = true
 mypy_path = "."
-exclude = ["^maia_export/"]
+exclude = ["^(maia_export|ml)/"]
 
 [[tool.mypy.overrides]]
 module = "onnxruntime"

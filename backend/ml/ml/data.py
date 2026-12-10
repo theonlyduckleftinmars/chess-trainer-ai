@@ -1,0 +1,240 @@
+import argparse
+import contextlib
+import hashlib
+import re
+import sys
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from ml.card import render
+from ml.lichess import (
+    SOURCE,
+    ByteSource,
+    Source,
+    Verified,
+    check_complete,
+    decompressed,
+    open_url,
+)
+from ml.lock import locked
+from ml.manifest import (
+    VERSION,
+    Manifest,
+    ManifestError,
+    load,
+    merge_counts,
+    publish,
+    save,
+)
+from ml.pgn import GameReader
+from ml.settings import SPLITS, Plan
+from ml.shard import Shard, read_shard
+
+CARD = "data_card.txt"
+
+
+@dataclass(frozen=True)
+class Code:
+    zip_sha256: str
+    commit: str
+
+
+def _fresh(source: Source, code: Code) -> Manifest:
+    return Manifest(
+        version=VERSION,
+        month=source.month,
+        source_bytes=source.size,
+        source_sha256=source.sha256,
+        zip_sha256=code.zip_sha256,
+        commit=code.commit,
+        shards=0,
+        games_read=0,
+        complete=False,
+        first_game=None,
+        last_game=None,
+        files={},
+        counts={},
+    )
+
+
+def _same_job(manifest: Manifest, source: Source, code: Code) -> bool:
+    return (
+        manifest.month == source.month
+        and manifest.source_sha256 == source.sha256
+        and manifest.zip_sha256 == code.zip_sha256
+        and manifest.commit == code.commit
+    )
+
+
+def _check_shards(manifest: Manifest, out_dir: Path) -> None:
+    expected = {
+        f"{split}/shard-{number:05d}.parquet"
+        for number in range(manifest.shards)
+        for split in SPLITS
+    }
+    if set(manifest.files) != expected:
+        raise ManifestError("The manifest does not list the shards it counts")
+    for name, rows in manifest.files.items():
+        try:
+            found = pq.ParquetFile(out_dir / name).metadata.num_rows
+        except (OSError, pa.ArrowException) as error:
+            raise ManifestError(
+                f"A shard file is missing or unreadable: {name}"
+            ) from error
+        if found != rows:
+            raise ManifestError(f"A shard file holds {found} rows, not {rows}: {name}")
+
+
+def _write_shard(
+    manifest: Manifest, shard: Shard, out_dir: Path, work_dir: Path
+) -> Manifest:
+    files: dict[str, int] = {}
+    for split, table in shard.tables.items():
+        name = f"{split}/shard-{manifest.shards:05d}.parquet"
+        local = work_dir / name
+        local.parent.mkdir(parents=True, exist_ok=True)
+        pq.write_table(table, local, compression="zstd")
+        publish(local, out_dir / name)
+        local.unlink()
+        files[name] = table.num_rows
+    firsts = [s for s in (manifest.first_game, shard.first_game) if s is not None]
+    lasts = [s for s in (manifest.last_game, shard.last_game) if s is not None]
+    updated = replace(
+        manifest,
+        shards=manifest.shards + 1,
+        games_read=manifest.games_read + shard.games,
+        first_game=min(firsts) if firsts else None,
+        last_game=max(lasts) if lasts else None,
+        files={**manifest.files, **files},
+        counts=merge_counts(manifest.counts, shard.counts),
+    )
+    save(updated, work_dir, out_dir)
+    return updated
+
+
+def _write_card(
+    manifest: Manifest, source: Source, plan: Plan, out_dir: Path, work_dir: Path
+) -> str:
+    text = render(manifest, source, plan)
+    local = work_dir / CARD
+    local.write_text(text)
+    publish(local, out_dir / CARD)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def run(
+    plan: Plan,
+    source: Source,
+    open_stream: Callable[[], ByteSource],
+    out_dir: Path,
+    work_dir: Path,
+    code: Code,
+    max_shards: int | None = None,
+    log: Callable[[str], None] = print,
+    break_lock: bool = False,
+) -> Manifest:
+    if out_dir.resolve() == work_dir.resolve():
+        raise ValueError(
+            "The work folder must be on the VM disk, not the output folder"
+        )
+    with locked(out_dir, break_lock):
+        return _run_locked(
+            plan, source, open_stream, out_dir, work_dir, code, max_shards, log
+        )
+
+
+def _run_locked(
+    plan: Plan,
+    source: Source,
+    open_stream: Callable[[], ByteSource],
+    out_dir: Path,
+    work_dir: Path,
+    code: Code,
+    max_shards: int | None,
+    log: Callable[[str], None],
+) -> Manifest:
+    manifest = load(out_dir) or _fresh(source, code)
+    if not _same_job(manifest, source, code):
+        raise ManifestError(
+            "This folder holds data from another month or another version of the "
+            "code. Use a new folder"
+        )
+    _check_shards(manifest, out_dir)
+    if manifest.complete:
+        log(f"Already complete: {manifest.shards} shards")
+        return manifest
+    stream = Verified(open_stream())
+    with contextlib.closing(stream):
+        reader = GameReader(decompressed(stream))
+        reader.skip(manifest.games_read)
+        games = reader.games()
+        written, ended = 0, False
+        while not ended and (max_shards is None or written < max_shards):
+            shard = read_shard(
+                games, manifest.games_read, plan, manifest.counts.get("cells", {})
+            )
+            ended = shard.games < plan.shard_games or reader.exhausted
+            if ended:
+                check_complete(stream, source)
+            if shard.games:
+                manifest = _write_shard(manifest, shard, out_dir, work_dir)
+                written += 1
+                rows = sum(t.num_rows for t in shard.tables.values())
+                log(
+                    f"Shard {manifest.shards - 1} written: "
+                    f"{manifest.games_read:,} games read, {rows:,} positions"
+                )
+        if ended:
+            manifest = replace(manifest, complete=True)
+            save(manifest, work_dir, out_dir)
+    log(f"Data card SHA-256: {_write_card(manifest, source, plan, out_dir, work_dir)}")
+    return manifest
+
+
+def _hex(length: int) -> Callable[[str], str]:
+    def check(value: str) -> str:
+        if not re.fullmatch(f"[0-9a-f]{{{length}}}", value):
+            raise argparse.ArgumentTypeError(f"expected {length} lowercase hex digits")
+        return value
+
+    return check
+
+
+def _positive(value: str) -> int:
+    if not value.isdigit() or int(value) < 1:
+        raise argparse.ArgumentTypeError("expected a whole number from 1")
+    return int(value)
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    source: Source = SOURCE,
+    open_stream: Callable[[], ByteSource] | None = None,
+) -> int:
+    parser = argparse.ArgumentParser(prog="python -m ml.data")
+    parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--work-dir", type=Path, required=True)
+    parser.add_argument("--zip-sha256", type=_hex(64), required=True)
+    parser.add_argument("--commit", type=_hex(40), required=True)
+    parser.add_argument("--shards", type=_positive)
+    parser.add_argument("--break-lock", action="store_true")
+    args = parser.parse_args(argv)
+    run(
+        Plan(),
+        source,
+        open_stream or (lambda: open_url(source)),
+        args.out_dir,
+        args.work_dir,
+        Code(args.zip_sha256, args.commit),
+        args.shards,
+        break_lock=args.break_lock,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -21,6 +21,10 @@ coverage/
 *.parquet
 *.pgn
 *.zst
+*.zip
+*.npy
+*.npz
+.ipynb_checkpoints/
 
 *.pt
 *.pth

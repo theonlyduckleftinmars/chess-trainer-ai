@@ -1,10 +1,14 @@
+from __future__ import annotations
+
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-from app.evals import Position
 from app.vocab import Color, Site
+
+if TYPE_CHECKING:
+    from app.evals import Position
 
 Severity = Literal["inaccuracy", "mistake", "blunder"]
 
