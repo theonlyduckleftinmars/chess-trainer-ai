@@ -117,10 +117,38 @@ for (const [where, width, height] of [
         .getByRole("button", { name: button })
         .boundingBox();
       if (!box) throw new Error(`no ${button} button`);
-      if (width < 768) expect(box.height).toBeGreaterThanOrEqual(PHONE_TARGET);
-      else expect(box.height).toBe(36);
+      expect(box.height).toBeGreaterThanOrEqual(PHONE_TARGET);
     });
   }
+}
+
+for (const [where, width, height] of [
+  ["a phone", 375, 800],
+  ["a desktop", 1280, 900],
+] as const) {
+  test(`the link on a game that is not there suits ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await answerApi(page, {
+      "GET /chess-accounts": { data: [] },
+      "GET /goals": { data: [] },
+      [`GET /games/${reviewedGame.id}`]: {
+        status: 404,
+        data: null,
+        error: "not_found",
+      },
+    });
+    await answerAuth(page, signInAs("a"));
+    await seed(page, "a");
+    await page.goto(`/games/${reviewedGame.id}`);
+
+    const box = await page
+      .getByRole("link", { name: "Go to your games" })
+      .boundingBox();
+    if (!box) throw new Error("no Go to your games link");
+    expect(box.height).toBeGreaterThanOrEqual(PHONE_TARGET);
+  });
 }
 
 for (const width of [375, 1280]) {

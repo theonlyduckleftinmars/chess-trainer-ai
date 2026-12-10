@@ -18,7 +18,7 @@ export default function DemoBoard({ goal }: { goal: DemoGoal }) {
       label={`Chess board. ${DEMO_CAPTION} ${humanArrowText(top.san)}`}
       caption={DEMO_CAPTION}
       orientation="white"
-      showKey={false}
+      keyRows={[]}
     />
   );
 }

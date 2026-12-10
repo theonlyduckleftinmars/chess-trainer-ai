@@ -4,14 +4,18 @@ import { z } from "zod";
 import { FailureNotice } from "@/components/FailureNotice";
 import { PageHeading } from "@/components/PageHeading";
 import { gameQuery } from "@/lib/endpoints";
-import { textLink } from "@/lib/utils";
-import { GameReview } from "./GameReview";
+import { cn } from "@/lib/utils";
+import { BackLink, GameReview } from "./GameReview";
+import { link } from "./styles";
 
 function GameNotFound() {
   return (
     <>
       <PageHeading>Game not found</PageHeading>
-      <Link to="/games" className={textLink}>
+      <Link
+        to="/games"
+        className={cn(link, "inline-flex min-h-11 items-center")}
+      >
         Go to your games
       </Link>
     </>
@@ -34,6 +38,9 @@ function LoadedGame({ gameId }: { gameId: string }) {
   if (game.isError && game.error.code === "not_found") return <GameNotFound />;
   return (
     <>
+      <div className="mb-4">
+        <BackLink />
+      </div>
       <PageHeading>Game review</PageHeading>
       {game.isError ? (
         <FailureNotice error={game.error} onRetry={() => void game.refetch()} />

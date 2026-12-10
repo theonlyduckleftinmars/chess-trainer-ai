@@ -1,14 +1,101 @@
+import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import type { FlaggedMove } from "@/lib/endpoints";
+import type { Severity } from "@/lib/vocab";
+import { cn } from "@/lib/utils";
 import { HumanLine } from "./HumanLine";
-import { chancesText, mistakeTitle, severityName } from "./labels";
+import {
+  chancesText,
+  mistakeTitle,
+  severityMark,
+  severityName,
+} from "./labels";
 import {
   currentMistake,
   nextMistake,
   previousMistake,
   type Replay,
 } from "./position";
+import {
+  ICON_STROKE,
+  iconButton,
+  panel,
+  quietButton,
+  sectionTitle,
+} from "./styles";
+
+const SHAPES: Record<Severity, string> = {
+  inaccuracy: "rounded-full",
+  mistake: "rounded-full bg-current",
+  blunder: "rotate-45 scale-90 rounded-[1px] bg-current",
+};
+
+function Pager({
+  icon: Glyph,
+  label,
+  to,
+  onSelect,
+}: {
+  icon: LucideIcon;
+  label: string;
+  to: number | undefined;
+  onSelect: (position: number) => void;
+}) {
+  return (
+    <Button
+      variant="outline"
+      size="icon"
+      className={cn(quietButton, iconButton)}
+      aria-label={label}
+      disabled={to === undefined}
+      onClick={() => to !== undefined && onSelect(to)}
+    >
+      <Glyph aria-hidden="true" className="size-5" strokeWidth={ICON_STROKE} />
+    </Button>
+  );
+}
+
+function Entry({
+  mistake,
+  replayed,
+  rating,
+}: {
+  mistake: FlaggedMove;
+  replayed: Replay;
+  rating: number | null;
+}) {
+  return (
+    <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 sm:grid-cols-[3.5rem_minmax(0,1fr)]">
+      <p
+        aria-hidden="true"
+        className="text-center text-[2.75rem] leading-[0.9] font-extrabold tracking-[-0.02em] text-destructive font-stretch-[68%] sm:text-[3.5rem]"
+      >
+        {severityMark[mistake.severity]}
+      </p>
+      <div className="grid gap-3">
+        <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <span className="text-[1.375rem] leading-[1.25] font-bold">
+            {mistakeTitle(mistake, replayed)}
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-sm font-[650] text-destructive">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "size-2.5 shrink-0 border-2 border-current",
+                SHAPES[mistake.severity],
+              )}
+            />
+            {severityName(mistake.severity)}
+          </span>
+        </p>
+        <p>{mistake.explanation}</p>
+        <HumanLine moves={mistake.human_moves} rating={rating} />
+        <p className="text-sm text-muted-foreground">{chancesText(mistake)}</p>
+      </div>
+    </div>
+  );
+}
 
 export function MistakePanel({
   mistakes,
@@ -25,54 +112,37 @@ export function MistakePanel({
 }) {
   const index = currentMistake(mistakes, position);
   const mistake = mistakes[index];
-  const previous = previousMistake(mistakes, position);
-  const next = nextMistake(mistakes, position);
   const headingId = useId();
 
   return (
-    <section aria-labelledby={headingId} className="grid content-start gap-3">
+    <section
+      aria-labelledby={headingId}
+      className={cn(panel, "grid content-start gap-4")}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={headingId} className="font-semibold">
+        <h2 id={headingId} className={sectionTitle}>
           Your mistakes ({mistakes.length})
         </h2>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            className="h-11 min-w-11"
-            aria-label="Previous mistake"
-            disabled={previous === undefined}
-            onClick={() => previous !== undefined && onSelect(previous)}
-          >
-            &lt;
-          </Button>
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <Pager
+            icon={ChevronLeft}
+            label="Previous mistake"
+            to={previousMistake(mistakes, position)}
+            onSelect={onSelect}
+          />
           <span>
             {index + 1} of {mistakes.length}
           </span>
-          <Button
-            variant="outline"
-            className="h-11 min-w-11"
-            aria-label="Next mistake"
-            disabled={next === undefined}
-            onClick={() => next !== undefined && onSelect(next)}
-          >
-            &gt;
-          </Button>
+          <Pager
+            icon={ChevronRight}
+            label="Next mistake"
+            to={nextMistake(mistakes, position)}
+            onSelect={onSelect}
+          />
         </div>
       </div>
       {mistake ? (
-        <div className="grid gap-1">
-          <p className="flex flex-wrap items-baseline justify-between gap-2">
-            <span className="font-medium">
-              {mistakeTitle(mistake, replayed)}
-            </span>
-            <span className="text-sm font-semibold uppercase">
-              {severityName(mistake.severity)}
-            </span>
-          </p>
-          <p>{mistake.explanation}</p>
-          <HumanLine moves={mistake.human_moves} rating={rating} />
-          <p className="text-sm">{chancesText(mistake)}</p>
-        </div>
+        <Entry mistake={mistake} replayed={replayed} rating={rating} />
       ) : (
         <p>Use the arrows to see your mistakes.</p>
       )}

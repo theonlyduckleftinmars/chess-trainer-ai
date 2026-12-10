@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Chessboard, defaultArrowOptions } from "react-chessboard";
-import type { BoardView, Squares } from "./position";
+import type { BoardView, KeyKind, Squares } from "./position";
 import { useReducedMotion } from "./useReducedMotion";
 
 const ARROW_OPACITY = 1;
@@ -50,30 +50,39 @@ function KeyRow({ swatch, children }: { swatch: ReactNode; children: string }) {
   );
 }
 
-function Key() {
+const ALL_ROWS: readonly KeyKind[] = ["better", "goal", "played"];
+
+function Key({ rows }: { rows: readonly KeyKind[] }) {
+  if (rows.length === 0) return null;
   return (
     <div aria-hidden="true" className="grid gap-2 text-sm">
-      <KeyRow
-        swatch={
-          <ArrowSwatch className="fill-arrow-better stroke-arrow-better" />
-        }
-      >
-        Better move
-      </KeyRow>
-      <KeyRow
-        swatch={<ArrowSwatch className="fill-arrow-goal stroke-arrow-goal" />}
-      >
-        Players near your goal
-      </KeyRow>
-      <KeyRow
-        swatch={
-          <span className="grid h-5 w-11 flex-none place-items-center border border-border bg-sq-light">
-            <span className="size-3.5 border-[0.1875rem] border-mark-played" />
-          </span>
-        }
-      >
-        The move you played
-      </KeyRow>
+      {rows.includes("better") && (
+        <KeyRow
+          swatch={
+            <ArrowSwatch className="fill-arrow-better stroke-arrow-better" />
+          }
+        >
+          Better move
+        </KeyRow>
+      )}
+      {rows.includes("goal") && (
+        <KeyRow
+          swatch={<ArrowSwatch className="fill-arrow-goal stroke-arrow-goal" />}
+        >
+          Players near your goal
+        </KeyRow>
+      )}
+      {rows.includes("played") && (
+        <KeyRow
+          swatch={
+            <span className="grid h-5 w-11 flex-none place-items-center border border-border bg-sq-light">
+              <span className="size-3.5 border-[0.1875rem] border-mark-played" />
+            </span>
+          }
+        >
+          The move you played
+        </KeyRow>
+      )}
     </div>
   );
 }
@@ -83,13 +92,13 @@ export function Board({
   label,
   caption,
   orientation,
-  showKey = true,
+  keyRows = ALL_ROWS,
 }: {
   view: BoardView;
   label: string;
   caption: string;
   orientation: "white" | "black";
-  showKey?: boolean;
+  keyRows?: readonly KeyKind[];
 }) {
   const reducedMotion = useReducedMotion();
   const { played, better, human } = view;
@@ -128,7 +137,7 @@ export function Board({
       >
         {caption}
       </p>
-      {showKey && <Key />}
+      <Key rows={keyRows} />
     </div>
   );
 }

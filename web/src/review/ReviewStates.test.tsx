@@ -332,14 +332,17 @@ test("Review this game cannot be pressed twice while its request is out", async 
   await openReview();
   const button = screen.getByRole("button", { name: "Review this game" });
 
+  expect(button.hasAttribute("aria-busy")).toBe(false);
   fireEvent.click(button);
   await waitFor(() =>
     expect((button as HTMLButtonElement).disabled).toBe(true),
   );
+  expect(button.getAttribute("aria-busy")).toBe("true");
   fireEvent.click(button);
   release();
 
-  await screen.findByText("Waiting for review");
+  const waiting = await screen.findByText("Waiting for review");
+  expect(waiting.hasAttribute("aria-busy")).toBe(false);
   expect(callsTo(server, `POST /games/${REVIEWED_ID}/analysis`)).toHaveLength(
     1,
   );
