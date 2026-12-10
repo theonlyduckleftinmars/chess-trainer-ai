@@ -126,6 +126,26 @@ test("swapping Archivo in moves the page by 0.1 at most, on the review page", as
   await expectLittleShift(page);
 });
 
+for (const [width, height] of [
+  [320, 568],
+  [375, 667],
+] as const) {
+  test(`swapping Archivo in moves the games page by 0.1 at most, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.route("**/*.woff2", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, FONT_DELAY_MS));
+      await route.fallback();
+    });
+
+    await openGames(page, 0, { imported: true, goals: 3 });
+    await archivoLoaded(page);
+
+    await expectLittleShift(page);
+  });
+}
+
 test("the shipped stylesheet holds no rule that only a test file asked for", async ({
   page,
 }) => {
