@@ -1,5 +1,6 @@
 import functools
-from collections.abc import Mapping, Sequence
+import sys
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -61,8 +62,11 @@ def read_shards(files: Sequence[Path]) -> pa.Table:
     """One chunk per column. Looking rows up in a table of many chunks joins them all
     first, a copy of the whole table for every batch.
     """
-    shards = [_widen(pq.read_table(f, columns=COLUMNS)) for f in files]
-    return pa.concat_tables(shards).combine_chunks()
+    table = pa.concat_tables(
+        [_widen(pq.read_table(f, columns=COLUMNS)) for f in files]
+    ).combine_chunks()
+    pa.default_memory_pool().release_unused()
+    return table
 
 
 def _position(fen: str, number: int) -> Encoded:
@@ -75,8 +79,23 @@ def _position(fen: str, number: int) -> Encoded:
 def _label(move: str, mirrored: bool) -> int | None:
     try:
         return _move_index().get(mirror_move(move) if mirrored else move)
-    except (ValueError, IndexError):
+    except (ValueError, IndexError, TypeError):
         return None
+
+
+def _column(
+    values: Sequence[Any],
+    numbers: Sequence[int],
+    convert: Callable[[Any], int],
+    what: str,
+) -> list[int]:
+    converted = []
+    for value, number in zip(values, numbers, strict=True):
+        try:
+            converted.append(convert(value))
+        except (KeyError, TypeError):
+            raise RowError(f"Row {number}: the {what} cannot be read") from None
+    return converted
 
 
 def encode_rows(rows: Mapping[str, Sequence[Any]], numbers: Sequence[int]) -> Batch:
@@ -98,15 +117,13 @@ def encode_rows(rows: Mapping[str, Sequence[Any]], numbers: Sequence[int]) -> Ba
         if label is None or not legal[n, label]:
             raise LabelError(f"Row {number}: the move is not legal in its position")
         labels[n] = label
-    try:
-        time_class = [classes[name] for name in rows["time_class"]]
-    except KeyError as error:
-        raise DataError("A row has an unknown time class") from error
     return Batch(
         torch.from_numpy(boards),
-        torch.tensor([bucket(r) for r in rows["mover_rating"]]),
-        torch.tensor([bucket(r) for r in rows["opponent_rating"]]),
-        torch.tensor(time_class),
+        torch.tensor(_column(rows["mover_rating"], numbers, bucket, "rating")),
+        torch.tensor(_column(rows["opponent_rating"], numbers, bucket, "rating")),
+        torch.tensor(
+            _column(rows["time_class"], numbers, classes.__getitem__, "time class")
+        ),
         torch.from_numpy(legal),
         torch.from_numpy(labels),
     )
@@ -153,4 +170,5 @@ def loader_of(
         sampler=range(start, len(source)),
         num_workers=workers,
         pin_memory=pin,
+        multiprocessing_context="fork" if workers and sys.platform == "linux" else None,
     )
