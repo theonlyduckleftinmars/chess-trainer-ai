@@ -50,7 +50,9 @@ def history_fields(played: Sequence[tuple[str, bool]]) -> tuple[str, int]:
     """
     window = played[-HISTORY_MOVES:]
     if len(window) != HISTORY_MOVES:
-        raise ValueError(f"A position has {len(window)} earlier moves, not 8")
+        raise ValueError(
+            f"A position has {len(window)} earlier moves, not {HISTORY_MOVES}"
+        )
     return (
         " ".join(uci for uci, _ in window),
         sum(captured << bit for bit, (_, captured) in enumerate(window)),
