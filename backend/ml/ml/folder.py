@@ -5,12 +5,15 @@ from typing import NamedTuple
 
 import pyarrow.parquet as pq
 
-from ml.batches import DataError
 from ml.manifest import Manifest, load
 
 CARD = "data_card.txt"
 TRAINING_SPLITS = ("train", "validation")
 SHARD_NAME = re.compile(r"(train|validation|test)/shard-\d{5}\.parquet")
+
+
+class DataError(Exception):
+    pass
 
 
 class DataFolder(NamedTuple):
@@ -23,6 +26,7 @@ class EvalSplit(NamedTuple):
     card_sha256: str
     month: str
     files: list[Path]
+    counts: dict[str, int]
 
 
 def _says_complete(card: str) -> bool:
@@ -83,10 +87,30 @@ def check_folder(data_dir: Path) -> DataFolder:
     )
 
 
+def _split(data_dir: Path, name: str) -> EvalSplit:
+    manifest, text = _finished(data_dir)
+    listed = _listed(manifest, data_dir, (name,))
+    counts = {
+        key: rows
+        for key, rows in manifest.counts.get("rows", {}).items()
+        if key.startswith(f"{name}|")
+    }
+    return EvalSplit(
+        hashlib.sha256(text).hexdigest(), manifest.month, listed[name], counts
+    )
+
+
 def check_test(data_dir: Path) -> EvalSplit:
     """Scoring starts only from a finished data job, and opens the test shards alone:
     the train and validation shards are only looked for, never opened.
     """
-    manifest, text = _finished(data_dir)
-    listed = _listed(manifest, data_dir, ("test",))
-    return EvalSplit(hashlib.sha256(text).hexdigest(), manifest.month, listed["test"])
+    return _split(data_dir, "test")
+
+
+def check_validation(data_dir: Path) -> EvalSplit:
+    """Validation scoring starts only from a finished data job, and opens the
+    validation shards alone: the train and test shards are only looked for, never
+    opened. `counts` is the manifest's tally of the split's rows by time class,
+    rating group and half-move band.
+    """
+    return _split(data_dir, "validation")
