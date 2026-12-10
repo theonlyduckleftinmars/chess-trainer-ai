@@ -1,4 +1,7 @@
 @import "tailwindcss";
+@source not "./**/*.test.{ts,tsx}";
+@source not "../e2e";
+@source not "../*.test.ts";
 
 @font-face {
   font-family: "Archivo";
