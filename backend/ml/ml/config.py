@@ -8,7 +8,7 @@ SEED = 20_261_209
 BATCH_SIZE = 1_024
 EPOCHS = 3
 CHECKPOINT_SECONDS = 30 * 60
-PLANS = ("a", "b")
+PLANS = ("a", "b", "b-gate", "b-head", "b-both")
 
 
 @dataclass(frozen=True)
