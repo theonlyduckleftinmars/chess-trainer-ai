@@ -15,6 +15,7 @@ TRACKED = [
     "backend/maia_export/export.py",
     "backend/tests/fixtures/maia2_reference.json",
     "backend/tests/fixtures/benchmark_games.json",
+    "backend/app/history_encoding.py",
     "backend/app/maia_encoding.py",
     "backend/app/judging.py",
     "backend/app/game_check.py",

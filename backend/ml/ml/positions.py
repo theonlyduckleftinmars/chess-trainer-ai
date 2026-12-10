@@ -2,8 +2,10 @@ import functools
 from typing import NamedTuple
 
 from app.game_check import standard_game
+from app.history_encoding import read_move
 from app.maia_encoding import mirror_move, vocabulary
 from ml.pgn import RawGame, clock_seconds
+from ml.rows import history_fields
 from ml.settings import FIRST_HALF_MOVE, MIN_CLOCK_SECONDS
 
 
@@ -12,6 +14,8 @@ class Position(NamedTuple):
     move: str
     half_move: int
     clock: float
+    history: str
+    history_captures: int
 
 
 @functools.cache
@@ -40,15 +44,21 @@ def extract(raw: RawGame) -> tuple[list[Position], list[Position]] | None:
         return None
     board = game.board()
     sides: tuple[list[Position], list[Position]] = ([], [])
+    played: list[tuple[str, bool]] = []
     for ply, move in enumerate(moves):
+        uci, captured = read_move(board, move)
         if (
             ply >= FIRST_HALF_MOVE - 1
             and clocks[ply - 2] >= MIN_CLOCK_SECONDS
             and clocks[ply - 1] >= MIN_CLOCK_SECONDS
         ):
-            uci = move.uci()
             if not label_known(uci, board.turn):
                 return None
-            sides[ply % 2].append(Position(board.fen(), uci, ply + 1, clocks[ply - 2]))
+            sides[ply % 2].append(
+                Position(
+                    board.fen(), uci, ply + 1, clocks[ply - 2], *history_fields(played)
+                )
+            )
+        played.append((uci, captured))
         board.push(move)
     return sides
