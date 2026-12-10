@@ -13,8 +13,9 @@ uv run pytest --cov
 uv audit --locked --preview-features audit-command
 ```
 
-The tests put `backend/` on the path and import five modules from `backend/app/`:
-`maia_encoding`, `judging`, `game_check`, `limits` and `vocab`. A test pins that list.
+The tests put `backend/` on the path and import six modules from `backend/app/`:
+`maia_encoding`, `history_encoding`, `judging`, `game_check`, `limits` and `vocab`. A
+test pins that list.
 
 torch lives in the `train` dependency group and `onnx` and `onnxruntime` in the `eval`
 group. The data job never imports torch, a test checks that, and the data notebook runs a
@@ -42,6 +43,13 @@ run in Colab by `notebooks/data.ipynb`.
 The job writes `train/`, `validation/` and `test/` folders, `manifest.json` and
 `data_card.txt` to `chess-coach-ml/data/` on Drive. None of it is committed.
 
+Every row has 10 fields. The last two are `history`, the 8 half-moves before the position
+in UCI, oldest first, and `history_captures`, a byte whose bit i is set when the i-th of
+those moves captured (en passant included). Positions start at half-move 11, so there are
+always 8, and fewer is an error, never padding. `manifest.json` says `version` 2 for such
+folders. The D86 folder is version 1, has only the first 8 fields, and stays readable for
+models without history. This code never adds shards to a version 1 folder.
+
 ## Training job
 
 `python -m ml.train` trains our move-prediction network on the data folder the data job
@@ -51,6 +59,27 @@ wrote. It is run in Colab by `notebooks/train.ipynb`, on a T4 runtime.
   with Maia-2's 18 planes and 1,880 moves. The mover's bucket, the opponent's bucket and
   the time class enter as learned vectors. Plan `b`, 10 blocks of 128 channels
   (3,961,592 parameters), is chosen only from validation numbers.
+- **Trial plans (plan C, D5′):** `b-gate` adds a squeeze-and-excitation gate to every
+  block, written from Hu et al., "Squeeze-and-Excitation Networks", with the rating and
+  time class vector joined to the squeezed channels (4,093,112 parameters). `b-head`
+  widens the policy head from 8 to 32 channels (6,852,392). `b-both` has both
+  (6,983,912). Plans `a` and `b` keep their state-dict names, so an older `best.pt`
+  still loads and exports.
+- **One-epoch trials:** `--stop-after-epoch 1` (`STOP_AFTER_EPOCH` in the notebook) stops
+  the run after that epoch and writes its line in `run.json`. The schedule still covers
+  every epoch, so the learning rate follows the long run's path. The run can be taken on
+  to the end later in the same folder. `--workers` (`WORKERS`) sets the loader
+  processes. It is not part of the run's signature, so it can change on a resume. The notebook prints the wall time
+  of the session and one `nvidia-smi` reading, taken 10 minutes into the job.
+- **Averaged weights (D5′.3):** every run keeps an exponential moving average of the
+  weights, from torch's `AveragedModel`, updated after every optimizer step with decay
+  0.9999 (`EMA_DECAY`, recorded in `run.json` under `settings`). Batch norm's running
+  mean and variance are averaged with the weights, so no recalibration pass is needed;
+  torch's EMA function would cut the integer step counters down to 1, so those are
+  copied. After each epoch both the raw and the averaged weights are validated.
+  `epochs` in `run.json` holds both: `validation_loss` and `validation_top1` are the
+  raw weights', `averaged_loss` and `averaged_top1` the averaged weights'. Checkpoints
+  hold the average, so a resume is exact.
 - **Settings:** the named constants are in `ml/config.py`. The run file records them.
 - **Data:** it refuses a folder whose card says PARTIAL, or whose train or validation
   shards differ from the manifest. The test split is never opened.
@@ -60,11 +89,14 @@ wrote. It is run in Colab by `notebooks/train.ipynb`, on a T4 runtime.
   output folder. Run the same notebook again after a stopped session and it resumes. A
   folder from other settings, data, code or device (CPU or GPU) is refused: use a new
   folder. A validation loss that is not a finite number stops the run.
-- **Output folder:** `checkpoint-*.pt`, `best.pt` (the epoch with the lowest validation
-  loss) and `run.json`. The run file is the only text to bring back. One run holds the
-  folder at a time (`run.lock`, the same lock as the data job): a second run is refused,
-  and a lock left by a dead session needs `BREAK_LOCK = True` for one run. Interrupting
-  the job cell stops the job.
+- **Output folder:** `checkpoint-*.pt`, `best.pt` and `run.json`. `best.pt` holds the
+  weights with the lowest validation loss over every epoch and both weight sets (a tie
+  goes to the raw weights, then to the earlier epoch). Its `weights` field says `raw` or
+  `averaged`, and its `epoch`, `validation_loss` and `validation_top1` are those of the
+  weights it holds. `run.json` repeats this under `best`. The run file is the only text
+  to bring back. One run holds the folder at a time (`run.lock`, the same lock as the
+  data job): a second run is refused, and a lock left by a dead session needs
+  `BREAK_LOCK = True` for one run. Interrupting the job cell stops the job.
 
 Run it the same way as the data job: build the zip after the pull request is merged,
 put it in the `chess-coach-ml` Drive folder, set `ZIP_NAME` and run all cells. The

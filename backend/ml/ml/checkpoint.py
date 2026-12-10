@@ -37,7 +37,8 @@ def save_file(
     local = work_dir / name
     torch.save(payload, local)
     publish(local, out_dir / name)
-    local.unlink()
+    if not local.samefile(out_dir / name):
+        local.unlink()
 
 
 def save_checkpoint(

@@ -10,10 +10,13 @@ from typing import Any, NamedTuple
 import numpy as np
 import torch
 import torch.nn.functional as functional
+from torch import nn
 from torch.optim.lr_scheduler import LambdaLR
+from torch.optim.swa_utils import AveragedModel
 from torch.utils.data import DataLoader
 
 from ml.arguments import hex_digits, positive
+from ml.average import averaged_copy
 from ml.batches import (
     Batch,
     BatchSource,
@@ -28,9 +31,13 @@ from ml.folder import check_folder
 from ml.lock import locked
 from ml.model import ARCHITECTURES, MoveNet, parameter_count
 from ml.tracking import (
+    AVERAGED,
     BEST_FILE,
+    RAW,
+    Best,
     EpochRecord,
     Progress,
+    choose,
     run_document,
     write_run_file,
 )
@@ -56,6 +63,7 @@ class Options:
     device: str = "auto"
     workers: int = 2
     max_steps: int | None = None
+    stop_after_epoch: int | None = None
     break_lock: bool = False
     clock: Callable[[], float] = time.monotonic
 
@@ -95,6 +103,7 @@ class Trainer:
     settings: Settings
     device: torch.device
     model: MoveNet
+    average: AveragedModel
     optimizer: torch.optim.AdamW
     schedule: LambdaLR
     scaler: torch.amp.GradScaler
@@ -104,6 +113,7 @@ class Trainer:
         torch.manual_seed(settings.seed)
         model = MoveNet(ARCHITECTURES[settings.plan], settings.embedding_size)
         model.to(device)
+        average = averaged_copy(model, settings.ema_decay)
         optimizer = torch.optim.AdamW(
             model.parameters(),
             lr=settings.learning_rate,
@@ -113,14 +123,14 @@ class Trainer:
             optimizer, lambda n: lr_factor(n, settings.warmup_steps, total)
         )
         scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda")
-        return cls(settings, device, model, optimizer, schedule, scaler)
+        return cls(settings, device, model, average, optimizer, schedule, scaler)
 
     def load(self, batch: Batch) -> Batch:
         return Batch(*(t.to(self.device, non_blocking=True) for t in batch))
 
-    def forward(self, batch: Batch) -> torch.Tensor:
+    def forward(self, model: nn.Module, batch: Batch) -> torch.Tensor:
         with torch.autocast(self.device.type, torch.float16, self.scaler.is_enabled()):
-            logits: torch.Tensor = self.model(
+            logits: torch.Tensor = model(
                 batch.boards, batch.elo_self, batch.elo_oppo, batch.time_class
             )
         return logits
@@ -129,17 +139,19 @@ class Trainer:
         batch = self.load(batch)
         self.model.train()
         self.optimizer.zero_grad(set_to_none=True)
-        logits = self.forward(batch)
+        logits = self.forward(self.model, batch)
         loss = masked_cross_entropy(logits, batch.legal, batch.labels)
         torch.autograd.backward(self.scaler.scale(loss))
         self.scaler.step(self.optimizer)
         self.scaler.update()
         self.schedule.step()
+        self.average.update_parameters(self.model)
         return loss.item(), _hits(logits, batch.legal, batch.labels)
 
     def state(self) -> dict[str, Any]:
         return {
             "model": self.model.state_dict(),
+            "average": self.average.state_dict(),
             "optimizer": self.optimizer.state_dict(),
             "schedule": self.schedule.state_dict(),
             "scaler": self.scaler.state_dict(),
@@ -147,18 +159,19 @@ class Trainer:
 
     def restore(self, found: dict[str, Any]) -> None:
         self.model.load_state_dict(found["model"])
+        self.average.load_state_dict(found["average"])
         self.optimizer.load_state_dict(found["optimizer"])
         self.schedule.load_state_dict(found["schedule"])
         self.scaler.load_state_dict(found["scaler"])
 
 
-def evaluate(trainer: Trainer, loader: DataLoader[Batch]) -> Metrics:
-    trainer.model.eval()
+def evaluate(trainer: Trainer, model: nn.Module, loader: DataLoader[Batch]) -> Metrics:
+    model.eval()
     loss_sum, correct, seen = 0.0, 0, 0
     with torch.no_grad():
         for loaded in loader:
             batch = trainer.load(loaded)
-            masked = masked_logits(trainer.forward(batch), batch.legal)
+            masked = masked_logits(trainer.forward(model, batch), batch.legal)
             loss_sum += functional.cross_entropy(
                 masked, batch.labels, reduction="sum"
             ).item()
@@ -266,30 +279,40 @@ def _close_epoch(
     saver: Saver,
 ) -> Progress:
     pin = trainer.device.type == "cuda"
-    metrics = evaluate(trainer, loader_of(validation, 0, options.workers, pin))
-    if not math.isfinite(metrics.loss):
-        raise TrainingError(
-            f"The validation loss after epoch {progress.epoch + 1} is "
-            f"{metrics.loss}, so training has diverged. The epoch was not recorded. "
-            "Use a new folder for a new run"
-        )
+    epoch = progress.epoch + 1
+    raw, averaged = (
+        evaluate(trainer, model, loader_of(validation, 0, options.workers, pin))
+        for model in (trainer.model, trainer.average.module)
+    )
+    for weights, metrics in ((RAW, raw), (AVERAGED, averaged)):
+        if not math.isfinite(metrics.loss):
+            raise TrainingError(
+                f"The validation loss of the {weights} weights after epoch {epoch} "
+                f"is {metrics.loss}, so training has diverged. The epoch was not "
+                "recorded. Use a new folder for a new run"
+            )
     record = EpochRecord(
-        progress.epoch + 1,
+        epoch,
         progress.loss_sum / progress.seen,
         progress.correct / progress.seen,
-        metrics.loss,
-        metrics.top1,
+        raw.loss,
+        raw.top1,
+        averaged.loss,
+        averaged.top1,
     )
-    improved = progress.best is None or metrics.loss < progress.best.validation_loss
+    best = choose(
+        progress.best,
+        (Best(epoch, RAW, *raw), Best(epoch, AVERAGED, *averaged)),
+    )
     done = replace(
         progress,
-        epoch=progress.epoch + 1,
+        epoch=epoch,
         epoch_step=0,
         loss_sum=0.0,
         correct=0,
         seen=0,
         history=(*progress.history, record),
-        best=record if improved else progress.best,
+        best=best,
     )
     saver.save(done)
     return done
@@ -305,13 +328,15 @@ def _write_best(trainer: Trainer, progress: Progress, saver: Saver) -> None:
         save_file(_best(trainer, best), BEST_FILE, saver.work_dir, saver.out_dir)
 
 
-def _best(trainer: Trainer, record: EpochRecord) -> dict[str, Any]:
+def _best(trainer: Trainer, best: Best) -> dict[str, Any]:
+    model = trainer.average.module if best.weights == AVERAGED else trainer.model
     return {
-        "model": trainer.model.state_dict(),
+        "model": model.state_dict(),
+        "weights": best.weights,
         "settings": asdict(trainer.settings),
-        "epoch": record.epoch,
-        "validation_loss": record.validation_loss,
-        "validation_top1": record.validation_top1,
+        "epoch": best.epoch,
+        "validation_loss": best.validation_loss,
+        "validation_top1": best.validation_top1,
     }
 
 
@@ -335,6 +360,23 @@ def _check_sizes(train_rows: int, validation_rows: int, batch_size: int) -> int:
     if validation_rows < 1:
         raise TrainingError("The validation split has no rows")
     return steps_per_epoch
+
+
+def _last_epoch(settings: Settings, options: Options) -> int:
+    stop = options.stop_after_epoch
+    if stop is None:
+        return settings.epochs
+    if stop > settings.epochs:
+        raise TrainingError(
+            f"Stop after epoch {stop} is past the {settings.epochs} epochs scheduled"
+        )
+    return stop
+
+
+def _already_there(epoch: int, epochs: int) -> str:
+    if epoch >= epochs:
+        return "Training is already complete"
+    return f"The run already holds {epoch} epochs, so it stops here as asked"
 
 
 def _reporter(
@@ -364,7 +406,9 @@ def _epoch_line(record: EpochRecord, epochs: int) -> str:
         f"Epoch {record.epoch} of {epochs}: "
         f"train loss {record.train_loss:.3f}, top-1 {record.train_top1:.3f}; "
         f"validation loss {record.validation_loss:.3f}, "
-        f"top-1 {record.validation_top1:.3f}"
+        f"top-1 {record.validation_top1:.3f}; "
+        f"averaged weights: loss {record.averaged_loss:.3f}, "
+        f"top-1 {record.averaged_top1:.3f}"
     )
 
 
@@ -377,6 +421,7 @@ def _train_locked(
     options: Options,
     log: Callable[[str], None],
 ) -> Progress:
+    last = _last_epoch(settings, options)
     device = pick_device(options.device)
     folder = check_folder(data_dir)
     train_table = read_shards(folder.train)
@@ -393,9 +438,9 @@ def _train_locked(
         validation_table, np.arange(rows[1]), size, drop_last=False
     )
     _write_best(trainer, progress, saver)
-    if progress.epoch >= settings.epochs:
-        log("Training is already complete")
-    while progress.epoch < settings.epochs:
+    if progress.epoch >= last:
+        log(_already_there(progress.epoch, settings.epochs))
+    while progress.epoch < last:
         order = epoch_order(rows[0], settings.seed, progress.epoch)
         source = BatchSource(train_table, order, size, drop_last=True)
         progress, stopped = _train_epoch(trainer, source, progress, options, saver)
@@ -406,7 +451,7 @@ def _train_locked(
         report(progress, False)
         _write_best(trainer, progress, saver)
         log(_epoch_line(progress.history[-1], settings.epochs))
-    report(progress, True)
+    report(progress, progress.epoch >= settings.epochs)
     return progress
 
 
@@ -423,12 +468,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--device", choices=DEVICES, default=Options().device)
     parser.add_argument("--workers", type=int, default=Options().workers)
     parser.add_argument("--max-steps", type=positive)
+    parser.add_argument("--stop-after-epoch", type=positive)
     parser.add_argument("--break-lock", action="store_true")
     args = parser.parse_args(argv)
     if args.workers < 0:
         parser.error("--workers must be 0 or more")
     settings = Settings(plan=args.plan, epochs=args.epochs, batch_size=args.batch_size)
-    options = Options(args.device, args.workers, args.max_steps, args.break_lock)
+    options = Options(
+        args.device,
+        args.workers,
+        args.max_steps,
+        args.stop_after_epoch,
+        args.break_lock,
+    )
     train(
         settings,
         args.data_dir,

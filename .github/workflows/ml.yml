@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - backend/ml/**
+      - backend/app/history_encoding.py
       - backend/app/maia_encoding.py
       - backend/app/judging.py
       - backend/app/game_check.py
