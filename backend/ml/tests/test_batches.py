@@ -208,9 +208,10 @@ def test_reading_peaks_a_little_above_the_rows_never_at_twice_their_size(
 
     with counted() as pool:
         shards = read_shards(files)
+        held = sum(t.nbytes for t in shards.tables)
+        del shards
         peak = pool.max_memory()
 
-    held = sum(t.nbytes for t in shards.tables)
     assert held > 15_000_000
     assert peak < 1.5 * held
 
@@ -250,8 +251,15 @@ def test_a_row_number_outside_the_shards_is_an_error_never_a_short_batch(
 ) -> None:
     shards = Shards([pa.table({"fen": ["a", "b", "c"]}), pa.table({"fen": ["d"] * 6})])
 
-    with pytest.raises(IndexError):
+    with pytest.raises(IndexError, match="outside the shards"):
         shards.take(np.array(outside))
+
+
+def test_asking_for_no_rows_gives_empty_columns_like_a_table_would() -> None:
+    one = pa.table({"fen": ["a"], "move": ["e2e4"]})
+    shards = Shards([one, one])
+
+    assert shards.take(np.array([], np.int64)) == {"fen": [], "move": []}
 
 
 @pytest.mark.parametrize(("size", "drop_last"), [(32, True), (50, False)])

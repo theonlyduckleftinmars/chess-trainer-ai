@@ -78,7 +78,7 @@ class Shards:
         ]
         if sum(part.num_rows for part in parts) != len(numbers):
             raise IndexError("A row number is outside the shards")
-        joined = pa.concat_tables(parts)
+        joined = pa.concat_tables(parts) if parts else self.tables[0].slice(0, 0)
         return dict(joined.take(pa.array(np.argsort(grouped))).to_pydict())
 
 
