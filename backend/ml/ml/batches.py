@@ -15,6 +15,7 @@ from app.judging import bucket
 from app.maia_encoding import (
     PLANES,
     VOCABULARY_SIZE,
+    Encoded,
     encode,
     mirror_move,
     vocabulary,
@@ -28,7 +29,11 @@ class DataError(Exception):
     pass
 
 
-class LabelError(DataError):
+class RowError(DataError):
+    pass
+
+
+class LabelError(RowError):
     pass
 
 
@@ -46,8 +51,32 @@ def _move_index() -> dict[str, int]:
     return {move: n for n, move in enumerate(vocabulary())}
 
 
+def _widen(table: pa.Table) -> pa.Table:
+    """The `fen` text with 64-bit offsets, so one chunk can hold more than 2 GiB."""
+    at = table.schema.get_field_index("fen")
+    return table.cast(table.schema.set(at, pa.field("fen", pa.large_string())))
+
+
 def read_shards(files: Sequence[Path]) -> pa.Table:
-    return pa.concat_tables([pq.read_table(f, columns=COLUMNS) for f in files])
+    """One chunk per column. Looking rows up in a table of many chunks joins them all
+    first, a copy of the whole table for every batch.
+    """
+    shards = [_widen(pq.read_table(f, columns=COLUMNS)) for f in files]
+    return pa.concat_tables(shards).combine_chunks()
+
+
+def _position(fen: str, number: int) -> Encoded:
+    try:
+        return encode(chess.Board(fen))
+    except ValueError:
+        raise RowError(f"Row {number}: the position cannot be read") from None
+
+
+def _label(move: str, mirrored: bool) -> int | None:
+    try:
+        return _move_index().get(mirror_move(move) if mirrored else move)
+    except (ValueError, IndexError):
+        return None
 
 
 def encode_rows(rows: Mapping[str, Sequence[Any]], numbers: Sequence[int]) -> Batch:
@@ -59,14 +88,13 @@ def encode_rows(rows: Mapping[str, Sequence[Any]], numbers: Sequence[int]) -> Ba
     boards = np.zeros((count, PLANES, 8, 8), np.float32)
     legal = np.zeros((count, VOCABULARY_SIZE), np.bool_)
     labels = np.zeros(count, np.int64)
-    index = _move_index()
     for n, (fen, move, number) in enumerate(
         zip(rows["fen"], rows["move"], numbers, strict=True)
     ):
-        encoded = encode(chess.Board(fen))
+        encoded = _position(fen, number)
         boards[n] = encoded.planes
         legal[n, encoded.legal] = True
-        label = index.get(mirror_move(move) if encoded.mirrored else move)
+        label = _label(move, encoded.mirrored)
         if label is None or not legal[n, label]:
             raise LabelError(f"Row {number}: the move is not legal in its position")
         labels[n] = label

@@ -1,3 +1,6 @@
+import contextlib
+import traceback
+from collections.abc import Iterator
 from pathlib import Path
 
 import chess
@@ -13,13 +16,14 @@ from ml.batches import (
     BatchSource,
     DataError,
     LabelError,
+    RowError,
     encode_rows,
     epoch_order,
     loader_of,
     read_shards,
 )
 from ml.folder import check_folder
-from tests.training_support import build_data
+from tests.training_support import LINUX_ONLY, build_data
 
 START = chess.STARTING_FEN
 BLACK_TO_MOVE = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"
@@ -75,6 +79,26 @@ def test_a_move_that_is_not_legal_names_the_row_but_not_the_position() -> None:
     assert "e2e5" not in str(error.value) and "rnbqkbnr" not in str(error.value)
 
 
+@pytest.mark.parametrize("move", ["zz", "e", "", "e2", "e2e"])
+def test_a_malformed_move_is_a_label_error_for_either_side(move: str) -> None:
+    for fen in (START, BLACK_TO_MOVE):
+        with pytest.raises(LabelError, match="Row 5") as error:
+            encode_rows(rows((fen, move, 1500, 1500, "blitz")), [5])
+
+        assert error.value.__cause__ is None
+
+
+def test_a_position_that_cannot_be_read_names_the_row_and_never_shows_the_text() -> (
+    None
+):
+    stored = "hunter2/8/8 w"
+
+    with pytest.raises(RowError, match="Row 7") as error:
+        encode_rows(rows((stored, "e2e4", 1500, 1500, "blitz")), [7])
+
+    assert "hunter2" not in "".join(traceback.format_exception(error.value))
+
+
 def test_a_move_outside_the_vocabulary_is_refused() -> None:
     with pytest.raises(LabelError, match="Row 3"):
         encode_rows(rows((START, "zz", 1500, 1500, "blitz")), [3])
@@ -102,6 +126,60 @@ def test_the_shards_are_read_in_order_with_only_the_columns_training_needs(
         "opponent_rating",
         "time_class",
     }
+
+
+def test_the_table_is_one_chunk_per_column_with_text_that_has_no_size_limit(
+    data_dir: Path,
+) -> None:
+    files = check_folder(data_dir).train
+    assert len(files) > 1
+
+    table = read_shards(files)
+
+    assert table.column("fen").type == pa.large_string()
+    assert [table.column(n).num_chunks for n in table.column_names] == [1] * 5
+
+
+@contextlib.contextmanager
+def counted() -> Iterator[pa.ProxyMemoryPool]:
+    before = pa.default_memory_pool()
+    pool = pa.proxy_memory_pool(before)
+    pa.set_memory_pool(pool)
+    try:
+        yield pool
+    finally:
+        pa.set_memory_pool(before)
+
+
+def test_a_lookup_allocates_the_batch_and_never_a_copy_of_the_table(
+    tmp_path: Path,
+) -> None:
+    files = []
+    for n in range(3):
+        files.append(tmp_path / f"shard-{n}.parquet")
+        pq.write_table(
+            pa.table(
+                {
+                    "fen": [START] * 70_000,
+                    "move": ["e2e4"] * 70_000,
+                    "mover_rating": pa.array([1500] * 70_000, pa.int16()),
+                    "opponent_rating": pa.array([1500] * 70_000, pa.int16()),
+                    "time_class": ["blitz"] * 70_000,
+                }
+            ),
+            files[-1],
+            row_group_size=10_000,
+        )
+    table = read_shards(files)
+    order = epoch_order(table.num_rows, seed=1, epoch=0)
+    source = BatchSource(table, order, 64, drop_last=True)
+
+    with counted() as pool:
+        for n in (0, 1, 2):
+            source[n]
+
+    assert table.column("fen").nbytes > 10_000_000
+    assert pool.max_memory() < 100_000
 
 
 def test_every_row_the_pipeline_wrote_has_a_label_inside_its_legal_mask(
@@ -150,4 +228,17 @@ def test_a_loader_started_part_way_gives_the_rest_of_the_same_batches(
     assert len(whole) == len(source) > 6
     assert len(rest) == len(whole) - 5
     for left, right in zip(whole[5:], rest, strict=True):
+        assert all(torch.equal(a, b) for a, b in zip(left, right, strict=True))
+
+
+@LINUX_ONLY
+def test_two_loader_workers_give_the_same_batches_as_none(data_dir: Path) -> None:
+    table = read_shards(check_folder(data_dir).train)
+    source = BatchSource(table, epoch_order(table.num_rows, 1, 0), 32, drop_last=True)
+
+    alone = list(loader_of(source, start=3, workers=0, pin=False))
+    shared = list(loader_of(source, start=3, workers=2, pin=False))
+
+    assert len(shared) == len(alone) > 5
+    for left, right in zip(alone, shared, strict=True):
         assert all(torch.equal(a, b) for a, b in zip(left, right, strict=True))

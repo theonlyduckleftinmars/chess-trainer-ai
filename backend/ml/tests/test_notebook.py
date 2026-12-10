@@ -165,6 +165,34 @@ def test_a_command_that_ignores_the_interrupt_is_ended_after_the_grace_period(
         os.kill(int(seen[0]), 0)
 
 
+STREAMING_CHILD = """
+import pathlib, sys, time
+print("first line")
+gate = pathlib.Path(sys.argv[1])
+end = time.monotonic() + 5
+while not gate.exists() and time.monotonic() < end:
+    time.sleep(0.05)
+sys.exit(0 if gate.exists() else 7)
+"""
+
+
+def test_a_line_reaches_the_cell_while_the_command_is_still_running(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PYTHONUNBUFFERED", raising=False)
+    gate = tmp_path / "gate"
+    seen: list[str] = []
+
+    def printed(line: str, end: str = "") -> None:
+        seen.append(line)
+        gate.write_text("open")
+
+    run = helper(tmp_path, printed)
+    run(sys.executable, "-c", STREAMING_CHILD, gate)
+
+    assert seen == ["first line\n"]
+
+
 def test_a_command_that_fails_stops_the_cell_and_one_that_works_shows_its_lines(
     tmp_path: Path,
 ) -> None:

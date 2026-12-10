@@ -58,7 +58,8 @@ wrote. It is run in Colab by `notebooks/train.ipynb`, on a T4 runtime.
   gives plain logits. Mixed precision is used on a GPU only.
 - **Checkpoints:** every 30 minutes and after every epoch, the last two kept, in the
   output folder. Run the same notebook again after a stopped session and it resumes. A
-  folder from other settings, data or code is refused: use a new folder.
+  folder from other settings, data, code or device (CPU or GPU) is refused: use a new
+  folder. A validation loss that is not a finite number stops the run.
 - **Output folder:** `checkpoint-*.pt`, `best.pt` (the epoch with the lowest validation
   loss) and `run.json`. The run file is the only text to bring back. One run holds the
   folder at a time (`run.lock`, the same lock as the data job): a second run is refused,
@@ -117,5 +118,6 @@ from PyPI, with no extra index. It is one lock with no conflicting groups: a pla
 `uv sync --locked` (the data job) leaves torch out, and `uv sync --locked --group train`
 (training, tests and CI) adds it. On a Mac the wheel is CPU only. On Linux, which is
 Colab and CI, it is the CUDA 13.2 build, which also runs on a CPU, so CI checks the
-packages Colab installs. The PyTorch index offers no older CUDA build for this release,
-only CPU and CUDA 13.2. `uv audit` covers every group, so it checks torch too.
+packages Colab installs. The PyTorch index also has a CUDA 13.4 build (cu134) and a
+CPU build for this release, which the lock does not use. `uv audit` covers every
+group, so it checks torch too.
