@@ -647,3 +647,123 @@ def test_stockfish_results_that_do_not_fit_the_positions_are_refused(
         path.write_text(json.dumps({**saved, "moves": moves}))
         with pytest.raises(PartialError, match="do not fit"):
             run(world, tmp_path)
+
+
+SCORE_FILES = [
+    "scores-ours-blitz.json",
+    "scores-maia-blitz.json",
+    "scores-ours-rapid.json",
+    "scores-maia-rapid.json",
+]
+
+
+def dropped_in_scoring(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, calls: int = 3
+) -> None:
+    real, seen = scoring.score_rows, list[int]()
+
+    def dies(*arguments: Any, **keywords: Any) -> Scores:
+        seen.append(1)
+        if len(seen) == calls:
+            raise RuntimeError("the session ended")
+        return real(*arguments, **keywords)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(evaluation, "score_rows", dies)
+        with pytest.raises(RuntimeError):
+            run(world, tmp_path)
+
+
+def test_a_run_that_dies_while_scoring_continues_from_the_models_it_finished(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped_in_scoring(world, tmp_path, monkeypatch)
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == sorted(
+        [STOCKFISH_FILE, *SCORE_FILES[:2]]
+    )
+    assert not (tmp_path / "out" / REPORT).exists()
+    assert not (tmp_path / "ours-out" / "scored.json").exists()
+    expected = run(world, tmp_path, "straight")
+    labels: list[str] = []
+    real = scoring.score_rows
+
+    def spy(infer: Any, rows: Any, *arguments: Any, **keywords: Any) -> Scores:
+        if keywords.get("progress") is not None:
+            labels.append(keywords["progress"].label)
+        return real(infer, rows, *arguments, **keywords)
+
+    monkeypatch.setattr(evaluation, "score_rows", spy)
+    again = FirstLegal()
+
+    text = run(world, tmp_path, engine=again)
+
+    assert labels == ["ours rapid", "Maia-2 rapid"]
+    assert again.asked == []
+    assert text == expected
+    marker = json.loads((tmp_path / "ours-out" / "scored.json").read_text())
+    assert marker["report_folder"] == "out"
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == sorted(
+        [REPORT, STOCKFISH_FILE, *SCORE_FILES]
+    )
+    assert list((tmp_path / "out-disk").iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "field", ["model", "shards", "seed", "per_cell", "zip_sha256", "commit"]
+)
+def test_a_resume_refuses_model_scores_made_for_something_else(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str
+) -> None:
+    dropped_in_scoring(world, tmp_path, monkeypatch)
+    path = tmp_path / "out" / SCORE_FILES[0]
+    saved = json.loads(path.read_text())
+    saved["identity"][field] = "something else"
+    path.write_text(json.dumps(saved))
+
+    with pytest.raises(PartialError, match=f"differs in: {field}"):
+        run(world, tmp_path)
+
+    assert not (tmp_path / "ours-out" / "scored.json").exists()
+
+
+def test_model_scores_that_do_not_fit_the_positions_are_refused(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped_in_scoring(world, tmp_path, monkeypatch)
+    path = tmp_path / "out" / SCORE_FILES[0]
+    saved = json.loads(path.read_text())
+
+    for changed in ({"top1": [True]}, {"loss": "nan"}, {"top3": None}):
+        path.write_text(json.dumps({**saved, **changed}))
+        with pytest.raises(PartialError, match="do not fit"):
+            run(world, tmp_path)
+
+
+def test_a_resumed_run_is_the_same_scoring_and_a_finished_one_cannot_be_resumed(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped_in_scoring(world, tmp_path, monkeypatch)
+    run(world, tmp_path)
+    scored = world.paths._replace(ours_dir=tmp_path / "ours-out")
+
+    with pytest.raises(EvaluationError, match="already holds a report"):
+        run(world, tmp_path, paths=scored)
+    with pytest.raises(EvaluationError, match="export was already scored"):
+        run(world, tmp_path, "other", paths=scored)
+    assert (tmp_path / "out" / SCORE_FILES[0]).exists()
+    assert not (tmp_path / "other").exists()
+
+
+def test_what_a_dead_run_saved_never_lets_a_second_folder_score_a_scored_export(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped_in_scoring(world, tmp_path, monkeypatch)
+    elsewhere = FirstLegal()
+    shared = world.paths._replace(ours_dir=tmp_path / "ours-out")
+
+    run(world, tmp_path, "elsewhere", engine=elsewhere, paths=shared)
+
+    assert len(elsewhere.asked) == 36
+    with pytest.raises(EvaluationError, match="export was already scored"):
+        run(world, tmp_path, paths=shared)
+    assert not (tmp_path / "out" / REPORT).exists()

@@ -125,6 +125,11 @@ class Models:
         self.maia = {
             n: open_model(maia_dir / f, threads) for n, f in FILE_NAMES.items()
         }
+        self.sha256 = {
+            (who, n): sha256_of(folder / f)
+            for who, folder in (("ours", ours_dir), ("maia", maia_dir))
+            for n, f in FILE_NAMES.items()
+        }
 
 
 def _gate(maia: dict[str, Infer], fixture: Path) -> int:
@@ -213,27 +218,65 @@ def _stockfish(
     return best_moves(engine, fens, Progress(log, "Stockfish"), done, keep)
 
 
-def _score(parts: list[Part], models: Models, log: Log) -> list[Scored]:
-    return [
-        Scored(
-            part.name,
-            part.rows,
-            part.groups,
-            part.games,
-            part.engine,
-            score_rows(
-                models.ours[part.name],
-                part.rows,
-                progress=Progress(log, f"ours {part.name}"),
-            ),
-            score_rows(
-                models.maia[part.name],
-                part.rows,
-                progress=Progress(log, f"Maia-2 {part.name}"),
-            ),
+def _saved_scores(saved: dict[str, Any], count: int, name: str) -> Scores:
+    problem = partial.PartialError(
+        f"{name} holds scores that do not fit these positions. "
+        "Delete it to start this part again"
+    )
+    try:
+        found = Scores(
+            np.array(saved["top1"], np.bool_),
+            np.array(saved["top3"], np.bool_),
+            np.array(saved["loss"], np.float64),
         )
-        for part in parts
-    ]
+    except (KeyError, TypeError, ValueError):
+        raise problem from None
+    if any(array.shape != (count,) for array in found):
+        raise problem
+    return found
+
+
+def _scores(
+    who: str, infer: Infer, part: Part, identity: dict[str, Any], paths: Paths, log: Log
+) -> Scores:
+    """One model's scores on one time class, from the file a run that stopped saved
+    if there is one. The file is bound to the model file and the code, so it can only
+    continue the same scoring.
+    """
+    name = f"scores-{who}-{part.name}.json"
+    label = f"{'ours' if who == 'ours' else 'Maia-2'} {part.name}"
+    saved = partial.load(name, identity, paths.out_dir)
+    if saved is not None:
+        log(f"{label}: scores found in {name}")
+        return _saved_scores(saved, len(part.rows["fen"]), name)
+    found = score_rows(infer, part.rows, progress=Progress(log, label))
+    payload = {k: getattr(found, k).tolist() for k in ("top1", "top3", "loss")}
+    partial.save(name, identity, payload, paths.work_dir, paths.out_dir)
+    return found
+
+
+def _score(
+    parts: list[Part], models: Models, shared: dict[str, Any], paths: Paths, log: Log
+) -> list[Scored]:
+    found = []
+    for part in parts:
+        ours, maia = (
+            _scores(
+                who,
+                infer[part.name],
+                part,
+                {**shared, "model": models.sha256[(who, part.name)]},
+                paths,
+                log,
+            )
+            for who, infer in (("ours", models.ours), ("maia", models.maia))
+        )
+        found.append(
+            Scored(
+                part.name, part.rows, part.groups, part.games, part.engine, ours, maia
+            )
+        )
+    return found
 
 
 def _engine_reports(scored: list[Scored], moves: Sequence[str]) -> dict[str, Engine]:
@@ -401,7 +444,14 @@ def _run(
     parts = _parts(table.take(picks.rows).to_pydict(), picks)
     shards = _shards_sha256(split)
     moves = _stockfish(parts, engine, shards, paths, log)
-    scored = _score(parts, models, log)
+    shared = {
+        "shards": shards,
+        "seed": SEED,
+        "per_cell": options.per_cell,
+        "zip_sha256": code.zip_sha256,
+        "commit": code.commit,
+    }
+    scored = _score(parts, models, shared, paths, log)
     engines = _engine_reports(scored, moves)
     reports = [_class_report(part, engines[part.name]) for part in scored]
     facts = _facts(
