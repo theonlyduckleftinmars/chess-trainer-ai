@@ -135,7 +135,7 @@ def test_black_labels_are_checked_in_the_mirrored_view() -> None:
     assert positions.label_known("e7e8q", white_to_move=True)
 
 
-def histories(game: str, moves: list[str]) -> list[positions.Position]:
+def histories(game: str) -> list[positions.Position]:
     white, black = found(game)
     return sorted(white + black, key=lambda p: p.half_move)
 
@@ -143,7 +143,7 @@ def histories(game: str, moves: list[str]) -> list[positions.Position]:
 def test_each_position_carries_the_eight_moves_before_it_and_their_captures() -> None:
     for game in sample_games():
         moves = moves_of(game)
-        for position in histories(game, moves):
+        for position in histories(game):
             assert (position.history, position.history_captures) == history_of(
                 moves, position.half_move
             )
@@ -157,7 +157,7 @@ def test_the_history_replays_to_the_row_so_it_never_holds_the_answer() -> None:
     games.append((rebuilt(GAME, feature_moves(), clocks), feature_moves()))
     checked = 0
     for game, moves in games:
-        for position in histories(game, moves):
+        for position in histories(game):
             assert (
                 replayed_fen(moves, position.half_move, position.history)
                 == position.fen
@@ -174,17 +174,17 @@ def test_history_marks_en_passant_castling_and_a_capturing_promotion() -> None:
     white, black = found(game)
 
     assert white and black
-    for position in histories(game, moves):
+    for position in histories(game):
         assert (position.history, position.history_captures) == history_of(
             moves, position.half_move
         )
-    first, last = histories(game, moves)[0], histories(game, moves)[-1]
+    first, last = histories(game)[0], histories(game)[-1]
     assert (first.half_move, last.half_move) == (11, 28)
     assert "g7h8q" in first.history and first.history_captures & (1 << 6)
-    en_passant = next(p for p in histories(game, moves) if p.half_move == 21)
+    en_passant = next(p for p in histories(game) if p.half_move == 21)
     assert en_passant.history.split()[-2] == "e5f6"
     assert en_passant.history_captures >> 6 & 1
-    castled = next(p for p in histories(game, moves) if p.half_move == 27)
+    castled = next(p for p in histories(game) if p.half_move == 27)
     assert castled.history.split()[-3:-1] == ["e8c8", "e1g1"]
     assert castled.history_captures >> 5 & 0b11 == 0
 

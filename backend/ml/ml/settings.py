@@ -36,8 +36,24 @@ class Plan:
     chunk_games: int = 20_000
     chunk_cap: int = 210
     cell_target: int = 1_000_000
+    train_chunk_cap: int = 1_050
+    train_cell_target: int = 5_000_000
 
     def __post_init__(self) -> None:
-        sizes = (self.shard_games, self.chunk_games, self.chunk_cap, self.cell_target)
+        sizes = (
+            self.shard_games,
+            self.chunk_games,
+            self.chunk_cap,
+            self.cell_target,
+            self.train_chunk_cap,
+            self.train_cell_target,
+        )
         if min(sizes) < 1 or self.shard_games % self.chunk_games:
             raise ValueError("A shard must hold a whole number of chunks")
+        if (
+            self.train_chunk_cap < self.chunk_cap
+            or self.train_cell_target < self.cell_target
+        ):
+            raise ValueError(
+                "The train rule must allow at least what the frozen rule does"
+            )

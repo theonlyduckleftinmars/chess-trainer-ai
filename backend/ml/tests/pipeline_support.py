@@ -54,7 +54,7 @@ def moves_of(game: str) -> list[str]:
 
 FEATURE_SAN = (
     "g4 h5 gxh5 Nf6 h6 Ne4 hxg7 Nc6 gxh8=Q e5 d4 d5 Nc3 Bg4 f3 Bd7 dxe5 f5 exf6 Nxf6 "
-    "Nh3 Qe7 Bg2 O-O-O O-O Nxe5 Qxf6 Qxf6"
+    "Nh3 Qe7 Bg2 O-O-O O-O Ne5 Qxf6 Qxf6"
 )
 
 

@@ -14,6 +14,7 @@ from ml.data import Code, run
 from ml.settings import Plan
 from ml.tracking import AVERAGED, RAW, Progress
 from ml.train import Metrics, Options, Trainer, train
+from tests.frozen_support import write_frozen
 from tests.pipeline_support import many_games, served
 
 CODE = Code("a" * 64, "b" * 40)
@@ -22,7 +23,14 @@ TOP1 = {RAW: 0.3, AVERAGED: 0.35}
 LINUX_ONLY = pytest.mark.skipif(
     sys.platform != "linux", reason="data loader workers are tested where Colab runs"
 )
-DATA_PLAN = Plan(shard_games=60, chunk_games=20, chunk_cap=4, cell_target=1000)
+DATA_PLAN = Plan(
+    shard_games=60,
+    chunk_games=20,
+    chunk_cap=4,
+    cell_target=1000,
+    train_chunk_cap=4,
+    train_cell_target=1000,
+)
 
 
 def build_data(
@@ -32,7 +40,8 @@ def build_data(
     max_shards: int | None = None,
 ) -> Path:
     """The data folder the data job writes, made from the test sample."""
-    opener, source = served(many_games(games))
+    text = many_games(games)
+    opener, source = served(text)
     folder = tmp_path / "data"
     run(
         plan,
@@ -41,6 +50,7 @@ def build_data(
         folder,
         tmp_path / "disk",
         CODE,
+        write_frozen(tmp_path / "frozen", text, plan, source),
         max_shards,
         log=lambda _: None,
     )

@@ -1,10 +1,11 @@
 from collections import Counter, defaultdict
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from dataclasses import dataclass
 from itertools import islice
 
 import pyarrow as pa
 
+from app.history_encoding import HISTORY_MOVES
 from app.judging import bucket
 from ml.pgn import RawGame, Screened, played_at, read_tags, screen
 from ml.positions import Position, extract
@@ -28,8 +29,9 @@ class Tally:
     def __init__(self) -> None:
         self._counts: defaultdict[str, Counter[str]] = defaultdict(Counter)
 
-    def add(self, name: str, key: str) -> None:
-        self._counts[name][key] += 1
+    def add(self, name: str, key: str, count: int = 1) -> None:
+        if count:
+            self._counts[name][key] += count
 
     def counts(self) -> Counts:
         return {name: dict(counter) for name, counter in self._counts.items()}
@@ -38,13 +40,18 @@ class Tally:
 def _sample_game(
     raw: RawGame,
     found: Screened,
-    sampler: Sampler,
+    frozen: Sampler,
+    train: Sampler,
     rows: dict[str, list[Row]],
     tally: Tally,
 ) -> None:
     white_cell = cell_key(found.time_class, bucket(found.white_rating))
     black_cell = cell_key(found.time_class, bucket(found.black_rating))
-    if sampler.room(white_cell) == 0 and sampler.room(black_cell) == 0:
+    if all(
+        sampler.room(cell) == 0
+        for sampler in (frozen, train)
+        for cell in (white_cell, black_cell)
+    ):
         tally.add("games", "full")
         return
     sides = extract(raw)
@@ -56,7 +63,10 @@ def _sample_game(
     ratings = (found.white_rating, found.black_rating)
     for side, mover, opponent in zip(sides, ratings, ratings[::-1], strict=True):
         cell = cell_key(found.time_class, bucket(mover))
-        for position in sampler.take(cell, side):
+        frozen_taken, train_taken = frozen.take(cell, side), train.take(cell, side)
+        tally.add("frozen_taken", cell, len(frozen_taken))
+        tally.add("train_taken", cell, len(train_taken))
+        for position in train_taken if split == "train" else frozen_taken:
             rows[split].append(_row(position, found.time_class, mover, opponent, key))
             _tally_row(tally, split, found.time_class, mover, opponent, position)
 
@@ -89,26 +99,44 @@ def _tally_row(
     group = bucket(mover)
     half_band = band(position.half_move, HALF_MOVE_BANDS)
     tally.add("rows", f"{split}|{time_class}|{group}|{half_band}")
-    tally.add("cells", cell_key(time_class, group))
     tally.add("pairs", f"{group}/{bucket(opponent)}")
     tally.add("hundreds", str(mover // 100 * 100))
     tally.add("clocks", band(position.clock, CLOCK_BANDS))
+    earlier = len(position.history.split())
+    if earlier != HISTORY_MOVES:
+        tally.add("history", "short")
+    tally.add("history", "moves", earlier)
+    tally.add("history", "captures", position.history_captures.bit_count())
+
+
+def _close_chunk(train: Sampler, tally: Tally) -> None:
+    for cell in train.full_cells():
+        tally.add("full_chunks", cell)
 
 
 def read_shard(
-    games: Iterator[RawGame], start: int, plan: Plan, totals: Mapping[str, int]
+    games: Iterator[RawGame], start: int, plan: Plan, totals: Counts
 ) -> Shard:
     """Reads up to `plan.shard_games` games. `start` is how many games came before, so
-    the chunks line up the same way however often the job was stopped.
+    the chunks line up the same way however often the job was stopped. `totals` holds
+    the positions each rule has taken so far in each cell, written or not. The frozen
+    rule (D86's) writes validation and test rows, the train rule writes train rows, and
+    both count the game-sides of every split.
     """
-    sampler, tally = Sampler(plan, totals), Tally()
+    frozen = Sampler(plan.chunk_cap, plan.cell_target, totals.get("frozen_taken", {}))
+    train = Sampler(
+        plan.train_chunk_cap, plan.train_cell_target, totals.get("train_taken", {})
+    )
+    tally = Tally()
     rows: dict[str, list[Row]] = {split: [] for split in SPLITS}
     first: str | None = None
     last: str | None = None
     count = 0
     for raw in islice(games, plan.shard_games):
         if (start + count) % plan.chunk_games == 0:
-            sampler.new_chunk()
+            _close_chunk(train, tally)
+            frozen.new_chunk()
+            train.new_chunk()
         count += 1
         tags = read_tags(raw.headers)
         stamp = played_at(tags)
@@ -119,6 +147,9 @@ def read_shard(
         if isinstance(found, str):
             tally.add("dropped", found)
         else:
-            _sample_game(raw, found, sampler, rows, tally)
+            _sample_game(raw, found, frozen, train, rows, tally)
+    _close_chunk(train, tally)
+    for split, split_rows in rows.items():
+        tally.add("split_games", split, len({row.game_hash for row in split_rows}))
     tables = {split: table_of(rows[split]) for split in SPLITS}
     return Shard(tables, tally.counts(), count, first, last)

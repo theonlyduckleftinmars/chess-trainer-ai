@@ -104,7 +104,7 @@ def positions(count: int) -> list[Position]:
 
 
 def test_a_cell_takes_game_sides_in_order_until_it_has_the_chunk_cap() -> None:
-    sampler = Sampler(Plan(chunk_cap=5, cell_target=100), {})
+    sampler = Sampler(5, 100, {})
 
     assert len(sampler.take("blitz/3", positions(3))) == 3
     assert len(sampler.take("blitz/3", positions(4))) == 2
@@ -114,7 +114,7 @@ def test_a_cell_takes_game_sides_in_order_until_it_has_the_chunk_cap() -> None:
 
 
 def test_a_new_chunk_empties_the_cells_but_not_the_totals() -> None:
-    sampler = Sampler(Plan(chunk_cap=5, cell_target=7), {"rapid/1": 1})
+    sampler = Sampler(5, 7, {"rapid/1": 1})
 
     sampler.take("blitz/3", positions(5))
     sampler.new_chunk()
@@ -128,7 +128,7 @@ def test_a_new_chunk_empties_the_cells_but_not_the_totals() -> None:
 
 
 def test_the_totals_a_run_starts_with_count_against_the_target() -> None:
-    sampler = Sampler(Plan(chunk_cap=5, cell_target=10), {"blitz/3": 8})
+    sampler = Sampler(5, 10, {"blitz/3": 8})
 
     assert sampler.room("blitz/3") == 2
 
@@ -139,3 +139,26 @@ def test_a_shard_must_hold_a_whole_number_of_chunks_so_restarts_line_up() -> Non
         Plan(shard_games=25, chunk_games=10)
     with pytest.raises(ValueError, match="whole number of chunks"):
         Plan(chunk_cap=0)
+    with pytest.raises(ValueError, match="whole number of chunks"):
+        Plan(train_cell_target=0)
+
+
+def test_the_train_rule_may_not_allow_less_than_the_frozen_rule() -> None:
+    with pytest.raises(ValueError, match="at least what the frozen rule"):
+        Plan(chunk_cap=210, train_chunk_cap=209)
+    with pytest.raises(ValueError, match="at least what the frozen rule"):
+        Plan(cell_target=1000, train_cell_target=999)
+    assert Plan().train_chunk_cap == 5 * Plan().chunk_cap
+    assert Plan().train_cell_target == 5 * Plan().cell_target
+
+
+def test_a_cell_that_reached_the_chunk_cap_is_full_until_the_next_chunk() -> None:
+    sampler = Sampler(5, 100, {})
+
+    sampler.take("blitz/3", positions(5))
+    sampler.take("blitz/4", positions(4))
+    sampler.take("rapid/1", positions(9))
+
+    assert sorted(sampler.full_cells()) == ["blitz/3", "rapid/1"]
+    sampler.new_chunk()
+    assert sampler.full_cells() == []

@@ -7,7 +7,14 @@ from pathlib import Path
 from ml.shard import Counts
 
 VERSION = 2
-READABLE = (1, VERSION)
+READABLE = (1, 2)
+TRAIN_FIELDS = (
+    "train_chunk_cap",
+    "frozen_card_sha256",
+    "frozen_commit",
+    "frozen_rows",
+    "frozen_digests",
+)
 NAME = "manifest.json"
 
 
@@ -30,6 +37,11 @@ class Manifest:
     last_game: str | None
     files: dict[str, int]
     counts: Counts
+    train_chunk_cap: int | None = None
+    frozen_card_sha256: str | None = None
+    frozen_commit: str | None = None
+    frozen_rows: dict[str, int] | None = None
+    frozen_digests: dict[str, str] | None = None
 
 
 def merge_counts(first: Counts, second: Counts) -> Counts:
@@ -67,4 +79,8 @@ def load(out_dir: Path) -> Manifest | None:
         raise ManifestError("The manifest cannot be read") from error
     if manifest.version not in READABLE:
         raise ManifestError(f"The manifest is version {manifest.version}")
+    if manifest.version == VERSION and any(
+        getattr(manifest, name) is None for name in TRAIN_FIELDS
+    ):
+        raise ManifestError("The version 2 manifest lacks the train rule's fields")
     return manifest

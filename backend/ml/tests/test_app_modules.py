@@ -81,9 +81,15 @@ print("imported")
 """
 
     assert TRAINING <= set(names)
-    assert {"data", "make_zip", "lock", "manifest", "evaluate", "folder"} <= set(
-        data_names
-    )
+    assert {
+        "data",
+        "make_zip",
+        "lock",
+        "manifest",
+        "evaluate",
+        "folder",
+        "frozen",
+    } <= set(data_names)
     assert fresh(code).strip() == "imported"
 
 

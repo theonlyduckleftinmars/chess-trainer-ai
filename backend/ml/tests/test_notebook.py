@@ -89,7 +89,25 @@ def test_the_settings_cell_has_the_lock_override_and_the_new_folder_rule() -> No
     settings = cell_with("DRY_RUN = True")
 
     assert "BREAK_LOCK = False" in settings
-    assert "new DRIVE_FOLDER" in settings
+    assert "new DATA_FOLDER" in settings
+
+
+def test_the_settings_cell_names_the_data_folder_and_the_frozen_one() -> None:
+    settings = cell_with("DRY_RUN = True")
+
+    assert 'DATA_FOLDER = "data-c"' in settings
+    assert 'FROZEN_FROM = "data"' in settings
+    assert "dry run too" in settings
+
+
+def test_the_job_cell_passes_the_frozen_folder_and_the_card_is_the_new_ones() -> None:
+    job = cell_with('"ml.data"')
+    card = cell_with("data_card.txt")
+
+    assert '"--out-dir",\n    BASE / DATA_FOLDER,' in job
+    assert '"--frozen-from",\n    BASE / FROZEN_FROM,' in job
+    assert 'BASE / "data"' not in job and 'BASE / "data"' not in card
+    assert 'BASE / DATA_FOLDER / "data_card.txt"' in card
 
 
 def test_the_job_cell_passes_the_override_only_when_asked_and_tells_the_truth() -> None:

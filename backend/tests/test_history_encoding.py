@@ -6,7 +6,7 @@ from app.history_encoding import HISTORY_MOVES, read_move
 
 GAME = (
     "g4 h5 gxh5 Nf6 h6 Ne4 hxg7 Nc6 gxh8=Q e5 d4 d5 Nc3 Bg4 f3 Bd7 dxe5 f5 exf6 Nxf6 "
-    "Nh3 Qe7 Bg2 O-O-O O-O Nxe5 Qxf6 Qxf6"
+    "Nh3 Qe7 Bg2 O-O-O O-O Ne5 Qxf6 Qxf6"
 ).split()
 CAPTURES = {3, 7, 9, 17, 19, 20, 27, 28}
 MARKED = {
