@@ -223,3 +223,12 @@ def test_the_ci_image_check_builds_the_opening_lookup_inside_the_image() -> None
 
     assert 'python -c "from app.openings import book; book()"' in check
     assert "/app/app/openings_data/NOTICE.txt" in check
+
+
+def test_the_final_image_turns_onnx_runtimes_telemetry_off_for_every_process() -> None:
+    final = final_stage()
+
+    assert re.search(r"^ENV .*\bORT_DISABLE_TELEMETRY=1\b", final, re.M)
+    assert final.index("ORT_DISABLE_TELEMETRY=1") < final.index(
+        "python -m app.maia_check"
+    )

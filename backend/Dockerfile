@@ -36,6 +36,6 @@ COPY certs/ /app/certs/
 USER app
 RUN test -s certs/supabase-ca.pem || { echo "Missing backend/certs/supabase-ca.pem: put Supabase's CA certificate there (see the README)" >&2; exit 1; } \
  && /app/.venv/bin/python -c "import ssl; ssl.create_default_context(cafile='certs/supabase-ca.pem')"
-ENV PATH=/app/.venv/bin:$PATH STOCKFISH_PATH=/usr/local/bin/stockfish OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+ENV PATH=/app/.venv/bin:$PATH STOCKFISH_PATH=/usr/local/bin/stockfish OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 ORT_DISABLE_TELEMETRY=1
 RUN --mount=type=bind,source=tests/fixtures/maia2_reference.json,target=/maia2_reference.json python -m app.maia_check /maia2_reference.json
 CMD ["/bin/sh", "-c", "exec uvicorn app.main:app_from_env --factory --host 0.0.0.0 --port ${PORT:-8000} --no-access-log --no-proxy-headers"]

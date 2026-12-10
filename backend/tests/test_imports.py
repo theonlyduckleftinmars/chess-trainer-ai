@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -8,10 +9,15 @@ BACKEND = Path(__file__).resolve().parents[1]
 HEAVY = ("numpy", "onnxruntime", "app.maia", "app.maia_encoding")
 
 
-def fresh(code: str) -> Any:
+def without_the_switch() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if k != "ORT_DISABLE_TELEMETRY"}
+
+
+def fresh(code: str, env: dict[str, str] | None = None) -> Any:
     done = subprocess.run(  # noqa: S603
         [sys.executable, "-c", code],
         cwd=BACKEND,
+        env=env,
         capture_output=True,
         text=True,
         check=True,
@@ -80,24 +86,34 @@ def test_only_one_module_touches_onnx_runtime() -> None:
     assert (BACKEND / "app" / "maia.py").read_text().count("onnxruntime") <= 3
 
 
-def test_opening_a_model_switches_onnx_runtimes_telemetry_off_before_importing_it() -> (
+def test_the_telemetry_switch_is_already_on_when_onnx_runtime_is_first_imported() -> (
     None
 ):
     code = """
-import json, os, sys
+import importlib.abc, json, os, sys
 from pathlib import Path
+
+seen = []
+
+
+class Watch(importlib.abc.MetaPathFinder):
+    def find_spec(self, name, path, target=None):
+        if name == "onnxruntime":
+            seen.append(os.environ.get("ORT_DISABLE_TELEMETRY"))
+        return None
+
+
+sys.meta_path.insert(0, Watch())
 from app import maia
 
-before = ["onnxruntime" in sys.modules, os.environ.get("ORT_DISABLE_TELEMETRY")]
+before = len(seen)
 try:
     maia.open_model(Path("/nonexistent/model.onnx"))
 except Exception:
     pass
-after = os.environ.get("ORT_DISABLE_TELEMETRY")
-print(json.dumps([before, after, "onnxruntime" in sys.modules]))
+print(json.dumps([before, seen]))
 """
-    before, after, imported = fresh(code)
+    before, seen = fresh(code, without_the_switch())
 
-    assert before == [False, None]
-    assert after == "1"
-    assert imported is True
+    assert before == 0
+    assert seen == ["1"]
