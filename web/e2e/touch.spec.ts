@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import reviewedGame from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi } from "./fakeApi";
 import { answerAuth, seed, signInAs } from "./signedIn";
@@ -121,4 +121,86 @@ for (const [where, width, height] of [
       else expect(box.height).toBe(36);
     });
   }
+}
+
+const MIN_TARGET = 44;
+
+async function expectTarget(target: Locator) {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("the control has no size");
+  expect(box.height).toBeGreaterThanOrEqual(MIN_TARGET);
+}
+
+const savedAccount = {
+  site: "chesscom",
+  username: "rook_roller",
+  last_synced_at: "2026-12-08T10:00:00Z",
+};
+
+for (const width of [375, 1280]) {
+  test(`Try again on the game list is at least 44 pixels tall, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await answerApi(page, {
+      "GET /chess-accounts": { status: 500, data: null, error: "internal" },
+      "GET /goals": { data: [] },
+    });
+    await answerAuth(page, signInAs("a"));
+    await seed(page, "a");
+    await page.goto("/games");
+
+    await expectTarget(page.getByRole("button", { name: "Try again" }));
+  });
+
+  test(`Link and import and its username field on the game list are at least 44 pixels tall, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await answerApi(page, {
+      "GET /chess-accounts": { data: [] },
+      "GET /goals": { data: [] },
+    });
+    await answerAuth(page, signInAs("a"));
+    await seed(page, "a");
+    await page.goto("/games");
+
+    await expectTarget(page.getByRole("button", { name: "Link and import" }));
+    await expectTarget(page.getByLabel("Username"));
+  });
+
+  test(`a button, a text input and a row link on the sign-in page are at least 44 pixels tall, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/sign-in");
+
+    await expectTarget(page.getByRole("button", { name: "Sign in" }));
+    await expectTarget(page.getByLabel("Email"));
+    await expectTarget(
+      page.getByRole("link", { name: "Forgot your password?" }),
+    );
+  });
+
+  test(`a select, the form buttons and both dialog buttons on the settings page are at least 44 pixels tall, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await answerApi(page, {
+      "GET /chess-accounts": { data: [savedAccount] },
+      "GET /goals": { data: [] },
+    });
+    await answerAuth(page, signInAs("a"));
+    await seed(page, "a");
+    await page.goto("/settings");
+
+    await expectTarget(page.getByLabel("Site"));
+    await expectTarget(page.getByLabel("Time control"));
+    await expectTarget(page.getByRole("button", { name: "Save goal" }));
+    await expectTarget(page.getByRole("button", { name: "Unlink chess.com" }));
+    await page.getByRole("button", { name: "Unlink chess.com" }).click();
+    const dialog = page.getByRole("dialog");
+    await expectTarget(dialog.getByRole("button", { name: "Cancel" }));
+    await expectTarget(dialog.getByRole("button", { name: "Unlink" }));
+  });
 }
