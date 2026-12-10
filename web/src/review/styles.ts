@@ -6,7 +6,7 @@ export const notice = "rounded-[3px] border bg-paper px-4 py-3";
 export const quietButton =
   "bg-paper font-semibold shadow-none hover:border-spot";
 
-export const phoneTarget = "max-md:h-11";
+export const phoneTarget = "h-11";
 
 export const iconButton = "size-11 has-[>svg]:px-0";
 

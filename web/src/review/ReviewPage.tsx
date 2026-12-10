@@ -4,6 +4,7 @@ import { z } from "zod";
 import { FailureNotice } from "@/components/FailureNotice";
 import { PageHeading } from "@/components/PageHeading";
 import { gameQuery } from "@/lib/endpoints";
+import { cn } from "@/lib/utils";
 import { BackLink, GameReview } from "./GameReview";
 import { link } from "./styles";
 
@@ -11,7 +12,10 @@ function GameNotFound() {
   return (
     <>
       <PageHeading>Game not found</PageHeading>
-      <Link to="/games" className={link}>
+      <Link
+        to="/games"
+        className={cn(link, "inline-flex min-h-11 items-center")}
+      >
         Go to your games
       </Link>
     </>
