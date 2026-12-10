@@ -5,6 +5,7 @@ from typing import Any, NamedTuple
 import chess
 
 from ml.settings import FIRST_HALF_MOVE
+from ml.stockfish import ENGINE_NAME, NODE_LIMIT
 
 MODEL_OF = {"bullet": "blitz", "blitz": "blitz"}
 
@@ -31,7 +32,9 @@ def load(path: Path) -> Benchmark:
     models: list[str] = []
     stockfish: list[str] = []
     try:
-        games = json.loads(path.read_text())["games"]
+        document = json.loads(path.read_text())
+        made_by, nodes = document["engine"], document["node_limit"]
+        games = document["games"]
         for game in games:
             moves = game["moves"].split()
             if len(game["evals"]) != len(moves) + 1:
@@ -49,4 +52,9 @@ def load(path: Path) -> Benchmark:
                 board.push_uci(uci)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise BenchmarkError("The benchmark file cannot be read") from error
+    if (made_by, nodes) != (ENGINE_NAME, NODE_LIMIT):
+        raise BenchmarkError(
+            f"The benchmark file's engine moves were not made by {ENGINE_NAME} "
+            f"at {NODE_LIMIT:,} nodes"
+        )
     return Benchmark(rows, models, stockfish, len(games))

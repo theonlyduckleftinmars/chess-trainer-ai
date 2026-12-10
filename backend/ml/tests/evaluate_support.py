@@ -26,11 +26,13 @@ class FirstLegal:
 
     def __init__(self) -> None:
         self.asked: list[str] = []
+        self.games: list[object] = []
 
     def play(
         self, board: chess.Board, limit: chess.engine.Limit, *, game: object = None
     ) -> chess.engine.PlayResult:
         self.asked.append(board.fen())
+        self.games.append(game)
         return chess.engine.PlayResult(next(iter(board.legal_moves)), None)
 
 

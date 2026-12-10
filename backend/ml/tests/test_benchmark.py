@@ -6,6 +6,7 @@ import chess
 import pytest
 
 from ml.benchmark import BenchmarkError, load
+from ml.stockfish import ENGINE_NAME, NODE_LIMIT
 from tests.eval_support import BACKEND
 
 FILE = BACKEND / "tests" / "fixtures" / "benchmark_games.json"
@@ -81,3 +82,20 @@ def test_an_illegal_move_or_a_missing_engine_move_is_refused(tmp_path: Path) -> 
         load(broken(tmp_path, lambda g: g.update(moves="d2d5" + g["moves"][4:])))
     with pytest.raises(BenchmarkError, match="no engine move"):
         load(broken(tmp_path, lambda g: g["evals"].pop()))
+
+
+def test_a_file_whose_engine_choices_are_not_stockfish_19_at_250000_nodes_is_refused(
+    tmp_path: Path,
+) -> None:
+    document = json.loads(FILE.read_text())
+
+    assert document["engine"] == ENGINE_NAME and document["node_limit"] == NODE_LIMIT
+    for key, value in (("engine", "Stockfish 18"), ("node_limit", 100_000)):
+        path = tmp_path / f"{key}.json"
+        path.write_text(json.dumps({**document, key: value}))
+        with pytest.raises(BenchmarkError, match="Stockfish 19 at 250,000 nodes"):
+            load(path)
+    absent = {k: v for k, v in document.items() if k != "engine"}
+    (tmp_path / "absent.json").write_text(json.dumps(absent))
+    with pytest.raises(BenchmarkError, match="cannot be read"):
+        load(tmp_path / "absent.json")

@@ -1,4 +1,6 @@
 import argparse
+import itertools
+import json
 import sys
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
@@ -25,6 +27,7 @@ from ml.report import BandReport, BenchmarkRow, ClassReport, Engine, render
 from ml.rows import Bands
 from ml.scoring import (
     Groups,
+    Progress,
     Scores,
     banded,
     groups_of,
@@ -46,6 +49,7 @@ from ml.subsample import MIN_PER_CELL, SEED, STOCKFISH_PER_CELL, Picks, cells_of
 from ml.verdict import compare, judge
 
 REPORT = "report.txt"
+SCORED = "scored.json"
 COLUMNS = [
     "fen",
     "move",
@@ -83,7 +87,7 @@ class Paths(NamedTuple):
 
 @dataclass(frozen=True)
 class Options:
-    per_cell: int | None = MIN_PER_CELL
+    per_cell: int | None = None
     stockfish_per_cell: int = STOCKFISH_PER_CELL
     threads: int = DEFAULT_THREADS
     break_lock: bool = False
@@ -131,7 +135,13 @@ def _gate(maia: dict[str, Infer], fixture: Path) -> int:
     return len(positions)
 
 
-def _score(data: dict[str, list[Any]], picks: Picks, models: Models) -> list[Scored]:
+def say(line: str) -> None:
+    print(line, flush=True)
+
+
+def _score(
+    data: dict[str, list[Any]], picks: Picks, models: Models, log: Log
+) -> list[Scored]:
     index = {name: n for n, (name, _, _) in enumerate(TIME_CLASSES)}
     classes = np.array([index[c] for c in data["time_class"]], np.int64)
     found = []
@@ -144,8 +154,12 @@ def _score(data: dict[str, list[Any]], picks: Picks, models: Models) -> list[Sco
                 rows,
                 groups_of(rows),
                 np.unique(rows["game_hash"], return_inverse=True)[1].astype(np.int64),
-                score_rows(models.ours[name], rows),
-                score_rows(models.maia[name], rows),
+                score_rows(
+                    models.ours[name], rows, progress=Progress(log, f"ours {name}")
+                ),
+                score_rows(
+                    models.maia[name], rows, progress=Progress(log, f"Maia-2 {name}")
+                ),
                 picks.stockfish[wanted],
             )
         )
@@ -153,26 +167,23 @@ def _score(data: dict[str, list[Any]], picks: Picks, models: Models) -> list[Sco
 
 
 def _engine_reports(
-    scored: list[Scored], stockfish: Path, options: Options, log: Log
+    scored: list[Scored], engine: Player, log: Log
 ) -> dict[str, Engine]:
     reports = {}
-    with options.engine(stockfish) as engine:
-        for part in scored:
-            mask = part.engine
-            fens = [f for f, keep in zip(part.rows["fen"], mask, strict=True) if keep]
-            played = [
-                m for m, keep in zip(part.rows["move"], mask, strict=True) if keep
-            ]
-            log(f"{part.name}: Stockfish plays {len(fens)} positions")
-            hits = np.array(best_moves(engine, fens, log), dtype=str) == np.array(
-                played, dtype=str
-            )
-            groups = part.groups.select(mask)
-            reports[part.name] = Engine(
-                summarize(part.ours.select(mask), groups),
-                summarize(part.maia.select(mask), groups),
-                summarize(Scores(hits, hits, np.full(len(hits), np.nan)), groups),
-            )
+    games = itertools.count()
+    for part in scored:
+        mask = part.engine
+        fens = [f for f, keep in zip(part.rows["fen"], mask, strict=True) if keep]
+        played = [m for m, keep in zip(part.rows["move"], mask, strict=True) if keep]
+        log(f"{part.name}: Stockfish plays {len(fens)} positions")
+        chosen = best_moves(engine, fens, log, games)
+        hits = np.array(chosen, dtype=str) == np.array(played, dtype=str)
+        groups = part.groups.select(mask)
+        reports[part.name] = Engine(
+            summarize(part.ours.select(mask), groups),
+            summarize(part.maia.select(mask), groups),
+            summarize(Scores(hits, hits, np.full(len(hits), np.nan)), groups),
+        )
     return reports
 
 
@@ -204,8 +215,9 @@ def _class_report(part: Scored, engine: Engine) -> ClassReport:
     )
 
 
-def _benchmark(path: Path, models: Models) -> tuple[list[BenchmarkRow], int]:
-    found = benchmark_games.load(path)
+def _benchmark(
+    found: benchmark_games.Benchmark, models: Models
+) -> tuple[list[BenchmarkRow], int]:
     rows = []
     for name in FILE_NAMES:
         wanted = [n for n, model in enumerate(found.models) if model == name]
@@ -290,40 +302,81 @@ def _cells(table: pa.Table) -> NDArray[np.int64]:
     )
 
 
-def _evaluate_locked(paths: Paths, code: Code, options: Options, log: Log) -> str:
+def _refuse_a_second_scoring(paths: Paths) -> None:
+    """The test split is scored once. A run that died wrote no report and may use its
+    folder again; an export that has been scored goes into no other folder.
+    """
     if (paths.out_dir / REPORT).exists():
         raise EvaluationError(
-            "This folder already holds a report. The test split is scored once: "
-            "use a new folder"
+            "This folder already holds a report. The test split is scored once, so "
+            "there is nothing more to run here; only a new export is scored again"
         )
-    record = read_record(paths.ours_dir)
-    models = Models(paths.ours_dir, paths.maia_dir, options.threads)
-    gated = _gate(models.maia, paths.fixture)
+    if (paths.ours_dir / SCORED).exists():
+        raise EvaluationError(
+            "This export was already scored (see its scored.json). The test split "
+            "is scored once; only a new export is scored again"
+        )
+
+
+def _publish(name: str, text: str, work_dir: Path, destination: Path) -> None:
+    work_dir.mkdir(parents=True, exist_ok=True)
+    local = work_dir / name
+    local.write_text(text)
+    publish(local, destination)
+    local.unlink()
+
+
+def _run(
+    paths: Paths,
+    code: Code,
+    options: Options,
+    log: Log,
+    context: tuple[dict[str, Any], Models, int, benchmark_games.Benchmark | None],
+    engine: Player,
+) -> str:
+    record, models, gated, benchmark = context
     split = check_test(paths.data_dir)
     table = read_test(split.files)
     picks = pick(_cells(table), options.per_cell, options.stockfish_per_cell)
     log(f"Scoring {len(picks.rows)} of {table.num_rows} test positions")
-    scored = _score(table.take(picks.rows).to_pydict(), picks, models)
-    engines = _engine_reports(scored, paths.stockfish, options, log)
+    scored = _score(table.take(picks.rows).to_pydict(), picks, models, log)
+    engines = _engine_reports(scored, engine, log)
     reports = [_class_report(part, engines[part.name]) for part in scored]
     facts = _facts(
         record, code, split, picks, table.num_rows, options, paths.maia_dir, gated
     )
     extra = None
-    if paths.benchmark is not None:
+    if benchmark is not None and paths.benchmark is not None:
         facts.append(("Benchmark file SHA-256", sha256_of(paths.benchmark)))
-        extra = _benchmark(paths.benchmark, models)
+        extra = _benchmark(benchmark, models)
     text = render(facts, reports, extra)
-    paths.work_dir.mkdir(parents=True, exist_ok=True)
-    local = paths.work_dir / REPORT
-    local.write_text(text)
-    publish(local, paths.out_dir / REPORT)
-    local.unlink()
+    _publish(REPORT, text, paths.work_dir, paths.out_dir / REPORT)
+    marker = {
+        "report_folder": paths.out_dir.name,
+        "zip_sha256": code.zip_sha256,
+        "commit": code.commit,
+    }
+    _publish(SCORED, json.dumps(marker) + "\n", paths.work_dir, paths.ours_dir / SCORED)
     return text
 
 
+def _evaluate_locked(paths: Paths, code: Code, options: Options, log: Log) -> str:
+    """Everything that can fail cheaply comes before the test split is opened: the
+    export, the benchmark file, Maia-2's files and the engine. A run cannot resume, so
+    a late failure costs the whole scoring.
+    """
+    _refuse_a_second_scoring(paths)
+    record = read_record(paths.ours_dir)
+    benchmark = benchmark_games.load(paths.benchmark) if paths.benchmark else None
+    models = Models(paths.ours_dir, paths.maia_dir, options.threads)
+    gated = _gate(models.maia, paths.fixture)
+    with options.engine(paths.stockfish) as engine:
+        context = (record, models, gated, benchmark)
+        return _run(paths, code, options, log, context, engine)
+
+
 def evaluate(
-    paths: Paths, code: Code, options: Options = Options(), log: Log = print
+    paths: Paths, code: Code, options: Options = Options(), log: Log = say
 ) -> str:
     """Scores our two files and Maia-2's on the test split, once, and writes the report.
     Nothing is read from the train or validation shards.
@@ -341,13 +394,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--benchmark", type=Path)
     parser.add_argument("--zip-sha256", type=hex_digits(64), required=True)
     parser.add_argument("--commit", type=hex_digits(40), required=True)
-    size = parser.add_mutually_exclusive_group()
-    size.add_argument("--per-cell", type=positive, default=MIN_PER_CELL)
-    size.add_argument("--whole-split", action="store_true")
+    parser.add_argument("--per-cell", type=positive)
     parser.add_argument("--threads", type=positive, default=DEFAULT_THREADS)
     parser.add_argument("--break-lock", action="store_true")
     args = parser.parse_args(argv)
-    if args.per_cell < MIN_PER_CELL:
+    if args.per_cell is not None and args.per_cell < MIN_PER_CELL:
         parser.error(f"--per-cell must be at least {MIN_PER_CELL}")
     paths = Paths(
         args.data_dir,
@@ -360,7 +411,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         args.work_dir,
     )
     options = Options(
-        None if args.whole_split else args.per_cell,
+        args.per_cell,
         threads=args.threads,
         break_lock=args.break_lock,
     )
