@@ -182,6 +182,22 @@ def test_an_export_that_was_scored_cannot_be_scored_into_a_second_folder(
         run(world, tmp_path, "other", paths=world.paths._replace(ours_dir=scored))
 
 
+def test_a_refused_second_run_leaves_no_report_folder_behind(
+    world: World, tmp_path: Path
+) -> None:
+    run(world, tmp_path)
+    scored = world.paths._replace(ours_dir=tmp_path / "ours-out")
+
+    with pytest.raises(EvaluationError, match="export was already scored"):
+        run(world, tmp_path, "other", paths=scored)
+
+    assert not (tmp_path / "other").exists()
+    assert not (tmp_path / "other-disk").exists()
+    with pytest.raises(EvaluationError, match="already holds a report"):
+        run(world, tmp_path, paths=scored)
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == [REPORT]
+
+
 def test_the_same_export_in_two_copies_gives_the_same_report(
     world: World, tmp_path: Path
 ) -> None:

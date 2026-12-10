@@ -378,8 +378,10 @@ def evaluate(
     paths: Paths, code: Code, options: Options = Options(), log: Log = say
 ) -> str:
     """Scores our two files and Maia-2's on the test split, once, and writes the report.
-    Nothing is read from the train or validation shards.
+    Nothing is read from the train or validation shards. A second scoring is refused
+    before the lock so that a refusal leaves no folder behind, and again inside it.
     """
+    _refuse_a_second_scoring(paths)
     with locked(paths.out_dir, options.break_lock):
         return _evaluate_locked(paths, code, options, log)
 
