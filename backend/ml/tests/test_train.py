@@ -452,3 +452,32 @@ def test_a_run_on_another_kind_of_device_is_refused_before_any_state_is_loaded(
 
     with pytest.raises(ResumeError, match="device"):
         go(data_dir, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("losses", "kept"),
+    [
+        ([math.nan], []),
+        ([0.5, math.nan], ["best.pt", "checkpoint-000000040.pt", "run.json"]),
+        ([0.5, math.inf], ["best.pt", "checkpoint-000000040.pt", "run.json"]),
+    ],
+)
+def test_a_validation_loss_that_is_not_a_number_stops_the_run_and_is_never_best(
+    tiny: None,
+    data_dir: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    losses: list[float],
+    kept: list[str],
+) -> None:
+    results = iter(losses)
+    monkeypatch.setattr(trainer, "evaluate", lambda *_: Metrics(next(results), 0.3))
+    drive = tmp_path / "run" / "drive"
+
+    with pytest.raises(TrainingError, match="validation loss"):
+        go(data_dir, tmp_path)
+
+    assert sorted(p.name for p in drive.iterdir()) == kept
+    if kept:
+        assert read_run(tmp_path)["best"]["epoch"] == 1
+        assert load_file(drive / "best.pt")["epoch"] == 1

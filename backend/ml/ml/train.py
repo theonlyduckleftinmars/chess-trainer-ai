@@ -267,6 +267,12 @@ def _close_epoch(
 ) -> Progress:
     pin = trainer.device.type == "cuda"
     metrics = evaluate(trainer, loader_of(validation, 0, options.workers, pin))
+    if not math.isfinite(metrics.loss):
+        raise TrainingError(
+            f"The validation loss after epoch {progress.epoch + 1} is "
+            f"{metrics.loss}, so training has diverged. The epoch was not recorded. "
+            "Use a new folder for a new run"
+        )
     record = EpochRecord(
         progress.epoch + 1,
         progress.loss_sum / progress.seen,
