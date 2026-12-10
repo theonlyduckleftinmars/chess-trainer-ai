@@ -10,8 +10,9 @@ export function HumanLine({
   moves: FlaggedMove["human_moves"];
   rating: number | null;
 }) {
-  const [top, ...others] = moves ?? [];
+  const [top, ...rest] = moves ?? [];
   if (!top || rating === null) return null;
+  const others = rest.filter((move) => move.pct > 0);
 
   return (
     <p>
