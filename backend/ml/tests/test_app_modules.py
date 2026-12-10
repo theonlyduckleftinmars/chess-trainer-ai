@@ -32,9 +32,7 @@ APP_MODULES = [
 TRAINING = {
     "batches",
     "checkpoint",
-    "evaluate",
     "export",
-    "folder",
     "model",
     "tracking",
     "train",
@@ -81,7 +79,9 @@ print("imported")
 """
 
     assert TRAINING <= set(names)
-    assert {"data", "make_zip", "lock", "manifest"} <= set(data_names)
+    assert {"data", "make_zip", "lock", "manifest", "evaluate", "folder"} <= set(
+        data_names
+    )
     assert fresh(code).strip() == "imported"
 
 
