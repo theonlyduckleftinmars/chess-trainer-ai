@@ -21,7 +21,15 @@ from ml.rows import SCHEMA
 from ml.settings import SPLITS, Plan
 from ml.shard import Shard
 from ml.shard import read_shard as real_read_shard
-from tests.pipeline_support import cut, many_games, sample_games, served, with_tag
+from tests.pipeline_support import (
+    cut,
+    many_games,
+    sample_games,
+    served,
+    served_blob,
+    with_tag,
+    zstd_frames,
+)
 
 PLAN = Plan(shard_games=60, chunk_games=20, chunk_cap=4, cell_target=1000)
 CODE = Code("a" * 64, "b" * 40)
@@ -476,3 +484,33 @@ def test_the_command_line_refuses_bad_values(tmp_path: Path, bad: list[str]) -> 
 
     with pytest.raises(SystemExit):
         data.main(arguments)
+
+
+def test_a_bad_game_time_neither_stops_the_job_nor_reaches_the_outputs(
+    tmp_path: Path,
+) -> None:
+    games = sample_games()[:4]
+    stamped = [
+        with_tag(with_tag(g, "UTCDate", "2026.11.02"), "UTCTime", "03:04:05")
+        for g in games[:2]
+    ]
+    garbled = [
+        with_tag(with_tag(games[2], "UTCDate", "Zebulon_Quirkle"), "UTCTime", "XX"),
+        with_tag(with_tag(games[3], "UTCDate", "2026.11.03"), "UTCTime", "@@@@"),
+    ]
+    data_bytes = ("".join(stamped + garbled)).encode().replace(b'"@@@@"', b'"\xff\xfe"')
+    opener, source = served_blob(zstd_frames(data_bytes))
+
+    done = run(
+        Plan(10, 5, 4, 1000),
+        source,
+        opener,
+        tmp_path / "drive",
+        tmp_path / "disk",
+        CODE,
+        log=lambda _: None,
+    )
+
+    assert done.first_game == done.last_game == "2026.11.02 03:04:05"
+    everything = b"".join(p.read_bytes() for p in (tmp_path / "drive").rglob("*.*"))
+    assert b"Zebulon" not in everything

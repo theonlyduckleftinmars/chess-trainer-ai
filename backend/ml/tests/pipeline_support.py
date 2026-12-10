@@ -37,8 +37,8 @@ def with_id(game: str, number: int) -> str:
     return re.sub(r"(?<=/game/)\w{8}", f"g{number:07d}", game, count=1)
 
 
-def zstd_frames(text: str, frames: int = 1) -> bytes:
-    data = text.encode()
+def zstd_frames(text: str | bytes, frames: int = 1) -> bytes:
+    data = text.encode() if isinstance(text, str) else text
     cut = len(data) // frames
     pieces = [data[i * cut : (i + 1) * cut] for i in range(frames - 1)]
     pieces.append(data[(frames - 1) * cut :])
@@ -81,7 +81,10 @@ def many_games(count: int) -> str:
 
 
 def served(text: str, frames: int = 2) -> tuple[Callable[[], ByteSource], Source]:
-    blob = zstd_frames(text, frames)
+    return served_blob(zstd_frames(text, frames))
+
+
+def served_blob(blob: bytes) -> tuple[Callable[[], ByteSource], Source]:
     source = Source(
         "2026-11",
         "https://example.invalid/games.pgn.zst",

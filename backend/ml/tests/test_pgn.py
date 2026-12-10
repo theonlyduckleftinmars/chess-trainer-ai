@@ -234,3 +234,24 @@ def test_the_reader_knows_it_has_seen_the_end_only_when_it_has() -> None:
     all_skipped = GameReader(io.BytesIO("".join(games).encode()))
     all_skipped.skip(3)
     assert all_skipped.exhausted
+
+
+@pytest.mark.parametrize(
+    ("date", "time"),
+    [
+        (b"2026.11.0", b"00:00:00"),
+        (b"2026-11-01", b"00:00:00"),
+        (b"2026.11.01", b"0:00:00"),
+        (b"2026.11.01", b"00:00:00.5"),
+        (b"2026.11.01", b"00:00:00 extra"),
+        (b"\xff\xfe", b"00:00:00"),
+        (b"2026.11.01", b"\xff"),
+        (b"2026.11.01\n", b"00:00:00"),
+        (b"????.??.??", b"??:??:??"),
+        (b"", b""),
+    ],
+)
+def test_a_game_time_that_is_not_a_utc_date_and_time_is_ignored(
+    date: bytes, time: bytes
+) -> None:
+    assert played_at({"UTCDate": date, "UTCTime": time}) is None
