@@ -20,6 +20,7 @@ type Scene = {
   endsOn: Record<"better" | "goal", string>;
   endsOnBlackPiece: boolean;
   goalCovered?: true;
+  goalDropped?: true;
 };
 
 const scenes: Scene[] = [
@@ -107,7 +108,7 @@ const scenes: Scene[] = [
     goalCovered: true,
   },
   {
-    name: "the same two moves, with the knight as the better move",
+    name: "a knight as the better move and a pawn push along its last leg, which would hide the goal arrow whole",
     userColor: "white",
     moves: "d2d3 e7e5 g1f3 b8c6",
     better: "f3d4",
@@ -115,7 +116,7 @@ const scenes: Scene[] = [
     played: "e2e4",
     endsOn: { better: "d4", goal: "d4" },
     endsOnBlackPiece: false,
-    goalCovered: true,
+    goalDropped: true,
   },
 ];
 
@@ -160,7 +161,7 @@ async function openBoard(page: Page, scene: Scene) {
   await seed(page, "a");
   await page.goto(`/games/${game.id}`);
   const plate = page.getByRole("img", { name: /^Chess board\./ });
-  await expect(plate.locator("marker")).toHaveCount(2);
+  await expect(plate.locator("marker")).toHaveCount(scene.goalDropped ? 1 : 2);
   return plate;
 }
 
@@ -173,10 +174,12 @@ for (const scene of scenes) {
 
     const reading = await readBoard(plate);
 
-    expect(reading.arrows.map((arrow) => arrow.kind).sort()).toEqual([
-      "better",
-      "goal",
-    ]);
+    expect(reading.arrows.map((arrow) => arrow.kind).sort()).toEqual(
+      scene.goalDropped ? ["better"] : ["better", "goal"],
+    );
+    if (scene.goalDropped) {
+      await expect(plate).not.toHaveAttribute("aria-label", /blue arrow/);
+    }
     for (const arrow of reading.arrows) {
       expect(arrow.endSquare).toBe(scene.endsOn[arrow.kind]);
       if (scene.goalCovered && arrow.kind === "goal") continue;

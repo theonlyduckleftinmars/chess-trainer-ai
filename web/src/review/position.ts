@@ -106,15 +106,32 @@ export function previousMistake(
 const sameSquares = (a: Squares | null, b: Squares) =>
   a !== null && a.from === b.from && a.to === b.to;
 
+const fileOf = (square: string) => square.charCodeAt(0);
+const rankOf = (square: string) => Number(square[1]);
+
+function knightCorner({ from, to }: Squares) {
+  const across = Math.abs(fileOf(to) - fileOf(from));
+  const up = Math.abs(rankOf(to) - rankOf(from));
+  if (across * up !== 2) return null;
+  return across > up ? to[0] + from[1] : from[0] + to[1];
+}
+
+const lastLegOfKnightArrow = (better: Squares | null, goal: Squares) =>
+  better !== null &&
+  goal.to === better.to &&
+  goal.from === knightCorner(better);
+
 function humanArrow(
   fen: string,
   top: NonNullable<FlaggedMove["human_moves"]>[number] | undefined,
   shown: (Squares | null)[],
+  better: Squares | null,
 ): HumanArrow | null {
   const move = top && tryMove(new Chess(fen), top.uci);
   if (!top || !move) return null;
   const squares = { from: move.from, to: move.to };
-  return shown.some((other) => sameSquares(other, squares))
+  return shown.some((other) => sameSquares(other, squares)) ||
+    lastLegOfKnightArrow(better, squares)
     ? null
     : { ...squares, san: top.san };
 }
@@ -134,6 +151,11 @@ export function boardView(
     fen,
     played,
     better: betterSquares,
-    human: humanArrow(fen, mistake.human_moves?.[0], [betterSquares, played]),
+    human: humanArrow(
+      fen,
+      mistake.human_moves?.[0],
+      [betterSquares, played],
+      betterSquares,
+    ),
   };
 }
