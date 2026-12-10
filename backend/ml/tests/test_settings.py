@@ -28,3 +28,8 @@ def test_the_defaults_are_the_named_constants() -> None:
 
     assert settings.plan == "a" and settings.batch_size == 1024
     assert (settings.epochs, settings.seed) == (3, 20_261_209)
+
+
+@pytest.mark.parametrize("plan", ["a", "b", "b-gate", "b-head", "b-both"])
+def test_the_plans_and_the_three_trial_plans_are_accepted(plan: str) -> None:
+    assert Settings(plan=plan).plan == plan

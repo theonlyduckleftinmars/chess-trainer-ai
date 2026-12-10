@@ -27,7 +27,7 @@ from ml.export import (
 from ml.export_record import FILE_NAMES, SCORED, RecordError, read_record
 from ml.fixture import TOLERANCE, Inputs, load
 from ml.lock import LOCK
-from ml.model import MoveNet
+from ml.model import ARCHITECTURES, Architecture, MoveNet
 from ml.onnx_runtime import open_model
 from tests.eval_support import (
     FIXTURE_PATH,
@@ -110,6 +110,21 @@ def test_the_two_files_match_pytorch_on_every_fixture_position(
         assert result.positions == 61
         assert result.max_chance_difference <= TOLERANCE
         assert result.max_logit_difference < 1e-3
+
+
+def test_a_gated_model_with_the_wide_head_exports_at_opset_17_and_matches_pytorch(
+    tmp_path: Path, inputs: Inputs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(
+        ARCHITECTURES, "a", Architecture(2, 8, gated=True, head_channels=32)
+    )
+    gated = tiny_model()
+    path = tmp_path / "gated.onnx"
+
+    write_onnx(gated, 0, path)
+
+    check_signature(path)
+    assert check_parity(gated, 0, path, inputs).passed
 
 
 def test_the_time_class_is_baked_in_so_the_files_differ_from_each_other(
