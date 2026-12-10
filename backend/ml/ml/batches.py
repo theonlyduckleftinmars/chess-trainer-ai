@@ -1,0 +1,128 @@
+import functools
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any, NamedTuple
+
+import chess
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+import torch
+from numpy.typing import NDArray
+from torch.utils.data import DataLoader, Dataset
+
+from app.judging import bucket
+from app.maia_encoding import (
+    PLANES,
+    VOCABULARY_SIZE,
+    encode,
+    mirror_move,
+    vocabulary,
+)
+from ml.settings import TIME_CLASSES
+
+COLUMNS = ["fen", "move", "mover_rating", "opponent_rating", "time_class"]
+
+
+class DataError(Exception):
+    pass
+
+
+class LabelError(DataError):
+    pass
+
+
+class Batch(NamedTuple):
+    boards: torch.Tensor
+    elo_self: torch.Tensor
+    elo_oppo: torch.Tensor
+    time_class: torch.Tensor
+    legal: torch.Tensor
+    labels: torch.Tensor
+
+
+@functools.cache
+def _move_index() -> dict[str, int]:
+    return {move: n for n, move in enumerate(vocabulary())}
+
+
+def read_shards(files: Sequence[Path]) -> pa.Table:
+    return pa.concat_tables([pq.read_table(f, columns=COLUMNS) for f in files])
+
+
+def encode_rows(rows: Mapping[str, Sequence[Any]], numbers: Sequence[int]) -> Batch:
+    """Boards, ratings and labels for rows of the data folder. `numbers` are the rows'
+    places in their split, for error messages that never show a position.
+    """
+    classes = {name: n for n, (name, _, _) in enumerate(TIME_CLASSES)}
+    count = len(numbers)
+    boards = np.zeros((count, PLANES, 8, 8), np.float32)
+    legal = np.zeros((count, VOCABULARY_SIZE), np.bool_)
+    labels = np.zeros(count, np.int64)
+    index = _move_index()
+    for n, (fen, move, number) in enumerate(
+        zip(rows["fen"], rows["move"], numbers, strict=True)
+    ):
+        encoded = encode(chess.Board(fen))
+        boards[n] = encoded.planes
+        legal[n, encoded.legal] = True
+        label = index.get(mirror_move(move) if encoded.mirrored else move)
+        if label is None or not legal[n, label]:
+            raise LabelError(f"Row {number}: the move is not legal in its position")
+        labels[n] = label
+    try:
+        time_class = [classes[name] for name in rows["time_class"]]
+    except KeyError as error:
+        raise DataError("A row has an unknown time class") from error
+    return Batch(
+        torch.from_numpy(boards),
+        torch.tensor([bucket(r) for r in rows["mover_rating"]]),
+        torch.tensor([bucket(r) for r in rows["opponent_rating"]]),
+        torch.tensor(time_class),
+        torch.from_numpy(legal),
+        torch.from_numpy(labels),
+    )
+
+
+def epoch_order(rows: int, seed: int, epoch: int) -> NDArray[np.int64]:
+    return np.random.default_rng([seed, epoch]).permutation(rows).astype(np.int64)
+
+
+class BatchSource(Dataset[Batch]):
+    """Item `n` is the `n`th batch of `order`, encoded when asked for. Encoding is the
+    slow part of training, so it happens here, where data loader workers can share it.
+    """
+
+    def __init__(
+        self,
+        table: pa.Table,
+        order: NDArray[np.int64],
+        batch_size: int,
+        drop_last: bool,
+    ) -> None:
+        self._table = table
+        self._order = order
+        self._batch_size = batch_size
+        whole, rest = divmod(len(order), batch_size)
+        self._count = whole + (1 if rest and not drop_last else 0)
+
+    def __len__(self) -> int:
+        return self._count
+
+    def __getitem__(self, n: int) -> Batch:
+        start = n * self._batch_size
+        numbers = self._order[start : start + self._batch_size]
+        rows = self._table.take(pa.array(numbers)).to_pydict()
+        return encode_rows(rows, numbers.tolist())
+
+
+def loader_of(
+    source: BatchSource, start: int, workers: int, pin: bool
+) -> DataLoader[Batch]:
+    return DataLoader(
+        source,
+        batch_size=None,
+        sampler=range(start, len(source)),
+        num_workers=workers,
+        pin_memory=pin,
+    )

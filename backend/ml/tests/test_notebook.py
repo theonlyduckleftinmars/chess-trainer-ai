@@ -22,7 +22,7 @@ def source(cell: dict[str, Any]) -> str:
 
 
 def test_every_notebook_is_committed_clean_with_code_cells_only() -> None:
-    assert [p.name for p in notebooks()] == ["data.ipynb"]
+    assert [p.name for p in notebooks()] == ["data.ipynb", "train.ipynb"]
     for path in notebooks():
         text = path.read_text()
         notebook = json.loads(text)
@@ -73,8 +73,8 @@ def test_the_data_notebook_installs_uv_by_hash_and_runs_the_locked_job() -> None
     assert "DRY_RUN = True" in code
 
 
-def cell_with(marker: str) -> str:
-    notebook = json.loads((NOTEBOOKS / "data.ipynb").read_text())
+def cell_with(marker: str, name: str = "data") -> str:
+    notebook = json.loads((NOTEBOOKS / f"{name}.ipynb").read_text())
     found = [source(c) for c in notebook["cells"] if marker in source(c)]
     assert len(found) == 1
     return found[0]
@@ -171,3 +171,51 @@ def test_a_command_that_fails_stops_the_cell_and_one_that_works_shows_its_lines(
     assert lines == ["one\n", "two\n"]
     with pytest.raises(SystemExit, match="code 3"):
         run(sys.executable, "-c", "raise SystemExit(3)")
+
+
+def test_the_data_notebook_installs_without_the_train_group() -> None:
+    data = "\n".join(
+        source(c) for c in json.loads((NOTEBOOKS / "data.ipynb").read_text())["cells"]
+    )
+
+    assert "--group" not in data and "torch" not in data
+
+
+@pytest.mark.parametrize(
+    "marker",
+    ["UV_VERSION", 'drive.mount("/content/drive")', "shutil.copyfile(", "def run("],
+)
+def test_the_train_notebook_shares_its_setup_cells_with_the_data_notebook(
+    marker: str,
+) -> None:
+    assert cell_with(marker, "train") == cell_with(marker)
+
+
+def test_the_train_settings_cell_has_the_plan_the_run_folder_and_the_override() -> None:
+    settings = cell_with("PLAN = ", "train")
+
+    assert 'PLAN = "a"' in settings and 'RUN_NAME = "train-a"' in settings
+    assert "BREAK_LOCK = False" in settings
+    assert "new RUN_NAME" in settings and "DRY_RUN" not in settings
+
+
+def test_the_train_notebook_installs_the_train_group_in_a_cell_of_its_own() -> None:
+    install = cell_with('run(UV, "sync"', "train")
+
+    assert 'run(UV, "sync", "--locked", "--group", "train")' in install
+    assert install.count("run(") == 1
+
+
+def test_the_train_job_cell_runs_the_locked_job_on_a_gpu_and_tells_the_truth() -> None:
+    job = cell_with('"ml.train"', "train")
+
+    assert '"run", "--locked", "--group", "train", "python", "-m", "ml.train"' in job
+    assert re.search(r'"--device",\s+"cuda"', job)
+    assert 'if BREAK_LOCK:\n    arguments += ["--break-lock"]' in job
+    assert "Interrupting this cell stops the job" in job
+    assert "safe to stop" not in job
+    assert "RUN_FOLDER = BASE / RUN_NAME" in job
+
+
+def test_the_train_notebook_ends_by_printing_the_run_file() -> None:
+    assert '"run.json"' in cell_with("RUN_FOLDER / ", "train")
