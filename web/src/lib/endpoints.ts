@@ -68,6 +68,12 @@ const gameSchema = z.object({
     .nullable(),
 });
 
+const humanMoveSchema = z.object({
+  san: z.string(),
+  uci: z.string(),
+  pct: z.number().int().min(0).max(100),
+});
+
 const flaggedMoveSchema = z.object({
   half_move: z.number().int().positive(),
   move: z.string(),
@@ -76,6 +82,7 @@ const flaggedMoveSchema = z.object({
   chance_before: z.number(),
   chance_after: z.number(),
   explanation: z.string(),
+  human_moves: z.array(humanMoveSchema).nullable(),
 });
 
 const gameDetailSchema = gameSchema.extend({
@@ -89,6 +96,8 @@ const gameDetailSchema = gameSchema.extend({
   goal: goalSchema.nullable(),
   win_chances: z.array(z.number()),
   flagged: z.array(flaggedMoveSchema),
+  review_outdated: z.boolean(),
+  human_rating: z.number().int().nullable(),
 });
 
 const queuedReviewSchema = z.object({

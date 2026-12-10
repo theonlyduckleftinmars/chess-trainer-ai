@@ -247,6 +247,7 @@ test("a Black player's board starts from Black's side and the mistake is on the 
         chance_before: 48,
         chance_after: 40,
         explanation: "This move made your position worse.",
+        human_moves: null,
       },
     ],
   });
