@@ -1,10 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import reviewed from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi } from "./fakeApi";
+import { COUNTS, countsOf, titleOf } from "./gameRow";
 import { answerAuth, seed, signInAs } from "./signedIn";
-
-const COUNTS =
-  /\d+ (inaccuracy|inaccuracies|mistake|mistakes|blunder|blunders)/;
 
 const rows = (page: Page) =>
   page.getByRole("region", { name: "Games" }).getByRole("listitem");
@@ -37,8 +35,8 @@ test("a row's counts and title read the same on the list and on its review page"
   const first = rows(page).first();
   await expect(first).toContainText(COUNTS);
 
-  const counts = await first.getByText(COUNTS).innerText();
-  const title = await first.getByRole("link").innerText();
+  const counts = await countsOf(first);
+  const title = await titleOf(first);
   await first.getByRole("link").click();
 
   await expect(

@@ -1,5 +1,6 @@
 import { rm, writeFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { COUNTS, countsOf, titleOf } from "../gameRow";
 import { expectNoViolations, watchForViolations } from "../policy";
 import { heading } from "./account";
 import { forgetHumanMoves } from "./database";
@@ -12,8 +13,6 @@ const PLAYER = "rook_roller";
 const GATE = process.env.SYNC_GATE ?? "";
 const WAIT = { timeout: 30_000 };
 const REVIEW_WAIT = { timeout: 100_000 };
-const COUNTS =
-  /\d+ (inaccuracy|inaccuracies|mistake|mistakes|blunder|blunders)/;
 const LIMIT_LINE =
   "You've reached today's review limit. Reviews start again tomorrow (UTC).";
 
@@ -225,8 +224,8 @@ test("open a review: import, wait for one review, then use the game list and the
 
   const first = rows(page).first();
   await expect(first).toContainText(COUNTS, REVIEW_WAIT);
-  const counts = await first.getByText(COUNTS).innerText();
-  const title = await first.getByRole("link").innerText();
+  const counts = await countsOf(first);
+  const title = await titleOf(first);
   await first.getByRole("link").click();
   await useTheReviewPage(page, title);
 
