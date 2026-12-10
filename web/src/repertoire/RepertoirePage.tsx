@@ -5,14 +5,15 @@ import { PageHeading } from "@/components/PageHeading";
 import { unit } from "@/games/describe";
 import { repertoireQuery, type Repertoire } from "@/lib/endpoints";
 import type { RepertoireFilter } from "@/lib/gameFilter";
-import { textLink } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { namedLinesMeaning } from "@/lib/vocab";
 import { RepertoireFilters } from "./RepertoireFilters";
 import { RepertoireTable } from "./RepertoireTable";
+import { notice, targetLink } from "./styles";
 
 function GamesLink({ children }: { children: string }) {
   return (
-    <Link to="/games" className={textLink}>
+    <Link to="/games" className={targetLink}>
       {children}
     </Link>
   );
@@ -20,7 +21,7 @@ function GamesLink({ children }: { children: string }) {
 
 function Untagged({ count }: { count: number }) {
   return (
-    <p>
+    <p className={notice}>
       {`${unit(count, "game")} ${count === 1 ? "isn't" : "aren't"} labelled yet. Press Sync.`}{" "}
       <GamesLink>Go to your games</GamesLink>
     </p>
@@ -37,20 +38,20 @@ function Results({
   const empty = data.white.length + data.black.length === 0;
   const filtered = filter.site !== undefined || filter.time_class !== undefined;
   return (
-    <>
+    <div className="grid gap-8">
       {data.untagged_games > 0 && <Untagged count={data.untagged_games} />}
       {empty ? (
         data.untagged_games === 0 &&
         (filtered ? (
-          <p>No games match these filters.</p>
+          <p className={notice}>No games match these filters.</p>
         ) : (
-          <p>
+          <p className={notice}>
             There are no games to show yet.{" "}
             <GamesLink>Go to your games</GamesLink>
           </p>
         ))
       ) : (
-        <>
+        <div className="grid gap-12">
           <RepertoireTable
             side="white"
             rows={data.white}
@@ -63,9 +64,9 @@ function Results({
             leftOut={data.left_out.black}
             filter={filter}
           />
-        </>
+        </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -74,24 +75,32 @@ export function RepertoirePage() {
   const repertoire = useQuery(repertoireQuery(filter));
 
   return (
-    <div className="grid gap-4">
+    <div>
       <PageHeading>Your repertoire</PageHeading>
-      <p className="text-sm text-muted-foreground">
+      <p className="mb-6 max-w-[65ch] text-muted-foreground">
         {namedLinesMeaning} &quot;Left named lines first&quot; is how often you
         played the first move that left them.
       </p>
       <RepertoireFilters filter={filter} />
-      {repertoire.isError && (
-        <FailureNotice
-          error={repertoire.error}
-          onRetry={() => void repertoire.refetch()}
-        />
-      )}
-      {repertoire.data ? (
-        <Results data={repertoire.data} filter={filter} />
-      ) : (
-        !repertoire.isError && <p role="status">Loading your repertoire...</p>
-      )}
+      <div className="mt-8 grid gap-8">
+        {repertoire.isError && (
+          <div className={cn(notice, "[&_button]:h-11")}>
+            <FailureNotice
+              error={repertoire.error}
+              onRetry={() => void repertoire.refetch()}
+            />
+          </div>
+        )}
+        {repertoire.data ? (
+          <Results data={repertoire.data} filter={filter} />
+        ) : (
+          !repertoire.isError && (
+            <p role="status" className="text-muted-foreground">
+              Loading your repertoire...
+            </p>
+          )
+        )}
+      </div>
     </div>
   );
 }

@@ -53,6 +53,17 @@ test("two tables, as White and as Black, give each opening's games, win rate, le
   ).toBeDefined();
 });
 
+test("each side's heading names its table, and the mark beside it is hidden from screen readers", async () => {
+  repertoireBackend();
+  await openRepertoire();
+
+  for (const name of ["As White", "As Black"]) {
+    const heading = screen.getByRole("heading", { level: 2, name });
+    expect(heading.textContent).toBe(name);
+    expect(heading.querySelector("[aria-hidden='true']")).not.toBeNull();
+  }
+});
+
 test("while it loads the page says so, and the filters are already there", async () => {
   repertoireBackend({ "GET /repertoire": () => new Promise(() => undefined) });
   await renderAt("/repertoire", session);

@@ -6,6 +6,9 @@ import {
 } from "@/lib/gameFilter";
 import { sites, siteNames, timeClasses, timeClassLabel } from "@/lib/vocab";
 
+const select =
+  "h-11 w-full rounded-[3px] border border-input bg-background px-3 text-base text-foreground focus-visible:outline-2 focus-visible:outline-offset-2";
+
 export function RepertoireFilters({ filter }: { filter: RepertoireFilter }) {
   const navigate = useNavigate({ from: "/repertoire" });
 
@@ -18,9 +21,10 @@ export function RepertoireFilters({ filter }: { filter: RepertoireFilter }) {
   }
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-[repeat(2,minmax(0,14rem))]">
       <SelectField
         label="Site"
+        className={select}
         value={filter.site ?? ""}
         onChange={(event) => change("site", event.target.value)}
         options={[
@@ -30,6 +34,7 @@ export function RepertoireFilters({ filter }: { filter: RepertoireFilter }) {
       />
       <SelectField
         label="Time control"
+        className={select}
         value={filter.time_class ?? ""}
         onChange={(event) => change("time_class", event.target.value)}
         options={[
