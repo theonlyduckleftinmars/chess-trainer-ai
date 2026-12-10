@@ -101,7 +101,7 @@ export function GameRow({
           className="flex flex-wrap items-center gap-x-4 max-md:gap-x-3"
         >
           <span className="inline-flex items-center gap-1.5">
-            <SideMark side={game.user_color} />
+            <SideMark black={game.user_color === "black"} />
             {side}
           </span>
           <span>{timeClass}</span>
