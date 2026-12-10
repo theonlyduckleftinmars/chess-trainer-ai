@@ -54,3 +54,11 @@ test("a failure notice is not wrapped in another notice", () => {
 
   expect(wrapped.map(([path]) => path)).toEqual([]);
 });
+
+test("no component boxes its children in a notice, which would nest a failure notice in a second box", () => {
+  const boxing = components.filter(([, text]) =>
+    /className=\{cn\(\s*notice\b[^)]*\)\}\s*>\s*\{children\}/.test(text),
+  );
+
+  expect(boxing.map(([path]) => path)).toEqual([]);
+});
