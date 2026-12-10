@@ -1,4 +1,5 @@
 import ast
+import itertools
 import os
 import shutil
 import stat
@@ -40,15 +41,18 @@ def test_the_engine_settings_are_the_ones_the_app_uses() -> None:
 
 
 class Fake:
-    def __init__(self, answers: list[chess.Move | None]) -> None:
+    def __init__(self, answers: list[chess.Move | None | Exception]) -> None:
         self.answers = answers
-        self.asked: list[tuple[str, int | None, object]] = []
+        self.asked: list[tuple[str, int | None, float | None, object]] = []
 
     def play(
         self, board: chess.Board, limit: chess.engine.Limit, *, game: object = None
     ) -> chess.engine.PlayResult:
-        self.asked.append((board.fen(), limit.nodes, game))
-        return chess.engine.PlayResult(self.answers[len(self.asked) - 1], None)
+        self.asked.append((board.fen(), limit.nodes, limit.time, game))
+        answer = self.answers[len(self.asked) - 1]
+        if isinstance(answer, Exception):
+            raise answer
+        return chess.engine.PlayResult(answer, None)
 
 
 def test_each_position_is_a_new_game_with_the_node_limit_and_the_first_choice() -> None:
@@ -57,7 +61,41 @@ def test_each_position_is_a_new_game_with_the_node_limit_and_the_first_choice() 
     found = best_moves(fake, [START, AFTER_E4])
 
     assert found == ["e2e4", "e7e5"]
-    assert fake.asked == [(START, 250_000, 0), (AFTER_E4, 250_000, 1)]
+    assert fake.asked == [
+        (START, 250_000, stockfish.POSITION_SECONDS, 0),
+        (AFTER_E4, 250_000, stockfish.POSITION_SECONDS, 1),
+    ]
+
+
+def test_the_game_numbers_stay_unique_across_calls_that_share_a_counter() -> None:
+    fake = Fake([chess.Move.from_uci("e2e4")] * 4)
+    games = itertools.count()
+
+    best_moves(fake, [START, START], games=games)
+    best_moves(fake, [START, START], games=games)
+
+    assert [asked[3] for asked in fake.asked] == [0, 1, 2, 3]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        chess.engine.EngineTerminatedError(),
+        chess.engine.EngineError("illegal " + START),
+        TimeoutError(START),
+        BrokenPipeError(START),
+    ],
+)
+def test_an_engine_that_fails_mid_run_stops_it_naming_the_position_by_number_only(
+    failure: Exception,
+) -> None:
+    fake = Fake([chess.Move.from_uci("e2e4"), failure])
+
+    with pytest.raises(StockfishError, match="Position 1: the engine stopped") as seen:
+        best_moves(fake, [START, START])
+
+    assert START not in str(seen.value)
+    assert seen.value.__cause__ is None and seen.value.__suppress_context__
 
 
 def test_progress_is_logged_every_so_many_positions(
@@ -77,18 +115,22 @@ def test_an_engine_that_gives_no_move_stops_the_run() -> None:
         best_moves(Fake([chess.Move.from_uci("e2e4"), None]), [START, START])
 
 
-def uci_script(tmp_path: Path, name: str) -> Path:
+def uci_script(tmp_path: Path, name: str, hang: bool = False) -> Path:
     path = tmp_path / "engine"
     path.write_text(
         f"#!{sys.executable}\n"
-        "import sys\n"
+        "import sys, time\n"
         "for line in sys.stdin:\n"
         "    word = line.strip()\n"
         "    if word == 'uci':\n"
         f"        print('id name {name}')\n"
+        "        print('option name Threads type spin default 1 min 1 max 8')\n"
+        "        print('option name Hash type spin default 16 min 1 max 1024')\n"
         "        print('uciok')\n"
         "    elif word == 'isready':\n"
         "        print('readyok')\n"
+        f"    elif word.startswith('go') and {hang}:\n"
+        "        time.sleep(60)\n"
         "    elif word == 'quit':\n"
         "        break\n"
         "    sys.stdout.flush()\n"
@@ -128,3 +170,18 @@ def test_the_real_engine_plays_a_legal_first_choice_in_two_positions(
 
     assert chess.Move.from_uci(found[0]) in chess.Board(START).legal_moves
     assert chess.Move.from_uci(found[1]) in chess.Board(AFTER_E4).legal_moves
+
+
+def test_an_engine_that_never_answers_is_given_up_on_after_the_position_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(stockfish, "STARTUP_SECONDS", 0.5)
+    monkeypatch.setattr(stockfish, "POSITION_SECONDS", 0.5)
+
+    with started(uci_script(tmp_path, "Stockfish 19", hang=True)) as engine:
+        with pytest.raises(StockfishError, match="Position 0: the engine stopped"):
+            best_moves(engine, [START])
+
+
+def test_the_position_timeout_is_generous_next_to_a_search_of_250000_nodes() -> None:
+    assert stockfish.POSITION_SECONDS >= 30

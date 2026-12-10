@@ -1,4 +1,5 @@
 import contextlib
+import itertools
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Protocol
@@ -11,6 +12,7 @@ NODE_LIMIT = 250_000
 THREADS = 1
 HASH_MB = 64
 STARTUP_SECONDS = 10.0
+POSITION_SECONDS = 30.0
 LOG_EVERY = 500
 
 
@@ -46,16 +48,27 @@ def started(path: Path) -> Iterator[Player]:
 
 
 def best_moves(
-    engine: Player, fens: Sequence[str], log: Callable[[str], None] = print
+    engine: Player,
+    fens: Sequence[str],
+    log: Callable[[str], None] = print,
+    games: Iterator[int] | None = None,
 ) -> list[str]:
-    """The engine's first choice for each position. Each position is a new game, so
-    nothing carries over from the one before and the answers do not depend on order.
+    """The engine's first choice for each position. Each position is a new game, and
+    `games` numbers them across the whole run, so nothing carries over from the one
+    before and the answers do not depend on order. The time limit is a guard far above
+    what 250,000 nodes take: `chess.engine` gives up on the engine `STARTUP_SECONDS`
+    after it. Errors name a position by its number only.
     """
+    numbers = itertools.count() if games is None else games
+    limit = chess.engine.Limit(nodes=NODE_LIMIT, time=POSITION_SECONDS)
     found: list[str] = []
     for number, fen in enumerate(fens):
-        result = engine.play(
-            chess.Board(fen), chess.engine.Limit(nodes=NODE_LIMIT), game=number
-        )
+        try:
+            result = engine.play(chess.Board(fen), limit, game=next(numbers))
+        except (chess.engine.EngineError, OSError, TimeoutError):
+            raise StockfishError(
+                f"Position {number}: the engine stopped answering"
+            ) from None
         if result.move is None:
             raise StockfishError(f"Position {number}: the engine gave no move")
         found.append(result.move.uci())
