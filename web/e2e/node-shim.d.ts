@@ -1,4 +1,4 @@
-// @types/node is not a dependency, so this declares only what the stack flows use.
+// @types/node is not a dependency, so this declares only what the stack flows and the deploy-files test use.
 declare const process: { env: Record<string, string | undefined> };
 
 declare module "node:child_process" {

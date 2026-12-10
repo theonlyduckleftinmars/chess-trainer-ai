@@ -34,7 +34,7 @@ export function headersFile(
   const ruleCount = assetNames.length + 1;
   if (ruleCount > MAX_RULES) {
     throw new Error(
-      `dist/_headers would hold ${ruleCount} rules, but Cloudflare allows at most ${MAX_RULES} per file. It needs one rule for "/*" and one for each of the ${assetNames.length} files under assets/. Build fewer files, for example by merging lazy chunks.`,
+      `dist/_headers would hold ${ruleCount} rules, but Cloudflare allows at most ${MAX_RULES} per file. It needs one rule for "/*" and one for each of the ${assetNames.length} files under assets/. Do not merge lazy chunks to get under the limit: bring this case back for a ruling.`,
     );
   }
   const headers = {
