@@ -31,21 +31,29 @@ async function signInLocally(page: Page) {
   );
 }
 
-const withTheLine = {
+const withHumanMoves = (
+  index: number,
+  humanMoves: { san: string; uci: string; pct: number }[],
+) => ({
   ...game,
   human_rating: 1700,
-  flagged: game.flagged.map((mistake, index) =>
-    index === 1
-      ? {
-          ...mistake,
-          human_moves: [
-            { san: "d4", uci: "d2d4", pct: 41 },
-            { san: "O-O", uci: "e1g1", pct: 22 },
-          ],
-        }
-      : mistake,
+  flagged: game.flagged.map((mistake, at) =>
+    at === index ? { ...mistake, human_moves: humanMoves } : mistake,
   ),
-};
+});
+
+const withTheLine = withHumanMoves(1, [
+  { san: "d4", uci: "d2d4", pct: 41 },
+  { san: "O-O", uci: "e1g1", pct: 22 },
+]);
+
+const withALongLine = withHumanMoves(0, [
+  { san: "Qa1xb2+", uci: "d2d4", pct: 44 },
+  { san: "bxa8=Q+", uci: "e1g1", pct: 33 },
+  { san: "Rd1xd8#", uci: "a2a3", pct: 12 },
+]);
+
+const outdatedReview = { ...game, review_outdated: true, human_rating: null };
 
 async function openReview(page: Page, answer: unknown = game) {
   await signInLocally(page);
@@ -70,6 +78,14 @@ async function graphPoint(page: Page, position: number) {
 }
 
 const board = (page: Page) => page.getByRole("img", { name: /^Chess board\./ });
+
+async function expectNoSidewaysScroll(page: Page) {
+  const widths = await page.evaluate(() => ({
+    page: document.documentElement.scrollWidth,
+    window: window.innerWidth,
+  }));
+  expect(widths.page).toBeLessThanOrEqual(widths.window);
+}
 
 async function expectPosition(page: Page, label: string) {
   await expect(board(page)).toHaveAttribute(
@@ -286,13 +302,12 @@ test("a review made before the line offers Review again, which starts it and wai
   page,
 }) => {
   const violations = await watchForViolations(page);
-  const outdated = { ...game, review_outdated: true, human_rating: null };
   await signInLocally(page);
-  let answer: unknown = outdated;
+  let answer: unknown = outdatedReview;
   const calls = await answerApi(page, {
     [`GET ${PATH}`]: () => ({ data: answer }),
     [`POST ${PATH}/analysis`]: () => {
-      answer = { ...outdated, analysis_status: "running" };
+      answer = { ...outdatedReview, analysis_status: "running" };
       return {
         status: 202,
         data: { id: game.id, analysis_status: "queued" },
@@ -346,11 +361,7 @@ test.describe("on a phone", () => {
     await openReview(page);
     await expect(page.locator("svg.recharts-surface")).toBeVisible();
 
-    const widths = await page.evaluate(() => ({
-      page: document.documentElement.scrollWidth,
-      window: window.innerWidth,
-    }));
-    expect(widths.page).toBeLessThanOrEqual(widths.window);
+    await expectNoSidewaysScroll(page);
     const boardBox = await board(page).boundingBox();
     expect(boardBox?.width).toBeLessThanOrEqual(375 - 2 * 24 + 1);
     expect(boardBox?.width).toBeGreaterThan(300);
@@ -402,6 +413,36 @@ test.describe("on a phone", () => {
       await page.touchscreen.tap(nx, ny);
       await expectPosition(page, label);
     }
+  });
+});
+
+test.describe("on the narrowest phone", () => {
+  test.use({ viewport: { width: 320, height: 800 }, hasTouch: true });
+
+  test("a line of three long moves does not scroll sideways", async ({
+    page,
+  }) => {
+    await openReview(page, withALongLine);
+    await expect(
+      page.getByRole("region", { name: /^Your mistakes/ }),
+    ).toContainText(
+      "Players near your goal (1700) most often play Qa1xb2+ (44%). Also bxa8=Q+ (33%), Rd1xd8# (12%).",
+    );
+    await expect(page.locator("svg.recharts-surface")).toBeVisible();
+
+    await expectNoSidewaysScroll(page);
+  });
+
+  test("Review again is easy to tap and does not scroll sideways", async ({
+    page,
+  }) => {
+    await openReview(page, outdatedReview);
+    const button = page.getByRole("button", { name: "Review again" });
+    await expect(button).toBeVisible();
+    await expect(page.locator("svg.recharts-surface")).toBeVisible();
+
+    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expectNoSidewaysScroll(page);
   });
 });
 
@@ -464,11 +505,7 @@ test.describe("the board's size", () => {
       await openReview(page);
       await expect(page.locator("svg.recharts-surface")).toBeVisible();
 
-      const widths = await page.evaluate(() => ({
-        page: document.documentElement.scrollWidth,
-        window: window.innerWidth,
-      }));
-      expect(widths.page).toBeLessThanOrEqual(widths.window);
+      await expectNoSidewaysScroll(page);
     });
   }
 });

@@ -7,7 +7,14 @@ const BACKDATE_SIGN_UP_EMAIL = `
   returning 1;
 `;
 
-export function backdateSignUpEmail(address: string) {
+const FORGET_HUMAN_MOVES = `
+  update public.analyses
+  set human_moves = null
+  where game_id = :'game'
+  returning 1;
+`;
+
+function changeOne(sql: string, name: string, value: string, what: string) {
   const changed = execFileSync(
     "psql",
     [
@@ -17,12 +24,20 @@ export function backdateSignUpEmail(address: string) {
       "--tuples-only",
       "--no-align",
       "--set=ON_ERROR_STOP=1",
-      `--set=address=${address}`,
+      `--set=${name}=${value}`,
       "--file=-",
     ],
-    { encoding: "utf8", input: BACKDATE_SIGN_UP_EMAIL },
+    { encoding: "utf8", input: sql },
   );
   if (changed.trim() !== "1") {
-    throw new Error(`Expected one user for ${address}, changed: ${changed}`);
+    throw new Error(`Expected one ${what} for ${value}, changed: ${changed}`);
   }
+}
+
+export function backdateSignUpEmail(address: string) {
+  changeOne(BACKDATE_SIGN_UP_EMAIL, "address", address, "user");
+}
+
+export function forgetHumanMoves(gameId: string) {
+  changeOne(FORGET_HUMAN_MOVES, "game", gameId, "analysis");
 }

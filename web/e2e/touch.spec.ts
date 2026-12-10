@@ -71,15 +71,34 @@ for (const [where, width, height] of [
   });
 }
 
+const unreviewedGame = { counts: null, win_chances: [], flagged: [] };
+
 for (const [where, width, height] of [
   ["a phone", 375, 800],
   ["a desktop", 1280, 900],
 ] as const) {
-  for (const [status, button] of [
-    ["none", "Review this game"],
-    ["failed", "Try again"],
+  for (const [status, button, overrides] of [
+    [
+      "a none",
+      "Review this game",
+      { analysis_status: "none", ...unreviewedGame },
+    ],
+    [
+      "a failed",
+      "Try again",
+      {
+        analysis_status: "failed",
+        analysis_error: "engine_failed",
+        ...unreviewedGame,
+      },
+    ],
+    [
+      "an outdated",
+      "Review again",
+      { review_outdated: true, human_rating: null },
+    ],
   ] as const) {
-    test(`the ${button} button on a ${status} game suits ${where}`, async ({
+    test(`the ${button} button on ${status} game suits ${where}`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height });
@@ -87,14 +106,7 @@ for (const [where, width, height] of [
         "GET /chess-accounts": { data: [] },
         "GET /goals": { data: [] },
         [`GET /games/${reviewedGame.id}`]: {
-          data: {
-            ...reviewedGame,
-            analysis_status: status,
-            analysis_error: status === "failed" ? "engine_failed" : null,
-            counts: null,
-            win_chances: [],
-            flagged: [],
-          },
+          data: { ...reviewedGame, ...overrides },
         },
       });
       await answerAuth(page, signInAs("a"));

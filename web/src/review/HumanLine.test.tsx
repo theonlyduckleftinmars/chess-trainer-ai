@@ -27,6 +27,33 @@ test.each([
   expect(container.textContent).toBe(text);
 });
 
+test.each([
+  [
+    "leaves out an also move at 0%",
+    [move("Nf3", 41), move("Nc3", 22), move("e4", 0)],
+    "Players near your goal (1500) most often play Nf3 (41%). Also Nc3 (22%).",
+  ],
+  [
+    "says no also when every other move is at 0%",
+    [move("Nf3", 41), move("Nc3", 0), move("e4", 0)],
+    "Players near your goal (1500) most often play Nf3 (41%).",
+  ],
+  [
+    "keeps an also move at 1%",
+    [move("Nf3", 41), move("Nc3", 1)],
+    "Players near your goal (1500) most often play Nf3 (41%). Also Nc3 (1%).",
+  ],
+  [
+    "keeps the most common move even at 0%",
+    [move("Nf3", 0), move("Nc3", 0)],
+    "Players near your goal (1500) most often play Nf3 (0%).",
+  ],
+])("%s", (_, moves, text) => {
+  const { container } = render(<HumanLine moves={moves} rating={1500} />);
+
+  expect(container.textContent).toBe(text);
+});
+
 test("names the most common move in bold", () => {
   const { container } = render(<HumanLine moves={ALL} rating={1500} />);
 
