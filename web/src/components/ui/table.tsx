@@ -5,7 +5,10 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto pb-1"
+      role="region"
+      tabIndex={0}
+      aria-labelledby={props["aria-labelledby"]}
+      className="relative w-full overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-offset-2"
     >
       <table
         data-slot="table"

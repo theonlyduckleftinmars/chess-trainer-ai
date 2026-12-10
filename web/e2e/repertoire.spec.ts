@@ -81,7 +81,7 @@ test("on a phone the repertoire fits the page and its links are big enough to pr
 });
 
 for (const width of [320, 360]) {
-  test(`at ${width} pixels the table holds the widest opening names and the page does not scroll sideways`, async ({
+  test(`at ${width} pixels the table shows the widest opening names with the widest figures, and neither it nor the page scrolls sideways`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -179,3 +179,17 @@ for (const width of [320, 1280]) {
     await expectReadable(page.locator("main"));
   });
 }
+
+test("each table's scroll box is a named region that the keyboard reaches before its links", async ({
+  page,
+}) => {
+  await openRepertoire(page);
+
+  await page.getByRole("link", { name: "Go to your games" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("region", { name: "As White" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: "Sicilian Defense" }),
+  ).toBeFocused();
+});

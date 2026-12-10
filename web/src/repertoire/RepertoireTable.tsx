@@ -18,7 +18,8 @@ import { targetLink } from "./styles";
 
 const NOT_AVAILABLE = "n/a";
 const wrapped = "whitespace-normal";
-const numeric = "text-right";
+const aligned = "text-right";
+const figure = cn(aligned, "max-sm:font-stretch-[68%]");
 const absent = "text-muted-foreground";
 const columns = [
   "Opening",
@@ -67,7 +68,7 @@ export function RepertoireTable({
             {columns.map((name, index) => (
               <TableHead
                 key={name}
-                className={cn(wrapped, index > 0 && numeric)}
+                className={cn(wrapped, index > 0 && aligned)}
               >
                 {name}
               </TableHead>
@@ -83,25 +84,25 @@ export function RepertoireTable({
                   search={{ opening: row.opening, color: side, ...filter }}
                   className={cn(
                     targetLink,
-                    "max-sm:text-sm max-sm:leading-tight",
+                    "max-sm:text-sm max-sm:leading-tight max-sm:font-stretch-[90%]",
                   )}
                 >
                   {row.opening}
                 </Link>
               </TableCell>
-              <TableCell className={numeric}>{row.games}</TableCell>
-              <TableCell className={numeric}>
+              <TableCell className={figure}>{row.games}</TableCell>
+              <TableCell className={figure}>
                 {percent(row.wins / row.games)}
               </TableCell>
               <TableCell
-                className={cn(numeric, row.left_book_first === null && absent)}
+                className={cn(figure, row.left_book_first === null && absent)}
               >
                 {row.left_book_first === null
                   ? NOT_AVAILABLE
                   : percent(row.left_book_first)}
               </TableCell>
               <TableCell
-                className={cn(numeric, row.average_exit_ply === null && absent)}
+                className={cn(figure, row.average_exit_ply === null && absent)}
               >
                 {row.average_exit_ply === null
                   ? NOT_AVAILABLE

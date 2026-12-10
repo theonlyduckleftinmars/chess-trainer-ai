@@ -30,18 +30,27 @@ export const repertoire = {
   black: [],
 };
 
+const widestFigures = {
+  draws: 0,
+  losses: 0,
+  left_book_first: 1,
+  average_exit_ply: 30,
+};
+
 export const widestNames = {
   ...repertoire,
   white: [
-    "Blumenfeld Countergambit Accepted",
-    "Blackmar-Diemer Gambit Declined",
-    "Queen's Indian Defense, with e3, Bb4+ Line",
-  ].map((opening, i) => ({
+    ["Blumenfeld Countergambit Accepted", 500],
+    ["Hippopotamus Defense", 499],
+    ["Scandinavian Defense", 120],
+    ["Blackmar-Diemer Gambit Declined", 321],
+    ["Queen's Indian Defense, with e3, Bb4+ Line", 111],
+  ].map(([opening, games]) => ({
     ...row,
+    ...widestFigures,
     opening,
-    games: 10 + i * 45,
-    left_book_first: i === 1 ? null : 0.4,
-    average_exit_ply: i === 1 ? null : 11.6,
+    games,
+    wins: games,
   })),
 };
 

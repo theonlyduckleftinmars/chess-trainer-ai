@@ -221,7 +221,7 @@ for (const width of SHELL_WIDTHS) {
 }
 
 for (const width of [320, 1280]) {
-  test(`every keyboard-focused filter, notice link and opening link on the repertoire page shows a ring on all four sides, at ${width} pixels`, async ({
+  test(`every keyboard-focused filter, notice link, table scroll box and opening link on the repertoire page shows a ring on all four sides, at ${width} pixels`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -230,8 +230,10 @@ for (const width of [320, 1280]) {
     await seed(page, "a");
     await page.goto("/repertoire");
 
-    const controls = page.getByRole("main").locator("select, a");
-    await expect(controls).toHaveCount(5);
+    const controls = page
+      .getByRole("main")
+      .locator("select, a, [role='region']");
+    await expect(controls).toHaveCount(6);
     for (const control of await controls.all()) {
       await page.evaluate(() => (document.activeElement as HTMLElement).blur());
       await expectFocusRing(page, control, ALL_EDGES);
