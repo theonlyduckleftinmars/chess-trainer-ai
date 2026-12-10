@@ -82,7 +82,7 @@ export function RepertoirePage() {
         played the first move that left them.
       </p>
       <RepertoireFilters filter={filter} />
-      <div className="mt-8">
+      <div className="mt-8 grid gap-8">
         {repertoire.isError && (
           <div className={cn(notice, "max-md:[&_button]:h-11")}>
             <FailureNotice

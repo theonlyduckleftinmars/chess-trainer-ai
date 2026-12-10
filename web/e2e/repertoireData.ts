@@ -61,14 +61,21 @@ const game = {
   counts: null,
 };
 
-export function answerRepertoire(page: Page, data: unknown = repertoire) {
+export function answerRepertoire(
+  page: Page,
+  data: unknown = repertoire,
+  failing: () => boolean = () => false,
+) {
   return answerApi(page, {
-    "GET /repertoire": (_body, _token, url) => ({
-      data:
-        url.searchParams.get("site") === "lichess"
-          ? { ...repertoire, untagged_games: 0, white: [] }
-          : data,
-    }),
+    "GET /repertoire": (_body, _token, url) =>
+      failing()
+        ? { status: 503, data: null, error: "service_unavailable" }
+        : {
+            data:
+              url.searchParams.get("site") === "lichess"
+                ? { ...repertoire, untagged_games: 0, white: [] }
+                : data,
+          },
     "GET /chess-accounts": {
       data: [
         { site: "chesscom", username: "rook_roller", last_synced_at: null },

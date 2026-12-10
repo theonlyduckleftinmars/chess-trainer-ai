@@ -5,14 +5,18 @@ import { expectReadable } from "./readable";
 import { answerRepertoire, repertoire, widestNames } from "./repertoireData";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
-async function openRepertoire(page: Page, data: unknown = repertoire) {
+async function openRepertoire(
+  page: Page,
+  data: unknown = repertoire,
+  failing?: () => boolean,
+) {
   const asked: string[] = [];
   page.on("request", (request) => {
     if (request.url().startsWith(API_ORIGIN)) {
       asked.push(request.url().slice(API_ORIGIN.length));
     }
   });
-  await answerRepertoire(page, data);
+  await answerRepertoire(page, data, failing);
   await answerAuth(page, signInAs("a"));
   await seed(page, "a");
   await page.goto("/repertoire");
@@ -145,5 +149,33 @@ for (const [state, answer, text] of [
       .all()) {
       expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     }
+  });
+}
+
+for (const width of [320, 1280]) {
+  test(`a failed refetch keeps the results and sets its notice apart from them, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    let failing = false;
+    await openRepertoire(page, repertoire, () => failing);
+    await expect(page.getByRole("table", { name: "As White" })).toBeVisible();
+
+    failing = true;
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange")),
+    );
+
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("Request ID: req-e2e");
+    await expect(page.getByRole("table", { name: "As White" })).toBeVisible();
+    const notice = await alert.locator("..").boundingBox();
+    const results = await page
+      .getByText("2 games aren't labelled yet. Press Sync.")
+      .boundingBox();
+    if (!notice || !results)
+      throw new Error("the notice or the results are missing");
+    expect(results.y - (notice.y + notice.height)).toBeGreaterThanOrEqual(24);
+    await expectReadable(page.locator("main"));
   });
 }
