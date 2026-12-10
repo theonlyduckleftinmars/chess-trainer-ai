@@ -1,0 +1,16 @@
+sample_games.json holds 17 real Lichess games for the unit tests of the data pipeline.
+
+Source: the Lichess open database, https://database.lichess.org/ (standard rated games,
+lichess_db_standard_rated_2026-11.pgn.zst), read from its first 4 MB only.
+License: CC0 1.0 Universal (public domain dedication),
+         https://creativecommons.org/publicdomain/zero/1.0/
+
+Taken out of every game: player names and titles, the real game ID (the Site line holds
+a made-up one, sample01 and so on), dates and times, rating changes, openings, round
+numbers, and tournament links (the Event line only keeps the time class). Everything
+else is as Lichess published it: the moves with their clock comments, the result, the
+two ratings, the time control and the termination.
+
+The games cover blitz and rapid with normal and time-forfeit endings, plus one bullet,
+one classical and one abandoned game that the pipeline must leave out. Edge cases are
+built in the test code, not here.

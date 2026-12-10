@@ -1,0 +1,104 @@
+import hashlib
+
+import pytest
+
+from ml.positions import Position
+from ml.rows import SCHEMA, Row, band, game_hash, split_of, table_of
+from ml.sampler import Sampler
+from ml.settings import CLOCK_BANDS, HALF_MOVE_BANDS, Plan
+
+
+def test_the_parquet_schema_has_exactly_the_fields_the_design_lists() -> None:
+    assert [(f.name, str(f.type)) for f in SCHEMA] == [
+        ("fen", "string"),
+        ("move", "string"),
+        ("mover_rating", "int16"),
+        ("opponent_rating", "int16"),
+        ("clock", "float"),
+        ("time_class", "string"),
+        ("half_move", "int16"),
+        ("game_hash", "string"),
+    ]
+    assert Row._fields == tuple(SCHEMA.names)
+
+
+def test_the_split_is_the_sha256_of_the_game_id_modulo_22() -> None:
+    assert split_of("abcdefgh") == "train"
+    assert split_of("sample01") == "train"
+    ids = [f"g{n:07d}" for n in range(2200)]
+    names = {0: "validation", 1: "test"}
+    numbers = [int.from_bytes(hashlib.sha256(n.encode()).digest(), "big") for n in ids]
+    expected = [names.get(number % 22, "train") for number in numbers]
+    splits = [split_of(n) for n in ids]
+
+    assert splits == expected
+    assert set(splits) == {"train", "validation", "test"}
+    assert 70 <= splits.count("validation") <= 140
+    assert 1900 < splits.count("train") < 2060
+
+
+def test_the_game_key_is_a_short_hash_that_holds_no_id() -> None:
+    key = game_hash("abcdefgh")
+
+    assert key == hashlib.sha256(b"abcdefgh").hexdigest()[:16]
+    assert "abcdefgh" not in key
+
+
+def test_a_table_has_the_schema_even_with_no_rows() -> None:
+    row = Row("8/8/8/8/8/8/8/K6k w - - 0 1", "a1a2", 1500, 1400, 61.5, "blitz", 11, "x")
+
+    assert table_of([]).schema == SCHEMA
+    assert table_of([]).num_rows == 0
+    assert table_of([row, row]).to_pylist()[0] == row._asdict()
+
+
+def test_bands_cover_every_value_from_the_first_to_the_open_end() -> None:
+    assert band(11, HALF_MOVE_BANDS) == "11-20"
+    assert band(21, HALF_MOVE_BANDS) == "21-30"
+    assert band(600, HALF_MOVE_BANDS) == "61+"
+    assert band(30, CLOCK_BANDS) == "30-59 s"
+    assert band(59.9, CLOCK_BANDS) == "30-59 s"
+    assert band(60, CLOCK_BANDS) == "60-119 s"
+    assert band(3601.5, CLOCK_BANDS) == "600+ s"
+
+
+def positions(count: int) -> list[Position]:
+    return [Position("fen", "e2e4", n, 100.0) for n in range(count)]
+
+
+def test_a_cell_takes_game_sides_in_order_until_it_has_the_chunk_cap() -> None:
+    sampler = Sampler(Plan(chunk_cap=5, cell_target=100), {})
+
+    assert len(sampler.take("blitz/3", positions(3))) == 3
+    assert len(sampler.take("blitz/3", positions(4))) == 2
+    assert sampler.take("blitz/3", positions(4)) == []
+    assert len(sampler.take("blitz/4", positions(9))) == 5
+    assert sampler.room("blitz/3") == 0
+
+
+def test_a_new_chunk_empties_the_cells_but_not_the_totals() -> None:
+    sampler = Sampler(Plan(chunk_cap=5, cell_target=7), {"rapid/1": 1})
+
+    sampler.take("blitz/3", positions(5))
+    sampler.new_chunk()
+
+    assert sampler.room("blitz/3") == 2
+    assert sampler.room("rapid/1") == 5
+    sampler.take("blitz/3", positions(9))
+    assert sampler.room("blitz/3") == 0
+    sampler.new_chunk()
+    assert sampler.room("blitz/3") == 0
+
+
+def test_the_totals_a_run_starts_with_count_against_the_target() -> None:
+    sampler = Sampler(Plan(chunk_cap=5, cell_target=10), {"blitz/3": 8})
+
+    assert sampler.room("blitz/3") == 2
+
+
+def test_a_shard_must_hold_a_whole_number_of_chunks_so_restarts_line_up() -> None:
+    assert Plan().shard_games // Plan().chunk_games == 100
+    with pytest.raises(ValueError, match="whole number of chunks"):
+        Plan(shard_games=25, chunk_games=10)
+    with pytest.raises(ValueError, match="whole number of chunks"):
+        Plan(chunk_cap=0)
