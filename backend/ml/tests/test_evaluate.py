@@ -5,11 +5,13 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 import torch
 
 import ml.evaluate as evaluation
-from ml import scoring
+from ml import interval, scoring
 from ml.batches import DataError
 from ml.evaluate import REPORT, EvaluationError, GateError, Options, Paths, evaluate
 from ml.export_record import RecordError
@@ -132,6 +134,35 @@ def test_both_models_score_the_same_positions_in_the_same_order(
     assert len(positions[0]) + len(positions[2]) == 36
 
 
+def test_each_interval_treats_the_games_of_a_time_class_as_its_units(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[Any, ...]] = []
+    real = interval.paired_interval
+
+    def spy(*arguments: Any) -> Any:
+        calls.append(arguments)
+        return real(*arguments)
+
+    monkeypatch.setattr(evaluation, "paired_interval", spy)
+    run(world, tmp_path, per_cell=None)
+
+    shards = sorted((world.paths.data_dir / "test").glob("*.parquet"))
+    table = pa.concat_tables([pq.read_table(f) for f in shards]).to_pydict()
+    for number, name in enumerate(("blitz", "rapid")):
+        hashes = [
+            g
+            for g, c in zip(table["game_hash"], table["time_class"], strict=True)
+            if c == name
+        ]
+        top1, top3 = calls[2 * number : 2 * number + 2]
+        assert len(top1[3]) == len(hashes) == len(top3[3])
+        assert len(set(top1[3].tolist())) == len(set(hashes))
+        for first in range(len(hashes)):
+            assert (top1[3] == top1[3][first]).sum() == hashes.count(hashes[first])
+        assert top1[0] is not top3[0] and len(calls) == 4
+
+
 def test_a_subsample_is_fixed_and_the_same_for_a_second_run(
     world: World, tmp_path: Path
 ) -> None:
@@ -148,7 +179,7 @@ def test_maia_files_that_do_not_match_the_fixture_stop_everything_before_the_tes
     other = tmp_path / "other-maia"
     write_maia_stand_in(other, 2, tmp_path / "unused.json")
     opened: list[object] = []
-    monkeypatch.setattr(evaluation, "read_shards", lambda files: opened.append(files))
+    monkeypatch.setattr(evaluation, "read_test", lambda files: opened.append(files))
 
     with pytest.raises(
         GateError, match="do not match the fixture, at \\['blitz position"

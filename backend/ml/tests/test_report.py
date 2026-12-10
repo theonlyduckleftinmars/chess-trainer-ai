@@ -1,3 +1,4 @@
+from ml.interval import Interval
 from ml.report import (
     BenchmarkRow,
     ClassReport,
@@ -17,7 +18,9 @@ def summary(top1: float, far: bool = True) -> Summary:
 
 def class_report(name: str, verdict: str, engine: bool = True) -> ClassReport:
     ours, maia = summary(0.52, far=False), summary(0.50, far=False)
-    found = Comparison(2.0, 0.0, 2.0, None)
+    found = Comparison(
+        2.0, 0.0, 2.0, None, Interval(2.0, 0.5, 3.5), Interval(0.0, -1.0, 1.0)
+    )
     shown = Engine(ours, maia, summary(0.30, far=False)) if engine else None
     return ClassReport(name, ours, maia, found, verdict, shown)
 
@@ -98,7 +101,14 @@ def test_the_benchmark_section_is_marked_as_reported_only() -> None:
 def test_a_class_without_positions_says_so_instead_of_numbers() -> None:
     empty = Summary({}, {}, None, None)
     report = ClassReport(
-        "blitz", empty, empty, Comparison(0.0, 0.0, 0.0, None), "worse", None
+        "blitz",
+        empty,
+        empty,
+        Comparison(
+            0.0, 0.0, 0.0, None, Interval(0.0, -1.0, 1.0), Interval(0.0, -1.0, 1.0)
+        ),
+        "worse",
+        None,
     )
 
     assert "No positions were scored" in render([], [report], None)

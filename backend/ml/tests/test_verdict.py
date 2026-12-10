@@ -1,5 +1,8 @@
+import math
+
 import pytest
 
+from ml.interval import Interval
 from ml.scoring import Metrics, Summary
 from ml.verdict import BEATS, WITHIN, WORSE, Comparison, compare, judge, points
 
@@ -21,8 +24,19 @@ def summary(
 MAIA = summary({0: 0.50, 1: 0.52, 2: 0.54}, far=0.50)
 
 
-def verdict_of(ours: Summary) -> str:
-    return judge(compare(ours, MAIA))
+CLEAR = Interval(1.0, 0.4, 1.6)
+NOT_CLEAR = Interval(0.3, -0.5, 1.1)
+
+
+def around(ours: Summary, half_width: float = 0.6) -> Interval:
+    assert ours.macro is not None and MAIA.macro is not None
+    gap = points(ours.macro.top1, MAIA.macro.top1)
+    return Interval(gap, gap - half_width, gap + half_width)
+
+
+def verdict_of(ours: Summary, interval: Interval | None = None) -> str:
+    found = interval or around(ours)
+    return judge(compare(ours, MAIA, found, found))
 
 
 def test_points_are_hundredths_and_do_not_wobble_at_the_edge() -> None:
@@ -57,7 +71,7 @@ def test_one_cell_more_than_two_points_down_is_worse_even_when_the_macro_is_ahea
 ):
     ours = summary({0: 0.47, 1: 0.58, 2: 0.58}, far=0.50)
 
-    found = compare(ours, MAIA)
+    found = compare(ours, MAIA, CLEAR, CLEAR)
 
     assert found.top1 > 0 and found.worst_cell == -3.0
     assert judge(found) == WORSE
@@ -66,7 +80,7 @@ def test_one_cell_more_than_two_points_down_is_worse_even_when_the_macro_is_ahea
 def test_a_cell_exactly_two_points_down_does_not_make_it_worse() -> None:
     ours = summary({0: 0.48, 1: 0.56, 2: 0.56}, far=0.50)
 
-    assert judge(compare(ours, MAIA)) == BEATS
+    assert judge(compare(ours, MAIA, CLEAR, CLEAR)) == BEATS
 
 
 def test_top_three_more_than_a_point_down_is_worse_and_a_little_down_is_no_win() -> (
@@ -90,21 +104,56 @@ def test_without_far_positions_that_rule_does_not_apply() -> None:
     maia = summary({0: 0.50, 1: 0.52, 2: 0.54})
     ours = summary({0: 0.51, 1: 0.53, 2: 0.55})
 
-    assert compare(ours, maia).far is None
-    assert judge(compare(ours, maia)) == BEATS
+    assert compare(ours, maia, CLEAR, CLEAR).far is None
+    assert judge(compare(ours, maia, CLEAR, CLEAR)) == BEATS
 
 
 def test_there_is_no_verdict_without_positions() -> None:
     empty = Summary({}, {}, None, None)
 
     with pytest.raises(ValueError, match="no positions"):
-        compare(empty, MAIA)
+        compare(empty, MAIA, CLEAR, CLEAR)
 
 
 def test_the_comparison_names_its_four_numbers() -> None:
-    assert Comparison(1.0, 2.0, -3.0, None)._fields == (
+    assert Comparison(1.0, 2.0, -3.0, None, CLEAR, CLEAR)._fields == (
         "top1",
         "top3",
         "worst_cell",
         "far",
+        "top1_interval",
+        "top3_interval",
     )
+
+
+def test_equal_models_with_a_small_positive_gap_are_within_a_point_not_beating() -> (
+    None
+):
+    ours = summary({0: 0.503, 1: 0.523, 2: 0.543}, far=0.50)
+
+    assert compare(ours, MAIA, NOT_CLEAR, NOT_CLEAR).top1 == 0.3
+    assert verdict_of(ours, NOT_CLEAR) == WITHIN
+
+
+def test_beating_needs_the_lower_end_of_the_top_one_interval_strictly_above_zero() -> (
+    None
+):
+    ours = summary({0: 0.51, 1: 0.53, 2: 0.55}, far=0.51)
+
+    assert verdict_of(ours, Interval(1.0, 1e-9, 2.0)) == BEATS
+    assert verdict_of(ours, Interval(1.0, 0.0, 2.0)) == WITHIN
+    assert verdict_of(ours, Interval(1.0, -math.inf, math.inf)) == WITHIN
+
+
+def test_a_worse_rule_still_wins_over_a_clear_interval() -> None:
+    ours = summary({0: 0.47, 1: 0.58, 2: 0.58}, far=0.50)
+
+    assert verdict_of(ours, Interval(5.0, 3.0, 7.0)) == WORSE
+
+
+def test_only_the_top_one_interval_decides_and_the_top_three_one_is_reported() -> None:
+    ours = summary({0: 0.51, 1: 0.53, 2: 0.55}, far=0.51)
+    found = compare(ours, MAIA, CLEAR, NOT_CLEAR)
+
+    assert found.top3_interval == NOT_CLEAR
+    assert judge(found) == BEATS

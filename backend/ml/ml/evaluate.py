@@ -8,15 +8,16 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import pyarrow as pa
+import pyarrow.parquet as pq
 from numpy.typing import NDArray
 
 from ml import benchmark as benchmark_games
 from ml.arguments import hex_digits, positive
-from ml.batches import COLUMNS, read_shards
 from ml.data import Code
 from ml.export_record import FILE_NAMES, read_record, sha256_of
 from ml.fixture import TOLERANCE, load, mismatches
 from ml.folder import EvalSplit, check_test
+from ml.interval import paired_interval
 from ml.lock import locked
 from ml.manifest import publish
 from ml.onnx_runtime import Infer, open_model
@@ -36,6 +37,16 @@ from ml.subsample import MIN_PER_CELL, SEED, STOCKFISH_PER_CELL, Picks, cells_of
 from ml.verdict import compare, judge
 
 REPORT = "report.txt"
+COLUMNS = [
+    "fen",
+    "move",
+    "mover_rating",
+    "opponent_rating",
+    "time_class",
+    "half_move",
+    "clock",
+    "game_hash",
+]
 DEFAULT_THREADS = 2
 
 Log = Callable[[str], None]
@@ -75,6 +86,7 @@ class Scored:
     name: str
     rows: dict[str, list[Any]]
     groups: Groups
+    games: NDArray[np.int64]
     ours: Scores
     maia: Scores
     engine: NDArray[np.bool_]
@@ -122,6 +134,7 @@ def _score(data: dict[str, list[Any]], picks: Picks, models: Models) -> list[Sco
                 name,
                 rows,
                 groups_of(rows),
+                np.unique(rows["game_hash"], return_inverse=True)[1].astype(np.int64),
                 score_rows(models.ours[name], rows),
                 score_rows(models.maia[name], rows),
                 picks.stockfish[wanted],
@@ -156,7 +169,13 @@ def _engine_reports(
 
 def _class_report(part: Scored, engine: Engine) -> ClassReport:
     ours, maia = summarize(part.ours, part.groups), summarize(part.maia, part.groups)
-    comparison = compare(ours, maia)
+    groups, games = part.groups.bucket, part.games
+    comparison = compare(
+        ours,
+        maia,
+        paired_interval(part.ours.top1, part.maia.top1, groups, games),
+        paired_interval(part.ours.top3, part.maia.top3, groups, games),
+    )
     return ClassReport(part.name, ours, maia, comparison, judge(comparison), engine)
 
 
@@ -236,6 +255,10 @@ def _facts(
     ]
 
 
+def read_test(files: Sequence[Path]) -> pa.Table:
+    return pa.concat_tables([pq.read_table(f, columns=COLUMNS) for f in files])
+
+
 def _cells(table: pa.Table) -> NDArray[np.int64]:
     return cells_of(
         table.column("time_class").to_pylist(), table.column("mover_rating").to_pylist()
@@ -252,7 +275,7 @@ def _evaluate_locked(paths: Paths, code: Code, options: Options, log: Log) -> st
     models = Models(paths.ours_dir, paths.maia_dir, options.threads)
     gated = _gate(models.maia, paths.fixture)
     split = check_test(paths.data_dir)
-    table = read_shards(split.files)
+    table = read_test(split.files)
     picks = pick(_cells(table), options.per_cell, options.stockfish_per_cell)
     log(f"Scoring {len(picks.rows)} of {table.num_rows} test positions")
     scored = _score(table.take(picks.rows).to_pydict(), picks, models)
