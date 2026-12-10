@@ -83,11 +83,13 @@ export function Board({
   label,
   caption,
   orientation,
+  showKey = true,
 }: {
   view: BoardView;
   label: string;
   caption: string;
   orientation: "white" | "black";
+  showKey?: boolean;
 }) {
   const reducedMotion = useReducedMotion();
   const { played, better, human } = view;
@@ -122,11 +124,11 @@ export function Board({
       </div>
       <p
         aria-hidden="true"
-        className="border-t border-foreground pt-2 text-sm leading-snug"
+        className="border-t border-current pt-2 text-sm leading-snug"
       >
         {caption}
       </p>
-      <Key />
+      {showKey && <Key />}
     </div>
   );
 }

@@ -192,6 +192,23 @@ test("prints the caption and the key under the image, hidden from screen readers
   }
 });
 
+test("leaves the key out when asked", () => {
+  render(
+    <Board
+      view={plain}
+      label="x"
+      caption="Starting position."
+      orientation="white"
+      showKey={false}
+    />,
+  );
+
+  expect(screen.queryByText("Better move")).toBeNull();
+  expect(screen.queryByText("Players near your goal")).toBeNull();
+  expect(screen.queryByText("The move you played")).toBeNull();
+  expect(screen.getByText("Starting position.")).toBeDefined();
+});
+
 test("slides pieces for 200 ms and paints every arrow at full strength", () => {
   render(<Board view={plain} label="x" caption="x" orientation="white" />);
 
