@@ -1,4 +1,5 @@
 import contextlib
+import traceback
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from ml.batches import (
     BatchSource,
     DataError,
     LabelError,
+    RowError,
     encode_rows,
     epoch_order,
     loader_of,
@@ -75,6 +77,26 @@ def test_a_move_that_is_not_legal_names_the_row_but_not_the_position() -> None:
         encode_rows(rows((START, "e2e5", 1500, 1500, "blitz")), [41])
 
     assert "e2e5" not in str(error.value) and "rnbqkbnr" not in str(error.value)
+
+
+@pytest.mark.parametrize("move", ["zz", "e", "", "e2", "e2e"])
+def test_a_malformed_move_is_a_label_error_for_either_side(move: str) -> None:
+    for fen in (START, BLACK_TO_MOVE):
+        with pytest.raises(LabelError, match="Row 5") as error:
+            encode_rows(rows((fen, move, 1500, 1500, "blitz")), [5])
+
+        assert error.value.__cause__ is None
+
+
+def test_a_position_that_cannot_be_read_names_the_row_and_never_shows_the_text() -> (
+    None
+):
+    stored = "hunter2/8/8 w"
+
+    with pytest.raises(RowError, match="Row 7") as error:
+        encode_rows(rows((stored, "e2e4", 1500, 1500, "blitz")), [7])
+
+    assert "hunter2" not in "".join(traceback.format_exception(error.value))
 
 
 def test_a_move_outside_the_vocabulary_is_refused() -> None:
