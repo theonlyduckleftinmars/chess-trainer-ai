@@ -1,8 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { answerApi, API_ORIGIN } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { expectReadable } from "./readable";
-import { answerRepertoire, repertoire, widestNames } from "./repertoireData";
+import {
+  answerRepertoire,
+  bothSides,
+  repertoire,
+  widestNames,
+} from "./repertoireData";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
 async function openRepertoire(
@@ -205,4 +210,46 @@ test("each table's scroll box is a named region that the keyboard reaches before
   await expect(
     page.getByRole("link", { name: "Sicilian Defense" }),
   ).toBeFocused();
+});
+
+function fillLuminance(mark: Locator) {
+  return mark.evaluate((node) => {
+    const context = document
+      .createElement("canvas")
+      .getContext("2d", { willReadFrequently: true });
+    if (!context) throw new Error("no canvas to resolve colours with");
+    const resolve = (css: string) => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = css;
+      context.fillRect(0, 0, 1, 1);
+      return context.getImageData(0, 0, 1, 1).data;
+    };
+    const own = resolve(getComputedStyle(node).backgroundColor);
+    const [r, g, b] =
+      own[3] > 0
+        ? own
+        : resolve(getComputedStyle(document.body).backgroundColor);
+    const [lr, lg, lb] = [r, g, b].map((channel) => {
+      const value = channel / 255;
+      return value <= 0.04045
+        ? value / 12.92
+        : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+  });
+}
+
+test("the White side mark is lighter than the Black one in either colour scheme", async ({
+  page,
+}) => {
+  await openRepertoire(page, bothSides);
+
+  const mark = (name: string) =>
+    page
+      .getByRole("heading", { level: 2, name })
+      .locator("[aria-hidden='true']");
+  const white = await fillLuminance(mark("As White"));
+  const black = await fillLuminance(mark("As Black"));
+
+  expect(white - black).toBeGreaterThan(0.5);
 });

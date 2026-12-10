@@ -37,6 +37,8 @@ const widestFigures = {
   average_exit_ply: 30,
 };
 
+export const bothSides = { ...repertoire, black: repertoire.white.slice(0, 1) };
+
 export const widestNames = {
   ...repertoire,
   white: [

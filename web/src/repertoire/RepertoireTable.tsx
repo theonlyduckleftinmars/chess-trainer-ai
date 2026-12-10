@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
+import { SideMark } from "@/components/SideMark";
 import {
   Table,
   TableBody,
@@ -53,13 +54,7 @@ export function RepertoireTable({
         id={headingId}
         className="flex items-center gap-2 text-[1.375rem] leading-[1.2] font-bold font-stretch-[80%]"
       >
-        <span
-          aria-hidden="true"
-          className={cn(
-            "size-4 shrink-0 border-[1.5px] border-current",
-            side === "black" && "bg-current",
-          )}
-        />
+        <SideMark black={side === "black"} className="size-4" />
         As {colorNames[side]}
       </h2>
       <Table aria-labelledby={headingId} className="tabular-nums">
