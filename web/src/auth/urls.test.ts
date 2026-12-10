@@ -1,7 +1,14 @@
 import { expect, test } from "vitest";
 import { safeReturnAddress } from "./urls";
 
-const routes = ["/", "/sign-in", "/games", "/games/$gameId", "/auth/callback"];
+const routes = [
+  "/",
+  "/sign-in",
+  "/games",
+  "/games/$gameId",
+  "/repertoire",
+  "/auth/callback",
+];
 const id = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 
 test.each([
@@ -24,6 +31,10 @@ test.each([
   "games",
   "",
   "/games/",
+  "/repertoire/",
+  "/repertoire/extra",
+  "/repertoire\\evil",
+  "//repertoire?site=chesscom",
   "/games/$gameId",
   "/games/abc",
   "/games/not-an-id",
@@ -54,6 +65,13 @@ test("keeps a single-slash address that matches a route", () => {
   expect(safeReturnAddress("/games?page=2#top", routes)).toBe(
     "/games?page=2#top",
   );
+});
+
+test("keeps a filtered game list and a filtered repertoire, filters and all", () => {
+  const games = "/games?opening=Sicilian%20Defense&color=white&site=chesscom";
+  const repertoire = "/repertoire?site=lichess&time_class=blitz";
+  expect(safeReturnAddress(games, routes)).toBe(games);
+  expect(safeReturnAddress(repertoire, routes)).toBe(repertoire);
 });
 
 test("keeps a game address with a real ID, and what follows it like any other", () => {

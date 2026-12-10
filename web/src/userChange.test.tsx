@@ -929,3 +929,86 @@ test.each([
     expect(slow.count(`GET /games/${reviewedGame.id}`)).toBe(before);
   },
 );
+
+function repertoireOf(opening: string) {
+  return {
+    untagged_games: 0,
+    left_out: { white: 0, black: 0 },
+    white: [
+      {
+        opening,
+        games: 3,
+        wins: 1,
+        draws: 1,
+        losses: 1,
+        left_book_first: null,
+        average_exit_ply: null,
+      },
+    ],
+    black: [],
+  };
+}
+
+test("the repertoire of one account is gone when another tab signs in as someone else, and the other account's is asked for with its own token", async () => {
+  const server = backend({
+    "GET /repertoire": (call) =>
+      reply(
+        repertoireOf(
+          bearer(call.headers) === "Bearer access-b"
+            ? "Queen's Gambit"
+            : "Sicilian Defense",
+        ),
+      ),
+  });
+  await openAs("/repertoire?site=chesscom");
+  await screen.findByRole("link", { name: "Sicilian Defense" });
+
+  await aDifferentAccountSignsInInTheSecondTab();
+
+  await screen.findByRole("link", { name: "Queen's Gambit" });
+  expect(screen.queryByRole("link", { name: "Sicilian Defense" })).toBeNull();
+  const asked = server.calls
+    .filter((call) => call.key === "GET /repertoire")
+    .map((call) => [bearer(call.headers), call.url.search]);
+  expect(asked).toEqual([
+    ["Bearer access-a", "?site=chesscom"],
+    ["Bearer access-b", "?site=chesscom"],
+  ]);
+  expect(puts(server)).toEqual([]);
+});
+
+test("a filtered game list of one account is gone when another tab signs in as someone else, and the filter stays for the new account", async () => {
+  const openingOfA = {
+    eco: "B90",
+    name: "Sicilian Defense: Najdorf Variation",
+  };
+  const openingOfB = { eco: "D06", name: "Queen's Gambit" };
+  const server = gamesBackend({
+    "GET /games": (call) =>
+      page([
+        bearer(call.headers) === "Bearer access-b"
+          ? { ...gameOfB, opening: openingOfB }
+          : { ...gameOfA, opening: openingOfA },
+      ]),
+  });
+  await openAs("/games?opening=Sicilian+Defense&color=white");
+  await screen.findByText("Filtered by: Sicilian Defense, playing White");
+  await screen.findByText(openingOfA.name);
+
+  await aDifferentAccountSignsInInTheSecondTab();
+
+  await screen.findByText(openingOfB.name);
+  expect(screen.queryByText(openingOfA.name)).toBeNull();
+  expect(screen.queryByText(textOfA)).toBeNull();
+  expect(
+    screen.getByText("Filtered by: Queen's Gambit, playing White"),
+  ).toBeDefined();
+  const asked = server.calls
+    .filter((call) => call.key === "GET /games")
+    .map((call) => [bearer(call.headers), call.url.search]);
+  expect(asked).toEqual([
+    ["Bearer access-a", "?opening=Sicilian+Defense&color=white"],
+    ["Bearer access-b", "?opening=Sicilian+Defense&color=white"],
+  ]);
+  expect(puts(server)).toEqual([]);
+});

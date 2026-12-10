@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { auth } from "@/auth/client";
 import { fakeServer, reply } from "@/test/fakeServer";
@@ -82,6 +82,55 @@ test.each(["/", "/sign-up", "/sign-in"])(
     expect(
       screen.getByRole("link", { name: "Settings" }).getAttribute("href"),
     ).toBe("/settings");
+  },
+);
+
+test("the top bar links Games, Repertoire, Settings and Sign out, in that order", async () => {
+  await renderAt("/games", session);
+
+  const nav = screen.getByRole("navigation", { name: "Main" });
+  expect(
+    Array.from(nav.querySelectorAll("a, button")).map(
+      (item) => item.textContent,
+    ),
+  ).toEqual(["Chess Coach", "Games", "Repertoire", "Settings", "Sign out"]);
+  expect(
+    within(nav).getByRole("link", { name: "Repertoire" }).getAttribute("href"),
+  ).toBe("/repertoire");
+});
+
+test.each([
+  ["/repertoire", "Your repertoire"],
+  ["/repertoire?site=lichess&time_class=blitz", "Your repertoire"],
+  [
+    "/games?opening=Sicilian+Defense&color=white&site=chesscom&time_class=rapid",
+    "Your games",
+  ],
+])(
+  "a signed-out visitor to %s is sent to sign-in and returns to it with its filters",
+  async (address, heading) => {
+    signInWillSucceed();
+    fakeServer({
+      "GET /repertoire": () =>
+        reply({
+          untagged_games: 0,
+          left_out: { white: 0, black: 0 },
+          white: [],
+          black: [],
+        }),
+      "GET /chess-accounts": () => reply([]),
+      "GET /goals": () => reply([]),
+    });
+    const router = await renderAt(address);
+    expect(router.state.location.pathname).toBe("/sign-in");
+    expect(router.state.location.search).toEqual({ redirect: address });
+
+    type("Email", "a@example.com");
+    type("Password", "correct horse battery");
+    click("Sign in");
+
+    await screen.findByRole("heading", { level: 1, name: heading });
+    expect(window.location.pathname + window.location.search).toBe(address);
   },
 );
 

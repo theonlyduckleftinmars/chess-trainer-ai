@@ -55,7 +55,7 @@ export function WelcomePage() {
     enabled: account !== undefined,
   });
   const games = useInfiniteQuery({
-    ...gamesQuery,
+    ...gamesQuery(),
     refetchInterval: false,
     enabled: account !== undefined,
   });

@@ -21,9 +21,11 @@ import { SignedInOnly } from "@/components/SignedInOnly";
 import { TopBar } from "@/components/TopBar";
 import { GamesPage } from "@/games/GamesPage";
 import { LandingPage } from "@/landing/LandingPage";
+import { gameFilterSchema, repertoireFilterSchema } from "@/lib/gameFilter";
 import { cn } from "@/lib/utils";
 import { hasAccountAndGoal } from "@/onboarding/firstPage";
 import { WelcomePage } from "@/onboarding/WelcomePage";
+import { RepertoirePage } from "@/repertoire/RepertoirePage";
 import { SettingsPage } from "@/settings/SettingsPage";
 
 declare module "@tanstack/react-router" {
@@ -112,6 +114,7 @@ const resetPasswordRoute = createRoute({
 const gamesRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/games",
+  validateSearch: gameFilterSchema,
   component: GamesPage,
 });
 
@@ -124,6 +127,13 @@ const reviewRoute = createRoute({
     "ReviewPage",
   ),
   pendingComponent: () => <p role="status">Loading...</p>,
+});
+
+const repertoireRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/repertoire",
+  validateSearch: repertoireFilterSchema,
+  component: RepertoirePage,
 });
 
 const welcomeRoute = createRoute({
@@ -153,6 +163,7 @@ const routeTree = rootRoute.addChildren([
   signedInRoute.addChildren([
     gamesRoute,
     reviewRoute,
+    repertoireRoute,
     welcomeRoute,
     settingsRoute,
   ]),

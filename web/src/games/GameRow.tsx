@@ -43,7 +43,7 @@ export function GameRow({
   return (
     <li className="relative rounded-md border p-3 hover:bg-accent has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring">
       <div className="flex items-start justify-between gap-4">
-        <div className="grid gap-1">
+        <div className="grid min-w-0 gap-1">
           <Link
             ref={link}
             to="/games/$gameId"
@@ -52,6 +52,9 @@ export function GameRow({
           >
             {summary}
           </Link>
+          {game.opening && (
+            <p className="text-sm max-md:truncate">{game.opening.name}</p>
+          )}
           <p className="text-sm">{reviewLine(game)}</p>
         </div>
         {canReview && (

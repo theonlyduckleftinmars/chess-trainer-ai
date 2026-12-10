@@ -140,6 +140,7 @@ function aGame(n: number) {
     analysis_status: "none",
     analysis_error: null,
     counts: null,
+    opening: null,
   };
 }
 
