@@ -31,6 +31,22 @@ async function signInLocally(page: Page) {
   );
 }
 
+const withTheLine = {
+  ...game,
+  human_rating: 1700,
+  flagged: game.flagged.map((mistake, index) =>
+    index === 1
+      ? {
+          ...mistake,
+          human_moves: [
+            { san: "d4", uci: "d2d4", pct: 41 },
+            { san: "O-O", uci: "e1g1", pct: 22 },
+          ],
+        }
+      : mistake,
+  ),
+};
+
 async function openReview(page: Page, answer: unknown = game) {
   await signInLocally(page);
   await answerApi(page, { [`GET ${PATH}`]: { data: answer } });
@@ -68,7 +84,7 @@ test("a reviewed game loads with its board and graph, and every control works, u
   const violations = await watchForViolations(page);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await openReview(page);
+  await openReview(page, withTheLine);
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(TITLE);
   await expect(
@@ -93,6 +109,15 @@ test("a reviewed game loads with its board and graph, and every control works, u
   await expectPosition(page, FIRST_MISTAKE);
   await page.getByRole("button", { name: "Next mistake" }).click();
   await expect(mistakes).toContainText("2 of 5");
+  await expect(mistakes).toContainText(
+    "Players near your goal (1700) most often play d4 (41%). Also O-O (22%).",
+  );
+  await expect(page.locator("marker[id$='-d2-d4']")).toHaveCount(1);
+  await expect(page.locator("marker[id$='-h2-h4']")).toHaveCount(1);
+  await expect(board(page)).toHaveAttribute(
+    "aria-label",
+    /A blue arrow shows d4, the move players near your goal most often play\.$/,
+  );
   await page.getByRole("button", { name: "Previous mistake" }).click();
   await expect(mistakes).toContainText("1 of 5");
   await page.getByRole("button", { name: "Go to the end" }).click();
@@ -254,6 +279,40 @@ test("a game with no review, a review in progress and a failed review load under
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Game not found",
   );
+  await expectNoViolations(page, violations);
+});
+
+test("a review made before the line offers Review again, which starts it and waits, under the content security policy", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  const outdated = { ...game, review_outdated: true, human_rating: null };
+  await signInLocally(page);
+  let answer: unknown = outdated;
+  const calls = await answerApi(page, {
+    [`GET ${PATH}`]: () => ({ data: answer }),
+    [`POST ${PATH}/analysis`]: () => {
+      answer = { ...outdated, analysis_status: "running" };
+      return {
+        status: 202,
+        data: { id: game.id, analysis_status: "queued" },
+      };
+    },
+  });
+
+  await page.goto(PATH);
+  await expect(
+    page.getByText(
+      "Review this game again to add what players near your goal would play.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText(/Players near your goal \(/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Review again" }).click();
+  await expect(page.getByText("Waiting for review")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Review again" })).toHaveCount(
+    0,
+  );
+  expect(calls.map((call) => call.key)).toContain(`POST ${PATH}/analysis`);
   await expectNoViolations(page, violations);
 });
 
