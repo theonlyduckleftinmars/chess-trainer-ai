@@ -19,6 +19,7 @@ type Scene = {
   human: string;
   endsOn: Record<"better" | "goal", string>;
   endsOnBlackPiece: boolean;
+  goalCovered?: true;
 };
 
 const scenes: Scene[] = [
@@ -71,6 +72,50 @@ const scenes: Scene[] = [
     played: "d2d3",
     endsOn: { better: "c6", goal: "g1" },
     endsOnBlackPiece: true,
+  },
+  {
+    name: "a knight and a rook-file move into one square along the same axis",
+    userColor: "white",
+    moves: "e2e4 e7e5 g1f3 b8c6 d2d4 e5d4",
+    better: "f3d4",
+    human: "d1d4",
+    played: "f1c4",
+    endsOn: { better: "d4", goal: "d4" },
+    endsOnBlackPiece: true,
+    goalCovered: true,
+  },
+  {
+    name: "the same two moves, with the queen as the better move",
+    userColor: "white",
+    moves: "e2e4 e7e5 g1f3 b8c6 d2d4 e5d4",
+    better: "d1d4",
+    human: "f3d4",
+    played: "f1c4",
+    endsOn: { better: "d4", goal: "d4" },
+    endsOnBlackPiece: true,
+    goalCovered: true,
+  },
+  {
+    name: "a pawn push and a knight into one square along the same axis",
+    userColor: "white",
+    moves: "d2d3 e7e5 g1f3 b8c6",
+    better: "d3d4",
+    human: "f3d4",
+    played: "e2e4",
+    endsOn: { better: "d4", goal: "d4" },
+    endsOnBlackPiece: false,
+    goalCovered: true,
+  },
+  {
+    name: "the same two moves, with the knight as the better move",
+    userColor: "white",
+    moves: "d2d3 e7e5 g1f3 b8c6",
+    better: "f3d4",
+    human: "d3d4",
+    played: "e2e4",
+    endsOn: { better: "d4", goal: "d4" },
+    endsOnBlackPiece: false,
+    goalCovered: true,
   },
 ];
 
@@ -134,6 +179,7 @@ for (const scene of scenes) {
     ]);
     for (const arrow of reading.arrows) {
       expect(arrow.endSquare).toBe(scene.endsOn[arrow.kind]);
+      if (scene.goalCovered && arrow.kind === "goal") continue;
       expect(
         Math.min(...arrow.head),
         `${arrow.kind} head`,
@@ -201,5 +247,7 @@ test("coordinates are at least 11 px, and the caption and key read at AA", async
 
   expect(sizes).toHaveLength(16);
   expect(Math.min(...sizes)).toBeGreaterThanOrEqual(MIN_COORDINATE_PX);
-  await expectReadable(page.locator("figure"));
+  await expectReadable(
+    page.getByRole("img", { name: /^Chess board\./ }).locator("xpath=.."),
+  );
 });
