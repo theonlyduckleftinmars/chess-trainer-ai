@@ -4,6 +4,17 @@ const NORMAL_TEXT = 4.5;
 const LARGE_TEXT = 3;
 
 export async function expectReadable(scope: Locator) {
+  await scope.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation.effect?.getComputedTiming().endTime !== Infinity,
+        )
+        .map((animation) => animation.finished),
+    ),
+  );
   const failures = await scope.evaluate(
     (root, [normal, large]) => {
       type Rgba = [number, number, number, number];
