@@ -31,7 +31,7 @@
 
 @font-face {
   font-family: "Archivo Fallback";
-  src: local("Arial");
+  src: local("Arial"), local("Liberation Sans");
   size-adjust: 98.62%;
   ascent-override: 89.03%;
   descent-override: 21.29%;
