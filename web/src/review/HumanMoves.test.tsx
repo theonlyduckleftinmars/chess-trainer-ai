@@ -45,7 +45,7 @@ test("shows the line under the explanation, and a second arrow for the top move,
   expect(humanLine()?.previousElementSibling?.textContent).toBe(
     reviewedGame.flagged[THIRD].explanation,
   );
-  expect(arrowSquares()).toEqual(["d2-d4", "e1-g1"]);
+  expect(arrowSquares()).toEqual(["e1-g1", "d2-d4"]);
   expect(boardLabel()).toContain(
     `Your next move, Ba4, was an inaccuracy. ${ARROW_SENTENCE}`,
   );

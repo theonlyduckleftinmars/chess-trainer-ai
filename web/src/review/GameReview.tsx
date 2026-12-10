@@ -109,6 +109,7 @@ export function GameReview({
           <Board
             view={view}
             label={`Chess board. ${label}${view.human ? ` ${humanArrowText(view.human.san)}` : ""}`}
+            caption={label}
             orientation={orientation}
           />
         </div>

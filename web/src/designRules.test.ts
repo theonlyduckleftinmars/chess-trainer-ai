@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
 
-const BOARD_FILES = ["./review/Board.tsx"];
 const NAMED_COLOURS = [
   "aliceblue antiquewhite aqua aquamarine azure beige bisque black",
   "blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse",
@@ -55,9 +54,6 @@ const sources = Object.entries(
   }),
 ).filter(([path]) => !/\.test\.tsx?$|^\.\/test\//.test(path));
 
-const without = (...paths: string[]) =>
-  sources.filter(([path]) => !paths.includes(path));
-
 function offenders(files: typeof sources, pattern: RegExp) {
   return files.filter(([, text]) => pattern.test(text)).map(([path]) => path);
 }
@@ -67,9 +63,12 @@ test("the themes come from the tokens alone, so no file uses a dark: utility", (
   expect(offenders(sources, DARK_UTILITY)).toEqual([]);
 });
 
-test("a colour is written only in index.css and the board's constants", () => {
+test("a colour is written only in index.css", () => {
   expect(
-    offenders(without("./index.css", ...BOARD_FILES), COLOUR_LITERAL),
+    offenders(
+      sources.filter(([path]) => path !== "./index.css"),
+      COLOUR_LITERAL,
+    ),
   ).toEqual([]);
 });
 
