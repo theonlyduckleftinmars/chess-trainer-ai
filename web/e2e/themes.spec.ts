@@ -29,20 +29,34 @@ async function openReview(page: Page, delayMs = 0) {
 function layoutShift(page: Page) {
   return page.evaluate(
     () =>
-      new Promise<number>((resolve) => {
+      new Promise<{ total: number; steps: string[] }>((resolve) => {
         let total = 0;
+        const steps: string[] = [];
         new PerformanceObserver((list) => {
           for (const entry of list.getEntries()) {
             const shift = entry as PerformanceEntry & {
               value: number;
               hadRecentInput: boolean;
+              sources?: { node: Node | null }[];
             };
-            if (!shift.hadRecentInput) total += shift.value;
+            if (shift.hadRecentInput) continue;
+            total += shift.value;
+            const moved = (shift.sources ?? [])
+              .map((source) => source.node?.nodeName ?? "?")
+              .join(" ");
+            steps.push(
+              `${shift.value.toFixed(3)} at ${Math.round(shift.startTime)} ms moved ${moved}`,
+            );
           }
         }).observe({ type: "layout-shift", buffered: true });
-        setTimeout(() => resolve(total), 200);
+        setTimeout(() => resolve({ total, steps }), 200);
       }),
   );
+}
+
+async function expectLittleShift(page: Page) {
+  const { total, steps } = await layoutShift(page);
+  expect(total, steps.join("; ")).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
 }
 
 function archivoLoaded(page: Page) {
@@ -90,7 +104,7 @@ test("Archivo loads from the app's own files and swapping it in moves the page b
   await openLanding(page);
   await archivoLoaded(page);
 
-  expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
+  await expectLittleShift(page);
   expect(fonts).toHaveLength(1);
   expect(fonts[0]).toMatch(
     /^http:\/\/localhost:4173\/assets\/archivo-latin-var-/,
@@ -109,7 +123,7 @@ test("swapping Archivo in moves the page by 0.1 at most, on the review page", as
   await openReview(page);
   await archivoLoaded(page);
 
-  expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
+  await expectLittleShift(page);
 });
 
 test("the shipped stylesheet holds no rule that only a test file asked for", async ({
@@ -233,7 +247,7 @@ for (const [width, height] of [
 
     await openReview(page, SLOW_ANSWER_MS);
 
-    expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
+    await expectLittleShift(page);
   });
 
   test(`the games page moves by 0.1 at most when its answer arrives after the first paint, at ${width} pixels`, async ({
@@ -243,7 +257,7 @@ for (const [width, height] of [
 
     await openGames(page, SLOW_ANSWER_MS);
 
-    expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
+    await expectLittleShift(page);
   });
 
   for (const goals of [1, 3]) {
@@ -254,7 +268,7 @@ for (const [width, height] of [
 
       await openGames(page, SLOW_ANSWER_MS, { imported: true, goals });
 
-      expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
+      await expectLittleShift(page);
     });
   }
 }
