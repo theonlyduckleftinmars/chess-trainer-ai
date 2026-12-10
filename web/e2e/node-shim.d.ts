@@ -16,8 +16,15 @@ declare module "node:child_process" {
 
 declare module "node:fs/promises" {
   export function readFile(path: string, encoding: "utf8"): Promise<string>;
-  export function writeFile(path: string, data: string): Promise<void>;
-  export function rm(path: string, options: { force: true }): Promise<void>;
+  export function writeFile(
+    path: string,
+    data: string | Uint8Array,
+  ): Promise<void>;
+  export function mkdtemp(prefix: string): Promise<string>;
+  export function rm(
+    path: string,
+    options: { force: true; recursive?: true },
+  ): Promise<void>;
 }
 
 declare module "node:os" {
