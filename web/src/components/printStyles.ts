@@ -10,3 +10,8 @@ export const sectionTitle =
 export const linkRow = "flex min-h-11 items-center gap-x-2";
 
 export const rowLink = `${textLink} inline-flex min-h-11 items-center`;
+
+export const errorText =
+  "flex items-start gap-2 text-sm font-medium text-destructive";
+
+export const fieldLabel = "leading-[1.45] font-semibold";

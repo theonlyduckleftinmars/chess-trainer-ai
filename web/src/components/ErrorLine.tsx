@@ -1,6 +1,6 @@
 import { CircleAlert } from "lucide-react";
 import type { ReactNode } from "react";
-import { notice } from "@/components/printStyles";
+import { errorText, notice } from "@/components/printStyles";
 import { cn } from "@/lib/utils";
 
 export function ErrorMark() {
@@ -13,10 +13,7 @@ export function ErrorLine({ children }: { children: ReactNode }) {
   return (
     <p
       role="alert"
-      className={cn(
-        notice,
-        "flex items-start gap-2 border-destructive py-2 text-sm font-medium text-destructive",
-      )}
+      className={cn(notice, errorText, "border-destructive py-2")}
     >
       <ErrorMark />
       {children}

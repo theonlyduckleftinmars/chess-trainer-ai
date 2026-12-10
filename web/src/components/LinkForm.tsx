@@ -4,8 +4,10 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { FailureNotice } from "@/components/FailureNotice";
 import { FormButton } from "@/components/FormButton";
+import { fieldLabel } from "@/components/printStyles";
 import { TextField } from "@/auth/TextField";
 import type { ApiError } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { siteNames, sites, type Site } from "@/lib/vocab";
 
 const schema = z.object({
@@ -51,9 +53,7 @@ export function LinkForm({
     <form onSubmit={handleSubmit(onLink)} noValidate className="grid gap-4">
       {!fixedSite && (
         <fieldset className="grid gap-2">
-          <legend className="mb-1 text-sm leading-[1.45] font-semibold">
-            Site
-          </legend>
+          <legend className={cn(fieldLabel, "mb-1 text-sm")}>Site</legend>
           {sites.map((site) => (
             <label key={site} className="flex min-h-11 items-center gap-3">
               <input

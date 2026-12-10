@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ErrorMark } from "@/components/ErrorLine";
 import { FormButton } from "@/components/FormButton";
-import { notice } from "@/components/printStyles";
+import { errorText, notice } from "@/components/printStyles";
 import type { ApiError } from "@/lib/api";
 import { apiMessage } from "@/lib/apiMessages";
 import { cn } from "@/lib/utils";
@@ -25,7 +25,7 @@ export function FailureNotice({
         "grid justify-items-start gap-3 border-destructive text-sm",
       )}
     >
-      <p className="flex items-start gap-2 font-medium text-destructive">
+      <p className={errorText}>
         <ErrorMark />
         {message ?? apiMessage(error.code)}
       </p>

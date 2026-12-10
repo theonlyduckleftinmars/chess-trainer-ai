@@ -1,5 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { useId, type ComponentProps } from "react";
+import { fieldLabel } from "@/components/printStyles";
 import { Label } from "@/components/ui/label";
 
 export function SelectField({
@@ -14,7 +15,7 @@ export function SelectField({
 
   return (
     <div className="grid gap-2">
-      <Label htmlFor={id} className="leading-[1.45] font-semibold">
+      <Label htmlFor={id} className={fieldLabel}>
         {label}
       </Label>
       <div className="relative">

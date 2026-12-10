@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ErrorMark } from "@/components/ErrorLine";
 import { FormButton } from "@/components/FormButton";
+import { errorText } from "@/components/printStyles";
 import { auth } from "./client";
 import { emailSent, errorCodeOf } from "./errorCode";
 import { messageFor, resendSent } from "./messages";
@@ -62,14 +63,7 @@ export function ResendButton({
           You can send it again in {Math.ceil((readyAt - now) / 1000)} seconds.
         </p>
       )}
-      <p
-        role="status"
-        className={
-          notice?.failed
-            ? "flex items-start gap-2 text-sm font-medium text-destructive"
-            : "text-sm"
-        }
-      >
+      <p role="status" className={notice?.failed ? errorText : "text-sm"}>
         {notice?.failed && <ErrorMark />}
         {notice?.text}
       </p>

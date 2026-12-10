@@ -1,5 +1,6 @@
 import { useId, type ComponentProps } from "react";
 import { ErrorMark } from "@/components/ErrorLine";
+import { errorText, fieldLabel } from "@/components/printStyles";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -18,7 +19,7 @@ export function TextField({
 
   return (
     <div className="grid gap-2">
-      <Label htmlFor={id} className="leading-[1.45] font-semibold">
+      <Label htmlFor={id} className={fieldLabel}>
         {label}
       </Label>
       <Input
@@ -34,10 +35,7 @@ export function TextField({
         </p>
       )}
       {error && (
-        <p
-          id={`${id}-error`}
-          className="flex items-start gap-2 text-sm font-medium text-destructive"
-        >
+        <p id={`${id}-error`} className={errorText}>
           <ErrorMark />
           {error}
         </p>
