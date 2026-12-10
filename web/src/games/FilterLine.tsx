@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { GameFilter } from "@/lib/gameFilter";
-import { textLink } from "@/lib/utils";
 import { colorNames, siteNames, timeClassLabel } from "@/lib/vocab";
+import { link, notice } from "./styles";
 
 function openingFamily(name: string) {
   return name.split(":")[0];
@@ -32,13 +32,13 @@ export function FilterLine({
   empty: boolean;
 }) {
   return (
-    <p className="text-sm">
+    <p className={notice}>
       {empty
         ? "No games match this filter."
         : `Filtered by: ${description(filter, openingName)}`}{" "}
       <Link
         to="/games"
-        className={textLink}
+        className={link}
         onClick={(event) =>
           event.currentTarget.closest("main")?.querySelector("h1")?.focus()
         }

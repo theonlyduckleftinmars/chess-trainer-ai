@@ -26,23 +26,38 @@ async function openReview(page: Page, delayMs = 0) {
   await expect(page.locator("svg.recharts-surface")).toBeVisible();
 }
 
-function layoutShift(page: Page) {
+function layoutShift(page: Page, since = 0) {
   return page.evaluate(
-    () =>
-      new Promise<number>((resolve) => {
+    (after) =>
+      new Promise<{ total: number; steps: string[] }>((resolve) => {
         let total = 0;
+        const steps: string[] = [];
         new PerformanceObserver((list) => {
           for (const entry of list.getEntries()) {
             const shift = entry as PerformanceEntry & {
               value: number;
               hadRecentInput: boolean;
+              sources?: { node: Node | null }[];
             };
-            if (!shift.hadRecentInput) total += shift.value;
+            if (shift.hadRecentInput || shift.startTime <= after) continue;
+            total += shift.value;
+            const moved = (shift.sources ?? [])
+              .map((source) => source.node?.nodeName ?? "?")
+              .join(" ");
+            steps.push(
+              `${shift.value.toFixed(3)} at ${Math.round(shift.startTime)} ms moved ${moved}`,
+            );
           }
         }).observe({ type: "layout-shift", buffered: true });
-        setTimeout(() => resolve(total), 200);
+        setTimeout(() => resolve({ total, steps }), 200);
       }),
+    since,
   );
+}
+
+async function expectLittleShift(page: Page, since = 0) {
+  const { total, steps } = await layoutShift(page, since);
+  expect(total, steps.join("; ")).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
 }
 
 function archivoLoaded(page: Page) {
@@ -90,7 +105,7 @@ test("Archivo loads from the app's own files and swapping it in moves the page b
   await openLanding(page);
   await archivoLoaded(page);
 
-  expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
+  await expectLittleShift(page);
   expect(fonts).toHaveLength(1);
   expect(fonts[0]).toMatch(
     /^http:\/\/localhost:4173\/assets\/archivo-latin-var-/,
@@ -109,8 +124,29 @@ test("swapping Archivo in moves the page by 0.1 at most, on the review page", as
   await openReview(page);
   await archivoLoaded(page);
 
-  expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
+  await expectLittleShift(page);
 });
+
+for (const [width, height] of [
+  [320, 568],
+  [375, 667],
+] as const) {
+  test(`swapping Archivo in moves the games page by 0.1 at most, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.route("**/*.woff2", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, FONT_DELAY_MS));
+      await route.fallback();
+    });
+
+    await openGames(page, 0, { imported: true, goals: 3 });
+    const shown = await page.evaluate(() => performance.now());
+    await archivoLoaded(page);
+
+    await expectLittleShift(page, shown);
+  });
+}
 
 test("the shipped stylesheet holds no rule that only a test file asked for", async ({
   page,
@@ -155,7 +191,41 @@ function aGame(n: number) {
   };
 }
 
-async function openGames(page: Page, delayMs: number) {
+const IMPORT_LINE = {
+  id: "00000000-0000-4000-8000-0000000000aa",
+  site: "chesscom",
+  status: "done",
+  imported_count: 100,
+  skipped_count: 6,
+  error_code: null,
+};
+
+const GOALS = [
+  {
+    site: "chesscom",
+    time_class: "rapid",
+    current_rating: 850,
+    goal_rating: 1000,
+  },
+  {
+    site: "lichess",
+    time_class: "blitz",
+    current_rating: 900,
+    goal_rating: 1100,
+  },
+  {
+    site: "lichess",
+    time_class: "correspondence",
+    current_rating: 1200,
+    goal_rating: 1400,
+  },
+];
+
+async function openGames(
+  page: Page,
+  delayMs: number,
+  { imported = false, goals = 1 }: { imported?: boolean; goals?: number } = {},
+) {
   await answerApi(
     page,
     {
@@ -169,16 +239,9 @@ async function openGames(page: Page, delayMs: number) {
         ],
       },
       "GET /goals": {
-        data: [
-          {
-            site: "chesscom",
-            time_class: "rapid",
-            current_rating: 850,
-            goal_rating: 1000,
-          },
-        ],
+        data: GOALS.slice(0, goals),
       },
-      "GET /syncs/latest": { data: null },
+      "GET /syncs/latest": { data: imported ? IMPORT_LINE : null },
       "GET /games": {
         data: Array.from({ length: 20 }, (_, n) => aGame(n + 1)),
         meta: { next_cursor: null },
@@ -206,7 +269,7 @@ for (const [width, height] of [
 
     await openReview(page, SLOW_ANSWER_MS);
 
-    expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
+    await expectLittleShift(page);
   });
 
   test(`the games page moves by 0.1 at most when its answer arrives after the first paint, at ${width} pixels`, async ({
@@ -216,6 +279,18 @@ for (const [width, height] of [
 
     await openGames(page, SLOW_ANSWER_MS);
 
-    expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
+    await expectLittleShift(page);
   });
+
+  for (const goals of [1, 3]) {
+    test(`the games page moves by 0.1 at most with an import line and ${goals} goal${goals === 1 ? "" : "s"}, at ${width} pixels`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+
+      await openGames(page, SLOW_ANSWER_MS, { imported: true, goals });
+
+      await expectLittleShift(page);
+    });
+  }
 }

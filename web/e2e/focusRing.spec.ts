@@ -135,12 +135,13 @@ async function expectFocusRing(
   page: Page,
   target: Locator,
   edges: readonly Edge[] = ["left"],
+  frame: Locator = target,
 ) {
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
-  await target.evaluate((element) =>
+  await frame.evaluate((element) =>
     element.scrollIntoView({ block: "center" }),
   );
-  const box = await target.boundingBox();
+  const box = await frame.boundingBox();
   const view = page.viewportSize();
   if (!box || !view) throw new Error("the button has no size");
   const strips = edges.map((edge) => ({ edge, ...stripAt(edge, box, view) }));
@@ -334,5 +335,81 @@ for (const width of [320, 1280]) {
     for (const control of await controls.all()) {
       await expectFocusRing(page, control, ALL_EDGES);
     }
+  });
+}
+
+const GAME = {
+  id: "00000000-0000-4000-8000-000000000001",
+  site: "chesscom",
+  external_id: "live-1",
+  played_at: "2026-12-07T12:00:00Z",
+  time_class: "rapid",
+  user_color: "white",
+  result: "win",
+  user_rating: 850,
+  opponent_rating: 872,
+  analysis_status: "none",
+  analysis_error: null,
+  counts: null,
+  opening: { eco: "C60", name: "Ruy Lopez: Cozio Defense" },
+};
+
+async function openGames(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 800 });
+  await answerApi(page, {
+    "GET /chess-accounts": {
+      data: [
+        {
+          site: "chesscom",
+          username: "rook_roller",
+          last_synced_at: "2026-12-08T10:00:00Z",
+        },
+      ],
+    },
+    "GET /goals": {
+      data: [
+        {
+          site: "chesscom",
+          time_class: "rapid",
+          current_rating: 850,
+          goal_rating: 1000,
+        },
+      ],
+    },
+    "GET /syncs/latest": { data: null },
+    "GET /games": {
+      data: [GAME, { ...GAME, id: GAME.id.replace(/1$/, "2") }],
+      meta: { next_cursor: null },
+    },
+  });
+  await answerAuth(page, signInAs("a"));
+  await seed(page, "a");
+  await page.goto("/games");
+}
+
+for (const width of [375, 1280]) {
+  test(`a keyboard-focused game row shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openGames(page, width);
+
+    const row = page
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("link", { name: /^Won as White/ }) })
+      .first();
+
+    await expectFocusRing(page, row.getByRole("link"), ALL_EDGES, row);
+  });
+
+  test(`the keyboard-focused Change link in the goal strip shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openGames(page, width);
+
+    await expectFocusRing(
+      page,
+      page.getByRole("link", { name: "Change your goals" }),
+      ALL_EDGES,
+    );
   });
 }
