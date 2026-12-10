@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import chess
 
 from app.history_encoding import HISTORY_MOVES, read_move
@@ -50,3 +52,15 @@ def test_en_passant_and_a_capturing_promotion_count_as_captures() -> None:
     assert read_move(passing, chess.Move.from_uci("e5d6")) == ("e5d6", True)
     assert read_move(promoting, chess.Move.from_uci("b7a8q")) == ("b7a8q", True)
     assert read_move(promoting, chess.Move.from_uci("b7b8q")) == ("b7b8q", False)
+
+
+def test_no_other_app_module_uses_it_until_the_swap_package_is_ruled_on() -> None:
+    app = Path(__file__).resolve().parents[1] / "app"
+
+    users = [
+        path.name
+        for path in app.glob("*.py")
+        if path.name != "history_encoding.py" and "history_encoding" in path.read_text()
+    ]
+
+    assert users == []
