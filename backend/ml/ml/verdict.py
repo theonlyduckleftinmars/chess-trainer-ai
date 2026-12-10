@@ -1,0 +1,57 @@
+from typing import NamedTuple
+
+from ml.scoring import Summary
+
+POINT = 1.0
+CELL = 2.0
+FAR = 2.0
+BEATS, WITHIN, WORSE = "beats", "within a point", "worse"
+
+
+class Comparison(NamedTuple):
+    """Ours minus Maia-2's, in percentage points. `worst_cell` is the lowest top-1
+    difference over the rating groups, `far` the macro top-1 difference where the two
+    players' groups are 2 or more apart (None when there are no such positions).
+    """
+
+    top1: float
+    top3: float
+    worst_cell: float
+    far: float | None
+
+
+def points(ours: float, theirs: float) -> float:
+    return round(100 * (ours - theirs), 6)
+
+
+def compare(ours: Summary, maia: Summary) -> Comparison:
+    if ours.macro is None or maia.macro is None:
+        raise ValueError("There are no positions to compare")
+    cells = [points(ours.cells[n].top1, maia.cells[n].top1) for n in ours.cells]
+    far = None
+    if ours.far_macro is not None and maia.far_macro is not None:
+        far = points(ours.far_macro.top1, maia.far_macro.top1)
+    return Comparison(
+        points(ours.macro.top1, maia.macro.top1),
+        points(ours.macro.top3, maia.macro.top3),
+        min(cells),
+        far,
+    )
+
+
+def judge(found: Comparison) -> str:
+    """Section 7's rules as ruled, one time class at a time. Worse: macro top-1 or
+    top-3 more than a point down, a cell more than 2 points down, or the far
+    positions more than 2 points down. Beats (D73, the only verdict that qualifies for
+    replacing Maia-2): none of that, and macro top-1 above Maia-2's with top-3 not
+    below it. Anything else is within a point.
+    """
+    far_worse = found.far is not None and found.far < -FAR
+    if (
+        found.top1 < -POINT
+        or found.top3 < -POINT
+        or found.worst_cell < -CELL
+        or far_worse
+    ):
+        return WORSE
+    return BEATS if found.top1 > 0 and found.top3 >= 0 else WITHIN

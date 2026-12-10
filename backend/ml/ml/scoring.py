@@ -1,0 +1,137 @@
+import math
+from collections.abc import Mapping, Sequence
+from typing import Any, NamedTuple
+
+import chess
+import numpy as np
+from numpy.typing import NDArray
+
+from app.judging import MAIA_BUCKETS, bucket
+from app.maia_encoding import encode, top_moves
+from ml.onnx_runtime import Infer
+
+BATCH = 256
+FLOOR = 1e-12
+FAR_APART = 2
+TOP = 3
+
+
+class ScoringError(Exception):
+    pass
+
+
+class Scores(NamedTuple):
+    """One entry per position: whether the played move was the model's first choice,
+    among its first three, and the log-loss of its chance (in nats).
+    """
+
+    top1: NDArray[np.bool_]
+    top3: NDArray[np.bool_]
+    loss: NDArray[np.float64]
+
+    def select(self, mask: NDArray[np.bool_]) -> "Scores":
+        return Scores(self.top1[mask], self.top3[mask], self.loss[mask])
+
+
+class Groups(NamedTuple):
+    bucket: NDArray[np.int64]
+    far: NDArray[np.bool_]
+
+    def select(self, mask: NDArray[np.bool_]) -> "Groups":
+        return Groups(self.bucket[mask], self.far[mask])
+
+
+class Metrics(NamedTuple):
+    n: int
+    top1: float
+    top3: float
+    loss: float
+
+
+class Summary(NamedTuple):
+    """Scores by the mover's rating group, for every position and for the positions
+    where the opponent's group is `FAR_APART` or more away, with the macro average over
+    the groups that have positions.
+    """
+
+    cells: dict[int, Metrics]
+    far: dict[int, Metrics]
+    macro: Metrics | None
+    far_macro: Metrics | None
+
+
+def groups_of(rows: Mapping[str, Sequence[Any]]) -> Groups:
+    mover = np.array([bucket(r) for r in rows["mover_rating"]], np.int64)
+    opponent = np.array([bucket(r) for r in rows["opponent_rating"]], np.int64)
+    return Groups(mover, np.abs(mover - opponent) >= FAR_APART)
+
+
+def score_rows(
+    infer: Infer, rows: Mapping[str, Sequence[Any]], batch: int = BATCH
+) -> Scores:
+    """The one scoring function, for our files and for Maia-2's. Positions go through
+    `app.maia_encoding` and the model's answer is read over the legal moves only, with
+    ties broken the same way for every model. Errors name a row by its number only.
+    """
+    count = len(rows["fen"])
+    top1 = np.zeros(count, np.bool_)
+    top3 = np.zeros(count, np.bool_)
+    loss = np.zeros(count, np.float64)
+    own = np.array([bucket(r) for r in rows["mover_rating"]], np.int64)
+    other = np.array([bucket(r) for r in rows["opponent_rating"]], np.int64)
+    for start in range(0, count, batch):
+        numbers = range(start, min(start + batch, count))
+        encoded = [encode(chess.Board(rows["fen"][n])) for n in numbers]
+        logits = infer(
+            np.stack([e.planes for e in encoded]),
+            own[numbers.start : numbers.stop],
+            other[numbers.start : numbers.stop],
+        )
+        for n, found, row in zip(numbers, encoded, logits, strict=True):
+            try:
+                ranked = top_moves(found, row, found.legal.size)
+            except ValueError as error:
+                raise ScoringError(f"Row {n}: the position has no move") from error
+            names = [move for move, _ in ranked]
+            if rows["move"][n] not in names:
+                raise ScoringError(f"Row {n}: the move is not legal in its position")
+            rank = names.index(rows["move"][n])
+            top1[n], top3[n] = rank == 0, rank < TOP
+            loss[n] = -math.log(max(ranked[rank][1], FLOOR))
+    return Scores(top1, top3, loss)
+
+
+def metrics(scores: Scores, mask: NDArray[np.bool_]) -> Metrics | None:
+    count = int(mask.sum())
+    if count == 0:
+        return None
+    return Metrics(
+        count,
+        float(scores.top1[mask].mean()),
+        float(scores.top3[mask].mean()),
+        float(scores.loss[mask].mean()),
+    )
+
+
+def _macro(cells: dict[int, Metrics]) -> Metrics | None:
+    if not cells:
+        return None
+    parts = list(cells.values())
+    return Metrics(
+        sum(m.n for m in parts),
+        sum(m.top1 for m in parts) / len(parts),
+        sum(m.top3 for m in parts) / len(parts),
+        sum(m.loss for m in parts) / len(parts),
+    )
+
+
+def summarize(scores: Scores, groups: Groups) -> Summary:
+    cells: dict[int, Metrics] = {}
+    far: dict[int, Metrics] = {}
+    for number in range(MAIA_BUCKETS):
+        mine = groups.bucket == number
+        for into, mask in ((cells, mine), (far, mine & groups.far)):
+            found = metrics(scores, mask)
+            if found is not None:
+                into[number] = found
+    return Summary(cells, far, _macro(cells), _macro(far))
