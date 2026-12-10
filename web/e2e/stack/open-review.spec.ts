@@ -2,6 +2,8 @@ import { rm, writeFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoViolations, watchForViolations } from "../policy";
 import { heading } from "./account";
+import { forgetHumanMoves } from "./database";
+import { leaveReviews } from "./redis";
 import { linkAndImport, signedUpAtWelcome } from "./welcome";
 
 test.describe.configure({ timeout: 150_000 });
@@ -233,5 +235,31 @@ test("open a review: import, wait for one review, then use the game list and the
   await expectTheLimitOnAnUnreviewedGame(page);
   await openTheRepertoireAndAnOpeningsGames(page);
   expect(errors).toEqual([]);
+  await expectNoViolations(page, violations);
+});
+
+test("a review without its line offers Review again, which queues it and finishes with the button gone", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await signedUpAtWelcome(page, 1);
+  await linkAndImport(page, PLAYER);
+  await saveBlitzGoalWhileImporting(page);
+  await expect(rows(page).first()).toContainText(COUNTS, REVIEW_WAIT);
+  await rows(page).first().getByRole("link").click();
+  const mistakes = page.getByRole("region", { name: /^Your mistakes/ });
+  await expect(mistakes).toBeVisible();
+  const again = page.getByRole("button", { name: "Review again" });
+  await expect(again).toHaveCount(0);
+
+  forgetHumanMoves(page.url().split("/").pop() ?? "");
+  await leaveReviews(page, 1);
+  await page.reload();
+  await expect(again).toBeVisible();
+  await again.click();
+
+  await expect(page.getByText("Waiting for review")).toBeVisible();
+  await expect(mistakes).toBeVisible(REVIEW_WAIT);
+  await expect(again).toHaveCount(0);
   await expectNoViolations(page, violations);
 });
