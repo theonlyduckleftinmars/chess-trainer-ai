@@ -56,7 +56,9 @@ test("every button is at least 44 pixels tall, and the variants keep their look"
   );
 
   for (const name of ["Primary", "Quiet"]) {
-    expect(screen.getByRole("button", { name }).className).toContain("h-11");
+    expect(screen.getByRole("button", { name }).className).toContain(
+      "min-h-11",
+    );
   }
   expect(screen.getByRole("button", { name: "Quiet" }).className).toContain(
     "bg-paper",
