@@ -14,10 +14,12 @@ from ml.scoring import (
     Progress,
     Scores,
     ScoringError,
+    banded,
     groups_of,
     score_rows,
     summarize,
 )
+from ml.settings import CLOCK_BANDS, HALF_MOVE_BANDS
 from tests.eval_support import REFERENCE
 
 INDEX = {move: n for n, move in enumerate(vocabulary())}
@@ -269,3 +271,27 @@ def test_nothing_is_logged_without_progress_and_the_scores_do_not_change() -> No
     )
 
     assert plain.top3.tolist() == logged.top3.tolist() and lines
+
+
+def test_positions_are_pooled_by_half_move_band_and_clock_band_in_band_order() -> None:
+    scores = Scores(
+        np.array([True, False, True, True, False, True]),
+        np.array([True, True, True, False, False, True]),
+        np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0]),
+    )
+
+    by_half_move = banded(scores, [11, 20, 21, 35, 61, 100], HALF_MOVE_BANDS)
+    by_clock = banded(scores, [30, 59.9, 60, 600, 5000, 120], CLOCK_BANDS)
+
+    assert list(by_half_move) == ["11-20", "21-30", "31-40", "61+"]
+    assert by_half_move["11-20"] == Metrics(2, 0.5, 1.0, 1.5)
+    assert by_half_move["21-30"] == Metrics(1, 1.0, 1.0, 3.0)
+    assert by_half_move["61+"] == Metrics(2, 0.5, 0.5, 5.5)
+    assert list(by_clock) == ["30-59 s", "60-119 s", "120-299 s", "600+ s"]
+    assert by_clock["600+ s"].n == 2 and by_clock["30-59 s"].n == 2
+
+
+def test_no_positions_give_no_bands() -> None:
+    empty = Scores(np.zeros(0, np.bool_), np.zeros(0, np.bool_), np.zeros(0))
+
+    assert banded(empty, [], HALF_MOVE_BANDS) == {}

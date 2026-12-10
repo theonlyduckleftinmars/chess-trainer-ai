@@ -6,6 +6,8 @@ from ml.scoring import Summary
 POINT = 1.0
 CELL = 2.0
 FAR = 2.0
+TARGET_MACRO = 0.48
+TARGET_GROUP = 0.44
 BEATS, WITHIN, WORSE = "beats", "within a point", "worse"
 
 
@@ -62,3 +64,21 @@ def judge(found: Comparison) -> str:
     ):
         return WORSE
     return BEATS if found.top1_interval.low > 0 and found.top3 >= 0 else WITHIN
+
+
+class Target(NamedTuple):
+    """Design section 6, for our model alone: macro top-1 of at least 48% and no rating
+    group below 44%.
+    """
+
+    met: bool
+    macro: float
+    lowest: float
+
+
+def target_of(ours: Summary) -> Target | None:
+    if ours.macro is None:
+        return None
+    lowest = min(found.top1 for found in ours.cells.values())
+    met = round(ours.macro.top1, 6) >= TARGET_MACRO and round(lowest, 6) >= TARGET_GROUP
+    return Target(met, ours.macro.top1, lowest)

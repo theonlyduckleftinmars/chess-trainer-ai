@@ -11,6 +11,7 @@ from numpy.typing import NDArray
 from app.judging import MAIA_BUCKETS, bucket
 from app.maia_encoding import Encoded, encode, top_moves
 from ml.onnx_runtime import Infer
+from ml.rows import Bands, band
 
 BATCH = 256
 FLOOR = 1e-12
@@ -198,3 +199,16 @@ def summarize(scores: Scores, groups: Groups) -> Summary:
             if found is not None:
                 into[number] = found
     return Summary(cells, far, _macro(cells), _macro(far))
+
+
+def banded(scores: Scores, values: Sequence[float], bands: Bands) -> dict[str, Metrics]:
+    """Positions pooled by the band their value falls in (half-move number or clock),
+    in the order of `bands`, leaving out the bands without positions.
+    """
+    labels = np.array([band(value, bands) for value in values], dtype=str)
+    found = {}
+    for label, _, _ in bands:
+        pooled = metrics(scores, labels == label)
+        if pooled is not None:
+            found[label] = pooled
+    return found

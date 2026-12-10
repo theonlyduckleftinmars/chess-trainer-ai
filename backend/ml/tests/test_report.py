@@ -1,5 +1,8 @@
+import math
+
 from ml.interval import Interval
 from ml.report import (
+    BandReport,
     BenchmarkRow,
     ClassReport,
     Engine,
@@ -7,7 +10,7 @@ from ml.report import (
     render,
 )
 from ml.scoring import Metrics, Summary
-from ml.verdict import BEATS, WORSE, Comparison
+from ml.verdict import BEATS, WITHIN, WORSE, Comparison
 
 
 def summary(top1: float, far: bool = True) -> Summary:
@@ -16,13 +19,33 @@ def summary(top1: float, far: bool = True) -> Summary:
     return Summary(cells, {6: cells[6]} if far else {}, macro, macro if far else None)
 
 
-def class_report(name: str, verdict: str, engine: bool = True) -> ClassReport:
-    ours, maia = summary(0.52, far=False), summary(0.50, far=False)
-    found = Comparison(
-        2.0, 0.0, 2.0, None, Interval(2.0, 0.5, 3.5), Interval(0.0, -1.0, 1.0)
+def bands(first: float, one: str, two: str) -> BandReport:
+    return BandReport(
+        {one: Metrics(400, first, 0.70, 2.5), two: Metrics(50, first, 0.60, 3.0)},
+        {one: Metrics(400, 0.50, 0.70, 2.5), two: Metrics(50, 0.45, 0.65, 3.0)},
     )
+
+
+def class_report(
+    name: str,
+    verdict: str,
+    engine: bool = True,
+    top1: float = 0.52,
+    interval: Interval = Interval(2.0, 0.5, 3.5),
+) -> ClassReport:
+    ours, maia = summary(top1, far=False), summary(0.50, far=False)
+    found = Comparison(2.0, 0.0, 2.0, None, interval, Interval(0.0, -1.0, 1.0))
     shown = Engine(ours, maia, summary(0.30, far=False)) if engine else None
-    return ClassReport(name, ours, maia, found, verdict, shown)
+    return ClassReport(
+        name,
+        ours,
+        maia,
+        found,
+        verdict,
+        shown,
+        bands(0.55, "11-20", "61+"),
+        bands(0.40, "30-59 s", "600+ s"),
+    )
 
 
 def test_the_groups_are_named_by_their_rating_range() -> None:
@@ -109,6 +132,51 @@ def test_a_class_without_positions_says_so_instead_of_numbers() -> None:
         ),
         "worse",
         None,
+        BandReport({}, {}),
+        BandReport({}, {}),
     )
 
     assert "No positions were scored" in render([], [report], None)
+
+
+def test_the_macro_lines_show_each_difference_with_its_95_percent_interval() -> None:
+    text = render([], [class_report("blitz", BEATS)], None)
+
+    assert "  top-1        53.00  51.00     +2.00   [+0.50, +3.50]" in text
+    assert "  top-3        72.50  72.50     +0.00   [-1.00, +1.00]" in text
+    assert "95% interval" in text and "the game as the unit" in text
+
+
+def test_an_interval_that_cannot_be_estimated_is_said_so_not_printed_as_inf() -> None:
+    open_ended = Interval(2.0, -math.inf, math.inf)
+    text = render([], [class_report("blitz", WITHIN, interval=open_ended)], None)
+
+    assert "  top-1        53.00  51.00     +2.00   not estimable" in text
+    assert "inf" not in text
+    assert "  top-1 interval, low end       not estimable" in text
+
+
+def test_the_rules_say_beats_needs_the_top_one_interval_above_zero() -> None:
+    text = render([], [class_report("blitz", BEATS)], None)
+
+    assert "  top-1 interval, low end       +0.50   beats needs above 0" in text
+    assert "lower end of the 95% interval of the macro top-1 difference" in text
+
+
+def test_each_class_says_whether_our_model_meets_the_accuracy_target() -> None:
+    met = render([], [class_report("blitz", BEATS)], None)
+    missed = render([], [class_report("rapid", WORSE, top1=0.40)], None)
+
+    target = "Accuracy target (macro top-1 at least 48%, no rating group below 44%)"
+    assert f"{target}: met (macro 53.00%, lowest group 52.00%)" in met
+    assert f"{target}: not met (macro 41.00%, lowest group 40.00%)" in missed
+
+
+def test_accuracy_by_half_move_band_and_clock_band_is_shown_for_both_models() -> None:
+    text = render([], [class_report("blitz", BEATS)], None)
+
+    assert "By half-move band (positions pooled)" in text
+    assert "By the mover's clock band (positions pooled)" in text
+    assert "  band" in text
+    assert "  11-20            400    55.00  50.00  +5.00" in text
+    assert "  600+ s            50    40.00  45.00  -5.00" in text

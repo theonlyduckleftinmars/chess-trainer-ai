@@ -81,6 +81,21 @@ def test_the_report_lists_a_verdict_per_time_class_and_what_was_scored(
     assert list((tmp_path / "out-disk").iterdir()) == []
 
 
+def test_every_class_shows_its_intervals_the_accuracy_target_and_the_bands(
+    world: World, tmp_path: Path
+) -> None:
+    text = run(world, tmp_path)
+
+    assert text.count("95% interval of the diff") == 2
+    assert text.count("Accuracy target (macro top-1 at least 48%") == 2
+    assert text.count("By half-move band (positions pooled)") == 2
+    assert text.count("By the mover's clock band (positions pooled)") == 2
+    assert re.search(r"^  (11-20|21-30|31-40|41-60|61\+) +\d+ ", text, re.M)
+    assert re.search(
+        r"^  (30-59 s|60-119 s|120-299 s|300-599 s|600\+ s) +\d+ ", text, re.M
+    )
+
+
 def test_the_report_names_the_files_it_scored_by_their_hashes(
     world: World, tmp_path: Path
 ) -> None:

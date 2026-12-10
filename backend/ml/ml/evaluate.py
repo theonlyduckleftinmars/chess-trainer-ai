@@ -21,9 +21,18 @@ from ml.interval import paired_interval
 from ml.lock import locked
 from ml.manifest import publish
 from ml.onnx_runtime import Infer, open_model
-from ml.report import BenchmarkRow, ClassReport, Engine, render
-from ml.scoring import Groups, Scores, groups_of, metrics, score_rows, summarize
-from ml.settings import TIME_CLASSES
+from ml.report import BandReport, BenchmarkRow, ClassReport, Engine, render
+from ml.rows import Bands
+from ml.scoring import (
+    Groups,
+    Scores,
+    banded,
+    groups_of,
+    metrics,
+    score_rows,
+    summarize,
+)
+from ml.settings import CLOCK_BANDS, HALF_MOVE_BANDS, TIME_CLASSES
 from ml.stockfish import (
     ENGINE_NAME,
     HASH_MB,
@@ -167,6 +176,13 @@ def _engine_reports(
     return reports
 
 
+def _bands(part: Scored, column: str, bands: Bands) -> BandReport:
+    return BandReport(
+        banded(part.ours, part.rows[column], bands),
+        banded(part.maia, part.rows[column], bands),
+    )
+
+
 def _class_report(part: Scored, engine: Engine) -> ClassReport:
     ours, maia = summarize(part.ours, part.groups), summarize(part.maia, part.groups)
     groups, games = part.groups.bucket, part.games
@@ -176,7 +192,16 @@ def _class_report(part: Scored, engine: Engine) -> ClassReport:
         paired_interval(part.ours.top1, part.maia.top1, groups, games),
         paired_interval(part.ours.top3, part.maia.top3, groups, games),
     )
-    return ClassReport(part.name, ours, maia, comparison, judge(comparison), engine)
+    return ClassReport(
+        part.name,
+        ours,
+        maia,
+        comparison,
+        judge(comparison),
+        engine,
+        _bands(part, "half_move", HALF_MOVE_BANDS),
+        _bands(part, "clock", CLOCK_BANDS),
+    )
 
 
 def _benchmark(path: Path, models: Models) -> tuple[list[BenchmarkRow], int]:

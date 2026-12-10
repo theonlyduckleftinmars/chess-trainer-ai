@@ -4,7 +4,17 @@ import pytest
 
 from ml.interval import Interval
 from ml.scoring import Metrics, Summary
-from ml.verdict import BEATS, WITHIN, WORSE, Comparison, compare, judge, points
+from ml.verdict import (
+    BEATS,
+    WITHIN,
+    WORSE,
+    Comparison,
+    Target,
+    compare,
+    judge,
+    points,
+    target_of,
+)
 
 
 def summary(
@@ -157,3 +167,26 @@ def test_only_the_top_one_interval_decides_and_the_top_three_one_is_reported() -
 
     assert found.top3_interval == NOT_CLEAR
     assert judge(found) == BEATS
+
+
+def test_the_target_is_macro_top_one_of_48_and_no_group_below_44() -> None:
+    exact = target_of(summary({0: 0.48, 1: 0.48, 2: 0.48}))
+    spread = target_of(summary({0: 0.44, 1: 0.52, 2: 0.52}))
+
+    assert exact is not None and exact.met and exact.lowest == 0.48
+    assert spread is not None and spread.met and spread.lowest == 0.44
+    assert spread.macro == pytest.approx(0.493333)
+    assert isinstance(exact, Target)
+
+
+def test_a_macro_just_under_48_or_a_group_just_under_44_misses_the_target() -> None:
+    low_macro = target_of(summary({0: 0.479, 1: 0.479, 2: 0.479}))
+    low_group = target_of(summary({0: 0.4399, 1: 0.55, 2: 0.55}))
+
+    assert low_macro is not None and not low_macro.met
+    assert low_group is not None and not low_group.met
+    assert low_group.lowest == 0.4399
+
+
+def test_the_target_is_not_judged_without_positions() -> None:
+    assert target_of(Summary({}, {}, None, None)) is None
