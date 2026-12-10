@@ -37,6 +37,10 @@ from ml.shard import Shard, read_shard
 CARD = "data_card.txt"
 
 
+def say(message: str) -> None:
+    print(message, flush=True)
+
+
 @dataclass(frozen=True)
 class Code:
     zip_sha256: str
@@ -134,7 +138,7 @@ def run(
     work_dir: Path,
     code: Code,
     max_shards: int | None = None,
-    log: Callable[[str], None] = print,
+    log: Callable[[str], None] = say,
     break_lock: bool = False,
 ) -> Manifest:
     if out_dir.resolve() == work_dir.resolve():

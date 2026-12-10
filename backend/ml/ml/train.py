@@ -23,7 +23,7 @@ from ml.batches import (
 )
 from ml.checkpoint import load_latest, save_checkpoint, save_file
 from ml.config import CHECKPOINT_SECONDS, PLANS, Settings
-from ml.data import Code
+from ml.data import Code, say
 from ml.folder import check_folder
 from ml.lock import locked
 from ml.model import ARCHITECTURES, MoveNet, parameter_count
@@ -303,7 +303,7 @@ def train(
     work_dir: Path,
     code: Code,
     options: Options = Options(),
-    log: Callable[[str], None] = print,
+    log: Callable[[str], None] = say,
 ) -> Progress:
     with locked(out_dir, options.break_lock):
         return _train_locked(settings, data_dir, out_dir, work_dir, code, options, log)

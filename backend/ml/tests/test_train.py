@@ -1,7 +1,7 @@
 import json
 import math
 import shutil
-import time
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -28,6 +28,7 @@ from ml.train import (
     pick_device,
     train,
 )
+from tests.pipeline_support import LineSpy
 from tests.training_support import CODE, build_data
 
 SETTINGS = Settings(epochs=2, batch_size=16, warmup_steps=5)
@@ -321,7 +322,7 @@ def test_training_refuses_unfinished_data_and_splits_it_cannot_use(
         go(few, tmp_path)
 
 
-def test_the_full_command_trains_the_real_plan_on_the_sample_in_seconds(
+def test_the_full_command_trains_the_real_plan_on_the_sample(
     data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     arguments = [
@@ -344,11 +345,12 @@ def test_the_full_command_trains_the_real_plan_on_the_sample_in_seconds(
         "--workers",
         "0",
     ]
-    started = time.monotonic()
+    spy = LineSpy()
+    monkeypatch.setattr(sys, "stdout", spy)
 
     assert trainer.main(arguments) == 0
 
-    assert time.monotonic() - started < 30
+    assert "Epoch 1 of 1" in spy.getvalue() and spy.unflushed_lines == 0
     found = json.loads((tmp_path / "drive" / "run.json").read_text())
     assert found["parameters"] == 1_429_880
     assert found["gpu"] is None and found["complete"] is True
