@@ -1,5 +1,6 @@
 import { screen } from "@testing-library/react";
 import { expect, test } from "vitest";
+import { click } from "@/test/helpers";
 import {
   aGameWithoutReview,
   aReviewedGame,
@@ -31,11 +32,20 @@ test("a game with a line for players near the goal prints all three key rows", a
   expect(shown()).toEqual([...ROWS]);
 });
 
-test("a game with mistakes but no line prints no row for the goal arrow, at every position", async () => {
+test("a game with mistakes but no line prints no row for the goal arrow, and stepping through its positions changes no row", async () => {
   reviewBackend();
   await openReview();
+  const rows = ["Better move", "The move you played"];
 
-  expect(shown()).toEqual(["Better move", "The move you played"]);
+  expect(shown()).toEqual(rows);
+  click("Next move");
+  expect(shown()).toEqual(rows);
+  click("Next mistake");
+  expect(shown()).toEqual(rows);
+  click("Go to the end");
+  expect(shown()).toEqual(rows);
+  click("Go to the start");
+  expect(shown()).toEqual(rows);
 });
 
 test.each([

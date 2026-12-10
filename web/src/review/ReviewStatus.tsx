@@ -47,7 +47,7 @@ export function ReviewStatus({ game }: { game: GameDetail }) {
 
   if (isReviewing(game)) {
     return (
-      <p aria-busy="true" className={panel}>
+      <p className={panel}>
         {game.analysis_status === "queued"
           ? reviewWords.queued
           : `${reviewWords.running} this takes a minute or two`}
