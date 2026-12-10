@@ -178,6 +178,11 @@ for (const width of [375, 1280]) {
 
     await expectTarget(page.getByRole("button", { name: "Link and import" }));
     await expectTarget(page.getByLabel("Username"));
+    const sites = page
+      .locator("label")
+      .filter({ has: page.getByRole("radio") });
+    await expect(sites).toHaveCount(2);
+    for (const site of await sites.all()) await expectTarget(site);
   });
 
   test(`a button, a text input and a row link on the sign-in page are at least 44 pixels tall, at ${width} pixels`, async ({
