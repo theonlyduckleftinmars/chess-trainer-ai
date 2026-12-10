@@ -32,21 +32,32 @@ import { SettingsPage } from "@/settings/SettingsPage";
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
     wide?: boolean;
+    bleed?: boolean;
   }
+}
+
+const pageFrame = (wide: boolean) => cn("pt-6 pb-16 sm:pt-8", frame(wide));
+
+function FramedErrorPage() {
+  return (
+    <div className={pageFrame(true)}>
+      <ErrorPage />
+    </div>
+  );
 }
 
 function RootLayout() {
   const wide = useMatches({
     select: (matches) => matches.some((match) => match.staticData.wide),
   });
+  const bleed = useMatches({
+    select: (matches) => matches.some((match) => match.staticData.bleed),
+  });
   return (
     <>
       <TopBar wide={wide} />
       <main
-        className={cn(
-          "min-h-[calc(100lvh-3.5rem)] pt-6 pb-16 sm:pt-8",
-          frame(wide),
-        )}
+        className={cn("min-h-[calc(100lvh-3.5rem)]", !bleed && pageFrame(wide))}
       >
         <Outlet />
       </main>
@@ -77,8 +88,10 @@ const signedInRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
+  staticData: { wide: true, bleed: true },
   beforeLoad: sendSignedInToGames,
   component: LandingPage,
+  errorComponent: FramedErrorPage,
 });
 
 const signUpRoute = createRoute({

@@ -130,6 +130,16 @@
   }
 }
 
+@theme {
+  --animate-fade: fade var(--duration-fade) cubic-bezier(0.16, 1, 0.3, 1);
+
+  @keyframes fade {
+    from {
+      opacity: 0.2;
+    }
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring;

@@ -44,12 +44,22 @@ test("a signed-out visitor sees the landing page with its own title", async () =
     }),
   ).toBeDefined();
   expect(document.title).toBe(APP_NAME);
-  expect(
-    screen
-      .getByRole("link", { name: "Create a free account" })
-      .getAttribute("href"),
-  ).toBe("/sign-up");
+  const signUps = screen.getAllByRole("link", {
+    name: "Create a free account",
+  });
+  expect(signUps.map((link) => link.getAttribute("href"))).toEqual([
+    "/sign-up",
+    "/sign-up",
+  ]);
   expect(screen.getByRole("link", { name: "Sign in" })).toBeDefined();
+  expect(
+    within(screen.getByRole("main")).getByRole("heading", { level: 1 }),
+  ).toBeDefined();
+  expect(
+    within(screen.getByRole("main")).getAllByRole("link", {
+      name: "Create a free account",
+    }),
+  ).toHaveLength(2);
 });
 
 test("focus moves to the heading and the title changes with the page", async () => {

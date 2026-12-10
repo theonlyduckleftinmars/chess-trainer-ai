@@ -133,7 +133,7 @@ export function Board({
       </div>
       <p
         aria-hidden="true"
-        className="border-t border-foreground pt-2 text-sm leading-snug"
+        className="border-t border-current pt-2 text-sm leading-snug"
       >
         {caption}
       </p>

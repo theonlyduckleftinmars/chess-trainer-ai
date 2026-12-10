@@ -413,3 +413,31 @@ for (const width of [375, 1280]) {
     );
   });
 }
+
+for (const width of [375, 1280]) {
+  test(`every keyboard-focused link and goal option on the landing page shows a ring on all four sides at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+
+    const main = page.getByRole("main");
+    const links = main.getByRole("link");
+    await expect(links).toHaveCount(6);
+    for (const link of await links.all()) {
+      await expectFocusRing(page, link, ALL_EDGES);
+    }
+
+    const options = main.getByRole("radio");
+    await expect(options).toHaveCount(3);
+    for (const option of await options.all()) {
+      const id = await option.getAttribute("id");
+      await expectFocusRing(
+        page,
+        option,
+        ALL_EDGES,
+        main.locator(`label[for="${id}"]`),
+      );
+    }
+  });
+}
