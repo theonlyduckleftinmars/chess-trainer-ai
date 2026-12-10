@@ -25,20 +25,35 @@ export function dayOf(playedAt: string, now = new Date()) {
   }).format(played);
 }
 
+export function gameParts(game: Game, now = new Date()) {
+  return {
+    result: results[game.result],
+    side: `as ${colorNames[game.user_color]}`,
+    timeClass: timeClassLabel(game.site, game.time_class),
+    ratings: `${game.user_rating} vs ${game.opponent_rating}`,
+    day: dayOf(game.played_at, now),
+  };
+}
+
 export function describeGame(game: Game, now = new Date()) {
-  return [
-    `${results[game.result]} as ${colorNames[game.user_color]}`,
-    timeClassLabel(game.site, game.time_class),
-    `${game.user_rating} vs ${game.opponent_rating}`,
-    dayOf(game.played_at, now),
-  ].join(", ");
+  const { result, side, timeClass, ratings, day } = gameParts(game, now);
+  return [`${result} ${side}`, timeClass, ratings, day].join(", ");
+}
+
+export function countParts(counts: NonNullable<Game["counts"]>) {
+  return severities
+    .filter(([one]) => counts[one] > 0)
+    .map(([one, many]) => ({
+      severity: one,
+      text: unit(counts[one], one, many),
+    }));
 }
 
 export function countsText(counts: NonNullable<Game["counts"]>) {
-  const parts = severities
-    .filter(([one]) => counts[one] > 0)
-    .map(([one, many]) => unit(counts[one], one, many));
-  return parts.length === 0 ? "No mistakes" : parts.join(", ");
+  const parts = countParts(counts);
+  return parts.length === 0
+    ? "No mistakes"
+    : parts.map((part) => part.text).join(", ");
 }
 
 export function ago(iso: string, now = Date.now()) {

@@ -17,6 +17,7 @@ import {
   reply,
 } from "@/test/fakeServer";
 import { click, renderAt, session, type } from "@/test/helpers";
+import { lineText } from "@/test/lineText";
 import { APP_NAME } from "@/lib/appName";
 
 afterEach(() => {
@@ -695,7 +696,7 @@ test.each([
     expect(screen.queryByText(/not imported yet/)).toBeNull();
     release();
     await waitFor(() => expect(router.state.location.pathname).toBe("/games"));
-    await screen.findByText(/^Goal: chess.com Rapid 850 to 1000/);
+    await screen.findByText(lineText(/^Goal: chess.com Rapid 850 to 1000/));
     expect(screen.getByText("chess.com: imported just now")).toBeDefined();
   },
 );

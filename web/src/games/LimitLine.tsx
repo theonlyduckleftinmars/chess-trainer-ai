@@ -1,9 +1,10 @@
 import { apiMessage } from "@/lib/apiMessages";
+import { notice } from "./styles";
 import { REVIEW_LIMIT_REACHED } from "./useReview";
 
 export function LimitLine({ reached }: { reached: boolean }) {
   return (
-    <p role="status" className={reached ? "text-sm" : "sr-only"}>
+    <p role="status" className={reached ? notice : "sr-only"}>
       {reached ? apiMessage(REVIEW_LIMIT_REACHED) : ""}
     </p>
   );

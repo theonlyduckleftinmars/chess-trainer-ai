@@ -17,6 +17,7 @@ import {
   shownIds,
 } from "@/test/gamesServer";
 import { click } from "@/test/helpers";
+import { lineText } from "@/test/lineText";
 import { POLL_MS } from "@/lib/polling";
 
 beforeEach(() => {
@@ -169,7 +170,7 @@ test("a review that is running is polled every 3 seconds, updates its row when d
   game = { ...game, analysis_status: "done", counts: MISTAKES };
   await advance(3000);
 
-  await screen.findByText("2 mistakes, 1 blunder");
+  await screen.findByText(lineText("2 mistakes, 1 blunder"));
   expect(screen.queryByText("Reviewing…")).toBeNull();
   const polls = server.count("GET /games");
   expect(polls).toBe(3);
@@ -331,7 +332,7 @@ test("gives up on the reviews after three failed polls, keeps the rows and polls
   game = { ...game, analysis_status: "done", counts: MISTAKES };
   click("Try again");
 
-  await screen.findByText("2 mistakes, 1 blunder");
+  await screen.findByText(lineText("2 mistakes, 1 blunder"));
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -571,7 +572,7 @@ test("announces when reviews start and when they all end, not every poll", async
     current[1],
   ];
   await advance(3000);
-  await screen.findByText("2 mistakes, 1 blunder");
+  await screen.findByText(lineText("2 mistakes, 1 blunder"));
   readings.push(statuses());
   current = current.map((row) => ({
     ...row,
