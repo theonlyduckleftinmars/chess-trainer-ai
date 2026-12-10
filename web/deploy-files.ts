@@ -54,6 +54,7 @@ export function deployFiles(): Plugin {
   return {
     name: "chess-coach-deploy-files",
     apply: "build",
+    enforce: "post",
     configResolved(config) {
       env = config.env;
       const missing = REQUIRED_SETTINGS.filter((name) => !env[name]);
