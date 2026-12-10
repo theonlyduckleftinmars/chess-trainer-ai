@@ -1,0 +1,153 @@
+from pathlib import Path
+
+import chess
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+import torch
+
+from app.judging import bucket
+from app.maia_encoding import encode, mirror_move, vocabulary
+from ml.batches import (
+    BatchSource,
+    DataError,
+    LabelError,
+    encode_rows,
+    epoch_order,
+    loader_of,
+    read_shards,
+)
+from ml.folder import check_folder
+from tests.training_support import build_data
+
+START = chess.STARTING_FEN
+BLACK_TO_MOVE = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"
+BLACK_PROMOTES = "8/8/8/8/8/2k5/p7/4K3 b - - 0 1"
+
+
+def rows(*positions: tuple[str, str, int, int, str]) -> dict[str, list[object]]:
+    names = ["fen", "move", "mover_rating", "opponent_rating", "time_class"]
+    return {n: [p[i] for p in positions] for i, n in enumerate(names)}
+
+
+@pytest.fixture(scope="module")
+def data_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return build_data(tmp_path_factory.mktemp("batches"))
+
+
+def test_the_labels_planes_and_buckets_come_from_the_apps_own_encoder() -> None:
+    batch = encode_rows(
+        rows(
+            (START, "e2e4", 1520, 2410, "blitz"),
+            (BLACK_TO_MOVE, "e7e5", 980, 1130, "rapid"),
+        ),
+        [0, 1],
+    )
+
+    vocab = vocabulary()
+    assert batch.labels.tolist() == [
+        vocab.index("e2e4"),
+        vocab.index(mirror_move("e7e5")),
+    ]
+    assert batch.elo_self.tolist() == [bucket(1520), bucket(980)]
+    assert batch.elo_oppo.tolist() == [bucket(2410), bucket(1130)]
+    assert batch.time_class.tolist() == [0, 1]
+    assert batch.boards.shape == (2, 18, 8, 8)
+    assert batch.boards.dtype == torch.float32
+    for n, fen in enumerate([START, BLACK_TO_MOVE]):
+        encoded = encode(chess.Board(fen))
+        assert np.array_equal(batch.boards[n].numpy(), encoded.planes)
+        assert batch.legal[n].nonzero().flatten().tolist() == encoded.legal.tolist()
+        assert bool(batch.legal[n, batch.labels[n]])
+
+
+def test_a_promotion_by_black_is_mirrored_with_its_piece() -> None:
+    batch = encode_rows(rows((BLACK_PROMOTES, "a2a1n", 1500, 1500, "blitz")), [0])
+
+    assert batch.labels.tolist() == [vocabulary().index("a7a8n")]
+
+
+def test_a_move_that_is_not_legal_names_the_row_but_not_the_position() -> None:
+    with pytest.raises(LabelError, match="Row 41") as error:
+        encode_rows(rows((START, "e2e5", 1500, 1500, "blitz")), [41])
+
+    assert "e2e5" not in str(error.value) and "rnbqkbnr" not in str(error.value)
+
+
+def test_a_move_outside_the_vocabulary_is_refused() -> None:
+    with pytest.raises(LabelError, match="Row 3"):
+        encode_rows(rows((START, "zz", 1500, 1500, "blitz")), [3])
+
+
+def test_an_unknown_time_class_is_refused() -> None:
+    with pytest.raises(DataError, match="time class"):
+        encode_rows(rows((START, "e2e4", 1500, 1500, "bullet")), [0])
+
+
+def test_the_shards_are_read_in_order_with_only_the_columns_training_needs(
+    data_dir: Path,
+) -> None:
+    files = check_folder(data_dir).train
+
+    table = read_shards(files)
+
+    assert len(files) > 1
+    expected = [row["fen"] for f in files for row in pq.read_table(f).to_pylist()]
+    assert table.column("fen").to_pylist() == expected
+    assert set(table.column_names) == {
+        "fen",
+        "move",
+        "mover_rating",
+        "opponent_rating",
+        "time_class",
+    }
+
+
+def test_every_row_the_pipeline_wrote_has_a_label_inside_its_legal_mask(
+    data_dir: Path,
+) -> None:
+    folder = check_folder(data_dir)
+    for files in (folder.train, folder.validation):
+        table = read_shards(files)
+        source = BatchSource(table, np.arange(table.num_rows), 50, drop_last=False)
+
+        total = 0
+        for n in range(len(source)):
+            batch = source[n]
+            assert batch.legal.gather(1, batch.labels[:, None]).all()
+            total += len(batch.labels)
+        assert total == table.num_rows > 0
+
+
+def test_the_order_is_a_permutation_that_depends_on_the_seed_and_epoch_only() -> None:
+    first = epoch_order(1000, seed=5, epoch=0)
+
+    assert sorted(first.tolist()) == list(range(1000))
+    assert np.array_equal(first, epoch_order(1000, seed=5, epoch=0))
+    assert not np.array_equal(first, epoch_order(1000, seed=5, epoch=1))
+    assert not np.array_equal(first, epoch_order(1000, seed=6, epoch=0))
+
+
+def test_dropping_the_last_batch_keeps_whole_batches_only() -> None:
+    table = pa.table({"fen": []})
+    order = np.arange(10)
+
+    assert len(BatchSource(table, order, 4, drop_last=True)) == 2
+    assert len(BatchSource(table, order, 4, drop_last=False)) == 3
+    assert len(BatchSource(table, order, 5, drop_last=True)) == 2
+
+
+def test_a_loader_started_part_way_gives_the_rest_of_the_same_batches(
+    data_dir: Path,
+) -> None:
+    table = read_shards(check_folder(data_dir).train)
+    source = BatchSource(table, epoch_order(table.num_rows, 1, 0), 32, drop_last=True)
+
+    whole = list(loader_of(source, start=0, workers=0, pin=False))
+    rest = list(loader_of(source, start=5, workers=0, pin=False))
+
+    assert len(whole) == len(source) > 6
+    assert len(rest) == len(whole) - 5
+    for left, right in zip(whole[5:], rest, strict=True):
+        assert all(torch.equal(a, b) for a, b in zip(left, right, strict=True))
