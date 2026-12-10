@@ -10,10 +10,13 @@ export type Replay = {
   unplayed: number;
 };
 
+export type HumanArrow = Squares & { san: string };
+
 export type BoardView = {
   fen: string;
   played: Squares | null;
   better: Squares | null;
+  human: HumanArrow | null;
 };
 
 const UCI = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/;
@@ -92,6 +95,22 @@ export function previousMistake(
   return found && positionBefore(found);
 }
 
+const sameSquares = (a: Squares | null, b: Squares) =>
+  a !== null && a.from === b.from && a.to === b.to;
+
+function humanArrow(
+  fen: string,
+  top: NonNullable<FlaggedMove["human_moves"]>[number] | undefined,
+  shown: (Squares | null)[],
+): HumanArrow | null {
+  const move = top && tryMove(new Chess(fen), top.uci);
+  if (!top || !move) return null;
+  const squares = { from: move.from, to: move.to };
+  return shown.some((other) => sameSquares(other, squares))
+    ? null
+    : { ...squares, san: top.san };
+}
+
 export function boardView(
   replayed: Replay,
   mistakes: readonly FlaggedMove[],
@@ -99,11 +118,14 @@ export function boardView(
 ): BoardView {
   const fen = replayed.fens[position];
   const mistake = mistakes.find((m) => positionBefore(m) === position);
-  if (!mistake) return { fen, played: null, better: null };
+  if (!mistake) return { fen, played: null, better: null, human: null };
   const better = tryMove(new Chess(fen), mistake.best_move);
+  const played = replayed.squares[position];
+  const betterSquares = better && { from: better.from, to: better.to };
   return {
     fen,
-    played: replayed.squares[position],
-    better: better && { from: better.from, to: better.to },
+    played,
+    better: betterSquares,
+    human: humanArrow(fen, mistake.human_moves?.[0], [betterSquares, played]),
   };
 }

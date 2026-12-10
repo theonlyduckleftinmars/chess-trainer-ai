@@ -40,6 +40,9 @@ export function positionLabel(
     : base;
 }
 
+export const humanArrowText = (san: string) =>
+  `A blue arrow shows ${san}, the move players near your goal most often play.`;
+
 export function mistakeTitle(mistake: FlaggedMove, replayed: Replay) {
   return `Move ${moveNumber(mistake.half_move)}: you played ${replayed.sans[mistake.half_move - 1]}`;
 }

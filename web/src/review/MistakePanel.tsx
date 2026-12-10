@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import type { FlaggedMove } from "@/lib/endpoints";
+import { HumanLine } from "./HumanLine";
 import { chancesText, mistakeTitle, severityName } from "./labels";
 import {
   currentMistake,
@@ -13,11 +14,13 @@ export function MistakePanel({
   mistakes,
   replayed,
   position,
+  rating,
   onSelect,
 }: {
   mistakes: readonly FlaggedMove[];
   replayed: Replay;
   position: number;
+  rating: number | null;
   onSelect: (position: number) => void;
 }) {
   const index = currentMistake(mistakes, position);
@@ -67,6 +70,7 @@ export function MistakePanel({
             </span>
           </p>
           <p>{mistake.explanation}</p>
+          <HumanLine moves={mistake.human_moves} rating={rating} />
           <p className="text-sm">{chancesText(mistake)}</p>
         </div>
       ) : (

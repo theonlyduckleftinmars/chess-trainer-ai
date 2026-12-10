@@ -22,6 +22,7 @@ function aMistake(
     chance_before: 60,
     chance_after: 40,
     explanation: "text",
+    human_moves: null,
     ...overrides,
   };
 }

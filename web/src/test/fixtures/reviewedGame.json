@@ -102,6 +102,8 @@
     97.5, 97.5, 97.5, 97.5, 97.5, 97.5, 97.5, 96.3, 97.5, 97.5, 97.5, 97.5,
     97.5, 97.5, 97.5, 97.5, 97.5, 97.5, 97.5, 97.5, 97.5, 97.5
   ],
+  "review_outdated": false,
+  "human_rating": 1700,
   "flagged": [
     {
       "half_move": 9,
@@ -110,7 +112,8 @@
       "severity": "inaccuracy",
       "chance_before": 60.4,
       "chance_after": 52.2,
-      "explanation": "This move made your position worse. Your opponent's best reply is Nxd5. Better was d4."
+      "explanation": "This move made your position worse. Your opponent's best reply is Nxd5. Better was d4.",
+      "human_moves": null
     },
     {
       "half_move": 15,
@@ -119,7 +122,8 @@
       "severity": "mistake",
       "chance_before": 58.5,
       "chance_after": 46.0,
-      "explanation": "This move made your position worse. Your opponent's best reply is Bc5. Better was h4."
+      "explanation": "This move made your position worse. Your opponent's best reply is Bc5. Better was h4.",
+      "human_moves": null
     },
     {
       "half_move": 17,
@@ -128,7 +132,8 @@
       "severity": "inaccuracy",
       "chance_before": 60.3,
       "chance_after": 52.9,
-      "explanation": "This move made your position worse. Your opponent's best reply is Bc5. Better was d4."
+      "explanation": "This move made your position worse. Your opponent's best reply is Bc5. Better was d4.",
+      "human_moves": null
     },
     {
       "half_move": 19,
@@ -137,7 +142,8 @@
       "severity": "inaccuracy",
       "chance_before": 57.4,
       "chance_after": 51.7,
-      "explanation": "This move made your position worse. Your opponent's best reply is Nxf3+. Better was Nxd4."
+      "explanation": "This move made your position worse. Your opponent's best reply is Nxf3+. Better was Nxd4.",
+      "human_moves": null
     },
     {
       "half_move": 29,
@@ -146,7 +152,8 @@
       "severity": "blunder",
       "chance_before": 74.3,
       "chance_after": 50.0,
-      "explanation": "This move leaves your knight on c6 to be taken by a pawn. Better was d3."
+      "explanation": "This move leaves your knight on c6 to be taken by a pawn. Better was d3.",
+      "human_moves": null
     }
   ]
 }

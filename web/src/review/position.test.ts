@@ -33,6 +33,7 @@ function aMistake(
     chance_before: 60,
     chance_after: 40,
     explanation: "text",
+    human_moves: null,
     ...overrides,
   };
 }
@@ -249,6 +250,7 @@ describe("what the board shows", () => {
       fen: game.fens[9],
       played: null,
       better: null,
+      human: null,
     });
     expect(boardView(game, mistakes, 3).played).toBeNull();
     expect(boardView(game, mistakes, 69).better).toBeNull();
@@ -280,5 +282,79 @@ describe("what the board shows", () => {
 
     expect(view.better).toBeNull();
     expect(view.played).toEqual({ from: "c3", to: "d5" });
+  });
+});
+
+describe("the move players near the goal most often play", () => {
+  const start = sequence("e2e4 e7e5");
+  const human = (...moves: (readonly [string, string])[]) =>
+    moves.map(([san, uci], index) => ({ san, uci, pct: 40 - index * 10 }));
+  const arrowFor = (
+    moves: ReturnType<typeof human> | null,
+    overrides: Partial<FlaggedMove> = {},
+  ) =>
+    boardView(
+      start,
+      [aMistake(1, { best_move: "d2d4", human_moves: moves, ...overrides })],
+      0,
+    ).human;
+
+  test("is drawn from the first move it names, with its name for the label", () => {
+    expect(arrowFor(human(["Nf3", "g1f3"], ["Nc3", "b1c3"]))).toEqual({
+      from: "g1",
+      to: "f3",
+      san: "Nf3",
+    });
+  });
+
+  test("is drawn when there is no better move to draw", () => {
+    expect(arrowFor(human(["Nf3", "g1f3"]), { best_move: null })).toEqual({
+      from: "g1",
+      to: "f3",
+      san: "Nf3",
+    });
+  });
+
+  test("castles by the king's two squares", () => {
+    const castled = sequence("e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3");
+    const view = boardView(
+      castled,
+      [
+        aMistake(7, {
+          move: "d2d3",
+          best_move: null,
+          human_moves: human(["O-O", "e1g1"]),
+        }),
+      ],
+      6,
+    );
+
+    expect(view.human).toEqual({ from: "e1", to: "g1", san: "O-O" });
+  });
+
+  test.each([
+    ["the better move", [["d4", "d2d4"]]],
+    ["the move played", [["e4", "e2e4"]]],
+  ] as const)("is not drawn when it is %s", (_, moves) => {
+    expect(arrowFor(human(...moves))).toBeNull();
+  });
+
+  test.each([
+    ["not there", null],
+    ["empty", []],
+    ["not a legal move here", human(["Qh5", "d1h5"])],
+    ["not a move", human(["Nf3", "knight"])],
+    ["for the wrong side", human(["e5", "e7e5"])],
+  ])("is not drawn when the moves are %s", (_, moves) => {
+    expect(arrowFor(moves)).toBeNull();
+  });
+
+  test("is not drawn on a position that is not before a mistake", () => {
+    const mistake = aMistake(1, {
+      best_move: "d2d4",
+      human_moves: human(["Nf3", "g1f3"]),
+    });
+
+    expect(boardView(start, [mistake], 1).human).toBeNull();
   });
 });

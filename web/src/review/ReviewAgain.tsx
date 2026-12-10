@@ -1,0 +1,12 @@
+import { StartReview } from "./ReviewStatus";
+
+export function ReviewAgain({ gameId }: { gameId: string }) {
+  return (
+    <div className="grid justify-items-start gap-3">
+      <p>
+        Review this game again to add what players near your goal would play.
+      </p>
+      <StartReview gameId={gameId}>Review again</StartReview>
+    </div>
+  );
+}
