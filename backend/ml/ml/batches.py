@@ -46,8 +46,18 @@ def _move_index() -> dict[str, int]:
     return {move: n for n, move in enumerate(vocabulary())}
 
 
+def _widen(table: pa.Table) -> pa.Table:
+    """The `fen` text with 64-bit offsets, so one chunk can hold more than 2 GiB."""
+    at = table.schema.get_field_index("fen")
+    return table.cast(table.schema.set(at, pa.field("fen", pa.large_string())))
+
+
 def read_shards(files: Sequence[Path]) -> pa.Table:
-    return pa.concat_tables([pq.read_table(f, columns=COLUMNS) for f in files])
+    """One chunk per column. Looking rows up in a table of many chunks joins them all
+    first, a copy of the whole table for every batch.
+    """
+    shards = [_widen(pq.read_table(f, columns=COLUMNS)) for f in files]
+    return pa.concat_tables(shards).combine_chunks()
 
 
 def encode_rows(rows: Mapping[str, Sequence[Any]], numbers: Sequence[int]) -> Batch:
