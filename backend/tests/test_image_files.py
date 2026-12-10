@@ -6,6 +6,7 @@ CI = BACKEND.parent / ".github" / "workflows" / "ci.yml"
 SHA256 = re.compile(r"[0-9a-f]{64}")
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}")
 FIXTURE_PATH = "tests/fixtures/maia2_reference.json"
+MARKER = "/tmp/maia-checked"  # noqa: S108
 WEIGHTS = {
     "blitz": (
         "a23cec36f08807dbd022d08c55a4dda0019f260a",
@@ -18,12 +19,28 @@ WEIGHTS = {
 }
 
 
-def final_stage() -> str:
+def stage(name: str) -> str:
+    return dockerfile().split(f" AS {name}\n", 1)[1].split("\nFROM ", 1)[0]
+
+
+def runtime_stage() -> str:
+    return stage("runtime")
+
+
+def check_stage() -> str:
+    return stage("maia_check")
+
+
+def last_stage() -> str:
     return dockerfile().rsplit("\nFROM ", 1)[1]
 
 
+def final_stage() -> str:
+    return runtime_stage() + "\n" + last_stage()
+
+
 def export_stage() -> str:
-    return dockerfile().split("FROM base AS maia_export\n", 1)[1].split("\nFROM ", 1)[0]
+    return stage("maia_export")
 
 
 def dockerfile() -> str:
@@ -67,7 +84,7 @@ def test_the_image_installs_locked_runtime_packages_and_runs_as_non_root() -> No
 
 
 def test_only_the_app_and_the_certificate_are_copied_into_the_final_image() -> None:
-    final = dockerfile().rsplit("\nFROM ", 1)[1]
+    final = final_stage()
     copied = re.findall(r"^COPY (?!--from)(\S+) ", final, re.M)
 
     assert sorted(copied) == ["app/", "certs/"]
@@ -135,7 +152,7 @@ def test_nothing_in_the_build_takes_an_argument_or_a_secret() -> None:
     assert not re.search(r"^ARG ", text, re.M)
     assert "type=secret" not in text
     assert "--secret" not in text
-    assert re.findall(r"--mount=type=(\w+)", text) == ["bind"]
+    assert "--mount" not in text
 
 
 def test_the_export_stage_has_its_own_locked_environment_and_only_models_leave() -> (
@@ -153,16 +170,30 @@ def test_the_export_stage_has_its_own_locked_environment_and_only_models_leave()
     assert "RUN /export/.venv/bin/python export.py /weights /models" in stage
 
 
-def test_the_final_image_pins_the_math_threads_and_checks_the_models() -> None:
-    final = final_stage()
-
-    assert re.search(r"^ENV .*OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1", final, re.M)
-    [check] = re.findall(
-        r"^RUN --mount=type=bind,(.*) python -m app.maia_check .*$", final, re.M
+def test_the_final_image_pins_the_math_threads() -> None:
+    assert re.search(
+        r"^ENV .*OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1", final_stage(), re.M
     )
-    assert f"source={FIXTURE_PATH}" in check
-    assert final.index("python -m app.maia_check") > final.index("COPY app/")
-    assert final.index("python -m app.maia_check") > final.index("USER app")
+
+
+def test_the_models_are_checked_in_a_stage_the_final_image_depends_on() -> None:
+    text = dockerfile()
+    check = check_stage()
+    last = last_stage()
+
+    assert text.count("FROM runtime AS maia_check\n") == 1
+    assert text.index("FROM runtime AS maia_check") < text.rindex("\nFROM runtime\n")
+    assert f"COPY {FIXTURE_PATH} /tmp/maia2_reference.json\n" in check
+    assert (
+        f"RUN python -m app.maia_check /tmp/maia2_reference.json && touch {MARKER}"
+    ) in check
+    assert not re.search(r"^(USER|ENV|WORKDIR) ", check, re.M)
+    assert re.findall(r"^COPY --from=maia_check (\S+) (\S+)$", last, re.M) == [
+        (MARKER, MARKER)
+    ]
+    assert "USER app" in runtime_stage()
+    assert "maia2_reference" not in runtime_stage() + last
+    assert text.count(FIXTURE_PATH) == 1
 
 
 def test_the_export_lock_is_hashed_for_linux_and_takes_torch_from_the_cpu_index() -> (
@@ -192,6 +223,8 @@ def test_ci_checks_the_models_and_that_the_export_tools_are_not_in_the_image() -
         "/app/models/rapid.onnx",
         "/app/models/LICENSE-maia2",
         "! -e /app/maia_export",
+        "[ -e /tmp/maia-checked ]",
+        '-name "maia2_reference*"',
         "-name torch -o -name maia2 -o -name onnx -o -name safetensors",
         "--entrypoint sha256sum chess-coach-api:ci /app/models/blitz.onnx "
         "/app/models/rapid.onnx",
@@ -226,9 +259,6 @@ def test_the_ci_image_check_builds_the_opening_lookup_inside_the_image() -> None
 
 
 def test_the_final_image_turns_onnx_runtimes_telemetry_off_for_every_process() -> None:
-    final = final_stage()
-
-    assert re.search(r"^ENV .*\bORT_DISABLE_TELEMETRY=1\b", final, re.M)
-    assert final.index("ORT_DISABLE_TELEMETRY=1") < final.index(
-        "python -m app.maia_check"
-    )
+    assert re.search(r"^ENV .*\bORT_DISABLE_TELEMETRY=1\b", runtime_stage(), re.M)
+    assert "FROM runtime AS maia_check" in dockerfile()
+    assert not re.search(r"^ENV ", check_stage(), re.M)

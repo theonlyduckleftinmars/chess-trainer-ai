@@ -24,7 +24,7 @@ ADD --checksum=sha256:88ef1bc05b27b6a2197d4d17b01c6f03a351fb103c49bb8b2376245b1f
 COPY maia_export/export.py ./
 RUN /export/.venv/bin/python export.py /weights /models
 
-FROM base
+FROM base AS runtime
 RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app
@@ -37,5 +37,11 @@ USER app
 RUN test -s certs/supabase-ca.pem || { echo "Missing backend/certs/supabase-ca.pem: put Supabase's CA certificate there (see the README)" >&2; exit 1; } \
  && /app/.venv/bin/python -c "import ssl; ssl.create_default_context(cafile='certs/supabase-ca.pem')"
 ENV PATH=/app/.venv/bin:$PATH STOCKFISH_PATH=/usr/local/bin/stockfish OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 ORT_DISABLE_TELEMETRY=1
-RUN --mount=type=bind,source=tests/fixtures/maia2_reference.json,target=/maia2_reference.json python -m app.maia_check /maia2_reference.json
+
+FROM runtime AS maia_check
+COPY tests/fixtures/maia2_reference.json /tmp/maia2_reference.json
+RUN python -m app.maia_check /tmp/maia2_reference.json && touch /tmp/maia-checked
+
+FROM runtime
+COPY --from=maia_check /tmp/maia-checked /tmp/maia-checked
 CMD ["/bin/sh", "-c", "exec uvicorn app.main:app_from_env --factory --host 0.0.0.0 --port ${PORT:-8000} --no-access-log --no-proxy-headers"]
