@@ -111,6 +111,19 @@ test("a row washes with the spot tint under the pointer", async ({ page }) => {
   expect(await background()).not.toBe(before);
 });
 
+test("the head row stays plain under the pointer", async ({ page }) => {
+  await openRepertoire(page);
+
+  const head = page.locator("thead tr").first();
+  const background = () =>
+    head.evaluate((node) => getComputedStyle(node).backgroundColor);
+  const before = await background();
+  await head.hover();
+  await expectReadable(page.locator("main"));
+
+  expect(await background()).toBe(before);
+});
+
 const failed = { status: 503, data: null, error: "service_unavailable" };
 const nothing = {
   untagged_games: 0,

@@ -32,15 +32,21 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   );
 }
 
-function TableBody(props: React.ComponentProps<"tbody">) {
-  return <tbody data-slot="table-body" {...props} />;
+function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
+  return (
+    <tbody
+      data-slot="table-body"
+      className={cn("[&_tr:hover]:bg-accent", className)}
+      {...props}
+    />
+  );
 }
 
 function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   return (
     <tr
       data-slot="table-row"
-      className={cn("border-b transition-colors hover:bg-accent", className)}
+      className={cn("border-b transition-colors", className)}
       {...props}
     />
   );
