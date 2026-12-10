@@ -96,9 +96,9 @@ def _write_shard(
 
 
 def _write_card(
-    manifest: Manifest, source: Source, out_dir: Path, work_dir: Path
+    manifest: Manifest, source: Source, plan: Plan, out_dir: Path, work_dir: Path
 ) -> str:
-    text = render(manifest, source)
+    text = render(manifest, source, plan)
     local = work_dir / CARD
     local.write_text(text)
     publish(local, out_dir / CARD)
@@ -152,7 +152,7 @@ def run(
         if ended:
             manifest = replace(manifest, complete=True)
             save(manifest, work_dir, out_dir)
-    log(f"Data card SHA-256: {_write_card(manifest, source, out_dir, work_dir)}")
+    log(f"Data card SHA-256: {_write_card(manifest, source, plan, out_dir, work_dir)}")
     return manifest
 
 
