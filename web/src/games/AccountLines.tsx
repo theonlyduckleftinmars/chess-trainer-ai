@@ -18,7 +18,9 @@ function statusLine(
   reviewing: number,
 ) {
   const asked = begin.variables?.site === account.site;
-  if (asked && begin.isPending) return <p>Waiting to start.</p>;
+  if (asked && begin.isPending) {
+    return <p className={notice}>Waiting to start.</p>;
+  }
   if (asked && begin.error) return <FailureNotice error={begin.error} />;
   if (sync?.site !== account.site) return null;
   if (sync.status === "failed") {
@@ -29,7 +31,7 @@ function statusLine(
       />
     );
   }
-  return <p>{syncText(sync, reviewing)}</p>;
+  return <p className={notice}>{syncText(sync, reviewing)}</p>;
 }
 
 function Status({ focus, children }: { focus: boolean; children: ReactNode }) {
@@ -40,7 +42,7 @@ function Status({ focus, children }: { focus: boolean; children: ReactNode }) {
   }, [focus]);
 
   return (
-    <div ref={ref} tabIndex={-1} className={cn(notice, "outline-none")}>
+    <div ref={ref} tabIndex={-1} className="outline-none">
       {children}
     </div>
   );
