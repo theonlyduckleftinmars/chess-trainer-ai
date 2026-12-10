@@ -105,3 +105,19 @@ test("swapping Archivo in moves the page by 0.1 at most, on the review page", as
 
   expect(await layoutShift(page)).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
 });
+
+test("the shipped stylesheet holds no rule that only a test file asked for", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const href = await page
+    .locator('link[rel="stylesheet"]')
+    .getAttribute("href");
+  const response = await page.request.get(new URL(href ?? "", page.url()).href);
+
+  const css = await response.text();
+
+  expect(css).toContain("--background");
+  expect(css).not.toMatch(/--color-(?:white|black|[a-z]+-\d{2,3})\b/);
+  expect(css).not.toContain("bg-\\[red\\]");
+});
