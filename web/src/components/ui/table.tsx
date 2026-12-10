@@ -1,7 +1,10 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+function Table({
+  className,
+  ...props
+}: React.ComponentProps<"table"> & { "aria-labelledby": string }) {
   return (
     <div
       data-slot="table-container"
@@ -36,7 +39,7 @@ function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
   return (
     <tbody
       data-slot="table-body"
-      className={cn("[&_tr:hover]:bg-accent", className)}
+      className={cn("[@media(hover:hover)]:[&_tr:hover]:bg-accent", className)}
       {...props}
     />
   );
