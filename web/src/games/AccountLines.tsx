@@ -49,14 +49,19 @@ function Status({ focus, children }: { focus: boolean; children: ReactNode }) {
 function Detail({
   account,
   sync,
+  syncPending,
   begin,
   reviewing,
 }: {
   account: Account;
   sync: Sync | null | undefined;
+  syncPending: boolean;
   begin: BeginImport;
   reviewing: number;
 }) {
+  if (syncPending && account.last_synced_at) {
+    return <div aria-hidden="true" className={cn(notice, "min-h-[3.25rem]")} />;
+  }
   const line = statusLine(account, sync, begin, reviewing);
   const linkedHere =
     begin.variables?.site === account.site &&
@@ -67,12 +72,14 @@ function Detail({
 export function AccountLines({
   accounts,
   sync,
+  syncPending,
   busy,
   begin,
   reviewing,
 }: {
   accounts: Account[];
   sync: Sync | null | undefined;
+  syncPending: boolean;
   busy: boolean;
   begin: BeginImport;
   reviewing: number;
@@ -103,6 +110,7 @@ export function AccountLines({
           <Detail
             account={account}
             sync={sync}
+            syncPending={syncPending}
             begin={begin}
             reviewing={reviewing}
           />

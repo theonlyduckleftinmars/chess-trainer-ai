@@ -44,6 +44,7 @@ export function LinkedGames({
       <AccountLines
         accounts={accounts}
         sync={latest.data}
+        syncPending={latest.isPending}
         busy={latest.isPending || isRunning(latest.data) || begin.isPending}
         begin={begin}
         reviewing={list.reviewing}
