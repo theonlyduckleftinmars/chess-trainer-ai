@@ -179,3 +179,31 @@ test("an error page on the landing route keeps the gutter and top padding of the
     (sign?.y ?? 0) - ((bar?.y ?? 0) + (bar?.height ?? 0)),
   );
 });
+
+test("the landing route runs edge to edge while the other routes keep their frame", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const frame = async (path: string) => {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    return page.getByRole("main").evaluate((main) => {
+      const { paddingLeft, maxWidth } = getComputedStyle(main);
+      const { x, width } = main.getBoundingClientRect();
+      return { paddingLeft, maxWidth, x, width };
+    });
+  };
+
+  expect(await frame("/")).toEqual({
+    paddingLeft: "0px",
+    maxWidth: "none",
+    x: 0,
+    width: 1280,
+  });
+  expect(await frame("/sign-in")).toEqual({
+    paddingLeft: "24px",
+    maxWidth: "672px",
+    x: 304,
+    width: 672,
+  });
+});
