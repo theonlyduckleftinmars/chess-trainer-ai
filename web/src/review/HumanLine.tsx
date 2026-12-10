@@ -15,9 +15,9 @@ export function HumanLine({
   const others = rest.filter((move) => move.pct > 0);
 
   return (
-    <p>
+    <p className="border-t border-spot/40 bg-accent px-4 py-3 text-spot">
       Players near your goal ({rating}) most often play{" "}
-      <strong>{top.san}</strong> ({top.pct}%).
+      <strong className="font-extrabold">{top.san}</strong> ({top.pct}%).
       {others.length > 0 && ` Also ${others.map(share).join(", ")}.`}
     </p>
   );

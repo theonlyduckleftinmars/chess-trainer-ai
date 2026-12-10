@@ -1,5 +1,6 @@
 import { rm, writeFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { COUNTS, countsOf, titleOf } from "../gameRow";
 import { expectNoViolations, watchForViolations } from "../policy";
 import { heading } from "./account";
 import { forgetHumanMoves } from "./database";
@@ -12,8 +13,6 @@ const PLAYER = "rook_roller";
 const GATE = process.env.SYNC_GATE ?? "";
 const WAIT = { timeout: 30_000 };
 const REVIEW_WAIT = { timeout: 100_000 };
-const COUNTS =
-  /\d+ (inaccuracy|inaccuracies|mistake|mistakes|blunder|blunders)/;
 const LIMIT_LINE =
   "You've reached today's review limit. Reviews start again tomorrow (UTC).";
 
@@ -92,7 +91,9 @@ async function expectLabel(page: Page, label: string) {
 async function mistakesOpenOnTheFirst(page: Page) {
   const panel = page.getByRole("region", { name: /^Your mistakes/ });
   const count = Number(
-    /\((\d+)\)/.exec(await panel.getByRole("heading").innerText())?.[1],
+    /\((\d+)\)/.exec(
+      (await panel.getByRole("heading").textContent()) ?? "",
+    )?.[1],
   );
   expect(count).toBeGreaterThan(1);
   await expect(panel).toContainText(`1 of ${count}`);
@@ -138,6 +139,7 @@ async function moveWithTheGraphAndTheEndButtons(page: Page) {
   const end = await labelOf(page);
   await page.getByRole("button", { name: "Go to the start" }).click();
   const surface = page.locator("svg.recharts-surface");
+  await surface.scrollIntoViewIfNeeded();
   const box = await surface.boundingBox();
   if (!box) throw new Error("the graph has no size");
   await page.mouse.click(box.x + box.width - 1, box.y + box.height / 2);
@@ -225,12 +227,12 @@ test("open a review: import, wait for one review, then use the game list and the
 
   const first = rows(page).first();
   await expect(first).toContainText(COUNTS, REVIEW_WAIT);
-  const counts = await first.getByText(COUNTS).innerText();
-  const title = await first.getByRole("link").innerText();
+  const counts = await countsOf(first);
+  const title = await titleOf(first);
   await first.getByRole("link").click();
   await useTheReviewPage(page, title);
 
-  await page.getByText("< Games").click();
+  await page.getByRole("main").getByRole("link", { name: "Games" }).click();
   await expect(rows(page).first()).toContainText(counts);
   await expectTheLimitOnAnUnreviewedGame(page);
   await openTheRepertoireAndAnOpeningsGames(page);

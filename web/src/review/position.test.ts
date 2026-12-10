@@ -6,6 +6,7 @@ import {
   boardView,
   clampPosition,
   currentMistake,
+  keyRowsFor,
   lastPosition,
   nextMistake,
   openingPosition,
@@ -349,6 +350,77 @@ describe("the move players near the goal most often play", () => {
     expect(arrowFor(moves)).toBeNull();
   });
 
+  describe("under the last leg of a knight's arrow", () => {
+    const pawnThenKnight = sequence("d2d3 e7e5 g1f3 b8c6 c1e3");
+    const viewOf = (best: string, goal: readonly [string, string]) =>
+      boardView(
+        pawnThenKnight,
+        [aMistake(5, { best_move: best, human_moves: human(goal) })],
+        4,
+      );
+    const lonelyKnight = (best: string, goal: string, played: string) => {
+      const fens = ["4k3/8/8/8/8/1K6/8/1N6 w - - 0 1"];
+      const replayed = {
+        fens,
+        sans: ["Kb4"],
+        squares: [{ from: played.slice(0, 2), to: played.slice(2) }],
+        unplayed: 0,
+      };
+      return boardView(
+        replayed,
+        [aMistake(1, { best_move: best, human_moves: human(["K", goal]) })],
+        0,
+      );
+    };
+
+    test("is not drawn when it is the one-square move from the knight's corner into its target", () => {
+      const view = viewOf("f3d4", ["d4", "d3d4"]);
+
+      expect(view.better).toEqual({ from: "f3", to: "d4" });
+      expect(view.human).toBeNull();
+    });
+
+    test("is not drawn either when the knight's long leg runs along the file", () => {
+      const view = lonelyKnight("b1c3", "b3c3", "b3b4");
+
+      expect(view.better).toEqual({ from: "b1", to: "c3" });
+      expect(view.human).toBeNull();
+    });
+
+    test("is still drawn for a pawn push elsewhere", () => {
+      const view = viewOf("f3d4", ["e4", "e2e4"]);
+
+      expect(view.human).toEqual({ from: "e2", to: "e4", san: "e4" });
+    });
+
+    test("is still drawn for a king's move that does not start at the corner", () => {
+      const view = lonelyKnight("b1c3", "b3b2", "b3b4");
+
+      expect(view.human).toEqual({ from: "b3", to: "b2", san: "K" });
+    });
+
+    test("is still drawn when the knight is the move it names and the better move is the pawn push", () => {
+      const view = viewOf("d3d4", ["Nxd4", "f3d4"]);
+
+      expect(view.human).toEqual({ from: "f3", to: "d4", san: "Nxd4" });
+    });
+
+    test("is still drawn when the better move is not a knight's", () => {
+      const view = boardView(
+        sequence("e2e4 e7e5"),
+        [
+          aMistake(1, {
+            best_move: "d2d4",
+            human_moves: human(["d3", "d2d3"]),
+          }),
+        ],
+        0,
+      );
+
+      expect(view.human).toEqual({ from: "d2", to: "d3", san: "d3" });
+    });
+  });
+
   test("is not drawn on a position that is not before a mistake", () => {
     const mistake = aMistake(1, {
       best_move: "d2d4",
@@ -356,5 +428,29 @@ describe("the move players near the goal most often play", () => {
     });
 
     expect(boardView(start, [mistake], 1).human).toBeNull();
+  });
+});
+
+describe("the rows of the board key", () => {
+  const withLine = aMistake(3, {
+    human_moves: [{ san: "Nf3", uci: "g1f3", pct: 40 }],
+  });
+
+  test("are none when there are no mistakes to draw", () => {
+    expect(keyRowsFor([])).toEqual([]);
+  });
+
+  test("are the better move and the played move when no mistake has a line", () => {
+    expect(keyRowsFor([aMistake(3), aMistake(5, { human_moves: [] })])).toEqual(
+      ["better", "played"],
+    );
+  });
+
+  test("add the goal arrow when any mistake has a line", () => {
+    expect(keyRowsFor([aMistake(3), withLine])).toEqual([
+      "better",
+      "goal",
+      "played",
+    ]);
   });
 });

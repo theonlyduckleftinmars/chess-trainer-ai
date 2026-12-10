@@ -1,11 +1,14 @@
+import { RefreshCw } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import type { Account, Sync } from "@/lib/endpoints";
 import type { BeginImport } from "@/lib/useBeginImport";
+import { cn } from "@/lib/utils";
 import { siteNames } from "@/lib/vocab";
 import { ago } from "./describe";
+import { notice, phoneTarget, quietButton } from "./styles";
 import { syncText } from "./syncText";
 
 function statusLine(
@@ -37,7 +40,7 @@ function Status({ focus, children }: { focus: boolean; children: ReactNode }) {
   }, [focus]);
 
   return (
-    <div ref={ref} tabIndex={-1} className="outline-none">
+    <div ref={ref} tabIndex={-1} className={cn(notice, "outline-none")}>
       {children}
     </div>
   );
@@ -46,14 +49,19 @@ function Status({ focus, children }: { focus: boolean; children: ReactNode }) {
 function Detail({
   account,
   sync,
+  syncPending,
   begin,
   reviewing,
 }: {
   account: Account;
   sync: Sync | null | undefined;
+  syncPending: boolean;
   begin: BeginImport;
   reviewing: number;
 }) {
+  if (syncPending && account.last_synced_at) {
+    return <div aria-hidden="true" className={cn(notice, "min-h-[3.25rem]")} />;
+  }
   const line = statusLine(account, sync, begin, reviewing);
   const linkedHere =
     begin.variables?.site === account.site &&
@@ -64,12 +72,14 @@ function Detail({
 export function AccountLines({
   accounts,
   sync,
+  syncPending,
   busy,
   begin,
   reviewing,
 }: {
   accounts: Account[];
   sync: Sync | null | undefined;
+  syncPending: boolean;
   busy: boolean;
   begin: BeginImport;
   reviewing: number;
@@ -78,7 +88,7 @@ export function AccountLines({
     <ul className="grid gap-3">
       {accounts.map((account) => (
         <li key={account.site} className="grid gap-2">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
             <p>
               {siteNames[account.site]}:{" "}
               {account.last_synced_at
@@ -88,17 +98,19 @@ export function AccountLines({
             <Button
               variant="outline"
               size="sm"
-              className="max-md:h-11"
+              className={cn("px-4 has-[>svg]:px-4", quietButton, phoneTarget)}
               aria-label={`Sync ${siteNames[account.site]}`}
               disabled={busy}
               onClick={() => begin.mutate({ site: account.site })}
             >
+              <RefreshCw aria-hidden="true" />
               Sync
             </Button>
           </div>
           <Detail
             account={account}
             sync={sync}
+            syncPending={syncPending}
             begin={begin}
             reviewing={reviewing}
           />

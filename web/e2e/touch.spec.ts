@@ -3,8 +3,7 @@ import reviewedGame from "../src/test/fixtures/reviewedGame.json" with { type: "
 import { answerApi } from "./fakeApi";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
-const PHONE_TARGET = 44;
-const DESKTOP_HEIGHT = 32;
+const TARGET = 44;
 
 function game(n: number, overrides: Record<string, unknown> = {}) {
   return {
@@ -25,13 +24,20 @@ function game(n: number, overrides: Record<string, unknown> = {}) {
   };
 }
 
-const buttons = ["Sync chess.com", /^Review: /, /^Try again: /] as const;
+const controls = [
+  ["button", "Sync chess.com"],
+  ["button", /^Review: /],
+  ["button", /^Try again: /],
+  ["button", "Show more"],
+  ["link", /^Won as White/],
+  ["link", "Change your goals"],
+] as const;
 
 for (const [where, width, height] of [
   ["a phone", 375, 800],
   ["a desktop", 1280, 900],
 ] as const) {
-  test(`the Sync, Review and Try again buttons on the game list suit ${where}`, async ({
+  test(`the Sync, Review, Try again and Show more buttons and the row and goal links on the game list are 44 pixels tall on ${where}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -45,7 +51,16 @@ for (const [where, width, height] of [
           },
         ],
       },
-      "GET /goals": { data: [] },
+      "GET /goals": {
+        data: [
+          {
+            site: "chesscom",
+            time_class: "rapid",
+            current_rating: 850,
+            goal_rating: 1000,
+          },
+        ],
+      },
       "GET /syncs/latest": { data: null },
       "GET /games": {
         data: [
@@ -55,18 +70,17 @@ for (const [where, width, height] of [
             analysis_error: "engine_failed",
           }),
         ],
-        meta: { next_cursor: null },
+        meta: { next_cursor: "next" },
       },
     });
     await answerAuth(page, signInAs("a"));
     await seed(page, "a");
     await page.goto("/games");
 
-    for (const name of buttons) {
-      const box = await page.getByRole("button", { name }).boundingBox();
-      if (!box) throw new Error(`no ${name} button`);
-      if (width < 768) expect(box.height).toBeGreaterThanOrEqual(PHONE_TARGET);
-      else expect(box.height).toBe(DESKTOP_HEIGHT);
+    for (const [role, name] of controls) {
+      const box = await page.getByRole(role, { name }).first().boundingBox();
+      if (!box) throw new Error(`no ${name} ${role}`);
+      expect(box.height, `${name} ${role}`).toBeGreaterThanOrEqual(TARGET);
     }
   });
 }
@@ -117,18 +131,15 @@ for (const [where, width, height] of [
         .getByRole("button", { name: button })
         .boundingBox();
       if (!box) throw new Error(`no ${button} button`);
-      if (width < 768) expect(box.height).toBeGreaterThanOrEqual(PHONE_TARGET);
-      else expect(box.height).toBe(36);
+      expect(box.height).toBeGreaterThanOrEqual(TARGET);
     });
   }
 }
 
-const MIN_TARGET = 44;
-
 async function expectTarget(target: Locator) {
   const box = await target.boundingBox();
   if (!box) throw new Error("the control has no size");
-  expect(box.height).toBeGreaterThanOrEqual(MIN_TARGET);
+  expect(box.height).toBeGreaterThanOrEqual(TARGET);
 }
 
 const savedAccount = {
@@ -248,5 +259,34 @@ for (const [state, accounts, goals] of [
         320 - COLUMN_EDGE + 0.5,
       );
     }
+  });
+}
+
+for (const [where, width, height] of [
+  ["a phone", 375, 800],
+  ["a desktop", 1280, 900],
+] as const) {
+  test(`the link on a game that is not there suits ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await answerApi(page, {
+      "GET /chess-accounts": { data: [] },
+      "GET /goals": { data: [] },
+      [`GET /games/${reviewedGame.id}`]: {
+        status: 404,
+        data: null,
+        error: "not_found",
+      },
+    });
+    await answerAuth(page, signInAs("a"));
+    await seed(page, "a");
+    await page.goto(`/games/${reviewedGame.id}`);
+
+    const box = await page
+      .getByRole("link", { name: "Go to your games" })
+      .boundingBox();
+    if (!box) throw new Error("no Go to your games link");
+    expect(box.height).toBeGreaterThanOrEqual(TARGET);
   });
 }

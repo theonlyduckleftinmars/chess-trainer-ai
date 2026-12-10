@@ -16,6 +16,12 @@ const withArticle: Record<Severity, string> = {
 
 export const severityName = (severity: Severity) => names[severity];
 
+export const severityMark: Record<Severity, string> = {
+  inaccuracy: "?!",
+  mistake: "?",
+  blunder: "??",
+};
+
 export const moveNumber = (halfMove: number) => Math.ceil(halfMove / 2);
 
 const percent = (chance: number) => `${Math.round(chance)}%`;

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import game from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi } from "./fakeApi";
+import { answerRepertoire } from "./repertoireData";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
 const MIN_CONTRAST = 3;
@@ -134,9 +135,13 @@ async function expectFocusRing(
   page: Page,
   target: Locator,
   edges: readonly Edge[] = ["left"],
+  frame: Locator = target,
 ) {
-  await target.scrollIntoViewIfNeeded();
-  const box = await target.boundingBox();
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await frame.evaluate((element) =>
+    element.scrollIntoView({ block: "center" }),
+  );
+  const box = await frame.boundingBox();
   const view = page.viewportSize();
   if (!box || !view) throw new Error("the button has no size");
   const strips = edges.map((edge) => ({ edge, ...stripAt(edge, box, view) }));
@@ -178,16 +183,94 @@ test("a keyboard-focused destructive button shows a ring apart from its fill", a
   );
 });
 
-test("the keyboard-focused current move shows a ring apart from its fill", async ({
-  page,
-}) => {
-  await answerApi(page, { [`GET /games/${game.id}`]: { data: game } });
+const REVIEW_WIDTHS = [375, 1280];
+
+async function openReview(page: Page, width: number, data: unknown = game) {
+  await page.setViewportSize({ width, height: 900 });
+  await answerApi(page, { [`GET /games/${game.id}`]: { data } });
   await answerAuth(page, signInAs("a"));
   await seed(page, "a");
   await page.goto(`/games/${game.id}`);
+  await expect(page.locator("svg.recharts-surface")).toBeVisible();
+}
 
-  await expectFocusRing(page, page.locator("button[aria-current='true']"));
-});
+const moves = (page: Page) => page.getByRole("region", { name: "Moves" });
+
+for (const width of REVIEW_WIDTHS) {
+  test(`the keyboard-focused current move shows a ring apart from its fill, on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openReview(page, width);
+
+    await expectFocusRing(
+      page,
+      page.locator("button[aria-current='true']"),
+      ALL_EDGES,
+    );
+  });
+
+  test(`a keyboard-focused move shows a ring on all four sides wherever it sits in the list, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openReview(page, width);
+
+    for (const name of ["e4", "e5", /^Nd5/, "Nge7", "Qexg6#"]) {
+      await expectFocusRing(
+        page,
+        moves(page).getByRole("button", { name, exact: true }),
+        ALL_EDGES,
+      );
+    }
+  });
+
+  test(`every keyboard-focused control under the board shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openReview(page, width);
+
+    for (const name of [
+      "Go to the start",
+      "Previous move",
+      "Next move",
+      "Go to the end",
+      "Flip",
+    ]) {
+      await expectFocusRing(
+        page,
+        page.getByRole("button", { name }),
+        ALL_EDGES,
+      );
+    }
+  });
+
+  test(`the mistake buttons, the back link and the link to the original game show a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openReview(page, width);
+    await page.getByRole("button", { name: "Next mistake" }).click();
+
+    for (const target of [
+      page.getByRole("button", { name: "Previous mistake" }),
+      page.getByRole("button", { name: "Next mistake" }),
+      page.locator("main").getByRole("link", { name: "Games" }),
+      page.getByRole("link", { name: /^View on chess\.com/ }),
+    ]) {
+      await expectFocusRing(page, target, ALL_EDGES);
+    }
+  });
+
+  test(`Review again shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openReview(page, width, { ...game, review_outdated: true });
+
+    await expectFocusRing(
+      page,
+      page.getByRole("button", { name: "Review again" }),
+      ALL_EDGES,
+    );
+  });
+}
 
 const PAGE_WIDTHS = [375, 1280];
 
@@ -341,6 +424,27 @@ for (const width of SHELL_WIDTHS) {
 }
 
 for (const width of [320, 1280]) {
+  test(`every keyboard-focused filter, notice link, table scroll box and opening link on the repertoire page shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await answerRepertoire(page);
+    await answerAuth(page, signInAs("a"));
+    await seed(page, "a");
+    await page.goto("/repertoire");
+
+    const controls = page
+      .getByRole("main")
+      .locator("select, a, [role='region']");
+    await expect(controls).toHaveCount(6);
+    for (const control of await controls.all()) {
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+      await expectFocusRing(page, control, ALL_EDGES);
+    }
+  });
+}
+
+for (const width of [320, 1280]) {
   test(`the top bar's Sign in link shows a ring on all four sides when signed out, at ${width} pixels`, async ({
     page,
   }) => {
@@ -352,5 +456,81 @@ for (const width of [320, 1280]) {
     for (const control of await controls.all()) {
       await expectFocusRing(page, control, ALL_EDGES);
     }
+  });
+}
+
+const GAME = {
+  id: "00000000-0000-4000-8000-000000000001",
+  site: "chesscom",
+  external_id: "live-1",
+  played_at: "2026-12-07T12:00:00Z",
+  time_class: "rapid",
+  user_color: "white",
+  result: "win",
+  user_rating: 850,
+  opponent_rating: 872,
+  analysis_status: "none",
+  analysis_error: null,
+  counts: null,
+  opening: { eco: "C60", name: "Ruy Lopez: Cozio Defense" },
+};
+
+async function openGames(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 800 });
+  await answerApi(page, {
+    "GET /chess-accounts": {
+      data: [
+        {
+          site: "chesscom",
+          username: "rook_roller",
+          last_synced_at: "2026-12-08T10:00:00Z",
+        },
+      ],
+    },
+    "GET /goals": {
+      data: [
+        {
+          site: "chesscom",
+          time_class: "rapid",
+          current_rating: 850,
+          goal_rating: 1000,
+        },
+      ],
+    },
+    "GET /syncs/latest": { data: null },
+    "GET /games": {
+      data: [GAME, { ...GAME, id: GAME.id.replace(/1$/, "2") }],
+      meta: { next_cursor: null },
+    },
+  });
+  await answerAuth(page, signInAs("a"));
+  await seed(page, "a");
+  await page.goto("/games");
+}
+
+for (const width of [375, 1280]) {
+  test(`a keyboard-focused game row shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openGames(page, width);
+
+    const row = page
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("link", { name: /^Won as White/ }) })
+      .first();
+
+    await expectFocusRing(page, row.getByRole("link"), ALL_EDGES, row);
+  });
+
+  test(`the keyboard-focused Change link in the goal strip shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openGames(page, width);
+
+    await expectFocusRing(
+      page,
+      page.getByRole("link", { name: "Change your goals" }),
+      ALL_EDGES,
+    );
   });
 }

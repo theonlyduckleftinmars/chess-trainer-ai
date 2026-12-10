@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { ArrowLeft, ExternalLink } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { PageHeading } from "@/components/PageHeading";
@@ -7,7 +8,7 @@ import { describeGame } from "@/games/describe";
 import type { ApiError } from "@/lib/api";
 import { isReviewing, type GameDetail } from "@/lib/endpoints";
 import { useEnded } from "@/lib/useEnded";
-import { textLink } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { siteNames, timeClassLabel } from "@/lib/vocab";
 import { Board } from "./Board";
 import { Controls } from "./Controls";
@@ -19,6 +20,7 @@ import { OpeningLine } from "./OpeningLine";
 import {
   boardView,
   clampPosition,
+  keyRowsFor,
   lastPosition,
   openingPosition,
   playableMistakes,
@@ -26,17 +28,53 @@ import {
 } from "./position";
 import { ReviewAgain } from "./ReviewAgain";
 import { ReviewStatus } from "./ReviewStatus";
+import {
+  ICON_STROKE,
+  iconWithText,
+  link,
+  notice,
+  panel,
+  quietButton,
+  sectionTitle,
+} from "./styles";
 import { useArrowKeys } from "./useArrowKeys";
 import { WinningChances } from "./WinningChances";
 
+export function BackLink() {
+  return (
+    <Link
+      to="/games"
+      className={cn(
+        link,
+        "inline-flex min-h-11 items-center gap-2 no-underline hover:underline",
+      )}
+    >
+      <ArrowLeft
+        aria-hidden="true"
+        className="size-5"
+        strokeWidth={ICON_STROKE}
+      />
+      Games
+    </Link>
+  );
+}
+
 function JudgedLine({ game }: { game: GameDetail }) {
-  if (game.goal)
-    return <p>Judged against your goal of {game.goal.goal_rating}</p>;
+  if (game.goal) {
+    return (
+      <p className="text-lg">
+        Judged against your goal of{" "}
+        <span className="text-[1.75rem] leading-none font-extrabold text-spot font-stretch-[68%]">
+          {game.goal.goal_rating}
+        </span>
+      </p>
+    );
+  }
   return (
     <p>
       No goal set for {siteNames[game.site]}{" "}
       {timeClassLabel(game.site, game.time_class)}.{" "}
-      <Link to="/settings" className={textLink}>
+      <Link to="/settings" className={link}>
         Set a goal
       </Link>
     </p>
@@ -86,33 +124,57 @@ export function GameReview({
 
   return (
     <div className="grid gap-4">
-      <Link to="/games" className={textLink}>
-        <span aria-hidden="true">&lt; </span>Games
-      </Link>
-      <div className="flex flex-wrap items-start justify-between gap-2 [&>h1]:mb-0">
-        <PageHeading>{describeGame(game)}</PageHeading>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <BackLink />
         {url && (
-          <Button asChild variant="outline" size="sm">
+          <Button
+            asChild
+            variant="outline"
+            className={cn(quietButton, iconWithText)}
+          >
             <a href={url} target="_blank" rel="noopener noreferrer">
               View on {siteNames[game.site]}
+              <ExternalLink
+                aria-hidden="true"
+                className="size-5"
+                strokeWidth={ICON_STROKE}
+              />
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
           </Button>
         )}
       </div>
-      <OpeningLine game={game} />
-      {reviewed && <JudgedLine game={game} />}
-      {problem && <p role="alert">{problem}</p>}
-      {failure && <FailureNotice error={failure} onRetry={onRetry} />}
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="min-w-0 md:col-start-1 md:row-start-1">
+      <div className="[&>h1]:mb-0">
+        <PageHeading>{describeGame(game)}</PageHeading>
+      </div>
+      {(reviewed || game.opening) && (
+        <div className="grid gap-2">
+          {reviewed && <JudgedLine game={game} />}
+          <OpeningLine game={game} />
+        </div>
+      )}
+      {problem && (
+        <p
+          role="alert"
+          className={cn(notice, "font-semibold text-destructive")}
+        >
+          {problem}
+        </p>
+      )}
+      {failure && (
+        <div className={notice}>
+          <FailureNotice error={failure} onRetry={onRetry} />
+        </div>
+      )}
+      <div className="grid items-start gap-4 md:grid-cols-2 md:grid-rows-[auto_1fr] md:gap-x-6">
+        <div className="grid min-w-0 gap-4 md:col-start-1 md:row-span-2 md:row-start-1">
           <Board
             view={view}
             label={`Chess board. ${label}${view.human ? ` ${humanArrowText(view.human.san)}` : ""}`}
+            caption={label}
             orientation={orientation}
+            keyRows={keyRowsFor(mistakes)}
           />
-        </div>
-        <div className="md:col-start-1 md:row-start-2">
           <Controls
             position={position}
             last={last}
@@ -124,7 +186,7 @@ export function GameReview({
           {!reviewed ? (
             <ReviewStatus game={game} />
           ) : game.flagged.length === 0 ? (
-            <p>No mistakes at your goal level</p>
+            <p className={panel}>No mistakes at your goal level</p>
           ) : (
             <div className="grid gap-4">
               <MistakePanel
@@ -141,8 +203,8 @@ export function GameReview({
           )}
         </div>
         {reviewed && (
-          <div className="min-w-0 md:col-span-2 md:row-start-3">
-            <h2 className="mb-2 font-semibold">Winning chances</h2>
+          <div className="grid min-w-0 gap-2 md:col-span-2 md:row-start-3">
+            <h2 className={sectionTitle}>Winning chances</h2>
             <WinningChances
               chances={game.win_chances.slice(0, last + 1)}
               mistakes={mistakes}
