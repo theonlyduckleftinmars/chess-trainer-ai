@@ -8,9 +8,34 @@ import { isReviewing, type GameDetail } from "@/lib/endpoints";
 import { reviewWords } from "@/lib/vocab";
 import { useStartReview } from "./useStartReview";
 
-export function ReviewStatus({ game }: { game: GameDetail }) {
+export function StartReview({
+  gameId,
+  children,
+}: {
+  gameId: string;
+  children: string;
+}) {
   const limit = useReviewLimit();
-  const start = useStartReview(game.id, limit.reach);
+  const start = useStartReview(gameId, limit.reach);
+
+  return (
+    <>
+      <Button
+        className="max-md:h-11"
+        disabled={start.isPending || limit.reached}
+        onClick={() => start.mutate()}
+      >
+        {children}
+      </Button>
+      <LimitLine reached={limit.reached} />
+      {start.error && start.error.code !== REVIEW_LIMIT_REACHED && (
+        <FailureNotice error={start.error} />
+      )}
+    </>
+  );
+}
+
+export function ReviewStatus({ game }: { game: GameDetail }) {
   const failed = game.analysis_status === "failed";
 
   if (isReviewing(game)) {
@@ -29,17 +54,9 @@ export function ReviewStatus({ game }: { game: GameDetail }) {
           Review failed. {reviewFailureMessage(game.analysis_error)}
         </p>
       )}
-      <Button
-        className="max-md:h-11"
-        disabled={start.isPending || limit.reached}
-        onClick={() => start.mutate()}
-      >
+      <StartReview gameId={game.id}>
         {failed ? "Try again" : "Review this game"}
-      </Button>
-      <LimitLine reached={limit.reached} />
-      {start.error && start.error.code !== REVIEW_LIMIT_REACHED && (
-        <FailureNotice error={start.error} />
-      )}
+      </StartReview>
     </div>
   );
 }

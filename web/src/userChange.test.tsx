@@ -848,6 +848,12 @@ const gameWithoutReview = {
   flagged: [],
 };
 
+const outdatedReview = {
+  ...reviewedGame,
+  review_outdated: true,
+  human_rating: null,
+};
+
 function reviewBackendOfA(game: object, extra: Handlers = {}) {
   return backend({
     [`GET /games/${reviewedGame.id}`]: (call) =>
@@ -868,11 +874,23 @@ async function openReviewAs(path: string) {
 }
 
 test("a game of one account is gone from the page, and the next account is told it is not found, when another tab signs in as someone else", async () => {
-  const server = reviewBackendOfA(reviewedGame);
+  const server = reviewBackendOfA({
+    ...reviewedGame,
+    human_rating: 1700,
+    flagged: reviewedGame.flagged.map((mistake, index) =>
+      index === 0
+        ? {
+            ...mistake,
+            human_moves: [{ san: "O-O", uci: "e1g1", pct: 41 }],
+          }
+        : mistake,
+    ),
+  });
   await openReviewAs(`/games/${reviewedGame.id}`);
   expect(
     screen.getByRole("heading", { name: "Your mistakes (5)" }),
   ).toBeDefined();
+  expect(screen.getByText(/most often play/)).toBeDefined();
 
   await aDifferentAccountSignsInInTheSecondTab();
 
@@ -881,23 +899,31 @@ test("a game of one account is gone from the page, and the next account is told 
   expect(screen.queryByText(/Won as White/)).toBeNull();
   expect(screen.queryByRole("heading", { name: /Your mistakes/ })).toBeNull();
   expect(screen.queryByRole("link", { name: /^View on/ })).toBeNull();
+  expect(screen.queryByText(/Players near your goal/)).toBeNull();
+  expect(screen.queryByText(/most often play/)).toBeNull();
   const asked = server.calls
     .filter((call) => call.key === `GET /games/${reviewedGame.id}`)
     .map((call) => bearer(call.headers));
   expect(asked).toEqual(["Bearer access-a", "Bearer access-b"]);
 });
 
-test("a review is not started for another account when the switch has not reached this tab", async () => {
-  const server = reviewBackendOfA(gameWithoutReview);
-  await openReviewAs(`/games/${reviewedGame.id}`);
-  theSecondTabSwitchesWithoutTellingUs();
+test.each([
+  ["Review this game", gameWithoutReview],
+  ["Review again", outdatedReview],
+])(
+  "a review asked for with %s is not started for another account when the switch has not reached this tab",
+  async (button, game) => {
+    const server = reviewBackendOfA(game);
+    await openReviewAs(`/games/${reviewedGame.id}`);
+    theSecondTabSwitchesWithoutTellingUs();
 
-  click("Review this game");
+    click(button);
 
-  await screen.findByRole("heading", { level: 1, name: "Game not found" });
-  expect(screen.queryByRole("img")).toBeNull();
-  expect(puts(server)).toEqual([]);
-});
+    await screen.findByRole("heading", { level: 1, name: "Game not found" });
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(puts(server)).toEqual([]);
+  },
+);
 
 test.each([
   ["Review this game", gameWithoutReview],
@@ -905,6 +931,7 @@ test.each([
     "Try again",
     { ...gameWithoutReview, analysis_status: "failed", analysis_error: "x" },
   ],
+  ["Review again", outdatedReview],
 ])(
   "a review asked for with %s is not followed by a refresh for another who took over before the answer",
   async (button, game) => {

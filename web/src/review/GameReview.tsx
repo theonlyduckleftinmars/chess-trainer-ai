@@ -24,6 +24,7 @@ import {
   playableMistakes,
   replay,
 } from "./position";
+import { ReviewAgain } from "./ReviewAgain";
 import { ReviewStatus } from "./ReviewStatus";
 import { useArrowKeys } from "./useArrowKeys";
 import { WinningChances } from "./WinningChances";
@@ -133,6 +134,9 @@ export function GameReview({
                 rating={game.human_rating}
                 onSelect={select}
               />
+              {game.review_outdated && game.goal && (
+                <ReviewAgain gameId={game.id} />
+              )}
             </div>
           )}
         </div>
