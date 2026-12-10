@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from typing import NamedTuple
+from typing import NamedTuple, cast
 from uuid import UUID
 
 from sqlalchemy import case, delete, exists, func, insert, or_, select, update
@@ -10,8 +10,10 @@ from app.analysis_state import ACTIVE, DEAD
 from app.db import Database
 from app.engine import ENGINE_NAME, NODE_LIMIT
 from app.evals import Position
+from app.human_moves import HUMAN_MOVES, HumanPly
 from app.logs import FOREIGN_KEY_VIOLATION, sqlstate
 from app.models import Analysis, Game
+from app.vocab import Color, Site, TimeClass
 
 
 class GameGone(Exception):
@@ -21,13 +23,25 @@ class GameGone(Exception):
 class Claimed(NamedTuple):
     moves: str
     drawn: bool
+    color: Color
+    site: Site
+    time_class: TimeClass
+    opponent_rating: int
 
 
-def _current() -> Exists:
-    return exists().where(
-        Analysis.game_id == Game.id,
-        Analysis.engine == ENGINE_NAME,
-        Analysis.node_limit == NODE_LIMIT,
+def current_review() -> Exists:
+    """Whether the game has a review by this engine, at this node limit, that has its
+    lines. One test for reserving a review, for its status and for `review_outdated`.
+    """
+    return (
+        exists()
+        .where(
+            Analysis.game_id == Game.id,
+            Analysis.engine == ENGINE_NAME,
+            Analysis.node_limit == NODE_LIMIT,
+            Analysis.human_moves.is_not(None),
+        )
+        .correlate_except(Analysis)
     )
 
 
@@ -46,11 +60,34 @@ class AnalysisStore:
                     ~DEAD,
                 )
                 .values(analysis_status="running", analysis_started_at=func.now())
-                .returning(Game.moves, Game.result)
+                .returning(
+                    Game.moves,
+                    Game.result,
+                    Game.user_color,
+                    Game.site,
+                    Game.time_class,
+                    Game.opponent_rating,
+                )
             ).one_or_none()
-            return None if row is None else Claimed(row[0], row[1] == "draw")
+            if row is None:
+                return None
+            moves, result, color, site, time_class, opponent_rating = row
+            return Claimed(
+                moves,
+                result == "draw",
+                cast(Color, color),
+                cast(Site, site),
+                cast(TimeClass, time_class),
+                opponent_rating,
+            )
 
-    def save(self, user_id: UUID, game_id: UUID, positions: Sequence[Position]) -> None:
+    def save(
+        self,
+        user_id: UUID,
+        game_id: UUID,
+        positions: Sequence[Position],
+        human_moves: Sequence[HumanPly],
+    ) -> None:
         running = exists().where(
             Game.id == game_id,
             Game.user_id == user_id,
@@ -75,6 +112,9 @@ class AnalysisStore:
                         engine=ENGINE_NAME,
                         node_limit=NODE_LIMIT,
                         evals=[p.model_dump(exclude_none=True) for p in positions],
+                        human_moves=HUMAN_MOVES.dump_python(
+                            list(human_moves), mode="json"
+                        ),
                     )
                 )
             except DBAPIError as error:
@@ -114,7 +154,7 @@ class AnalysisStore:
                     Game.id == game_id,
                     Game.user_id == user_id,
                     or_(Game.analysis_status.not_in(ACTIVE), DEAD),
-                    ~_current(),
+                    ~current_review(),
                 )
                 .values(
                     analysis_status="queued",
@@ -130,7 +170,7 @@ class AnalysisStore:
             row = session.execute(
                 select(
                     case((DEAD, "failed"), else_=Game.analysis_status),
-                    _current(),
+                    current_review(),
                 ).where(Game.id == game_id, Game.user_id == user_id)
             ).one_or_none()
             return None if row is None else (row[0], row[1])

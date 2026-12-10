@@ -29,6 +29,7 @@ from stack_tests.review_helpers import (
 from stack_tests.sync_helpers import forget_reviews
 
 pytestmark = pytest.mark.usefixtures("clean_limits")
+LINES = [{"ply": 3, "buckets": [[["e2e4", 40 + n], ["d2d4", 20]] for n in range(11)]}]
 
 
 @pytest.fixture(autouse=True)
@@ -490,3 +491,126 @@ def test_unlinking_an_account_deletes_its_games_and_reviews(
     assert call(api, "GET", f"/games/{game_id}", person_a.token).status_code == 404
     assert count(admin_engine, "analyses", person_a.user_id) == 0
     assert count(admin_engine, "games", person_a.user_id) == 0
+
+
+def set_goal(api: ApiProcess, person: Person, goal: int) -> None:
+    body = {"current_rating": goal - 100, "goal_rating": goal}
+    put = call(api, "PUT", "/goals/chesscom/rapid", person.token, json=body)
+    assert put.status_code == 200
+
+
+def test_the_detail_gives_the_line_of_the_goals_group_and_follows_the_goal(
+    api: ApiProcess, admin_engine: Engine, person_a: Person
+) -> None:
+    game_id = add_game(admin_engine, person_a.user_id)
+    add_review(admin_engine, person_a.user_id, game_id, FOOLS_EVALS, human_moves=LINES)
+
+    def line() -> tuple[object, object]:
+        shown = read_game(api, person_a, game_id)
+        assert shown["review_outdated"] is False
+        [blunder] = [f for f in shown["flagged"] if f["half_move"] == 3]
+        return blunder["human_moves"], shown["human_rating"]
+
+    assert line() == (None, None)
+    set_goal(api, person_a, 1700)
+    assert line() == (
+        [
+            {"san": "e4", "uci": "e2e4", "pct": 48},
+            {"san": "d4", "uci": "d2d4", "pct": 20},
+        ],
+        1700,
+    )
+    set_goal(api, person_a, 1000)
+    moves, rating = line()
+    assert moves[0]["pct"] == 44  # type: ignore[index]
+    assert rating == 1000
+    call(api, "DELETE", "/goals/chesscom/rapid", person_a.token)
+    assert line() == (None, None)
+
+
+def test_a_review_from_phase_one_is_outdated_and_can_be_started_again(
+    api: ApiProcess, admin_engine: Engine, redis_client: Redis, person_a: Person
+) -> None:
+    game_id = add_game(admin_engine, person_a.user_id)
+    add_review(admin_engine, person_a.user_id, game_id, FOOLS_EVALS, human_moves=None)
+    set_goal(api, person_a, 1700)
+
+    shown = read_game(api, person_a, game_id)
+    started = start_review(api, person_a, game_id)
+
+    assert shown["review_outdated"] is True
+    assert shown["flagged"][0]["human_moves"] is None
+    assert shown["human_rating"] is None
+    assert started.status_code == 202
+    assert len(queued_for(redis_client, person_a)) == 1
+    assert read_game(api, person_a, game_id)["review_outdated"] is True
+
+
+def test_a_review_with_an_empty_list_of_lines_is_current_and_not_started_again(
+    api: ApiProcess, admin_engine: Engine, person_a: Person
+) -> None:
+    game_id = add_game(admin_engine, person_a.user_id)
+    add_review(admin_engine, person_a.user_id, game_id, FOOLS_EVALS, human_moves=[])
+    set_goal(api, person_a, 1700)
+
+    shown = read_game(api, person_a, game_id)
+    refused = start_review(api, person_a, game_id)
+
+    assert shown["review_outdated"] is False
+    assert shown["flagged"][0]["human_moves"] is None
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "already_reviewed"
+
+
+def test_user_b_cannot_read_the_lines_of_user_a_in_the_game_or_the_export(
+    api: ApiProcess, admin_engine: Engine, person_a: Person, person_b: Person
+) -> None:
+    game_id = add_game(admin_engine, person_a.user_id)
+    add_review(admin_engine, person_a.user_id, game_id, FOOLS_EVALS, human_moves=LINES)
+
+    assert call(api, "GET", f"/games/{game_id}", person_b.token).status_code == 404
+    mine = call(api, "GET", "/account/export", person_a.token).json()["data"]
+    theirs = call(api, "GET", "/account/export", person_b.token).json()["data"]
+
+    assert [a["human_moves"] for a in mine["analyses"]] == [LINES]
+    assert theirs["analyses"] == []
+
+
+@pytest.mark.parametrize(
+    "stale",
+    [{"engine": "Stockfish 18"}, {"node_limit": 100_000}],
+    ids=["engine", "nodes"],
+)
+def test_a_review_by_another_engine_or_node_limit_is_outdated_even_with_its_lines(
+    api: ApiProcess,
+    admin_engine: Engine,
+    redis_client: Redis,
+    person_a: Person,
+    stale: dict[str, object],
+) -> None:
+    game_id = add_game(admin_engine, person_a.user_id)
+    add_review(
+        admin_engine,
+        person_a.user_id,
+        game_id,
+        FOOLS_EVALS,
+        human_moves=LINES,
+        **stale,  # type: ignore[arg-type]
+    )
+    set_goal(api, person_a, 1700)
+
+    shown = read_game(api, person_a, game_id)
+    started = start_review(api, person_a, game_id)
+
+    assert shown["review_outdated"] is True
+    assert started.status_code == 202
+    assert len(queued_for(redis_client, person_a)) == 1
+
+
+def test_a_review_by_this_engine_and_node_limit_with_its_lines_is_not_outdated(
+    api: ApiProcess, admin_engine: Engine, person_a: Person
+) -> None:
+    game_id = add_game(admin_engine, person_a.user_id)
+    add_review(admin_engine, person_a.user_id, game_id, FOOLS_EVALS, human_moves=LINES)
+
+    assert read_game(api, person_a, game_id)["review_outdated"] is False

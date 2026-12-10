@@ -84,6 +84,7 @@ def valid_values(table: str, user_id: UUID, **overrides: Any) -> dict[str, Any]:
             "engine": "Stockfish 19",
             "node_limit": 250000,
             "evals": [{"cp": 20, "best": "e2e4"}],
+            "human_moves": [],
         },
         "sync_jobs": {"site": FIRST_SITE, "status": "done"},
     }

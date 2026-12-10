@@ -29,6 +29,11 @@ GOAL_BANDS: dict[Site, tuple[int, int]] = {
 }
 
 
+MAIA_BUCKETS = 11
+MAIA_FIRST_BUCKET_FROM = 1000
+MAIA_BUCKET_WIDTH = 100
+
+
 @dataclass(frozen=True)
 class Flag:
     half_move: int
@@ -69,6 +74,21 @@ def chances(evals: Sequence[Position], color: Color) -> list[float]:
         for index, position in enumerate(evals)
     ]
     return whites if color == "white" else [100 - chance for chance in whites]
+
+
+def lichess_rating(site: Site, rating: int) -> int:
+    """The rating on the Lichess scale, which Maia-2 was trained on. The conversion
+    maps the chess.com band edges in GOAL_BANDS onto the Lichess ones.
+    """
+    return rating if site == "lichess" else round(1400 + (rating - 1000) * 2 / 3)
+
+
+def bucket(rating: int) -> int:
+    """Maia-2's rating group for a Lichess rating, from 0 (under 1100) to 10."""
+    return min(
+        MAIA_BUCKETS - 1,
+        max(0, (rating - MAIA_FIRST_BUCKET_FROM) // MAIA_BUCKET_WIDTH),
+    )
 
 
 def cutoffs_for(site: Site, goal_rating: int | None) -> Cutoffs:

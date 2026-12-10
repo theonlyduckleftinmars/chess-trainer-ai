@@ -8,8 +8,10 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
 
+from app.analysis_store import current_review
 from app.games import decode_cursor, encode_cursor
 from app.reviews import day_key
 from tests.support import FakeCounter, FakeDatabase, user_of
@@ -62,6 +64,8 @@ class GameRow(NamedTuple):
     book_exit_by: str | None
     moves: str
     evals: Any
+    human_moves: Any = None
+    current_review: bool = False
 
 
 def game_row(**changes: Any) -> GameRow:
@@ -84,7 +88,10 @@ def game_row(**changes: Any) -> GameRow:
         moves=FOOLS_MATE,
         evals=FOOLS_EVALS,
     )
-    return row._replace(**changes)
+    row = row._replace(**changes)
+    if "current_review" in changes:
+        return row
+    return row._replace(current_review=row.human_moves is not None)
 
 
 def results(*pages: Any) -> list[MagicMock]:
@@ -933,3 +940,234 @@ def test_the_body_is_not_read_and_no_id_comes_from_the_client(
     assert cast(FastAPI, client.app).state.analysis_queue.queued == [
         (GAME, user_of(token))
     ]
+
+
+def lines(ply: int = 3) -> list[dict[str, Any]]:
+    """The same three moves in every group, with the group's number as the first chance
+    so a test can tell which group the answer came from."""
+    buckets = [[["e2e4", 40 + n], ["d2d4", 20], ["g1h3", 10]] for n in range(11)]
+    return [{"ply": ply, "buckets": buckets}]
+
+
+def detail(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    row: GameRow,
+    goal: SimpleNamespace | None,
+) -> dict[str, Any]:
+    session.execute.side_effect = results(row, goal)
+    data: dict[str, Any] = client.get(f"/games/{GAME}", headers=auth(token)).json()[
+        "data"
+    ]
+    return data
+
+
+def test_a_flagged_move_has_what_players_near_the_goal_play_and_the_rating_used(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    data = detail(client, token, session, game_row(human_moves=lines()), goal_row(1700))
+
+    [flagged] = data["flagged"]
+    assert flagged["human_moves"] == [
+        {"san": "e4", "uci": "e2e4", "pct": 48},
+        {"san": "d4", "uci": "d2d4", "pct": 20},
+        {"san": "Nh3", "uci": "g1h3", "pct": 10},
+    ]
+    assert data["human_rating"] == 1700
+    assert data["review_outdated"] is False
+
+
+@pytest.mark.parametrize(
+    ("site", "goal", "group"),
+    [
+        ("lichess", 1099, 0),
+        ("lichess", 1100, 1),
+        ("lichess", 1700, 7),
+        ("lichess", 2400, 10),
+        ("chesscom", 1000, 4),
+        ("chesscom", 1200, 5),
+        ("chesscom", 1700, 8),
+        ("chesscom", 2500, 10),
+    ],
+)
+def test_the_group_comes_from_the_goal_on_the_lichess_scale_but_the_page_gets_the_goal(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    site: str,
+    goal: int,
+    group: int,
+) -> None:
+    row = game_row(site=site, human_moves=lines())
+
+    data = detail(client, token, session, row, goal_row(goal, site))
+
+    assert data["flagged"][0]["human_moves"][0]["pct"] == 40 + group
+    assert data["human_rating"] == goal
+
+
+def test_with_no_goal_there_are_no_lines_and_no_rating_but_the_review_is_current(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    data = detail(client, token, session, game_row(human_moves=lines()), None)
+
+    assert [f["human_moves"] for f in data["flagged"]] == [None]
+    assert data["human_rating"] is None
+    assert data["review_outdated"] is False
+
+
+def test_a_review_from_phase_one_is_outdated_and_has_no_lines(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    data = detail(client, token, session, game_row(human_moves=None), goal_row(1700))
+
+    assert data["review_outdated"] is True
+    assert [f["human_moves"] for f in data["flagged"]] == [None]
+    assert data["human_rating"] is None
+    assert len(data["flagged"]) == 1
+
+
+def test_a_game_with_no_review_is_not_outdated(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    row = game_row(analysis_status="none", evals=None)
+
+    data = detail(client, token, session, row, goal_row(1700))
+
+    assert data["review_outdated"] is False
+    assert data["human_rating"] is None
+    assert data["flagged"] == []
+
+
+def test_a_review_that_flagged_nothing_for_maia_leaves_the_move_without_a_line(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    data = detail(client, token, session, game_row(human_moves=[]), goal_row(1700))
+
+    assert [f["human_moves"] for f in data["flagged"]] == [None]
+    assert data["review_outdated"] is False
+    assert data["human_rating"] == 1700
+
+
+def test_a_move_of_maia_that_is_not_legal_is_left_out_and_never_a_500(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    stored = lines()
+    stored[0]["buckets"] = [[["e2e5", 60], ["e2e4", 30], ["a1a8", 5]]] * 11
+
+    data = detail(client, token, session, game_row(human_moves=stored), goal_row(1700))
+
+    assert data["flagged"][0]["human_moves"] == [
+        {"san": "e4", "uci": "e2e4", "pct": 30}
+    ]
+
+
+def test_a_line_of_only_illegal_moves_is_no_line(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    stored = lines()
+    stored[0]["buckets"] = [[["e2e5", 60], ["a1a8", 5]]] * 11
+
+    data = detail(client, token, session, game_row(human_moves=stored), goal_row(1700))
+
+    assert data["flagged"][0]["human_moves"] is None
+
+
+def test_lines_are_matched_to_flagged_moves_by_their_half_move(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    data = detail(
+        client,
+        token,
+        session,
+        game_row(human_moves=lines(ply=1)),
+        goal_row(1700),
+    )
+
+    assert [f["human_moves"] for f in data["flagged"]] == [None]
+
+
+def test_stored_lines_that_do_not_fit_the_shape_are_a_500_without_their_content(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    broken = [{"ply": 3, "buckets": [[[CANARY, 1]]] * 11}]
+    session.execute.side_effect = results(game_row(human_moves=broken), None)
+
+    response = client.get(f"/games/{GAME}", headers=auth(token))
+
+    assert response.status_code == 500
+    assert CANARY not in response.text
+
+
+def test_the_list_never_asks_for_the_lines_and_the_detail_does(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([], [])
+    client.get("/games", headers=auth(token))
+    listed = sql(session.execute.call_args_list[0].args[0])
+    session.execute.side_effect = results(game_row(), None)
+    client.get(f"/games/{GAME}", headers=auth(token))
+    shown = sql(session.execute.call_args_list[-2].args[0])
+
+    assert "human_moves" not in listed
+    assert "analyses.human_moves" in shown
+
+
+def test_a_review_by_another_engine_or_node_limit_is_outdated_whatever_its_lines(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    stale = game_row(human_moves=lines(), current_review=False)
+
+    data = detail(client, token, session, stale, goal_row(1700))
+
+    assert data["review_outdated"] is True
+    assert data["flagged"][-1]["human_moves"][0]["san"] == "e4"
+    assert data["human_rating"] == 1700
+
+
+@pytest.mark.parametrize(
+    ("lines_stored", "current", "outdated"),
+    [(True, True, False), (True, False, True), (False, False, True)],
+)
+def test_the_review_is_outdated_exactly_when_the_review_test_says_it_is_not_current(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    lines_stored: bool,
+    current: bool,
+    outdated: bool,
+) -> None:
+    row = game_row(
+        human_moves=lines() if lines_stored else None, current_review=current
+    )
+
+    data = detail(client, token, session, row, None)
+
+    assert data["review_outdated"] is outdated
+
+
+def test_a_game_with_no_review_is_never_outdated_whatever_the_test_says(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    row = game_row(analysis_status="none", evals=None, current_review=False)
+
+    assert detail(client, token, session, row, None)["review_outdated"] is False
+
+
+def test_the_detail_asks_the_database_the_same_question_that_reserving_a_review_does(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results(game_row(), None)
+
+    client.get(f"/games/{GAME}", headers=auth(token))
+
+    statement = session.execute.call_args_list[0].args[0]
+    text = sql(statement)
+    assert "AS current_review" in text
+    assert "analyses.engine = " in text
+    assert "analyses.node_limit = " in text
+    assert "analyses.human_moves IS NOT NULL" in text
+    assert {"Stockfish 19", 250_000} <= set(params(statement))
+    shared = sql(select(current_review()))
+    assert shared.count("analyses.human_moves IS NOT NULL") == 1

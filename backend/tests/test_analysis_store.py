@@ -9,12 +9,16 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 
 from app.analysis_store import AnalysisStore, Claimed, GameGone
 from app.evals import Position
+from app.human_moves import HumanPly
 from tests.support import FakeDatabase
 
 USER = uuid4()
 GAME = uuid4()
 DIALECT = postgresql.dialect()  # type: ignore[no-untyped-call]
 POSITIONS = [Position(cp=20, best="e2e4"), Position(cp=-18, best="e7e5")]
+LINE = [("e2e4", 41), ("d2d4", 30), ("g1f3", 12)]
+LINES = [HumanPly(ply=1, buckets=[LINE] * 11)]
+ROW = ("e2e4 e7e5", "win", "white", "chesscom", "rapid", 950)
 
 
 def sql(statement: Any) -> str:
@@ -41,14 +45,14 @@ def store(session: MagicMock) -> AnalysisStore:
 def test_every_step_runs_as_the_user(session: MagicMock) -> None:
     database = FakeDatabase(session)
     store = AnalysisStore(database)  # type: ignore[arg-type]
-    session.execute.return_value.one_or_none.return_value = ("e2e4", "win")
+    session.execute.return_value.one_or_none.return_value = ROW
 
     store.claim(USER, GAME)
     store.fail(USER, GAME, "x")
     store.reserve(USER, GAME)
     store.status(USER, GAME)
     session.scalar.return_value = GAME
-    store.save(USER, GAME, POSITIONS)
+    store.save(USER, GAME, POSITIONS, LINES)
 
     assert database.opened_for == [USER] * 6
 
@@ -56,9 +60,11 @@ def test_every_step_runs_as_the_user(session: MagicMock) -> None:
 def test_claiming_moves_only_a_live_queued_game_of_this_user_to_running(
     store: AnalysisStore, session: MagicMock
 ) -> None:
-    session.execute.return_value.one_or_none.return_value = ("e2e4 e7e5", "win")
+    session.execute.return_value.one_or_none.return_value = ROW
 
-    assert store.claim(USER, GAME) == Claimed("e2e4 e7e5", drawn=False)
+    assert store.claim(USER, GAME) == Claimed(
+        "e2e4 e7e5", False, "white", "chesscom", "rapid", 950
+    )
 
     [call] = session.execute.call_args_list
     statement = call.args[0]
@@ -68,7 +74,10 @@ def test_claiming_moves_only_a_live_queued_game_of_this_user_to_running(
     assert "games.analysis_status = %(analysis_status_1)s" in text
     assert "AND NOT (games.analysis_status = " in text
     assert "games.analysis_started_at < now() - " in text
-    assert "RETURNING games.moves, games.result" in text
+    assert (
+        "RETURNING games.moves, games.result, games.user_color, games.site, "
+        "games.time_class, games.opponent_rating"
+    ) in text
     bound = params(statement)
     assert all(v in bound for v in (GAME, USER, "queued", "running"))
     assert timedelta(hours=6) in bound
@@ -81,9 +90,18 @@ def test_claiming_moves_only_a_live_queued_game_of_this_user_to_running(
 def test_a_claim_says_whether_the_game_was_a_draw(
     store: AnalysisStore, session: MagicMock, result: str, drawn: bool
 ) -> None:
-    session.execute.return_value.one_or_none.return_value = ("e2e4", result)
+    session.execute.return_value.one_or_none.return_value = (
+        "e2e4",
+        result,
+        "white",
+        "chesscom",
+        "rapid",
+        950,
+    )
 
-    assert store.claim(USER, GAME) == Claimed("e2e4", drawn)
+    assert store.claim(USER, GAME) == Claimed(
+        "e2e4", drawn, "white", "chesscom", "rapid", 950
+    )
 
 
 def test_a_game_that_is_not_queued_cannot_be_claimed(
@@ -99,7 +117,7 @@ def test_saving_replaces_any_older_review_then_marks_the_game_done(
 ) -> None:
     session.scalar.return_value = GAME
 
-    store.save(USER, GAME, POSITIONS)
+    store.save(USER, GAME, POSITIONS, LINES)
 
     running, done = (call.args[0] for call in session.scalar.call_args_list)
     delete, insert = (call.args[0] for call in session.execute.call_args_list)
@@ -125,6 +143,20 @@ def test_saving_replaces_any_older_review_then_marks_the_game_done(
         {"cp": 20, "best": "e2e4"},
         {"cp": -18, "best": "e7e5"},
     ]
+    assert values["human_moves"] == [
+        {"ply": 1, "buckets": [[["e2e4", 41], ["d2d4", 30], ["g1f3", 12]]] * 11}
+    ]
+
+
+def test_a_review_with_nothing_flagged_stores_an_empty_list_not_null(
+    store: AnalysisStore, session: MagicMock
+) -> None:
+    session.scalar.return_value = GAME
+
+    store.save(USER, GAME, POSITIONS, [])
+
+    insert = session.execute.call_args_list[1].args[0]
+    assert dict(insert.compile(dialect=DIALECT).params)["human_moves"] == []
 
 
 def test_a_game_that_is_not_running_keeps_its_older_review_and_stores_nothing(
@@ -133,7 +165,7 @@ def test_a_game_that_is_not_running_keeps_its_older_review_and_stores_nothing(
     session.scalar.return_value = False
 
     with pytest.raises(GameGone):
-        store.save(USER, GAME, POSITIONS)
+        store.save(USER, GAME, POSITIONS, LINES)
 
     session.execute.assert_not_called()
     assert session.scalar.call_count == 1
@@ -145,7 +177,7 @@ def test_a_game_that_stops_running_before_the_review_is_stored_stores_nothing(
     session.scalar.side_effect = [True, None]
 
     with pytest.raises(GameGone):
-        store.save(USER, GAME, POSITIONS)
+        store.save(USER, GAME, POSITIONS, LINES)
 
     done = session.scalar.call_args_list[1].args[0]
     assert sql(done).startswith("UPDATE games SET analysis_status=")
@@ -162,7 +194,7 @@ def test_a_foreign_key_violation_on_the_review_means_the_game_is_gone(
     ]
 
     with pytest.raises(GameGone):
-        store.save(USER, GAME, POSITIONS)
+        store.save(USER, GAME, POSITIONS, LINES)
 
     assert session.scalar.call_count == 1
 
@@ -175,7 +207,7 @@ def test_any_other_database_error_on_the_review_is_not_hidden(
     session.execute.side_effect = [None, broken]
 
     with pytest.raises(ProgrammingError):
-        store.save(USER, GAME, POSITIONS)
+        store.save(USER, GAME, POSITIONS, LINES)
 
 
 def test_failing_only_touches_a_review_that_is_still_queued_or_running(
@@ -208,6 +240,7 @@ def test_reserving_queues_a_game_that_is_idle_failed_dead_or_has_an_old_review(
     assert "NOT (EXISTS (SELECT * FROM analyses" in text
     assert "analyses.engine = " in text
     assert "analyses.node_limit = " in text
+    assert "analyses.human_moves IS NOT NULL" in text
     assert {GAME, USER, "queued", "Stockfish 19", 250_000} <= set(params(statement))
 
 

@@ -79,6 +79,7 @@ class Analysis(Base):
     engine: Mapped[str]
     node_limit: Mapped[int]
     evals: Mapped[list[Any]] = mapped_column(JSONB)
+    human_moves: Mapped[list[Any] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

@@ -28,3 +28,5 @@ coverage/
 *.safetensors
 
 .DS_Store
+
+/backend/models/

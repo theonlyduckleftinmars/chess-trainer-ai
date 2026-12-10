@@ -44,7 +44,7 @@ CALLS: dict[str, tuple[str, Call]] = {
     "reserve": ("none", lambda store, user, game: store.reserve(user, game)),
     "claim": ("queued", lambda store, user, game: store.claim(user, game)),
     "fail": ("running", lambda store, user, game: store.fail(user, game, "x")),
-    "save": ("running", lambda store, user, game: store.save(user, game, REVIEW)),
+    "save": ("running", lambda store, user, game: store.save(user, game, REVIEW, [])),
 }
 CASES = [
     pytest.param("reserve", UPDATE_GAME, False, id="reserve"),

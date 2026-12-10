@@ -8,6 +8,11 @@ from redis import Redis
 from sqlalchemy import Engine
 
 from app.engine import evaluate_game
+from app.evals import EVALS
+from app.human_moves import HUMAN_MOVES
+from app.judging import HIGH, judge
+from app.maia import UNTRAINED_HALF_MOVES
+from app.maia_files import NAMES, model_path
 from stack_tests.api import ApiProcess, WorkerProcess
 from stack_tests.conftest import worker_env
 from stack_tests.people import Person, call, wipe
@@ -21,8 +26,10 @@ from stack_tests.review_helpers import (
     reviews_of,
     start_review,
     wait_for_review,
+    wait_for_status,
 )
 from stack_tests.sync_helpers import forget_reviews
+from tests.benchmark import games
 
 pytestmark = pytest.mark.usefixtures("clean_limits")
 THREEFOLD = " ".join(["g1f3 g8f6 f3g1 f6g8"] * 2)
@@ -181,3 +188,52 @@ def test_each_user_gets_a_review_of_their_own_game_and_never_sees_the_others(
     assert call(api, "GET", f"/games/{theirs}", person_a.token).status_code == 404
     assert call(api, "GET", f"/games/{mine}", person_b.token).status_code == 404
     assert read_game(api, person_a, mine)["id"] == str(mine)
+
+
+@pytest.mark.skipif(
+    not all(model_path(name).is_file() for name in NAMES),
+    reason="needs the Maia-2 models in backend/models",
+)
+def test_a_real_review_stores_maias_lines_for_the_flagged_moves_after_the_tenth(
+    api: ApiProcess,
+    admin_engine: Engine,
+    person_a: Person,
+    analysis_worker: WorkerProcess,
+) -> None:
+    game = max(games(), key=lambda g: len(judge(g.evals, g.moves, "white", HIGH)))
+    game_id = add_game(
+        admin_engine,
+        person_a.user_id,
+        moves=" ".join(game.moves),
+        time_class="blitz",
+        user_color="white",
+    )
+
+    start_review(api, person_a, game_id)
+    assert wait_for_status(admin_engine, game_id, seconds=240) == "done"
+
+    [review] = reviews_of(admin_engine, game_id)
+    evals = EVALS.validate_python(review["evals"])
+    flagged = [f.half_move for f in judge(evals, game.moves, "white", HIGH)]
+    expected = [ply for ply in flagged if ply > UNTRAINED_HALF_MOVES]
+    lines = HUMAN_MOVES.validate_python(review["human_moves"])
+    assert [line.ply for line in lines] == expected
+    assert expected
+    assert all(len(line.buckets) == 11 for line in lines)
+    assert "Traceback" not in analysis_worker.output()
+
+
+def test_a_real_review_always_stores_a_list_of_lines_never_null(
+    api: ApiProcess,
+    admin_engine: Engine,
+    person_a: Person,
+    analysis_worker: WorkerProcess,
+) -> None:
+    game_id = add_game(admin_engine, person_a.user_id)
+
+    start_review(api, person_a, game_id)
+    wait_for_review(api, person_a, game_id)
+
+    [review] = reviews_of(admin_engine, game_id)
+    assert review["human_moves"] == []
+    assert read_game(api, person_a, game_id)["review_outdated"] is False
