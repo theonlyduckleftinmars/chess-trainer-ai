@@ -1,0 +1,219 @@
+import ast
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tests.eval_support import BACKEND
+from tests.test_notebook import NOTEBOOKS, cell_with, source
+
+DOCKERFILE = (BACKEND / "Dockerfile").read_text()
+
+
+def cells() -> list[str]:
+    notebook = json.loads((NOTEBOOKS / "eval.ipynb").read_text())
+    return [source(c) for c in notebook["cells"]]
+
+
+def position(marker: str) -> int:
+    found = [n for n, text in enumerate(cells()) if marker in text]
+    assert len(found) == 1
+    return found[0]
+
+
+@pytest.mark.parametrize(
+    "marker",
+    ["UV_VERSION", 'drive.mount("/content/drive")', "shutil.copyfile(", "def run("],
+)
+def test_the_eval_notebook_shares_its_setup_cells_with_the_data_notebook(
+    marker: str,
+) -> None:
+    assert cell_with(marker, "eval") == cell_with(marker)
+
+
+def test_the_settings_cell_names_the_folders_the_subsample_and_the_once_rule() -> None:
+    settings = cell_with("PER_CELL = ", "eval")
+
+    for line in (
+        'RUN_NAME = "train-a"',
+        'EXPORT_NAME = "export-a"',
+        'REPORT_NAME = "eval-a"',
+        "PER_CELL = 10_000",
+        "BREAK_LOCK = False",
+    ):
+        assert line in settings
+    assert "scored once" in settings and "at least 10,000" in settings
+    assert "DRY_RUN" not in settings
+
+
+def test_one_cell_installs_the_train_and_eval_groups_and_nothing_else() -> None:
+    install = cell_with('run(UV, "sync", "--locked", "--group", "train"', "eval")
+
+    assert '"--group", "eval")' in install
+    assert install.count("run(") == 1
+
+
+def test_the_jobs_run_in_order_export_then_maia_then_scoring() -> None:
+    order = [
+        position('"ml.export"'),
+        position("MAIA_WEIGHTS = {"),
+        position('"-I"'),
+        position("STOCKFISH_SHA256 = "),
+        position('"ml.evaluate"'),
+        position("report.txt"),
+    ]
+
+    assert order == sorted(order)
+    for marker in ('"ml.export"', '"ml.evaluate"'):
+        flat = re.sub(r"\s+", "", cell_with(marker, "eval"))
+        assert (
+            f'run(UV,"run","--locked","--group","train","--group","eval","python","-m",{marker}'
+            in flat
+        )
+
+
+def dockerfile_adds() -> dict[str, tuple[str, str]]:
+    found = re.findall(
+        r"^ADD --checksum=sha256:([0-9a-f]{64}) (\S+) (\S+)$", DOCKERFILE, re.M
+    )
+    return {destination: (url, sha) for sha, url, destination in found}
+
+
+def test_maia_weights_are_the_dockerfiles_files_checked_before_they_are_written() -> (
+    None
+):
+    weights = cell_with("MAIA_WEIGHTS = {", "eval")
+    tree = ast.parse(weights)
+    wanted = next(
+        ast.literal_eval(node.value)
+        for node in tree.body
+        if isinstance(node, ast.Assign) and node.targets[0].id == "MAIA_WEIGHTS"  # type: ignore[attr-defined]
+    )
+    adds = dockerfile_adds()
+
+    assert set(wanted) == {"blitz", "rapid"}
+    for name, (url, sha) in wanted.items():
+        assert adds[f"/weights/{name}.safetensors"] == (url, sha)
+    assert weights.index("hashlib.sha256(weights)") < weights.index("write_bytes")
+
+
+def test_stockfish_is_the_dockerfiles_download_checked_before_it_is_written() -> None:
+    stockfish = cell_with("STOCKFISH_SHA256 = ", "eval")
+    url, sha = dockerfile_adds()["/stockfish.tar.gz"]
+    namespace: dict[str, Any] = {}
+    constants = "\n".join(
+        line for line in stockfish.splitlines() if line.startswith("STOCKFISH_VERSION")
+    )
+    exec(constants, namespace)  # noqa: S102
+
+    assert f"STOCKFISH_SHA256 = {json.dumps(sha)}" in stockfish
+    assert url == (
+        "https://github.com/official-stockfish/Stockfish/releases/download/"
+        f"{namespace['STOCKFISH_VERSION']}/stockfish-linux-x86-64-universal.tar.gz"
+    )
+    assert (
+        'STOCKFISH_MEMBER = "stockfish/stockfish-linux-x86-64-universal"' in stockfish
+    )
+    assert stockfish.index("hashlib.sha256(archive)") < stockfish.index("write_bytes")
+    assert "chmod(0o755)" in stockfish
+
+
+class Recorder:
+    def __init__(self) -> None:
+        self.commands: list[list[str]] = []
+
+    def __call__(self, *command: object) -> None:
+        self.commands.append([str(part) for part in command])
+
+
+def names(tmp_path: Path, **changes: Any) -> dict[str, Any]:
+    base = tmp_path / "drive"
+    (base / "export-a").mkdir(parents=True)
+    (base / "export-a" / "export.json").write_text("{}")
+    return {
+        "BASE": base,
+        "WORK": tmp_path / "work",
+        "CODE": tmp_path / "code",
+        "UV": "uv",
+        "zip_sha256": "a" * 64,
+        "commit": "b" * 40,
+        "RUN_NAME": "train-a",
+        "EXPORT_NAME": "export-a",
+        "BREAK_LOCK": False,
+        "run": Recorder(),
+        "print": lambda *_: None,
+        **changes,
+    }
+
+
+def test_the_export_job_gets_the_best_checkpoint_the_fixture_and_a_new_folder(
+    tmp_path: Path,
+) -> None:
+    namespace = names(tmp_path, BREAK_LOCK=True)
+    exec(cell_with('"ml.export"', "eval"), namespace)  # noqa: S102
+
+    (command,) = namespace["run"].commands
+    assert command[:8] == [
+        "uv",
+        "run",
+        "--locked",
+        "--group",
+        "train",
+        "--group",
+        "eval",
+        "python",
+    ]
+    assert command[8:10] == ["-m", "ml.export"]
+    flags = dict(zip(command[10::2], command[11::2], strict=False))
+    assert flags["--checkpoint"] == str(tmp_path / "drive" / "train-a" / "best.pt")
+    assert flags["--fixture"].endswith("backend/tests/fixtures/maia2_reference.json")
+    assert flags["--out-dir"] == str(tmp_path / "drive" / "export-a")
+    assert flags["--zip-sha256"] == "a" * 64 and flags["--commit"] == "b" * 40
+    assert command[-1] == "--break-lock"
+
+
+@pytest.mark.parametrize("per_cell", [10_000, None])
+@pytest.mark.parametrize("benchmark", [True, False])
+def test_the_scoring_job_picks_the_subsample_and_the_benchmark_file_by_the_settings(
+    tmp_path: Path, per_cell: int | None, benchmark: bool
+) -> None:
+    namespace = names(
+        tmp_path,
+        PER_CELL=per_cell,
+        REPORT_NAME="eval-a",
+        BENCHMARK_NAME="benchmark_games.json",
+        DATA_FOLDER="data",
+        EXPORT_FOLDER=tmp_path / "drive" / "export-a",
+        MAIA=tmp_path / "work" / "maia",
+        FIXTURE=tmp_path / "fixture.json",
+        STOCKFISH=tmp_path / "stockfish",
+        os=__import__("os"),
+    )
+    if benchmark:
+        (tmp_path / "drive" / "benchmark_games.json").write_text("{}")
+    exec(cell_with('"ml.evaluate"', "eval"), namespace)  # noqa: S102
+
+    (command,) = namespace["run"].commands
+    arguments = command[command.index("ml.evaluate") + 1 :]
+    flags = dict(zip(arguments, arguments[1:], strict=False))
+    assert flags["--maia-dir"] == str(tmp_path / "work" / "maia" / "models")
+    assert flags["--ours-dir"] == str(tmp_path / "drive" / "export-a")
+    assert flags["--out-dir"] == str(tmp_path / "drive" / "eval-a")
+    assert flags["--stockfish"] == str(tmp_path / "stockfish")
+    assert ("--whole-split" in arguments) == (per_cell is None)
+    assert flags.get("--per-cell") == (None if per_cell is None else "10000")
+    assert ("--benchmark" in arguments) == benchmark
+    assert "--break-lock" not in arguments
+
+
+def test_the_maia_export_runs_the_locked_project_in_isolated_mode() -> None:
+    maia = cell_with('"-I"', "eval")
+
+    assert 'run(UV, "sync", "--locked", "--project", MAIA_PROJECT)' in maia
+    assert '"--locked"' in maia and 'MAIA_PROJECT / "export.py"' in maia
+
+
+def test_the_last_cell_prints_the_report() -> None:
+    assert '(REPORT_FOLDER / "report.txt").read_text()' in cells()[-1]

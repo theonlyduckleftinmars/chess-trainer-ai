@@ -22,7 +22,11 @@ def source(cell: dict[str, Any]) -> str:
 
 
 def test_every_notebook_is_committed_clean_with_code_cells_only() -> None:
-    assert [p.name for p in notebooks()] == ["data.ipynb", "train.ipynb"]
+    assert [p.name for p in notebooks()] == [
+        "data.ipynb",
+        "eval.ipynb",
+        "train.ipynb",
+    ]
     for path in notebooks():
         text = path.read_text()
         notebook = json.loads(text)
