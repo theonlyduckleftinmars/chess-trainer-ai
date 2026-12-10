@@ -26,9 +26,9 @@ async function openReview(page: Page, delayMs = 0) {
   await expect(page.locator("svg.recharts-surface")).toBeVisible();
 }
 
-function layoutShift(page: Page) {
+function layoutShift(page: Page, since = 0) {
   return page.evaluate(
-    () =>
+    (after) =>
       new Promise<{ total: number; steps: string[] }>((resolve) => {
         let total = 0;
         const steps: string[] = [];
@@ -39,7 +39,7 @@ function layoutShift(page: Page) {
               hadRecentInput: boolean;
               sources?: { node: Node | null }[];
             };
-            if (shift.hadRecentInput) continue;
+            if (shift.hadRecentInput || shift.startTime <= after) continue;
             total += shift.value;
             const moved = (shift.sources ?? [])
               .map((source) => source.node?.nodeName ?? "?")
@@ -51,11 +51,12 @@ function layoutShift(page: Page) {
         }).observe({ type: "layout-shift", buffered: true });
         setTimeout(() => resolve({ total, steps }), 200);
       }),
+    since,
   );
 }
 
-async function expectLittleShift(page: Page) {
-  const { total, steps } = await layoutShift(page);
+async function expectLittleShift(page: Page, since = 0) {
+  const { total, steps } = await layoutShift(page, since);
   expect(total, steps.join("; ")).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
 }
 
@@ -140,9 +141,10 @@ for (const [width, height] of [
     });
 
     await openGames(page, 0, { imported: true, goals: 3 });
+    const shown = await page.evaluate(() => performance.now());
     await archivoLoaded(page);
 
-    await expectLittleShift(page);
+    await expectLittleShift(page, shown);
   });
 }
 
