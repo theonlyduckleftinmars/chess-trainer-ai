@@ -12,6 +12,7 @@ import zstandard
 from ml import data
 from ml.data import Code, run
 from ml.lichess import ByteSource, IncompleteStream, Source
+from ml.lock import LockHeld
 from ml.manifest import Manifest, ManifestError
 from ml.manifest import save as real_save
 from ml.pgn import RawGame
@@ -569,3 +570,80 @@ def test_a_finished_folder_with_a_missing_shard_is_not_called_complete(
 
     with pytest.raises(ManifestError, match="train/shard-00003.parquet"):
         job(tmp_path)
+
+
+def test_a_second_job_on_the_same_folder_is_refused_while_one_is_running(
+    tmp_path: Path,
+) -> None:
+    refused: list[str] = []
+
+    def other_session(message: str) -> None:
+        if not refused:
+            with pytest.raises(LockHeld) as held:
+                job(tmp_path, "run", max_shards=1)
+            refused.append(str(held.value))
+
+    opener, source = served(TEXT)
+    run(
+        PLAN,
+        source,
+        opener,
+        tmp_path / "run" / "drive",
+        tmp_path / "run" / "disk",
+        CODE,
+        max_shards=1,
+        log=other_session,
+    )
+
+    assert "run.lock" in refused[0]
+    assert not (tmp_path / "run" / "drive" / "run.lock").exists()
+    assert job(tmp_path, "run", max_shards=1).shards == 2
+
+
+def test_a_lock_left_behind_is_broken_on_request(tmp_path: Path) -> None:
+    drive = tmp_path / "run" / "drive"
+    drive.mkdir(parents=True)
+    (drive / "run.lock").write_text("started 2026-12-09T10:00:00+00:00\n")
+    opener, source = served(TEXT)
+
+    with pytest.raises(LockHeld):
+        job(tmp_path, max_shards=1)
+    done = run(
+        PLAN,
+        source,
+        opener,
+        drive,
+        tmp_path / "run" / "disk",
+        CODE,
+        max_shards=1,
+        break_lock=True,
+        log=lambda _: None,
+    )
+
+    assert done.shards == 1 and not (drive / "run.lock").exists()
+
+
+def test_a_refused_job_lets_go_of_the_lock(tmp_path: Path) -> None:
+    job(tmp_path, max_shards=1)
+
+    with pytest.raises(ManifestError):
+        job(tmp_path, code=Code("c" * 64, "b" * 40))
+    assert not (tmp_path / "run" / "drive" / "run.lock").exists()
+
+
+def test_the_command_line_can_break_a_stale_lock(tmp_path: Path) -> None:
+    opener, source = served(many_games(12))
+    (tmp_path / "drive").mkdir()
+    (tmp_path / "drive" / "run.lock").write_text("started 2026-12-09T10:00:00+00:00\n")
+    arguments = [
+        "--out-dir", str(tmp_path / "drive"),
+        "--work-dir", str(tmp_path / "disk"),
+        "--zip-sha256", "a" * 64,
+        "--commit", "b" * 40,
+    ]  # fmt: skip
+
+    with pytest.raises(LockHeld):
+        data.main(arguments, source=source, open_stream=opener)
+    assert (
+        data.main([*arguments, "--break-lock"], source=source, open_stream=opener) == 0
+    )

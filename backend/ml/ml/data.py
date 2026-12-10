@@ -20,6 +20,7 @@ from ml.lichess import (
     decompressed,
     open_url,
 )
+from ml.lock import locked
 from ml.manifest import (
     VERSION,
     Manifest,
@@ -134,11 +135,28 @@ def run(
     code: Code,
     max_shards: int | None = None,
     log: Callable[[str], None] = print,
+    break_lock: bool = False,
 ) -> Manifest:
     if out_dir.resolve() == work_dir.resolve():
         raise ValueError(
             "The work folder must be on the VM disk, not the output folder"
         )
+    with locked(out_dir, break_lock):
+        return _run_locked(
+            plan, source, open_stream, out_dir, work_dir, code, max_shards, log
+        )
+
+
+def _run_locked(
+    plan: Plan,
+    source: Source,
+    open_stream: Callable[[], ByteSource],
+    out_dir: Path,
+    work_dir: Path,
+    code: Code,
+    max_shards: int | None,
+    log: Callable[[str], None],
+) -> Manifest:
     manifest = load(out_dir) or _fresh(source, code)
     if not _same_job(manifest, source, code):
         raise ManifestError(
@@ -203,6 +221,7 @@ def main(
     parser.add_argument("--zip-sha256", type=_hex(64), required=True)
     parser.add_argument("--commit", type=_hex(40), required=True)
     parser.add_argument("--shards", type=_positive)
+    parser.add_argument("--break-lock", action="store_true")
     args = parser.parse_args(argv)
     run(
         Plan(),
@@ -212,6 +231,7 @@ def main(
         args.work_dir,
         Code(args.zip_sha256, args.commit),
         args.shards,
+        break_lock=args.break_lock,
     )
     return 0
 
