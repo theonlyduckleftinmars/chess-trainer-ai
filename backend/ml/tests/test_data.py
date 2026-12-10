@@ -14,7 +14,7 @@ from ml import data
 from ml.data import Code, run
 from ml.lichess import ByteSource, IncompleteStream, Source
 from ml.lock import LockHeld
-from ml.manifest import Manifest, ManifestError
+from ml.manifest import Manifest, ManifestError, load
 from ml.manifest import save as real_save
 from ml.pgn import RawGame
 from ml.positions import Position
@@ -26,7 +26,10 @@ from ml.shard import read_shard as real_read_shard
 from tests.pipeline_support import (
     LineSpy,
     cut,
+    history_of,
     many_games,
+    moves_of,
+    replayed_fen,
     sample_games,
     served,
     served_blob,
@@ -118,6 +121,27 @@ def test_no_cell_passes_the_chunk_cap_in_any_chunk_of_games(tmp_path: Path) -> N
             key = (number // PLAN.chunk_games, cell)
             by_chunk[key] = by_chunk.get(key, 0) + 1
     assert max(by_chunk.values()) <= PLAN.chunk_cap
+
+
+def test_every_row_the_job_writes_holds_the_eight_moves_before_its_position(
+    tmp_path: Path,
+) -> None:
+    job(tmp_path)
+
+    games = sample_games()
+    ids = {hashlib.sha256(f"g{n:07d}".encode()).hexdigest()[:16]: n for n in range(230)}
+    seen = 0
+    for rows in rows_of(tmp_path / "run").values():
+        for row in rows:
+            moves = moves_of(games[ids[str(row["game_hash"])] % len(games)])
+            half_move = int(str(row["half_move"]))
+            history = str(row["history"])
+            assert len(history.split()) == 8
+            assert (history, row["history_captures"]) == history_of(moves, half_move)
+            assert replayed_fen(moves, half_move, history) == row["fen"]
+            assert row["move"] == moves[half_move - 1]
+            seen += 1
+    assert seen > 100
 
 
 def test_the_cell_target_stops_a_cell_for_good(tmp_path: Path) -> None:
@@ -304,11 +328,39 @@ def test_a_folder_made_by_other_code_is_refused(tmp_path: Path) -> None:
         job(tmp_path, code=Code("a" * 64, "d" * 40))
 
 
+def test_a_new_folder_is_written_as_manifest_version_2(tmp_path: Path) -> None:
+    done = job(tmp_path)
+
+    assert done.version == 2
+    saved = json.loads((tmp_path / "run" / "drive" / "manifest.json").read_text())
+    assert saved["version"] == 2
+
+
+def test_a_version_1_manifest_still_loads_but_is_never_extended_by_this_code(
+    tmp_path: Path,
+) -> None:
+    job(tmp_path, max_shards=1)
+    drive = tmp_path / "run" / "drive"
+    old = json.loads((drive / "manifest.json").read_text()) | {"version": 1}
+    (drive / "manifest.json").write_text(json.dumps(old))
+
+    loaded = load(drive)
+
+    assert loaded is not None and loaded.version == 1 and loaded.shards == 1
+    with pytest.raises(ManifestError, match="another version"):
+        job(tmp_path)
+
+
 def test_a_manifest_that_cannot_be_read_is_refused(tmp_path: Path) -> None:
     drive = tmp_path / "run" / "drive"
     drive.mkdir(parents=True)
 
-    for text in ("not json", '{"version": 1}', json.dumps({"version": 9})):
+    for text in (
+        "not json",
+        '{"version": 1}',
+        '{"version": 2}',
+        json.dumps({"version": 9}),
+    ):
         (drive / "manifest.json").write_text(text)
         with pytest.raises(ManifestError):
             job(tmp_path)

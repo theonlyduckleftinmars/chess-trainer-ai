@@ -67,7 +67,8 @@ def _fresh(source: Source, code: Code) -> Manifest:
 
 def _same_job(manifest: Manifest, source: Source, code: Code) -> bool:
     return (
-        manifest.month == source.month
+        manifest.version == VERSION
+        and manifest.month == source.month
         and manifest.source_sha256 == source.sha256
         and manifest.zip_sha256 == code.zip_sha256
         and manifest.commit == code.commit

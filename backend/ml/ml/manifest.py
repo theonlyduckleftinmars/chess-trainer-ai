@@ -6,7 +6,8 @@ from pathlib import Path
 
 from ml.shard import Counts
 
-VERSION = 1
+VERSION = 2
+READABLE = (1, VERSION)
 NAME = "manifest.json"
 
 
@@ -64,6 +65,6 @@ def load(out_dir: Path) -> Manifest | None:
         manifest = Manifest(**json.loads(path.read_text()))
     except (TypeError, ValueError) as error:
         raise ManifestError("The manifest cannot be read") from error
-    if manifest.version != VERSION:
+    if manifest.version not in READABLE:
         raise ManifestError(f"The manifest is version {manifest.version}")
     return manifest

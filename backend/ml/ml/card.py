@@ -213,6 +213,10 @@ def render(manifest: Manifest, source: Source, plan: Plan) -> str:
         "  Folders train, validation and test, each with shard-NNNNN.parquet files "
         f"(one per {number(plan.shard_games)} games read).",
         "  Fields: " + ", ".join(f"{f.name} ({_type_name(f.type)})" for f in SCHEMA),
+        "  history holds the 8 half-moves before the position in UCI, oldest first, "
+        "and bit i of history_captures is set when the i-th of them captured, en "
+        "passant included. Every row has 8 because positions start at half-move "
+        f"{FIRST_HALF_MOVE}.",
         "  Player names and titles are never read into a row.",
         "  game_hash is the first 16 hex digits of the SHA-256 of the Lichess game ID. "
         "Anyone with the public database can hash its game IDs and find the game "

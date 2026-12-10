@@ -52,6 +52,50 @@ def moves_of(game: str) -> list[str]:
     return [move.uci() for move in parsed.mainline_moves()]
 
 
+FEATURE_SAN = (
+    "g4 h5 gxh5 Nf6 h6 Ne4 hxg7 Nc6 gxh8=Q e5 d4 d5 Nc3 Bg4 f3 Bd7 dxe5 f5 exf6 Nxf6 "
+    "Nh3 Qe7 Bg2 O-O-O O-O Nxe5 Qxf6 Qxf6"
+)
+
+
+def feature_moves() -> list[str]:
+    """A game with a capturing promotion, en passant, and castling on both wings."""
+    board = chess.Board()
+    played = []
+    for san in FEATURE_SAN.split():
+        move = board.parse_san(san)
+        played.append(move.uci())
+        board.push(move)
+    return played
+
+
+def history_of(moves: list[str], half_move: int) -> tuple[str, int]:
+    """The 8 moves before a position and their capture bits, by counting pieces, a
+    check that does not use the code under test.
+    """
+    board = chess.Board()
+    captured = []
+    for uci in moves[: half_move - 1]:
+        before = len(board.piece_map())
+        board.push_uci(uci)
+        captured.append(len(board.piece_map()) < before)
+    first = half_move - 9
+    return (
+        " ".join(moves[first : half_move - 1]),
+        sum(c << bit for bit, c in enumerate(captured[first:])),
+    )
+
+
+def replayed_fen(moves: list[str], half_move: int, history: str) -> str:
+    """The position reached by playing the history on the board 8 half-moves earlier."""
+    board = chess.Board()
+    for uci in moves[: half_move - 9]:
+        board.push_uci(uci)
+    for uci in history.split():
+        board.push_uci(uci)
+    return board.fen()
+
+
 def clocks_of(game: str) -> list[float]:
     return clock_seconds(game.split("\n\n", 1)[1].encode())
 

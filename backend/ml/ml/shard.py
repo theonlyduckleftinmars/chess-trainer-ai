@@ -73,6 +73,8 @@ def _row(
         time_class,
         position.half_move,
         key,
+        position.history,
+        position.history_captures,
     )
 
 
