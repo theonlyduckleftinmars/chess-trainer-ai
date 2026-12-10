@@ -102,3 +102,48 @@ test("a link in How it works brings its chapter into view", async ({
   await expect(heading).toBeInViewport();
   await expect(page).toHaveURL(/#know-openings$/);
 });
+
+for (const chunk of ["Board", "DemoBoard"]) {
+  for (const width of [375, 1280]) {
+    test(`a ${chunk} chunk that cannot load leaves the landing page usable, with the board's room kept, at ${width} pixels`, async ({
+      page,
+      context,
+    }) => {
+      const violations = await watchForViolations(page);
+      const normal = await context.newPage();
+      await normal.setViewportSize({ width, height: 800 });
+      await normal.goto("/");
+      const board = await normal
+        .getByRole("img", { name: /^Chess board\./ })
+        .boundingBox();
+      await normal.close();
+
+      await page.route(`**/assets/${chunk}-*.js`, (route) => route.abort());
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/");
+
+      const note = page.getByText("The board did not load.");
+      await expect(note).toBeVisible();
+      const room = await note.locator("..").boundingBox();
+      expect(room?.width).toBeCloseTo(board?.width ?? -1, 0);
+      expect(room?.height).toBeCloseTo(board?.height ?? -1, 0);
+      await expect(
+        page.getByRole("heading", { name: "Something went wrong" }),
+      ).toHaveCount(0);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+        "Review your games against your own goal",
+      );
+      const main = page.getByRole("main");
+      await expect(
+        main.getByRole("link", { name: "Create a free account" }),
+      ).toHaveCount(2);
+      await expect(answer(page)).toHaveText(ANSWERS[1500]);
+
+      await page.locator("label", { hasText: "1900" }).click();
+      await expect(page.getByRole("radio", { name: "1900" })).toBeChecked();
+      await expect(answer(page)).toHaveText(ANSWERS[1900]);
+      await expectReadable(main);
+      await expectNoViolations(page, violations);
+    });
+  }
+}

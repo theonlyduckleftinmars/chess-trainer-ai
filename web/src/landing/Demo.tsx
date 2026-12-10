@@ -1,5 +1,6 @@
 import { lazy, Suspense, useId, useState } from "react";
 import { cn } from "@/lib/utils";
+import { BoardBoundary } from "./BoardBoundary";
 import {
   DEMO_CAPTION,
   DEMO_GOALS,
@@ -17,10 +18,12 @@ const segment = cn(
   "peer-focus-visible:ring-[3px] peer-focus-visible:ring-primary-foreground peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-primary",
 );
 
-function BoardPlaceholder() {
+function BoardPlaceholder({ failed = false }: { failed?: boolean }) {
   return (
     <div className="grid gap-3">
-      <div className="aspect-square border-2 border-board-frame bg-sq-light" />
+      <div className="grid aspect-square place-items-center border-2 border-board-frame bg-sq-light p-6 text-center text-board-frame">
+        {failed && <p>The board did not load.</p>}
+      </div>
       <p
         aria-hidden="true"
         className="border-t border-current pt-2 text-sm leading-snug"
@@ -63,9 +66,11 @@ export function Demo({ className }: { className?: string }) {
         className,
       )}
     >
-      <Suspense fallback={<BoardPlaceholder />}>
-        <DemoBoard goal={goal} />
-      </Suspense>
+      <BoardBoundary fallback={<BoardPlaceholder failed />}>
+        <Suspense fallback={<BoardPlaceholder />}>
+          <DemoBoard goal={goal} />
+        </Suspense>
+      </BoardBoundary>
       <div className="grid gap-4 border-t-2 border-primary-foreground pt-4">
         <fieldset className="grid gap-2">
           <legend className="mb-2 text-sm font-semibold">Pick a goal</legend>
