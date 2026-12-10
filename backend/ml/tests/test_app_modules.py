@@ -30,6 +30,7 @@ APP_MODULES = [
 
 
 TRAINING = {
+    "average",
     "batches",
     "checkpoint",
     "export",

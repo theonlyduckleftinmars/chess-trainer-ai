@@ -63,6 +63,15 @@ wrote. It is run in Colab by `notebooks/train.ipynb`, on a T4 runtime.
   to the end later in the same folder. `--workers` (`WORKERS`) sets the loader
   processes. It is not part of the run's signature, so it can change on a resume. The notebook prints the wall time
   of the session and one `nvidia-smi` reading, taken 10 minutes into the job.
+- **Averaged weights (D5′.3):** every run keeps an exponential moving average of the
+  weights, from torch's `AveragedModel`, updated after every optimizer step with decay
+  0.9999 (`EMA_DECAY`, recorded in `run.json` under `settings`). Batch norm's running
+  mean and variance are averaged with the weights, so no recalibration pass is needed;
+  torch's EMA function would cut the integer step counters down to 1, so those are
+  copied. After each epoch both the raw and the averaged weights are validated.
+  `epochs` in `run.json` holds both: `validation_loss` and `validation_top1` are the
+  raw weights', `averaged_loss` and `averaged_top1` the averaged weights'. Checkpoints
+  hold the average, so a resume is exact.
 - **Settings:** the named constants are in `ml/config.py`. The run file records them.
 - **Data:** it refuses a folder whose card says PARTIAL, or whose train or validation
   shards differ from the manifest. The test split is never opened.
@@ -72,11 +81,14 @@ wrote. It is run in Colab by `notebooks/train.ipynb`, on a T4 runtime.
   output folder. Run the same notebook again after a stopped session and it resumes. A
   folder from other settings, data, code or device (CPU or GPU) is refused: use a new
   folder. A validation loss that is not a finite number stops the run.
-- **Output folder:** `checkpoint-*.pt`, `best.pt` (the epoch with the lowest validation
-  loss) and `run.json`. The run file is the only text to bring back. One run holds the
-  folder at a time (`run.lock`, the same lock as the data job): a second run is refused,
-  and a lock left by a dead session needs `BREAK_LOCK = True` for one run. Interrupting
-  the job cell stops the job.
+- **Output folder:** `checkpoint-*.pt`, `best.pt` and `run.json`. `best.pt` holds the
+  weights with the lowest validation loss over every epoch and both weight sets (a tie
+  goes to the raw weights, then to the earlier epoch). Its `weights` field says `raw` or
+  `averaged`, and its `epoch`, `validation_loss` and `validation_top1` are those of the
+  weights it holds. `run.json` repeats this under `best`. The run file is the only text
+  to bring back. One run holds the folder at a time (`run.lock`, the same lock as the
+  data job): a second run is refused, and a lock left by a dead session needs
+  `BREAK_LOCK = True` for one run. Interrupting the job cell stops the job.
 
 Run it the same way as the data job: build the zip after the pull request is merged,
 put it in the `chess-coach-ml` Drive folder, set `ZIP_NAME` and run all cells. The

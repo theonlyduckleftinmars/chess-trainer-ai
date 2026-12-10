@@ -12,16 +12,42 @@ from ml.partial import write
 
 RUN_FILE = "run.json"
 BEST_FILE = "best.pt"
+RAW = "raw"
+AVERAGED = "averaged"
 PACKAGES = ("numpy", "pyarrow", "chess")
 
 
 @dataclass(frozen=True)
 class EpochRecord:
+    """The `validation_*` numbers are the raw weights', the `averaged_*` ones the
+    averaged weights'.
+    """
+
     epoch: int
     train_loss: float
     train_top1: float
     validation_loss: float
     validation_top1: float
+    averaged_loss: float
+    averaged_top1: float
+
+
+@dataclass(frozen=True)
+class Best:
+    """The weights `best.pt` holds, and their own validation numbers."""
+
+    epoch: int
+    weights: str
+    validation_loss: float
+    validation_top1: float
+
+
+def choose(held: Best | None, candidates: tuple[Best, ...]) -> Best:
+    """The lowest validation loss over every epoch and weight set. A tie goes to the
+    raw weights, then to the earlier epoch.
+    """
+    pool = candidates if held is None else (held, *candidates)
+    return min(pool, key=lambda b: (b.validation_loss, b.weights != RAW, b.epoch))
 
 
 @dataclass(frozen=True)
@@ -37,7 +63,7 @@ class Progress:
     correct: int = 0
     seen: int = 0
     history: tuple[EpochRecord, ...] = ()
-    best: EpochRecord | None = None
+    best: Best | None = None
 
     def to_state(self) -> dict[str, Any]:
         return {
@@ -61,7 +87,7 @@ class Progress:
             correct,
             seen,
             tuple(EpochRecord(**r) for r in state["history"]),
-            None if best is None else EpochRecord(**best),
+            None if best is None else Best(**best),
         )
 
 
