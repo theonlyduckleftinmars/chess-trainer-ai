@@ -17,7 +17,7 @@ def source(cell: dict[str, Any]) -> str:
 
 
 def test_every_notebook_is_committed_clean_with_code_cells_only() -> None:
-    assert [p.name for p in notebooks()] == ["data.ipynb"]
+    assert [p.name for p in notebooks()] == ["data.ipynb", "train.ipynb"]
     for path in notebooks():
         text = path.read_text()
         notebook = json.loads(text)
@@ -66,3 +66,29 @@ def test_the_data_notebook_installs_uv_by_hash_and_runs_the_locked_job() -> None
     assert '"run", "--locked", "python", "-m", "ml.data"' in code
     assert '"--shards", "1"' in code
     assert "DRY_RUN = True" in code
+
+
+def test_the_train_notebook_resumes_the_locked_job_on_a_gpu_from_the_same_folder() -> (
+    None
+):
+    codes = {
+        name: "\n".join(
+            source(cell)
+            for cell in json.loads((NOTEBOOKS / f"{name}.ipynb").read_text())["cells"]
+        )
+        for name in ("data", "train")
+    }
+    code = codes["train"]
+
+    for line in re.findall(r'^UV_(?:VERSION|SHA256) = ".*"$', codes["data"], re.M):
+        assert line in code
+    assert code.index("hashlib.sha256(archive)") < code.index("UV.write_bytes")
+    assert 'drive.mount("/content/drive")' in code
+    assert code.count("MyDrive") == 1
+    assert "shutil.copyfile(BASE / ZIP_NAME" in code
+    assert 'print("Zip SHA-256:"' in code and 'print("Commit:"' in code
+    assert 'run(UV, "sync", "--locked")' in code
+    assert '"run", "--locked", "python", "-m", "ml.train"' in code
+    assert re.search(r'"--device",\s+"cuda"', code)
+    assert 'PLAN = "a"' in code and "DRY_RUN" not in code
+    assert '"run.json"' in code
