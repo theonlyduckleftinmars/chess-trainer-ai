@@ -26,6 +26,7 @@ def test_every_notebook_is_committed_clean_with_code_cells_only() -> None:
         "data.ipynb",
         "eval.ipynb",
         "train.ipynb",
+        "validate.ipynb",
     ]
     for path in notebooks():
         text = path.read_text()

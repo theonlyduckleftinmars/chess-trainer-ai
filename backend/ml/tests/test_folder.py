@@ -6,8 +6,7 @@ from typing import Any
 import pyarrow.parquet as pq
 import pytest
 
-from ml.batches import DataError
-from ml.folder import check_folder
+from ml.folder import DataError, check_folder
 from ml.manifest import ManifestError
 from tests.training_support import build_data
 

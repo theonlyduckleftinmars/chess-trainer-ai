@@ -93,7 +93,7 @@ def group_label(number: int) -> str:
     return f"{1000 + 100 * number}-{1099 + 100 * number}"
 
 
-def _pct(value: float) -> str:
+def pct(value: float) -> str:
     return f"{100 * value:6.2f}"
 
 
@@ -101,7 +101,7 @@ def _diff(ours: float, theirs: float) -> str:
     return f"{100 * (ours - theirs):+6.2f}"
 
 
-def _interval(found: Interval) -> str:
+def interval_text(found: Interval) -> str:
     if not (math.isfinite(found.low) and math.isfinite(found.high)):
         return "not estimable"
     return f"[{found.low:+.2f}, {found.high:+.2f}]"
@@ -116,10 +116,10 @@ def _macro_lines(report: ClassReport) -> list[str]:
     return [
         f"Macro over {found} of {MAIA_BUCKETS} rating groups, {ours.n} positions",
         "                 ours  Maia-2    diff (points)   95% interval of the diff",
-        f"  top-1       {_pct(ours.top1)} {_pct(maia.top1)}    "
-        f"{_diff(ours.top1, maia.top1)}   {_interval(comparison.top1_interval)}",
-        f"  top-3       {_pct(ours.top3)} {_pct(maia.top3)}    "
-        f"{_diff(ours.top3, maia.top3)}   {_interval(comparison.top3_interval)}",
+        f"  top-1       {pct(ours.top1)} {pct(maia.top1)}    "
+        f"{_diff(ours.top1, maia.top1)}   {interval_text(comparison.top1_interval)}",
+        f"  top-3       {pct(ours.top3)} {pct(maia.top3)}    "
+        f"{_diff(ours.top3, maia.top3)}   {interval_text(comparison.top3_interval)}",
         f"  log-loss    {loss}   (lower is better; reported, not judged)",
     ]
 
@@ -167,8 +167,8 @@ def _table(
     for key, a in ours.items():
         b = maia[key]
         lines.append(
-            f"  {label(key):<12} {a.n:>7}   {_pct(a.top1)} {_pct(b.top1)} "
-            f"{_diff(a.top1, b.top1)}   {_pct(a.top3)} {_pct(b.top3)} "
+            f"  {label(key):<12} {a.n:>7}   {pct(a.top1)} {pct(b.top1)} "
+            f"{_diff(a.top1, b.top1)}   {pct(a.top3)} {pct(b.top3)} "
             f"{_diff(a.top3, b.top3)}   {a.loss:6.3f} {b.loss:6.3f}"
         )
     return lines
@@ -182,9 +182,9 @@ def _engine_lines(engine: Engine) -> list[str]:
     for number in sorted(engine.stockfish.cells):
         found = engine.stockfish.cells[number]
         lines.append(
-            f"  {group_label(number):<12} {found.n:>7}   {_pct(found.top1)}    "
-            f"{_pct(engine.ours.cells[number].top1)} "
-            f"{_pct(engine.maia.cells[number].top1)}"
+            f"  {group_label(number):<12} {found.n:>7}   {pct(found.top1)}    "
+            f"{pct(engine.ours.cells[number].top1)} "
+            f"{pct(engine.maia.cells[number].top1)}"
         )
     stockfish, ours, maia = (
         engine.stockfish.macro,
@@ -193,8 +193,8 @@ def _engine_lines(engine: Engine) -> list[str]:
     )
     if stockfish is not None and ours is not None and maia is not None:
         lines.append(
-            f"  macro                {_pct(stockfish.top1)}    "
-            f"{_pct(ours.top1)} {_pct(maia.top1)}"
+            f"  macro                {pct(stockfish.top1)}    "
+            f"{pct(ours.top1)} {pct(maia.top1)}"
         )
     return lines
 
@@ -241,9 +241,9 @@ def _benchmark_lines(rows: Sequence[BenchmarkRow], games: int) -> list[str]:
     lines.append("  model      n   top-1 ours  Maia-2  Stockfish   top-3 ours  Maia-2")
     for row in rows:
         lines.append(
-            f"  {row.name:<7} {row.ours.n:>4}   {_pct(row.ours.top1)} "
-            f"{_pct(row.maia.top1)} {_pct(row.stockfish_top1)}   "
-            f"{_pct(row.ours.top3)} {_pct(row.maia.top3)}"
+            f"  {row.name:<7} {row.ours.n:>4}   {pct(row.ours.top1)} "
+            f"{pct(row.maia.top1)} {pct(row.stockfish_top1)}   "
+            f"{pct(row.ours.top3)} {pct(row.maia.top3)}"
         )
     return lines
 

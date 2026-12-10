@@ -204,11 +204,15 @@ def summarize(scores: Scores, groups: Groups) -> Summary:
     return Summary(cells, far, _macro(cells), _macro(far))
 
 
+def labels_of(values: Sequence[float], bands: Bands) -> NDArray[np.str_]:
+    return np.array([band(value, bands) for value in values], dtype=str)
+
+
 def banded(scores: Scores, values: Sequence[float], bands: Bands) -> dict[str, Metrics]:
     """Positions pooled by the band their value falls in (half-move number or clock),
     in the order of `bands`, leaving out the bands without positions.
     """
-    labels = np.array([band(value, bands) for value in values], dtype=str)
+    labels = labels_of(values, bands)
     found = {}
     for label, _, _ in bands:
         pooled = metrics(scores, labels == label)

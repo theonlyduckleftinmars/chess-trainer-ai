@@ -21,13 +21,10 @@ from app.maia_encoding import (
     mirror_move,
     vocabulary,
 )
+from ml.folder import DataError
 from ml.settings import TIME_CLASSES
 
 COLUMNS = ["fen", "move", "mover_rating", "opponent_rating", "time_class"]
-
-
-class DataError(Exception):
-    pass
 
 
 class RowError(DataError):
