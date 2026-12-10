@@ -26,23 +26,23 @@ const columns = [
 ];
 
 export function RepertoireTable({
-  color,
+  side,
   rows,
   leftOut,
   filter,
 }: {
-  color: Color;
+  side: Color;
   rows: readonly RepertoireRow[];
   leftOut: number;
   filter: RepertoireFilter;
 }) {
   const headingId = useId();
 
-  if (rows.length === 0) return <p>No games as {colorNames[color]}.</p>;
+  if (rows.length === 0) return <p>No games as {colorNames[side]}.</p>;
   return (
     <section className="grid min-w-0 gap-2">
       <h2 id={headingId} className="font-semibold">
-        As {colorNames[color]}
+        As {colorNames[side]}
       </h2>
       <Table aria-labelledby={headingId}>
         <TableHeader>
@@ -60,7 +60,7 @@ export function RepertoireTable({
               <TableCell className={wrapped}>
                 <Link
                   to="/games"
-                  search={{ opening: row.opening, color, ...filter }}
+                  search={{ opening: row.opening, color: side, ...filter }}
                   className={cn(
                     textLink,
                     "max-md:inline-flex max-md:min-h-11 max-md:items-center",
