@@ -27,6 +27,14 @@ function parseBlock(block: string) {
   return { rule, headers };
 }
 
+function fileRules(text: string | undefined) {
+  return (text ?? "")
+    .trimEnd()
+    .split("\n\n")
+    .slice(1)
+    .map((block) => parseBlock(block).rule);
+}
+
 function parseHeadersFile(text: string) {
   return parseBlock(text.split("\n\n")[0]);
 }
@@ -58,7 +66,11 @@ const APP_FILES = {
   "icon.png": new Uint8Array([137, 80, 78, 71, 1, 2, 3]),
 };
 
-async function buildDeploy(env: Record<string, string>, project?: string) {
+async function buildDeploy(
+  env: Record<string, string>,
+  project?: string,
+  { input = "entry.js", plugins = [] as Plugin[] } = {},
+) {
   for (const [name, value] of Object.entries({
     VITE_SUPABASE_URL: "",
     VITE_SUPABASE_PUBLISHABLE_KEY: "",
@@ -72,12 +84,14 @@ async function buildDeploy(env: Record<string, string>, project?: string) {
     envDir: false,
     logLevel: "silent",
     ...(project ? { root: project } : {}),
-    plugins: project ? [deployFiles()] : [entry, deployFiles()],
+    plugins: project
+      ? [...plugins, deployFiles()]
+      : [entry, ...plugins, deployFiles()],
     build: {
       write: false,
       assetsInlineLimit: 0,
       rollupOptions: {
-        input: project ? join(project, "entry.js") : "virtual:entry",
+        input: project ? join(project, input) : "virtual:entry",
       },
     },
   });
@@ -87,6 +101,7 @@ async function buildDeploy(env: Record<string, string>, project?: string) {
   const file = outputs.find((output) => output.fileName === "_headers");
   return {
     text: file?.type === "asset" ? String(file.source) : undefined,
+    files: outputs.map((output) => output.fileName),
     assets: outputs
       .map((output) => output.fileName)
       .filter((name) => name.startsWith("assets/")),
@@ -202,6 +217,47 @@ describe("the _headers file", () => {
       expect(block.headers).toEqual({ "Cache-Control": ASSET_CACHE });
     }
     expect(text).not.toContain("/assets/*");
+  }, 60_000);
+
+  it("holds no rule for a lazy chunk that only imports CSS, which the build deletes", async () => {
+    const project = await writeProject({
+      "entry.js": 'console.log(() => import("./only.css"));\n',
+      "only.css": "body { color: red; }\n",
+    });
+
+    const { text, assets } = await buildDeploy(SETTINGS, project);
+
+    expect(assets.map((name) => name.split(".").pop()).sort()).toEqual([
+      "css",
+      "js",
+    ]);
+    expect(fileRules(text)).toEqual(assets.map((name) => `/${name}`).sort());
+  }, 60_000);
+
+  it("holds no rule for index.html or a file a plugin emits outside assets/", async () => {
+    const emitRobots: Plugin = {
+      name: "emit-robots",
+      buildStart() {
+        this.emitFile({
+          type: "asset",
+          fileName: "robots.txt",
+          source: "User-agent: *\n",
+        });
+      },
+    };
+    const project = await writeProject({
+      ...APP_FILES,
+      "index.html":
+        '<!doctype html><script type="module" src="./entry.js"></script>',
+    });
+
+    const { text, files, assets } = await buildDeploy(SETTINGS, project, {
+      input: "index.html",
+      plugins: [emitRobots],
+    });
+
+    expect(files).toEqual(expect.arrayContaining(["index.html", "robots.txt"]));
+    expect(fileRules(text)).toEqual(assets.map((name) => `/${name}`).sort());
   }, 60_000);
 
   it("fails a real build whose asset name would not be a safe rule path", async () => {
