@@ -442,3 +442,13 @@ def test_the_command_can_break_a_stale_lock(tmp_path: Path) -> None:
     with pytest.raises(DataError, match="manifest"):
         trainer.main([*arguments, "--break-lock"])
     assert not (tmp_path / "drive" / LOCK).exists()
+
+
+def test_a_run_on_another_kind_of_device_is_refused_before_any_state_is_loaded(
+    tiny: None, data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    go(data_dir, tmp_path, max_steps=3)
+    monkeypatch.setattr(trainer, "pick_device", lambda name: torch.device("meta"))
+
+    with pytest.raises(ResumeError, match="device"):
+        go(data_dir, tmp_path)

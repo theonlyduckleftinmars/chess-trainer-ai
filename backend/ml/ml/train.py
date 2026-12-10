@@ -168,10 +168,15 @@ def evaluate(trainer: Trainer, loader: DataLoader[Batch]) -> Metrics:
 
 
 def _signature(
-    settings: Settings, code: Code, card: str, rows: tuple[int, int]
+    settings: Settings,
+    code: Code,
+    card: str,
+    device: torch.device,
+    rows: tuple[int, int],
 ) -> dict[str, Any]:
     return {
         "settings": asdict(settings),
+        "device": device.type,
         "zip_sha256": code.zip_sha256,
         "commit": code.commit,
         "data_card_sha256": card,
@@ -218,7 +223,7 @@ def _resume(
         return Progress()
     if found["signature"] != signature:
         raise ResumeError(
-            "This folder holds a run with other settings, data or code. "
+            "This folder holds a run with other settings, data, code or device. "
             "Use a new folder"
         )
     trainer.restore(found)
@@ -365,7 +370,7 @@ def _train_locked(
     rows = (train_table.num_rows, validation_table.num_rows)
     size = settings.batch_size
     steps_per_epoch = _check_sizes(*rows, size)
-    signature = _signature(settings, code, folder.card_sha256, rows)
+    signature = _signature(settings, code, folder.card_sha256, device, rows)
     trainer = Trainer.create(settings, device, steps_per_epoch * settings.epochs)
     progress = _resume(trainer, signature, out_dir, log)
     saver = Saver(trainer, signature, work_dir, out_dir, options.clock)
