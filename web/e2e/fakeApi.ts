@@ -2,6 +2,15 @@ import type { Page } from "@playwright/test";
 
 export const API_ORIGIN = "http://localhost:54398";
 
+export const gamesMeta = (
+  meta: Partial<{
+    limit: number;
+    page: number;
+    total: number;
+    reviewing: number;
+  }> = {},
+) => ({ limit: 20, page: 1, total: 1, reviewing: 0, ...meta });
+
 type Answer = {
   status?: number;
   data: unknown;

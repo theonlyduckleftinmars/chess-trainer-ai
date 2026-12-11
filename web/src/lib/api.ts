@@ -157,7 +157,14 @@ export async function request<T>(
   return data;
 }
 
-const pageMeta = z.object({ next_cursor: z.string().nullable() });
+const count = z.number().int().nonnegative();
+
+const pageMeta = z.object({
+  limit: z.number().int().positive(),
+  page: z.number().int().positive(),
+  total: count,
+  reviewing: count,
+});
 
 export async function requestPage<T>(
   path: string,
@@ -173,5 +180,5 @@ export async function requestPage<T>(
     asking,
     signal,
   );
-  return { data, next: meta.next_cursor };
+  return { data, meta };
 }

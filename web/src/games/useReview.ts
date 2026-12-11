@@ -1,33 +1,19 @@
-import {
-  useQueryClient,
-  type InfiniteData,
-  type QueryClient,
-} from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { ApiError, assertShown } from "@/lib/api";
-import {
-  gamesKey,
-  startReview,
-  type GamesData,
-  type GamesPage,
-} from "@/lib/endpoints";
+import { gamesKey, startReview, type GamesPage } from "@/lib/endpoints";
 import { useUserMutation } from "@/lib/userMutation";
 
 export const REVIEW_LIMIT_REACHED = "daily_review_limit_reached";
 
-function markQueued<Param>(
-  data: InfiniteData<GamesPage, Param>,
-  gameId: string,
-): InfiniteData<GamesPage, Param> {
+function markQueued(data: GamesPage, gameId: string): GamesPage {
   return {
     ...data,
-    pages: data.pages.map((page) => ({
-      ...page,
-      games: page.games.map((game) =>
-        game.id === gameId
-          ? { ...game, analysis_status: "queued", analysis_error: null }
-          : game,
-      ),
-    })),
+    reviewing: data.reviewing + 1,
+    games: data.games.map((game) =>
+      game.id === gameId
+        ? { ...game, analysis_status: "queued", analysis_error: null }
+        : game,
+    ),
   };
 }
 
@@ -36,7 +22,7 @@ export async function markQueuedInList(
   gameId: string,
 ) {
   await queryClient.cancelQueries({ queryKey: gamesKey });
-  queryClient.setQueriesData<GamesData>(
+  queryClient.setQueriesData<GamesPage>(
     { queryKey: gamesKey },
     (data) => data && markQueued(data, gameId),
   );

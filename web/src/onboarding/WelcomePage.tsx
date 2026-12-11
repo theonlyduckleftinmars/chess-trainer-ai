@@ -1,8 +1,4 @@
-import {
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
@@ -64,7 +60,7 @@ function Welcome() {
     ...latestSyncQuery,
     enabled: account !== undefined,
   });
-  const games = useInfiniteQuery({
+  const games = useQuery({
     ...gamesQuery(),
     refetchInterval: false,
     enabled: account !== undefined,
@@ -178,7 +174,7 @@ function Welcome() {
       />
       <GoalForm
         defaults={{ site: account?.site ?? "chesscom", time_class: "rapid" }}
-        games={games.data?.pages[0].games}
+        games={games.data?.games}
         submitLabel="Save and see my games"
         pendingLabel="Saving..."
         pending={save.isPending}

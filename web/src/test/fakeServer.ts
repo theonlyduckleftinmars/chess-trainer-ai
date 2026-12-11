@@ -20,12 +20,25 @@ export function reply(data: unknown, status = 200) {
   return json(status, { success: true, data, error: null });
 }
 
-export function page(games: unknown[], nextCursor: string | null = null) {
+export function page(
+  games: unknown[],
+  meta: Partial<{
+    limit: number;
+    page: number;
+    total: number;
+    reviewing: number;
+  }> = {},
+) {
+  const reviewing = games.filter((game) =>
+    ["queued", "running"].includes(
+      (game as { analysis_status?: string }).analysis_status ?? "",
+    ),
+  ).length;
   return json(200, {
     success: true,
     data: games,
     error: null,
-    meta: { limit: 20, next_cursor: nextCursor },
+    meta: { limit: 20, page: 1, total: games.length, reviewing, ...meta },
   });
 }
 

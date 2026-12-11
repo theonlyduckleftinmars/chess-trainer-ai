@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import reviewed from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
-import { answerApi } from "./fakeApi";
+import { answerApi, gamesMeta } from "./fakeApi";
 import { COUNTS, countsOf, titleOf } from "./gameRow";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
@@ -20,7 +20,7 @@ async function openList(page: Page) {
     },
     "GET /goals": { data: [] },
     "GET /syncs/latest": { data: null },
-    "GET /games": { data: [reviewed], meta: { next_cursor: null } },
+    "GET /games": { data: [reviewed], meta: gamesMeta() },
     [`GET /games/${reviewed.id}`]: { data: reviewed },
   });
   await answerAuth(page, signInAs("a"));

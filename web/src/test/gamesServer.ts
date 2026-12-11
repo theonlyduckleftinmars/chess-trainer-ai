@@ -42,18 +42,18 @@ export function gameDatabase(initial: Row[], size: number) {
     add: (row: Row) => rows.push(row),
     ids: () => [...rows].sort(newestFirst).map((row) => row.id),
     handler: (call: Call) => {
-      const cursor = call.url.searchParams.get("cursor");
-      const left = [...rows]
+      const asked = Number(call.url.searchParams.get("page"));
+      const shown = [...rows]
         .sort(newestFirst)
-        .filter(
-          (row) => cursor === null || `${row.played_at}_${row.id}` < cursor,
-        );
-      const shown = left.slice(0, size);
-      const last = shown[shown.length - 1];
-      return page(
-        shown,
-        left.length > size ? `${last.played_at}_${last.id}` : null,
-      );
+        .slice((asked - 1) * size, asked * size);
+      return page(shown, {
+        limit: size,
+        page: asked,
+        total: rows.length,
+        reviewing: rows.filter((row) =>
+          ["queued", "running"].includes(row.analysis_status),
+        ).length,
+      });
     },
   };
 }
@@ -61,5 +61,7 @@ export function gameDatabase(initial: Row[], size: number) {
 export function shownIds() {
   return within(screen.getByRole("region", { name: "Games" }))
     .getAllByRole("link")
-    .map((link) => link.getAttribute("href")?.replace("/games/", ""));
+    .map((link) => link.getAttribute("href") ?? "")
+    .filter((href) => href.startsWith("/games/"))
+    .map((href) => href.replace("/games/", ""));
 }

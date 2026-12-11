@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { answerApi } from "./fakeApi";
+import { answerApi, gamesMeta } from "./fakeApi";
 import { answerAuth, holdRequest, seed, signInAs } from "./signedIn";
 
 const ACCOUNT = { site: "chesscom", username: "rook_roller" };
@@ -47,7 +47,7 @@ test("pressing Sync with the keyboard leaves the focus on the button while the s
     },
     "GET /goals": { data: [GOAL] },
     "GET /syncs/latest": { data: null },
-    "GET /games": { data: [], meta: { next_cursor: null } },
+    "GET /games": { data: [], meta: gamesMeta() },
   });
   const answerSync = await holdRequest(page, calls, "POST", "/syncs", RUNNING);
   await page.goto("/games");
@@ -155,7 +155,7 @@ test("reaching the daily limit far down the list keeps the page and the focus wh
     },
     "GET /goals": { data: [GOAL] },
     "GET /syncs/latest": { data: null },
-    "GET /games": { data: games, meta: { next_cursor: null } },
+    "GET /games": { data: games, meta: gamesMeta() },
     [`POST /games/${games[14].id}/analysis`]: {
       status: 429,
       data: null,

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { answerApi } from "./fakeApi";
+import { answerApi, gamesMeta } from "./fakeApi";
 
 const row = {
   opening: "Sicilian Defense",
@@ -94,6 +94,6 @@ export function answerRepertoire(
     },
     "GET /goals": { data: [] },
     "GET /syncs/latest": { data: null },
-    "GET /games": { data: [game], meta: { next_cursor: null } },
+    "GET /games": { data: [game], meta: gamesMeta() },
   });
 }

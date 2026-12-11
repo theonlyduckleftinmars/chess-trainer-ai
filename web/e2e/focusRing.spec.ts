@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import game from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
-import { answerApi } from "./fakeApi";
+import { answerApi, gamesMeta } from "./fakeApi";
 import { answerBotGames, detailWidest, typical } from "./botGamesData";
 import { answerRepertoire } from "./repertoireData";
 import { ALL_EDGES, expectFocusRing } from "./ringProbe";
@@ -219,7 +219,7 @@ for (const width of PAGE_WIDTHS) {
       "GET /chess-accounts": () => ({ data: linked }),
       "GET /goals": { data: [] },
       "GET /syncs/latest": { data: unknownUsernameSync },
-      "GET /games": { data: [], meta: { limit: 20, next_cursor: null } },
+      "GET /games": { data: [], meta: gamesMeta() },
     });
     await page.goto("/welcome");
     await expectEveryRing(page, mainControls(page), 5);
@@ -431,7 +431,12 @@ const GAME = {
   opening: { eco: "C60", name: "Ruy Lopez: Cozio Defense" },
 };
 
-async function openGames(page: Page, width: number) {
+async function openGames(
+  page: Page,
+  width: number,
+  meta: ReturnType<typeof gamesMeta> = gamesMeta(),
+  address = "/games",
+) {
   await page.setViewportSize({ width, height: 800 });
   await answerApi(page, {
     "GET /chess-accounts": {
@@ -456,12 +461,12 @@ async function openGames(page: Page, width: number) {
     "GET /syncs/latest": { data: null },
     "GET /games": {
       data: [GAME, { ...GAME, id: GAME.id.replace(/1$/, "2") }],
-      meta: { next_cursor: null },
+      meta,
     },
   });
   await answerAuth(page, signInAs("a"));
   await seed(page, "a");
-  await page.goto("/games");
+  await page.goto(address);
 }
 
 for (const width of [375, 1280]) {
@@ -476,6 +481,21 @@ for (const width of [375, 1280]) {
       .first();
 
     await expectFocusRing(page, row.getByRole("link"), ALL_EDGES, row);
+  });
+
+  test(`the keyboard-focused Previous and Next page links show a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openGames(
+      page,
+      width,
+      gamesMeta({ page: 2, total: 60 }),
+      "/games?page=2",
+    );
+
+    for (const name of ["Go to previous page", "Go to next page"]) {
+      await expectFocusRing(page, page.getByRole("link", { name }), ALL_EDGES);
+    }
   });
 
   test(`the keyboard-focused Change link in the goal strip shows a ring on all four sides, at ${width} pixels`, async ({
