@@ -49,17 +49,22 @@ def verify(folder: Path, reference: dict[str, Any]) -> list[str]:
     return problems
 
 
-def main(argv: Sequence[str]) -> None:
-    if len(argv) != 1:
-        raise SystemExit("Usage: python -m shadow.parity WEIGHTS_FOLDER")
-    torch.set_num_threads(THREADS)
+def require_agreement(folder: Path) -> int:
     reference = json.loads(FIXTURE.read_text())
-    problems = verify(Path(argv[0]), reference)
+    problems = verify(folder, reference)
     if problems:
         raise SystemExit(
             f"The vendored model does not agree with the fixture: {problems}"
         )
-    print(f"Both models: all positions agree ({len(reference['positions'])} each)")
+    return len(reference["positions"])
+
+
+def main(argv: Sequence[str]) -> None:
+    if len(argv) != 1:
+        raise SystemExit("Usage: python -m shadow.parity WEIGHTS_FOLDER")
+    torch.set_num_threads(THREADS)
+    count = require_agreement(Path(argv[0]))
+    print(f"Both models: all positions agree ({count} each)")
 
 
 if __name__ == "__main__":

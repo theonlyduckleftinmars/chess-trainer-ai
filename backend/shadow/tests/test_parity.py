@@ -12,7 +12,7 @@ from shadow import parity, weights
 from shadow.maia2 import load_model, move_logits
 from shadow.maia2_model import MAIA2Model
 from shadow.weights import Pin, sha256_of
-from tests.support import REFERENCE, TINY, tiny_model
+from tests.shadow_support import REFERENCE, TINY, tiny_model
 
 
 def answers(model: MAIA2Model, position: dict[str, Any]) -> list[list[Any]]:
