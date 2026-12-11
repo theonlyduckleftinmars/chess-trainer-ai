@@ -1,6 +1,8 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Chessboard, defaultArrowOptions } from "react-chessboard";
+import { MARK_STYLES, type Marks } from "./marks";
 import type { BoardView, KeyKind, Squares } from "./position";
+import { SquareLayer } from "./SquareLayer";
 import { useReducedMotion } from "./useReducedMotion";
 
 const ARROW_OPACITY = 1;
@@ -21,6 +23,17 @@ const arrow = ({ from, to }: Squares, color: string) => ({
   endSquare: to,
   color,
 });
+
+function squareStyles(played: Squares | null, marks: Marks) {
+  const styles: Record<string, CSSProperties> = {};
+  for (const square of played ? [played.from, played.to] : []) {
+    styles[square] = PLAYED_SQUARE;
+  }
+  for (const [square, mark] of Object.entries(marks)) {
+    styles[square] = { ...styles[square], ...MARK_STYLES[mark] };
+  }
+  return styles;
+}
 
 function ArrowSwatch({ className }: { className: string }) {
   return (
@@ -51,6 +64,7 @@ function KeyRow({ swatch, children }: { swatch: ReactNode; children: string }) {
 }
 
 const ALL_ROWS: readonly KeyKind[] = ["better", "goal", "played"];
+const NO_MARKS: Marks = {};
 
 function Key({ rows }: { rows: readonly KeyKind[] }) {
   if (rows.length === 0) return null;
@@ -93,12 +107,16 @@ export function Board({
   caption,
   orientation,
   keyRows = ALL_ROWS,
+  onSquare,
+  marks = NO_MARKS,
 }: {
   view: BoardView;
   label: string;
   caption: string;
   orientation: "white" | "black";
   keyRows?: readonly KeyKind[];
+  onSquare?: (square: string) => void;
+  marks?: Marks;
 }) {
   const reducedMotion = useReducedMotion();
   const { played, better, human } = view;
@@ -108,7 +126,7 @@ export function Board({
       <div
         role="img"
         aria-label={label}
-        className="board-plate border-2 border-board-frame"
+        className="board-plate relative border-2 border-board-frame"
       >
         <div inert>
           <Chessboard
@@ -120,9 +138,7 @@ export function Board({
               showAnimations: !reducedMotion,
               animationDurationInMs: PIECE_SLIDE_MS,
               arrowOptions: ARROW_OPTIONS,
-              squareStyles: played
-                ? { [played.from]: PLAYED_SQUARE, [played.to]: PLAYED_SQUARE }
-                : {},
+              squareStyles: squareStyles(played, marks),
               arrows: [
                 ...(human ? [arrow(human, HUMAN_ARROW)] : []),
                 ...(better ? [arrow(better, BETTER_ARROW)] : []),
@@ -130,6 +146,9 @@ export function Board({
             }}
           />
         </div>
+        {onSquare && (
+          <SquareLayer orientation={orientation} onSquare={onSquare} />
+        )}
       </div>
       <p
         aria-hidden="true"

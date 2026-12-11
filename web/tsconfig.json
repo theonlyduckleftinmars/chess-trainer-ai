@@ -21,6 +21,7 @@
     "src",
     "e2e",
     "vite.config.ts",
+    "vite.harness.config.ts",
     "deploy-files.ts",
     "deploy-files.test.ts",
     "playwright.config.ts",

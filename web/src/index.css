@@ -129,6 +129,7 @@
   --sq-coord-on-dark: oklch(0.24 0.06 266);
   --board-frame: oklch(0.2 0.03 266);
   --mark-played: oklch(0.44 0.15 33);
+  --mark-select: oklch(0.38 0.16 266);
   --arrow-better: oklch(0.2 0.03 266);
   --arrow-goal: oklch(0.4 0.2 266);
 }
