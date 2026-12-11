@@ -230,11 +230,27 @@ test("the settings page opens every dialog, downloads the data and deletes the a
 }) => {
   const violations = await watchForViolations(page);
   await signInLocally(page);
+  let chesscom = {
+    site: "chesscom",
+    username: "rook_roller",
+    last_synced_at: null,
+    auto_sync_until: "2099-01-01T12:00:00Z" as string | null,
+  };
+  const lichess = {
+    site: "lichess",
+    username: "rook_roller_li",
+    last_synced_at: null,
+    auto_sync_until: "2020-01-01T12:00:00Z",
+  };
   const calls = await answerApi(page, {
-    "GET /chess-accounts": {
-      data: [
-        { site: "chesscom", username: "rook_roller", last_synced_at: null },
-      ],
+    "GET /chess-accounts": () => ({ data: [chesscom, lichess] }),
+    "PUT /chess-accounts/chesscom/auto-sync": (body) => {
+      const { on } = body as { on: boolean };
+      chesscom = {
+        ...chesscom,
+        auto_sync_until: on ? "2099-01-01T12:00:00Z" : null,
+      };
+      return { data: chesscom };
     },
     "GET /goals": {
       data: [
@@ -252,6 +268,23 @@ test("the settings page opens every dialog, downloads the data and deletes the a
 
   await visit(page, "/settings", "Settings");
   await expect(page.getByText("chess.com Rapid: 850 to 1000")).toBeVisible();
+
+  const daily = page.getByRole("checkbox", {
+    name: "Sync new games once a day on chess.com",
+  });
+  await expect(daily).toBeChecked();
+  await expect(page.getByText("On until Jan 1, 2099")).toBeVisible();
+  await expect(page.getByText("Ended on Jan 1, 2020")).toBeVisible();
+  await expectReadable(page.getByRole("main"));
+  await daily.uncheck();
+  await expect(page.getByText("Saving...")).toBeHidden();
+  await expect(daily).not.toBeChecked();
+  await expect(page.getByText("On until Jan 1, 2099")).toBeHidden();
+  await daily.check();
+  await expect(page.getByText("On until Jan 1, 2099")).toBeVisible();
+  expect(
+    calls.filter((c) => c.key === "PUT /chess-accounts/chesscom/auto-sync"),
+  ).toMatchObject([{ body: { on: false } }, { body: { on: true } }]);
 
   await page.getByRole("button", { name: "Unlink chess.com" }).click();
   const unlinkDialog = page.getByRole("dialog", { name: "Unlink chess.com?" });

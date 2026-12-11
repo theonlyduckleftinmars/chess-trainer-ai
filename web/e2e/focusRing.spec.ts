@@ -382,7 +382,12 @@ for (const width of PAGE_WIDTHS) {
     });
     await page.goto("/settings");
     await expect(page.getByText("chess.com Rapid: 850 to 1000")).toBeVisible();
-    await expectEveryRing(page, mainControls(page), 13);
+    await expect(
+      page.getByRole("checkbox", {
+        name: "Sync new games once a day on chess.com",
+      }),
+    ).toBeVisible();
+    await expectEveryRing(page, mainControls(page), 14);
 
     await page.getByRole("button", { name: "Unlink chess.com" }).click();
     await expectEveryRing(page, dialogControls(page), 2);

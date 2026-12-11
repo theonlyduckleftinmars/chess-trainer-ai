@@ -198,7 +198,7 @@ for (const width of [375, 1280]) {
     );
   });
 
-  test(`a select, the form buttons and both dialog buttons on the settings page are at least 44 pixels tall, at ${width} pixels`, async ({
+  test(`a select, the form buttons, the daily sync box and both dialog buttons on the settings page are at least 44 pixels tall, at ${width} pixels`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -214,6 +214,9 @@ for (const width of [375, 1280]) {
     await expectTarget(page.getByLabel("Time control"));
     await expectTarget(page.getByRole("button", { name: "Save goal" }));
     await expectTarget(page.getByRole("button", { name: "Unlink chess.com" }));
+    await expectTarget(
+      page.locator("label", { hasText: "Sync new games once a day" }),
+    );
     await page.getByRole("button", { name: "Unlink chess.com" }).click();
     const dialog = page.getByRole("dialog");
     await expectTarget(dialog.getByRole("button", { name: "Cancel" }));
