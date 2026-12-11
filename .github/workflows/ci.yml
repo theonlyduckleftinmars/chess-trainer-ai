@@ -21,14 +21,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 2
           persist-credentials: false
       - id: scope
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          # pull_request.base.sha goes stale, so diff the merge commit against its own first parent.
+          set -- $(git rev-list --parents -n 1 HEAD)
+          [ "$#" = 3 ] && [ "$3" = "${HEAD_SHA:?}" ] || { echo "HEAD is not the merge of the pull request head" >&2; exit 1; }
           changed=$(mktemp)
-          git diff --name-only --no-renames -z "${BASE_SHA:?}...HEAD" > "$changed"
+          git diff --name-only --no-renames -z HEAD^1 HEAD > "$changed"
           web=false backend=false image=false supabase=false
           while IFS= read -r -d '' file; do
             case "$file" in
