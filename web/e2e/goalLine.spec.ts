@@ -140,7 +140,7 @@ async function driftsAt(
   count: number,
   belowTheElementAbove = false,
 ) {
-  const faces: string[] = [];
+  const faceDrifts: string[] = [];
   const formula: string[] = [];
   for (const width of at) {
     await Promise.all(
@@ -149,10 +149,10 @@ async function driftsAt(
     const boxes = await Promise.all(
       strips.map((strip) => placeOf(strip, belowTheElementAbove)),
     );
-    faces.push(...faceDrift(boxes, width));
+    faceDrifts.push(...faceDrift(boxes, width));
     formula.push(...formulaDrift(boxes, width, count));
   }
-  return { faces, formula };
+  return { faceDrifts, formula };
 }
 
 const sweeps = [false, true].flatMap((imported) =>
@@ -170,8 +170,13 @@ for (const { imported, count } of sweeps) {
       imported,
     });
 
-    const { faces, formula } = await driftsAt(both, widths, count, imported);
-    expect(faces).toEqual([]);
+    const { faceDrifts, formula } = await driftsAt(
+      both,
+      widths,
+      count,
+      imported,
+    );
+    expect(faceDrifts).toEqual([]);
     expect(formula).toEqual([]);
   });
 }
@@ -196,16 +201,21 @@ for (const [surface, width, goals] of pins) {
   }) => {
     const both = await openBoth(page, context, { surface, goals });
 
-    const { faces, formula } = await driftsAt(both, [width], goals.length);
-    expect(faces).toEqual([]);
+    const { faceDrifts, formula } = await driftsAt(both, [width], goals.length);
+    expect(faceDrifts).toEqual([]);
     expect(formula).toEqual([]);
   });
 }
 
 function measure(strip: Locator, change: Change): Promise<Report> {
   return strip.evaluate((node, how) => {
-    const touched = ["font-size", "letter-spacing", "word-spacing"];
-    touched.push("line-height", "margin-bottom");
+    const touched = [
+      "font-size",
+      "letter-spacing",
+      "word-spacing",
+      "line-height",
+      "margin-bottom",
+    ];
     const all = [node, ...node.querySelectorAll("*")] as HTMLElement[];
     const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
     all.forEach((el, n) => {
@@ -252,12 +262,12 @@ function measure(strip: Locator, change: Change): Promise<Report> {
   }, change);
 }
 
-const faces: [string, Fonts][] = [
+const fontRuns: [string, Fonts][] = [
   ["the fallback font", "blocked"],
   ["Archivo", "loaded"],
 ];
 
-for (const [name, fonts] of faces) {
+for (const [name, fonts] of fontRuns) {
   test(`the goal strip of ten goals keeps its place and its text inside when the text is 5% smaller or larger, with ${name}, at 320, 479, 480 and 720 pixels`, async ({
     page,
   }) => {
