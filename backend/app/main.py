@@ -11,10 +11,20 @@ from redis.asyncio import Redis
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 
-from app import account, chess_accounts, games, goals, repertoire, syncs, weaknesses
+from app import (
+    account,
+    chess_accounts,
+    explanations,
+    games,
+    goals,
+    repertoire,
+    syncs,
+    weaknesses,
+)
 from app.auth import TokenVerifier
 from app.db import Database, DatabaseConfigError
 from app.envelope import Envelope, install_error_handlers, ok
+from app.explainer import Explainer
 from app.jobs import (
     AnalysisQueue,
     RqAnalysisQueue,
@@ -59,6 +69,7 @@ def create_app(
     counter: Counter | None = None,
     queue: SyncQueue | None = None,
     analysis: AnalysisQueue | None = None,
+    explainer: Explainer | None = None,
 ) -> FastAPI:
     configure_logging()
     database = Database(
@@ -121,10 +132,13 @@ def create_app(
     app.state.limiter = limiter
     app.state.sync_queue = queue
     app.state.analysis_queue = analysis
+    app.state.explainer = explainer
+    app.state.llm_gate = explanations.ProviderGate()
     install_error_handlers(app)
     app.add_api_route("/health", health, response_model=Envelope[Health])
     app.include_router(account.router)
     app.include_router(chess_accounts.router)
+    app.include_router(explanations.router)
     app.include_router(games.router)
     app.include_router(goals.router)
     app.include_router(repertoire.router)

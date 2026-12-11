@@ -104,6 +104,7 @@ A review searches every position with 250,000 nodes, one thread and a 64 MB hash
 - Run one analysis worker. It reviews one game at a time, with one single-threaded engine.
 - Redis needs a password and no public access, because a job names the function to run and anyone who can write to Redis can run code in the worker. In production it also needs TLS, except on Railway's private network.
 - `IMPORT_USER_AGENT` is the User-Agent sent to chess.com and Lichess (`.env.example`). It defaults to a generic value that is fine for local work. Lichess requires a value that names the app, its website or a contact email, so production refuses the default and stops at startup until you set it.
+- `LLM_PROVIDER` is `none`, the default, until a provider is chosen. With `none` no explanation is ever sent to a provider, and every answer is the template sentence. The API refuses any other value, and no setting ever holds a host or a URL for a provider.
 
 Checks (the same ones CI runs):
 
