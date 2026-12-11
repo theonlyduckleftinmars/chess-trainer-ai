@@ -56,6 +56,7 @@ def test_unlinking_an_account_removes_that_sites_games_and_reviews_only(
     bystander_before = {name: count(admin_engine, name, bystander) for name in TABLES}
     games, analyses = table("games"), table("analyses")
     explanations, puzzles = table("explanations"), table("puzzle_progress")
+    ratings = table("account_ratings")
 
     with database.transaction(user_id) as session:
         removed = session.execute(
@@ -86,6 +87,13 @@ def test_unlinking_an_account_removes_that_sites_games_and_reviews_only(
                 select(puzzles.c.game_id).where(puzzles.c.user_id == user_id)
             ).scalars()
         )
+    with admin_engine.connect() as connection:
+        rated_sites = set(
+            connection.execute(
+                select(ratings.c.site).where(ratings.c.user_id == user_id)
+            ).scalars()
+        )
+    assert rated_sites == {SECOND_SITE}
     assert game_ids == {second.game_id, second.spare_game_id}
     assert analysis_ids == explanation_ids == puzzle_ids == {second.game_id}
     assert first.game_id not in game_ids | analysis_ids | explanation_ids | puzzle_ids

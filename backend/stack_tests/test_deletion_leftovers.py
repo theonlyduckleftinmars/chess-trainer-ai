@@ -23,6 +23,7 @@ FOUND_BEFORE = {
     "auth.sessions.user_id",
     "auth.flow_state.user_id",
     "public.chess_accounts.user_id",
+    "public.account_ratings.user_id",
     "public.rating_goals.user_id",
     "public.games.user_id",
     "public.analyses.user_id",

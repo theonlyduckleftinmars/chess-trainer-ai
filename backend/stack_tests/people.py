@@ -15,6 +15,7 @@ WIPE_ORDER = (
     "games",
     "sync_jobs",
     "bot_games",
+    "account_ratings",
     "rating_goals",
     "chess_accounts",
 )

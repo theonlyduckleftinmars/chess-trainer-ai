@@ -30,6 +30,7 @@ DELETE = ("DELETE", "/account")
 BOTH = [EXPORT, DELETE]
 TABLES = {
     "chess_accounts",
+    "account_ratings",
     "rating_goals",
     "games",
     "analyses",
@@ -290,6 +291,7 @@ def test_the_export_is_one_download_with_every_table_and_no_user_id_column(
     }
     assert "games.moves" in columns
     assert "analyses.evals" in columns
+    assert {"account_ratings.rating", "account_ratings.updated_at"} <= columns
     assert not [name for name in columns if name.endswith(".user_id")]
 
 
