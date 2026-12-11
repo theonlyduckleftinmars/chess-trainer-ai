@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, Literal, NamedTuple, cast
 from uuid import UUID
 
 import chess
@@ -14,7 +14,7 @@ from sqlalchemy.exc import DBAPIError
 from app.db import Database
 from app.deps import UserId
 from app.envelope import ApiError, Envelope, ok
-from app.evals import UCI_MOVE
+from app.evals import UCI_MOVE, Position
 from app.explain import MistakeType, explain
 from app.explanations import NOT_FLAGGED, flagged_move, review_of
 from app.human_moves import HUMAN_MOVES
@@ -23,7 +23,16 @@ from app.human_view import human_moves as human_moves_at
 from app.limits import MAX_HALF_MOVES, PUZZLE_BATCH, WEAKNESSES_PER_MINUTE
 from app.logs import FOREIGN_KEY_VIOLATION, sqlstate
 from app.models import PuzzleProgress
-from app.puzzle_check import Decision, NotChecked, Setup, Verdict, decide
+from app.puzzle_check import (
+    Decision,
+    NotChecked,
+    Setup,
+    Verdict,
+    after_guess,
+    decide,
+    judged,
+)
+from app.puzzle_engine import EngineSlot
 from app.puzzle_pool import Entry, Key, Outcome, Progress, line_up, schedule
 from app.ratelimit import RateLimiter
 from app.vocab import Color, Site, TimeClass
@@ -283,27 +292,68 @@ def record_try(
         raise
 
 
-@router.post("/attempts")
-def attempt(body: Attempt, request: Request, user_id: UserId) -> Envelope[Checked]:
-    database: Database = request.app.state.database
+class Read(NamedTuple):
+    row: Any
+    goal: int | None
+    setup: Setup
+
+
+def _judge(
+    database: Database, user_id: UUID, body: Attempt
+) -> tuple[Read, Decision | chess.Board]:
+    """Everything stored data can say about an attempt: its decision, or the position
+    after the guess when only a search can settle it. No transaction is left open.
+    """
     with database.transaction(user_id) as session:
         row, goal = review_of(session, user_id, body.game_id)
     setup = _setup(row, goal, body.half_move)
+    read = Read(row, goal, setup)
     if body.move is None:
-        decision = Decision("revealed", None, None)
-    else:
-        decision = decide(setup, _guess(setup.board, body.move))
+        return read, Decision("revealed", None, None)
+    guess = _guess(setup.board, body.move)
+    decided = decide(setup, guess)
+    return read, after_guess(setup, guess) if decided is None else decided
+
+
+async def _searched(
+    state: Any, user_id: UUID, setup: Setup, ahead: chess.Board
+) -> Decision:
+    slot: EngineSlot = state.puzzle_engine
+    found = await slot.check(state.limiter, user_id, ahead)
+    if isinstance(found, Position):
+        return judged(setup, ahead, found)
+    return Decision("not_checked", None, None, found)
+
+
+def _finish(
+    database: Database, user_id: UUID, body: Attempt, read: Read, decision: Decision
+) -> Checked:
     outcome = _outcome(decision.verdict, body)
     checked = Checked(
         result=decision.verdict,
         reason=decision.reason,
-        chance_before=round(setup.flag.chance_before, 1),
+        chance_before=round(read.setup.flag.chance_before, 1),
         chance_after=None
         if decision.chance_after is None
         else round(decision.chance_after, 1),
         reply=decision.reply,
-        answer=None if outcome is None else _answer(setup, row, goal, body.half_move),
+        answer=None
+        if outcome is None
+        else _answer(read.setup, read.row, read.goal, body.half_move),
     )
     if outcome is not None:
         record_try(database, user_id, body.game_id, body.half_move, outcome)
-    return ok(checked)
+    return checked
+
+
+@router.post("/attempts")
+async def attempt(
+    body: Attempt, request: Request, user_id: UserId
+) -> Envelope[Checked]:
+    state = request.app.state
+    read, settled = await run_in_threadpool(_judge, state.database, user_id, body)
+    if isinstance(settled, chess.Board):
+        settled = await _searched(state, user_id, read.setup, settled)
+    return ok(
+        await run_in_threadpool(_finish, state.database, user_id, body, read, settled)
+    )

@@ -1,18 +1,26 @@
+import asyncio
 import itertools
+import logging
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any, NamedTuple, cast
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
+import chess
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError
 
-from app import weakness_tags, weaknesses
-from app.limits import PUZZLE_BATCH
+from app import puzzles, weakness_tags, weaknesses
+from app.engine import PositionTooSlow
+from app.evals import Position
+from app.limits import PUZZLE_BATCH, PUZZLE_CHECKS_PER_DAY
+from app.puzzle_engine import DAY_LIMIT_CODE, EngineSlot
+from app.reviews import day_key
 from tests.support import FakeCounter, FakeDatabase, user_of
 
 CANARY = "canary-3c9d1"
@@ -57,6 +65,40 @@ MISSED_MATE_EVALS: list[dict[str, Any]] = [
     {"mate": -1, "best": "g8f6"},
     {"cp": 50, "best": "a2a3"},
 ]
+
+
+class Engine:
+    """Stands in for Stockfish: says `cp` from White's side and, unless told one, the
+    first legal move as the opponent's best. It records the boards it was given.
+    """
+
+    def __init__(self) -> None:
+        self.boards: list[chess.Board] = []
+        self.cp = 0
+        self.best: str | None = None
+        self.failure: Exception | type[Exception] | None = None
+        self.events: list[str] | None = None
+
+    def __call__(self, board: chess.Board) -> Position:
+        self.boards.append(board)
+        if self.events is not None:
+            self.events.append("search")
+        if self.failure is not None:
+            raise self.failure
+        best = self.best or next(iter(board.legal_moves)).uci()
+        return Position(cp=self.cp, best=best)
+
+
+class Taken:
+    async def check(self, *_: Any) -> str:
+        return "busy"
+
+
+@pytest.fixture(autouse=True)
+def engine(client: TestClient) -> Engine:
+    fake = Engine()
+    cast(FastAPI, client.app).state.puzzle_engine = EngineSlot(fake)
+    return fake
 
 
 class GameRow(NamedTuple):
@@ -594,18 +636,268 @@ def test_the_game_s_move_is_not_good_ends_nothing_and_shows_nothing_more(
     assert nothing_written(session)
 
 
-def test_a_move_that_needs_a_search_is_not_checked_and_counts_for_nothing(
-    client: TestClient, token: str, session: MagicMock
+def checks(counter: FakeCounter) -> list[str]:
+    return [key for key in counter.calls if "puzzle_checks" in key]
+
+
+@pytest.mark.parametrize(
+    ("cp", "best", "result", "after", "reply"),
+    [(-80, "d8h4", "solved", 42.7, "Qh4+"), (-300, "d8h4", "not_good", 24.9, "Qh4+")],
+)
+def test_a_guess_stored_data_cannot_settle_is_searched_as_white(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    engine: Engine,
+    cp: int,
+    best: str,
+    result: str,
+    after: float,
+    reply: str,
 ) -> None:
-    response = attempt(client, token, session, "b1c3", wrong_tries=3)
+    engine.cp, engine.best = cp, best
+
+    response = attempt(client, token, session, "b1c3")
+
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["result"] == result
+    assert data["reason"] is None
+    assert (data["chance_before"], data["chance_after"]) == (41.8, after)
+    assert data["reply"] == reply
+
+
+@pytest.mark.parametrize(
+    ("cp", "result", "after"), [(25, "solved", 47.7), (300, "not_good", 24.9)]
+)
+def test_a_guess_stored_data_cannot_settle_is_searched_as_black(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    engine: Engine,
+    cp: int,
+    result: str,
+    after: float,
+) -> None:
+    mine = game(user_color="black", moves=BLACK_MOVES, evals=BLACK_EVALS)
+    engine.cp, engine.best = cp, "d4d5"
+
+    response = attempt(client, token, session, "b8c6", row=mine, half_move=4)
+
+    data = response.json()["data"]
+    assert data["result"] == result
+    assert (data["chance_before"], data["chance_after"]) == (47.2, after)
+    assert data["reply"] == "d5"
+
+
+def test_a_solving_search_ends_the_try_and_a_losing_one_ends_nothing(
+    client: TestClient, token: str, session: MagicMock, engine: Engine
+) -> None:
+    engine.cp = -80
+    solved = attempt(client, token, session, "b1c3", wrong_tries=1).json()["data"]
+    helped = params(written(session))
+    engine.cp = -300
+    lost = attempt(client, token, session, "b1c3", wrong_tries=1).json()["data"]
+
+    assert solved["answer"]["best_san"] == "e4"
+    assert (helped["step"], helped["last_result"]) == (0, "helped")
+    assert lost["result"] == "not_good"
+    assert lost["answer"] is None
+    assert nothing_written(session)
+
+
+def test_the_engine_gets_the_replayed_board_with_its_moves_never_a_fen(
+    client: TestClient, token: str, session: MagicMock, engine: Engine
+) -> None:
+    attempt(client, token, session, "b1c3")
+
+    [board] = engine.boards
+    assert [m.uci() for m in board.move_stack] == ["f2f3", "e7e5", "b1c3"]
+    assert board.root() == chess.Board()
+    assert board.turn == chess.BLACK
+
+
+def test_the_search_runs_with_no_transaction_open(
+    client: TestClient, token: str, session: MagicMock, engine: Engine
+) -> None:
+    events: list[str] = []
+    cast(FastAPI, client.app).state.database.events = events
+    engine.events = events
+    engine.cp = -80
+
+    attempt(client, token, session, "b1c3")
+
+    assert events == ["open", "close", "search", "open", "close"]
+
+
+def on_the_event_loop() -> bool:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
+def test_the_database_read_and_write_run_in_the_thread_pool_not_on_the_event_loop(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: dict[str, bool] = {}
+
+    def watch(name: str, step: Callable[..., Any]) -> Callable[..., Any]:
+        def watched(*args: Any) -> Any:
+            seen[name] = on_the_event_loop()
+            return step(*args)
+
+        return watched
+
+    monkeypatch.setattr(puzzles, "_judge", watch("read", puzzles._judge))
+    monkeypatch.setattr(puzzles, "_finish", watch("write", puzzles._finish))
+
+    assert attempt(client, token, session, "b1c3").status_code == 200
+
+    assert seen == {"read": False, "write": False}
+
+
+def test_a_day_count_is_taken_for_a_search_only_and_after_the_slot(
+    client: TestClient, token: str, session: MagicMock, counter: FakeCounter
+) -> None:
+    for move in ("e2e4", "g2g4", "b1c3", "b1c3"):
+        attempt(client, token, session, move)
+
+    [first, second] = checks(counter)
+    assert (
+        first == second == day_key(user_of(token), datetime.now(UTC), "puzzle_checks")
+    )
+    assert counter.cells[first][0] == 2
+
+
+def test_guesses_decided_from_stored_data_never_reach_the_engine_or_the_day_count(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    engine: Engine,
+    counter: FakeCounter,
+) -> None:
+    white = game(moves=SCHOLARS_MOVES, evals=SCHOLARS_EVALS)
+
+    attempt(client, token, session, "e2e4")
+    attempt(client, token, session, "g2g4", wrong_tries=1)
+    attempt(client, token, session, None)
+    attempt(client, token, session, "h5f7", row=white, half_move=7)
+    illegal = attempt(client, token, session, "e2e5")
+
+    assert illegal.status_code == 422
+    assert engine.boards == []
+    assert checks(counter) == []
+
+
+@pytest.mark.parametrize("reason", ["busy", "engine_failed"])
+def test_a_busy_slot_or_a_failed_engine_is_a_200_not_checked_that_scores_nothing(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    engine: Engine,
+    caplog: pytest.LogCaptureFixture,
+    reason: str,
+) -> None:
+    if reason == "busy":
+        cast(FastAPI, client.app).state.puzzle_engine = Taken()
+    else:
+        engine.failure = PositionTooSlow
+
+    with caplog.at_level(logging.INFO):
+        response = attempt(client, token, session, "b1c3", wrong_tries=3, hints=2)
 
     assert response.status_code == 200
     data = response.json()["data"]
     assert data["result"] == "not_checked"
-    assert data["reason"] == "no_engine"
-    assert data["chance_after"] is None
-    assert data["answer"] is None
+    assert data["reason"] == reason
+    assert data["chance_before"] == 41.8
+    assert (data["chance_after"], data["reply"], data["answer"]) == (None, None, None)
     assert nothing_written(session)
+    problems = [r.getMessage() for r in caplog.records if r.name == "app.problems"]
+    assert problems == (
+        [] if reason == "busy" else ["puzzle check failed error=position_timed_out"]
+    )
+
+
+def test_a_busy_slot_counts_nothing_but_a_failed_search_counts(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    engine: Engine,
+    counter: FakeCounter,
+) -> None:
+    state = cast(FastAPI, client.app).state
+    slot = state.puzzle_engine
+    state.puzzle_engine = Taken()
+    attempt(client, token, session, "b1c3")
+    assert checks(counter) == []
+    state.puzzle_engine = slot
+    engine.failure = PositionTooSlow
+
+    attempt(client, token, session, "b1c3")
+
+    assert len(checks(counter)) == 1
+
+
+def test_the_hundred_and_first_search_of_a_day_is_a_429_with_its_own_code(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    engine: Engine,
+    counter: FakeCounter,
+) -> None:
+    key = day_key(user_of(token), datetime.now(UTC), "puzzle_checks")
+    counter.cells[key] = (PUZZLE_CHECKS_PER_DAY, counter.now() + 3600)
+
+    refused = attempt(client, token, session, "b1c3", wrong_tries=2)
+    stored = attempt(client, token, session, "e2e4")
+
+    assert refused.status_code == 429
+    assert refused.json()["error"]["code"] == DAY_LIMIT_CODE
+    assert 0 < int(refused.headers["retry-after"]) <= 24 * 60 * 60
+    assert engine.boards == []
+    assert stored.json()["data"]["result"] == "solved"
+
+
+def test_the_hundredth_search_of_a_day_is_still_checked(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    engine: Engine,
+    counter: FakeCounter,
+) -> None:
+    key = day_key(user_of(token), datetime.now(UTC), "puzzle_checks")
+    counter.cells[key] = (PUZZLE_CHECKS_PER_DAY - 1, counter.now() + 3600)
+
+    response = attempt(client, token, session, "b1c3")
+
+    assert response.json()["data"]["result"] in ("solved", "not_good")
+    assert len(engine.boards) == 1
+
+
+def test_when_the_limiter_is_down_at_the_day_count_a_search_is_a_503_and_never_runs(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    engine: Engine,
+    counter: FakeCounter,
+) -> None:
+    counter.failure = ConnectionError("redis is down")
+    counter.failing_prefix = f"rl:user:{user_of(token)}:puzzle_checks"
+
+    response = attempt(client, token, session, "b1c3")
+    wrote = not nothing_written(session)
+    stored = attempt(client, token, session, "e2e4")
+
+    assert response.status_code == 503
+    assert not wrote
+    assert engine.boards == []
+    assert stored.json()["data"]["result"] == "solved"
 
 
 def test_a_guess_that_checkmates_is_solved_from_the_board_for_either_colour(
@@ -654,7 +946,7 @@ def test_a_black_player_solves_and_misses_the_same_way(
     assert solved.json()["data"]["answer"]["best_san"] == "e5"
     assert played.json()["data"]["result"] == "game_move"
     assert played.json()["data"]["reply"] == "Qh5#"
-    assert other.json()["data"]["result"] == "not_checked"
+    assert other.json()["data"]["result"] == "solved"
 
 
 def test_the_answer_shows_the_goal_s_players_when_the_review_has_them(

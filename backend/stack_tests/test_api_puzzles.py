@@ -2,7 +2,9 @@
 schedule of the tries, and no puzzle, row or answer of anybody else's.
 """
 
+import subprocess
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -31,7 +33,9 @@ pytestmark = pytest.mark.usefixtures("clean_limits")
 FLAGGED = 3
 BEST = "b1c3"
 PLAYED = "g2g4"
-ELSEWHERE = "a2a3"
+SOUND = "d2d3"
+LOSING = "f3f4"
+ELSEWHERE = SOUND
 CANARY = "canary-8e2a6"
 DAY = 86400
 SCHEDULE = {
@@ -67,6 +71,21 @@ def clean(
     clean_up()
     yield
     clean_up()
+
+
+def searches(redis_client: Redis, person: Person) -> int:
+    key = f"rl:user:{person.user_id}:puzzle_checks:{datetime.now(UTC):%Y-%m-%d}"
+    return int(redis_client.get(key) or 0)
+
+
+def engines_of(api: ApiProcess) -> list[str]:
+    done = subprocess.run(  # noqa: S603 - fixed arguments
+        ["pgrep", "-P", str(api.pid)],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.stdout.split()
 
 
 def reviewed(admin_engine: Engine, person: Person, number: int = 0) -> UUID:
@@ -277,23 +296,111 @@ def test_a_second_tab_posting_a_due_puzzle_cannot_move_the_step_twice(
     assert row["step"] == 2
 
 
-def test_the_game_s_move_and_a_move_nobody_checked_end_nothing_and_write_nothing(
-    api: ApiProcess, admin_engine: Engine, person_a: Person
+def test_the_game_s_move_ends_nothing_writes_nothing_and_counts_nothing(
+    api: ApiProcess, admin_engine: Engine, person_a: Person, redis_client: Redis
 ) -> None:
     game_id = reviewed(admin_engine, person_a)
 
     played = attempt(api, person_a, game_id, PLAYED, wrong_tries=1).json()["data"]
-    elsewhere = attempt(api, person_a, game_id, ELSEWHERE).json()["data"]
 
     assert played["result"] == "game_move"
     assert played["reply"] == "Qh4#"
     assert played["answer"] is None
     assert (played["chance_before"], played["chance_after"]) == (43.8, 2.5)
-    assert elsewhere["result"] == "not_checked"
-    assert elsewhere["reason"] == "no_engine"
-    assert elsewhere["chance_after"] is None
-    assert elsewhere["answer"] is None
     assert tried(admin_engine, game_id) is None
+    assert searches(redis_client, person_a) == 0
+
+
+def test_the_api_starts_no_engine_and_the_real_one_is_gone_after_each_check(
+    api: ApiProcess, admin_engine: Engine, person_a: Person, redis_client: Redis
+) -> None:
+    game_id = reviewed(admin_engine, person_a)
+    assert engines_of(api) == []
+
+    for move in (SOUND, LOSING):
+        assert attempt(api, person_a, game_id, move).status_code == 200
+        assert engines_of(api) == []
+
+    assert searches(redis_client, person_a) == 2
+
+
+def test_a_sound_guess_the_real_engine_checks_solves_it_and_counts_one_search(
+    api: ApiProcess, admin_engine: Engine, person_a: Person, redis_client: Redis
+) -> None:
+    game_id = reviewed(admin_engine, person_a)
+
+    data = attempt(api, person_a, game_id, SOUND).json()["data"]
+
+    assert data["result"] == "solved"
+    assert data["reason"] is None
+    assert data["chance_before"] == 43.8
+    assert 36 < data["chance_after"] <= 44
+    assert data["reply"]
+    assert data["answer"]["best_san"] == "Nc3"
+    row = tried(admin_engine, game_id)
+    assert row is not None
+    assert (row["step"], row["last_result"]) == (1, "clean")
+    assert searches(redis_client, person_a) == 1
+
+
+def test_a_losing_guess_the_real_engine_checks_names_the_loss_and_the_reply(
+    api: ApiProcess, admin_engine: Engine, person_a: Person, redis_client: Redis
+) -> None:
+    game_id = reviewed(admin_engine, person_a)
+
+    data = attempt(api, person_a, game_id, LOSING, wrong_tries=1).json()["data"]
+
+    assert data["result"] == "not_good"
+    assert data["chance_before"] - data["chance_after"] >= 5
+    assert data["reply"] == "exf4"
+    assert data["answer"] is None
+    assert tried(admin_engine, game_id) is None
+    assert searches(redis_client, person_a) == 1
+
+
+def test_checks_at_the_same_time_run_one_engine_and_the_rest_are_busy_and_uncounted(
+    api: ApiProcess, admin_engine: Engine, person_a: Person, redis_client: Redis
+) -> None:
+    game_id = reviewed(admin_engine, person_a)
+
+    with ThreadPoolExecutor(3) as pool:
+        replies = list(
+            pool.map(
+                lambda _: attempt(api, person_a, game_id, LOSING, wrong_tries=1),
+                range(3),
+            )
+        )
+
+    results = [r.json()["data"] for r in replies]
+    assert [r.status_code for r in replies] == [200, 200, 200]
+    searched = [d for d in results if d["result"] == "not_good"]
+    busy = [d for d in results if d["result"] == "not_checked"]
+    assert len(searched) >= 1 and len(busy) >= 1
+    assert len(searched) + len(busy) == 3
+    assert {d["reason"] for d in busy} == {"busy"}
+    assert all(d["answer"] is None for d in busy)
+    assert searches(redis_client, person_a) == len(searched)
+    assert tried(admin_engine, game_id) is None
+    assert engines_of(api) == []
+
+
+def test_the_hundred_and_first_search_of_a_day_is_a_429_and_stored_guesses_still_answer(
+    api: ApiProcess, admin_engine: Engine, person_a: Person, redis_client: Redis
+) -> None:
+    game_id = reviewed(admin_engine, person_a)
+    key = f"rl:user:{person_a.user_id}:puzzle_checks:{datetime.now(UTC):%Y-%m-%d}"
+    redis_client.set(key, 99, ex=3600)
+
+    last = attempt(api, person_a, game_id, LOSING).json()["data"]
+    refused = attempt(api, person_a, game_id, LOSING)
+    stored = attempt(api, person_a, game_id, PLAYED).json()["data"]
+
+    assert last["result"] == "not_good"
+    assert refused.status_code == 429
+    assert refused.json()["error"]["code"] == "daily_puzzle_check_limit"
+    assert 0 < int(refused.headers["retry-after"]) <= 3600
+    assert stored["result"] == "game_move"
+    assert engines_of(api) == []
 
 
 def test_the_pool_is_the_one_weak_spots_reads_and_its_counts_agree_with_it(
@@ -322,7 +429,11 @@ def test_the_type_and_phase_filters_narrow_the_batch(
 
 
 def test_user_b_gets_no_puzzle_from_user_a_and_cannot_try_user_a_s_game(
-    api: ApiProcess, admin_engine: Engine, person_a: Person, person_b: Person
+    api: ApiProcess,
+    admin_engine: Engine,
+    person_a: Person,
+    person_b: Person,
+    redis_client: Redis,
 ) -> None:
     mine = reviewed(admin_engine, person_a)
     seed_try(admin_engine, person_a, mine, 3, timedelta(hours=-1))
@@ -335,11 +446,12 @@ def test_user_b_gets_no_puzzle_from_user_a_and_cannot_try_user_a_s_game(
         0,
         0,
     )
-    for move in (BEST, None, PLAYED, ELSEWHERE):
+    for move in (BEST, None, PLAYED, ELSEWHERE, LOSING):
         refused = attempt(api, person_b, mine, move)
         assert refused.status_code == 404, refused.text
         assert str(mine) not in refused.text
     assert tried(admin_engine, mine) == before
+    assert searches(redis_client, person_b) == searches(redis_client, person_a) == 0
     theirs = reviewed(admin_engine, person_b, 7)
     found = batch(api, person_b)
     assert [p["game_id"] for p in found["puzzles"]] == [str(theirs)]
