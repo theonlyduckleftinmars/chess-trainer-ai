@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Chessboard } from "react-chessboard";
 import { expect, test, vi } from "vitest";
 import { Board } from "./Board";
@@ -10,6 +10,7 @@ vi.mock("react-chessboard", async (importOriginal) => {
   return { ...actual, Chessboard: vi.fn(actual.Chessboard) };
 });
 
+const PLAYED_OUTLINE = "inset 0 0 0 0.25rem var(--mark-played)";
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const plain: BoardView = {
   fen: START,
@@ -228,6 +229,93 @@ test("slides pieces for 200 ms and paints every arrow at full strength", () => {
     animationDurationInMs: 200,
     arrowOptions: { opacity: 1, arrowStartOffset: 0 },
   });
+});
+
+test("puts the click layer beside the inert wrapper, after it, so it is not inert", () => {
+  const onSquare = vi.fn();
+  render(
+    <Board
+      view={plain}
+      label="x"
+      caption="x"
+      orientation="white"
+      onSquare={onSquare}
+    />,
+  );
+
+  const image = screen.getByRole("img", { name: "x" });
+  const layer = image.querySelector("[data-tap]")!.parentElement!;
+  expect(image.children[1]).toBe(layer);
+  expect(layer.closest("[inert]")).toBeNull();
+  expect(layer.getAttribute("aria-hidden")).toBe("true");
+  expect(layer.children).toHaveLength(64);
+  expect(layer.querySelectorAll("[tabindex], button, a")).toHaveLength(0);
+});
+
+test("draws no click layer unless it is asked for one", () => {
+  render(<Board view={plain} label="x" caption="x" orientation="white" />);
+
+  expect(document.querySelector("[data-tap]")).toBeNull();
+});
+
+test.each([
+  ["white", "a8", "h1"],
+  ["black", "h1", "a8"],
+] as const)(
+  "lays the cells out for the board from %s's side, and reports the tapped square",
+  (orientation, first, last) => {
+    const onSquare = vi.fn();
+    render(
+      <Board
+        view={plain}
+        label="x"
+        caption="x"
+        orientation={orientation}
+        onSquare={onSquare}
+      />,
+    );
+
+    const cells = [...document.querySelectorAll<HTMLElement>("[data-tap]")];
+    expect([cells[0], cells[63]].map((cell) => cell.dataset.tap)).toEqual([
+      first,
+      last,
+    ]);
+    expect(new Set(cells.map((cell) => cell.dataset.tap)).size).toBe(64);
+    expect(cells[9].dataset.tap).toBe(orientation === "white" ? "b7" : "g2");
+
+    fireEvent.click(cells[9]);
+    expect(onSquare).toHaveBeenCalledExactlyOnceWith(cells[9].dataset.tap);
+  },
+);
+
+test("marks each kind of square by its own shape, and keeps the played outline under a mark", async () => {
+  render(
+    <Board
+      view={{ ...plain, played: { from: "e2", to: "e4" } }}
+      label="x"
+      caption="x"
+      orientation="white"
+      marks={{
+        e2: "select",
+        e3: "target",
+        e4: "capture",
+        d5: "hint",
+      }}
+    />,
+  );
+
+  const styles = lastOptions()?.squareStyles ?? {};
+  expect(Object.keys(styles).sort()).toEqual(["d5", "e2", "e3", "e4"]);
+  const shapes = ["e2", "e3", "e4", "d5"].map(
+    (square) => styles[square].backgroundImage,
+  );
+  expect(new Set(shapes).size).toBe(4);
+  expect(styles.e2.boxShadow).toBe(PLAYED_OUTLINE);
+  expect(styles.e4.boxShadow).toBe(PLAYED_OUTLINE);
+  expect(styles.e3.boxShadow).toBeUndefined();
+  expect(shapes.join()).not.toContain("--mark-played");
+  expect(shapes.join()).toContain("var(--mark-select)");
+  expect(await readFile("src/index.css", "utf8")).toContain("--mark-select:");
 });
 
 test("takes every board colour from a token that index.css defines", async () => {
