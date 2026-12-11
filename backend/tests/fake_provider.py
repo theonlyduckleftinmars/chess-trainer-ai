@@ -1,12 +1,11 @@
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 import chess
 
 from app.evals import Position
-from app.explainer import ExplainerError
 from app.explanation_check import Reason
 from app.explanation_facts import ExplanationFacts, MistakeType, build_facts
-from app.explanation_prompt import render
+from app.explanation_prompt import Prompt, render
 from app.human_view import HumanMove
 from app.judging import Flag
 
@@ -119,17 +118,18 @@ def bad_answers(facts: ExplanationFacts) -> dict[str, BadAnswer]:
 
 
 class FakeProvider:
-    """Answers with what it is told to, in order. An `ExplainerError` in the script
-    is raised, which is how a timeout or a 429 is played.
+    """Answers with what it is told to, in order. An exception in the script is
+    raised, which is how a timeout or a 429 is played, and any other item is
+    returned as it is, so a test can hand back something that is not text.
     """
 
-    def __init__(self, *script: str | ExplainerError) -> None:
+    def __init__(self, *script: object) -> None:
         self._script = list(script)
-        self.calls: list[ExplanationFacts] = []
+        self.calls: list[Prompt] = []
 
-    def explain(self, facts: ExplanationFacts) -> str:
-        self.calls.append(facts)
+    def explain(self, prompt: Prompt) -> str:
+        self.calls.append(prompt)
         answer = self._script.pop(0)
-        if isinstance(answer, ExplainerError):
+        if isinstance(answer, Exception):
             raise answer
-        return answer
+        return cast(str, answer)

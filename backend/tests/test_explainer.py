@@ -2,6 +2,7 @@ import logging
 import re
 from dataclasses import replace
 from pathlib import Path
+from typing import cast, get_args
 
 import pytest
 
@@ -12,6 +13,8 @@ from app.explainer import (
     UNAVAILABLE,
     Explained,
     ExplainerError,
+    FallbackReason,
+    ProviderReason,
     explain_or_template,
 )
 from app.explanation_check import Reason
@@ -20,6 +23,7 @@ from app.explanation_prompt import (
     PROMPT_VERSION,
     SYSTEM,
     TEMPERATURE,
+    Prompt,
     render,
 )
 from tests.fake_provider import GOOD_ANSWERS, FakeProvider, bad_answers, italian_facts
@@ -34,7 +38,7 @@ def test_an_answer_that_passes_the_check_is_the_llm_text(answer: str) -> None:
     provider = FakeProvider(answer)
 
     assert explain_or_template(provider, FACTS) == Explained(answer, "llm", None)
-    assert provider.calls == [FACTS]
+    assert provider.calls == [render(FACTS)]
 
 
 def test_blanks_around_an_answer_are_trimmed_before_it_is_checked() -> None:
@@ -51,18 +55,91 @@ def test_every_bad_answer_gives_the_template_and_the_rule_that_failed(
     provider = FakeProvider(text)
 
     assert explain_or_template(provider, FACTS) == Explained(
-        TEMPLATE, "template", f"check_{reason}"
+        TEMPLATE, "template", cast(FallbackReason, f"check_{reason}")
     )
     assert len(provider.calls) == 1
 
 
 @pytest.mark.parametrize("reason", [TIMEOUT, RATE_LIMITED, UNAVAILABLE])
-def test_a_timeout_a_429_or_a_server_error_gives_the_template(reason: str) -> None:
+def test_a_timeout_a_429_or_a_server_error_gives_the_template(
+    reason: ProviderReason,
+) -> None:
     provider = FakeProvider(ExplainerError(reason))
 
     assert explain_or_template(provider, FACTS) == Explained(
         TEMPLATE, "template", reason
     )
+
+
+def test_a_provider_is_handed_the_prompt_and_never_the_sheet_or_its_squares() -> None:
+    provider = FakeProvider(GOOD_ANSWERS[0])
+
+    explain_or_template(provider, FACTS)
+
+    (call,) = provider.calls
+    assert type(call) is Prompt
+    assert call._fields == ("system", "user")
+    assert call == render(FACTS)
+    assert not hasattr(call, "squares")
+    assert "squares" not in call.user
+    assert "NamedSquare" not in repr(call)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        RuntimeError("secret prompt text"),
+        ValueError("bad"),
+        TimeoutError("slow"),
+        OSError("down"),
+        KeyError("x"),
+    ],
+)
+def test_any_other_error_from_a_provider_gives_the_template(error: Exception) -> None:
+    provider = FakeProvider(error)
+
+    assert explain_or_template(provider, FACTS) == Explained(
+        TEMPLATE, "template", "provider_error"
+    )
+
+
+@pytest.mark.parametrize("answer", [None, 42, 1.5, b"Ng5 was bad.", ["Ng5"], {"a": 1}])
+def test_an_answer_that_is_not_text_gives_the_template(answer: object) -> None:
+    provider = FakeProvider(answer)
+
+    assert explain_or_template(provider, FACTS) == Explained(
+        TEMPLATE, "template", "bad_answer"
+    )
+
+
+def test_an_unexpected_error_is_logged_by_its_type_and_never_by_its_message(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO, logger="app.explanations"):
+        explain_or_template(FakeProvider(RuntimeError("secret prompt text")), FACTS)
+
+    logged = " ".join(record.getMessage() for record in caplog.records)
+    assert "provider_error" in logged
+    assert "RuntimeError" in logged
+    assert "secret" not in logged
+
+
+def test_the_reasons_are_a_closed_set_that_holds_every_rule_of_the_check() -> None:
+    assert set(get_args(ProviderReason)) == {TIMEOUT, RATE_LIMITED, UNAVAILABLE}
+    assert set(get_args(FallbackReason)) == {
+        "no_provider",
+        "timeout",
+        "rate_limited",
+        "unavailable",
+        "provider_error",
+        "bad_answer",
+        *(f"check_{reason}" for reason in Reason),
+    }
+
+
+def test_a_provider_cannot_fail_with_a_reason_that_is_not_in_the_set() -> None:
+    with pytest.raises(ValueError, match="reason"):
+        ExplainerError("the prompt was ...")  # type: ignore[arg-type]
 
 
 def test_without_a_provider_the_template_is_shown_and_nothing_is_called() -> None:
