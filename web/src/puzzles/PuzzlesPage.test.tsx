@@ -216,6 +216,52 @@ test("a retry after a failure asks again and shows the puzzles", async () => {
   ).toBeDefined();
 });
 
+test("a retry after a first failure keeps focus on a heading while it loads, and on the first puzzle after", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let asked = 0;
+  puzzlesBackend({
+    "GET /puzzles": async () => {
+      if (asked++ === 0) return failure(503, "service_unavailable");
+      await held;
+      return reply(aBatch());
+    },
+  });
+  await openPuzzles();
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  retry.focus();
+
+  fireEvent.click(retry);
+
+  const loading = await screen.findByRole("heading", {
+    level: 2,
+    name: "Loading your next puzzles...",
+  });
+  expect(document.activeElement).toBe(loading);
+  release();
+  const first = await screen.findByRole("heading", {
+    level: 2,
+    name: "Puzzle 1 of 2",
+  });
+  await waitFor(() => expect(document.activeElement).toBe(first));
+});
+
+test("a retry that fails again puts focus on the failure heading", async () => {
+  puzzlesBackend({ "GET /puzzles": () => failure(503, "service_unavailable") });
+  await openPuzzles();
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  retry.focus();
+
+  fireEvent.click(retry);
+
+  const heading = await screen.findByRole("heading", {
+    level: 2,
+    name: "We couldn't load your puzzles",
+  });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+  expect(document.activeElement).not.toBe(document.body);
+});
+
 test("another tab or window coming back does not read the batch again", async () => {
   const server = puzzlesBackend();
   await openPuzzles();
