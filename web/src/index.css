@@ -38,6 +38,27 @@
   line-gap-override: 0%;
 }
 
+@font-face {
+  font-family: "Archivo Fallback";
+  font-weight: 600 900;
+  src: local("Arial Bold"), local("Liberation Sans Bold");
+  size-adjust: 97%;
+  ascent-override: 90.5%;
+  descent-override: 21.65%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Archivo Fallback";
+  font-weight: 600 900;
+  font-stretch: 62% 75%;
+  src: local("Arial Bold"), local("Liberation Sans Bold");
+  size-adjust: 77%;
+  ascent-override: 114%;
+  descent-override: 27.3%;
+  line-gap-override: 0%;
+}
+
 @theme {
   --font-sans:
     "Archivo", "Archivo Fallback", ui-sans-serif, system-ui, sans-serif,
