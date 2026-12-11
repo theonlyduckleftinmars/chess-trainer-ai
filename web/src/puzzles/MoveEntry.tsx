@@ -14,6 +14,7 @@ type Props = {
   label: string;
   caption: string;
   hint?: string | null;
+  pending?: boolean;
   onMove: (uci: string) => void;
 };
 
@@ -23,6 +24,7 @@ function Entry({
   label,
   caption,
   hint = null,
+  pending = false,
   onMove,
 }: Props) {
   const { candidates, own } = useMemo(() => analyse(fen), [fen]);
@@ -39,6 +41,7 @@ function Entry({
   }
 
   function tap(square: string) {
+    if (pending) return;
     const move = picked && targetMove(candidates, picked, square);
     if (move) return send(move);
     setPicked(own.has(square) && square !== picked ? square : null);
@@ -47,6 +50,7 @@ function Entry({
   function play(event: FormEvent) {
     event.preventDefault();
     select.current?.focus();
+    if (pending) return;
     const move = candidates.find((c) => c.uci === choice);
     if (move) send(move);
     else setMissing(true);
@@ -80,7 +84,7 @@ function Entry({
             ...candidates.map((c) => ({ value: c.uci, label: c.text })),
           ]}
         />
-        <FormButton type="submit" className="max-sm:w-full">
+        <FormButton type="submit" busy={pending} className="max-sm:w-full">
           Play
         </FormButton>
         {missing && (

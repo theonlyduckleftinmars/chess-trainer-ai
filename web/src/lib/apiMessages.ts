@@ -58,6 +58,10 @@ const byCode = new Map([
     "You've reached today's limit for AI explanations. They start again tomorrow (UTC).",
   ],
   [
+    "daily_puzzle_check_limit",
+    "You've reached today's limit of 100 move checks. They start again tomorrow (UTC). You can still show the answer.",
+  ],
+  [
     "not_flagged",
     "That move is no longer one of this game's mistakes. Reload the page.",
   ],

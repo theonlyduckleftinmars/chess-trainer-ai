@@ -36,7 +36,7 @@ npm run format:check   # npm run format fixes formatting
 npm run typecheck
 npm run test:coverage  # fails below 80% coverage; npm test skips coverage
 npm run build
-npm run test:e2e       # builds, serves it with `vite preview`, and fails on any Content Security Policy violation; also builds the move-entry test page in `web/e2e/harness/` (never part of `dist`) and serves it on port 4174, or on the port in `HARNESS_URL`; needs Google Chrome, no Supabase stack and no API: Playwright answers the API's requests itself
+npm run test:e2e       # builds, serves it with `vite preview`, and fails on any Content Security Policy violation; needs Google Chrome, no Supabase stack and no API: Playwright answers the API's requests itself
 npm audit
 ```
 

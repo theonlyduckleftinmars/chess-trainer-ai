@@ -67,7 +67,7 @@ const gameSchema = z.object({
     .nullable(),
 });
 
-const humanMoveSchema = z.object({
+export const humanMoveSchema = z.object({
   san: z.string(),
   uci: z.string(),
   pct: z.number().int().min(0).max(100),

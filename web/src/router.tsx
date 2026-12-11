@@ -24,6 +24,7 @@ import { TopBar } from "@/components/TopBar";
 import { GamesPage } from "@/games/GamesPage";
 import { LandingPage } from "@/landing/LandingPage";
 import { gamesSearchSchema, repertoireFilterSchema } from "@/lib/gameFilter";
+import { puzzleFilterSchema } from "@/lib/puzzles";
 import { cn, frame } from "@/lib/utils";
 import { hasAccountAndGoal } from "@/onboarding/firstPage";
 import { WelcomePage } from "@/onboarding/WelcomePage";
@@ -165,6 +166,18 @@ const weaknessesRoute = createRoute({
   component: WeaknessesPage,
 });
 
+const puzzlesRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/puzzles",
+  validateSearch: puzzleFilterSchema,
+  staticData: { wide: true },
+  component: lazyRouteComponent(
+    () => import("@/puzzles/PuzzlesPage"),
+    "PuzzlesPage",
+  ),
+  pendingComponent: () => <p role="status">Loading...</p>,
+});
+
 const botGamesRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/bot-games",
@@ -211,6 +224,7 @@ const routeTree = rootRoute.addChildren([
     reviewRoute,
     repertoireRoute,
     weaknessesRoute,
+    puzzlesRoute,
     botGamesRoute,
     botGameRoute,
     welcomeRoute,
