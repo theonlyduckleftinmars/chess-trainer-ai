@@ -149,7 +149,7 @@ def explanations() -> list[tuple[int, Color, int, str]]:
                     played,
                     game.evals[flag.half_move - 1],
                     game.evals[flag.half_move],
-                )
+                ).text
                 found.append((number, color, flag.half_move, text))
     return found
 

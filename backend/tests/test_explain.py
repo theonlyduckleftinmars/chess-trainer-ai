@@ -1,8 +1,10 @@
+from typing import get_args
+
 import chess
 import pytest
 
 from app.evals import Position
-from app.explain import explain
+from app.explain import TEMPLATES, MistakeType, explain
 
 GENERAL = "This move made your position worse."
 REPLY = "Your opponent's best reply is"
@@ -61,7 +63,95 @@ def say(
     for earlier in history:
         board.push_uci(earlier)
     after = after or cp(-300, "e8e7")
-    return explain(board, chess.Move.from_uci(played), before, after)
+    return explain(board, chess.Move.from_uci(played), before, after).text
+
+
+def kind(
+    fen: str, played: str, before: Position, after: Position
+) -> tuple[str, MistakeType]:
+    explained = explain(chess.Board(fen), chess.Move.from_uci(played), before, after)
+    return explained.text, explained.type
+
+
+TYPED_MOVES = [
+    pytest.param(
+        QUEEN_CAN_MATE_OR_STALEMATE,
+        "g5g6",
+        mate(1, "g5g7"),
+        Position(end="draw"),
+        "stalemate",
+        id="stalemate",
+    ),
+    pytest.param(
+        BACK_RANK,
+        "g1h1",
+        mate(1, "a1a8"),
+        cp(-300, "e8e7"),
+        "missed_mate",
+        id="missed_mate",
+    ),
+    pytest.param(
+        OPEN_BACK_RANK,
+        "a1a4",
+        cp(0, "h2h3"),
+        mate(-1, "d8d1"),
+        "allowed_mate",
+        id="allowed_mate",
+    ),
+    pytest.param(
+        KNIGHT_JUMPS_IN,
+        "f3e5",
+        cp(0, "h2h3"),
+        mate(-1, "d6e5"),
+        "left_piece",
+        id="left_piece",
+    ),
+    pytest.param(
+        FREE_KNIGHT_AND_FREE_PAWN,
+        "e1e2",
+        cp(300, "d4e5"),
+        cp(0, "e5c4"),
+        "missed_piece",
+        id="missed_piece",
+    ),
+    pytest.param(
+        BISHOP_HITS_PAWN,
+        "h2h3",
+        cp(0, "b2b3"),
+        cp(-100, "c4a2"),
+        "left_pawn",
+        id="left_pawn",
+    ),
+    pytest.param(
+        PAWN_ATTACKS_PAWN,
+        "e1e2",
+        cp(100, "d4e5"),
+        cp(0, "e8e7"),
+        "missed_pawn",
+        id="missed_pawn",
+    ),
+    pytest.param(
+        BACK_RANK, "g1h1", cp(200, "g1f1"), cp(100, "g8f8"), "other", id="other"
+    ),
+]
+
+
+@pytest.mark.parametrize(("fen", "played", "before", "after", "wanted"), TYPED_MOVES)
+def test_the_type_is_the_template_that_wrote_the_text(
+    fen: str, played: str, before: Position, after: Position, wanted: str
+) -> None:
+    text, found = kind(fen, played, before, after)
+
+    assert found == wanted
+    assert text == say(fen, played, before, after)
+
+
+def test_every_type_has_one_template_and_the_general_message_is_other() -> None:
+    kinds = [name for name, _ in TEMPLATES]
+
+    assert len(set(kinds)) == len(kinds)
+    assert {*kinds, "other"} == set(get_args(MistakeType))
+    assert {param.values[-1] for param in TYPED_MOVES} == set(get_args(MistakeType))
 
 
 def test_a_forced_mate_in_one_that_was_missed_names_the_mating_move() -> None:
@@ -396,7 +486,9 @@ def test_a_capture_with_no_move_before_it_is_not_taking_back() -> None:
 def test_the_first_move_of_a_game_has_no_last_move_to_take_back() -> None:
     board = chess.Board()
 
-    text = explain(board, chess.Move.from_uci("a2a3"), cp(0, "e2e4"), cp(-50, "e7e5"))
+    text = explain(
+        board, chess.Move.from_uci("a2a3"), cp(0, "e2e4"), cp(-50, "e7e5")
+    ).text
 
     assert text == f"{GENERAL} {REPLY} e5. Better was e4."
 

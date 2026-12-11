@@ -203,7 +203,7 @@ def _flagged(
                     severity=flag.severity,
                     chance_before=round(flag.chance_before, 1),
                     chance_after=round(flag.chance_after, 1),
-                    explanation=explain(board, move, before, after),
+                    explanation=explain(board, move, before, after).text,
                     human_moves=human_moves_at(board, human.get(flag.half_move), group),
                 )
             )
