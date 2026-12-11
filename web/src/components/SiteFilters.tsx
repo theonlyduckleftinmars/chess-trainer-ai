@@ -1,4 +1,3 @@
-import { useNavigate } from "@tanstack/react-router";
 import { SelectField } from "@/components/SelectField";
 import {
   repertoireFilterSchema,
@@ -6,15 +5,17 @@ import {
 } from "@/lib/gameFilter";
 import { sites, siteNames, timeClasses, timeClassLabel } from "@/lib/vocab";
 
-export function RepertoireFilters({ filter }: { filter: RepertoireFilter }) {
-  const navigate = useNavigate({ from: "/repertoire" });
-
+export function SiteFilters({
+  filter,
+  onChange,
+}: {
+  filter: RepertoireFilter;
+  onChange: (next: RepertoireFilter) => void;
+}) {
   function change(key: keyof RepertoireFilter, value: string) {
-    const next = repertoireFilterSchema.parse({
-      ...filter,
-      [key]: value || undefined,
-    });
-    void navigate({ search: next, replace: true });
+    onChange(
+      repertoireFilterSchema.parse({ ...filter, [key]: value || undefined }),
+    );
   }
 
   return (

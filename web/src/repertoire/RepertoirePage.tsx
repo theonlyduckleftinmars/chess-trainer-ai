@@ -1,14 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { FailureNotice } from "@/components/FailureNotice";
 import { PageHeading } from "@/components/PageHeading";
 import { notice, rowLink } from "@/components/printStyles";
+import { SiteFilters } from "@/components/SiteFilters";
 import { unit } from "@/games/describe";
 import { repertoireQuery, type Repertoire } from "@/lib/endpoints";
 import type { RepertoireFilter } from "@/lib/gameFilter";
 import { cn } from "@/lib/utils";
 import { namedLinesMeaning } from "@/lib/vocab";
-import { RepertoireFilters } from "./RepertoireFilters";
 import { RepertoireTable } from "./RepertoireTable";
 
 const noticeWithLink = cn(
@@ -77,6 +77,7 @@ function Results({
 
 export function RepertoirePage() {
   const filter = useSearch({ from: "/signed-in/repertoire" });
+  const navigate = useNavigate({ from: "/repertoire" });
   const repertoire = useQuery(repertoireQuery(filter));
 
   return (
@@ -86,7 +87,10 @@ export function RepertoirePage() {
         {namedLinesMeaning} &quot;Left named lines first&quot; is how often you
         played the first move that left them.
       </p>
-      <RepertoireFilters filter={filter} />
+      <SiteFilters
+        filter={filter}
+        onChange={(search) => void navigate({ search, replace: true })}
+      />
       <div className="mt-8 grid gap-8">
         {repertoire.isError && (
           <FailureNotice
