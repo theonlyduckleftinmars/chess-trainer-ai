@@ -410,3 +410,16 @@ test("a delete that fails keeps the dialog open with the reason, and Cancel clea
   click("Delete game");
   expect(within(deleteDialog()).queryByRole("alert")).toBeNull();
 });
+
+test("the back link in the page is not marked as the current page", async () => {
+  const game = aBotGameWithMoves();
+  backend(game);
+  await openBotGame(game.id);
+
+  const link = within(screen.getByRole("main")).getByRole("link", {
+    name: "Bot games",
+  });
+  expect(link.getAttribute("href")).toBe("/bot-games");
+  expect(link.hasAttribute("aria-current")).toBe(false);
+  expect(link.hasAttribute("data-status")).toBe(false);
+});
