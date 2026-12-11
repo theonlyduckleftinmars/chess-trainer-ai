@@ -90,7 +90,7 @@ export function AccountLines({
     <ul className="grid gap-3">
       {accounts.map((account) => (
         <li key={account.site} className="grid gap-2">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+          <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 text-sm sm:flex">
             <p>
               {siteNames[account.site]}:{" "}
               {account.last_synced_at
