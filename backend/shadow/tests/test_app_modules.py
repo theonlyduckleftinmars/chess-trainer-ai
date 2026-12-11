@@ -46,3 +46,10 @@ def test_the_package_puts_the_backend_folder_on_the_path_for_the_app_modules() -
     found = fresh("import shadow, app.maia_encoding as m; print(m.__file__)")
 
     assert found.strip() == str(shadow.BACKEND / "app" / "maia_encoding.py")
+
+
+def test_no_shadow_test_module_has_the_name_of_one_in_the_backend_tests() -> None:
+    mine = {p.name for p in (SHADOW / "tests").glob("*.py")}
+    theirs = {p.name for p in (SHADOW.parent / "tests").glob("*.py")}
+
+    assert mine & theirs == set()

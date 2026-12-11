@@ -5,6 +5,9 @@ REPO = Path(__file__).resolve().parents[3]
 
 def require_outside_repo(path: Path) -> Path:
     resolved = path.expanduser().resolve()
-    if resolved.is_relative_to(REPO):
-        raise SystemExit(f"{resolved} is inside the repo: use a folder outside it")
+    for folder in (resolved, *resolved.parents):
+        if (folder / ".git").exists():
+            raise SystemExit(
+                f"{resolved} is inside the repo at {folder}: use a folder outside it"
+            )
     return resolved

@@ -13,7 +13,7 @@ from app.maia_encoding import PLANES, VOCABULARY_SIZE
 from shadow import maia2
 from shadow.maia2 import build_model, load_model
 from shadow.maia2_model import EloAwareAttention
-from tests.support import FIXTURES, TINY, tiny_model
+from tests.shadow_support import FIXTURES, TINY, tiny_model
 
 ROOT = Path(__file__).resolve().parents[1]
 VENDORED = ROOT / "shadow" / "maia2_model.py"
