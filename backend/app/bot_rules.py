@@ -17,9 +17,7 @@ ENDINGS: dict[chess.Termination, Ending] = {
     chess.Termination.CHECKMATE: "checkmate",
     chess.Termination.STALEMATE: "stalemate",
     chess.Termination.INSUFFICIENT_MATERIAL: "insufficient_material",
-    chess.Termination.THREEFOLD_REPETITION: "repetition",
     chess.Termination.FIVEFOLD_REPETITION: "repetition",
-    chess.Termination.FIFTY_MOVES: "fifty_moves",
     chess.Termination.SEVENTYFIVE_MOVES: "fifty_moves",
 }
 
@@ -30,10 +28,13 @@ class Finished(NamedTuple):
 
 
 def finished(board: chess.Board) -> Finished | None:
-    """How the game ended, with a draw claimed as soon as it can be, or None while it
-    goes on. A game of 300 half-moves that has not ended is a draw by the move cap.
+    """How the game ended, or None while it goes on. Only the endings that need no
+    claim count: five occurrences of a position (`repetition`) and 75 moves without a
+    capture or pawn move (`fifty_moves`), because a claimable threefold ends a game of
+    two bots shuffling a knight within a few moves. A game of 300 half-moves that has
+    not ended is a draw by the move cap.
     """
-    outcome = board.outcome(claim_draw=True)
+    outcome = board.outcome()
     if outcome is not None:
         winner: BotResult = "draw"
         if outcome.winner is not None:

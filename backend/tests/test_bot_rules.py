@@ -40,24 +40,38 @@ def test_checkmate_and_stalemate_are_told_apart_and_a_game_in_play_is_not_over(
     ("fen", "ending"),
     [
         ("8/8/8/8/8/8/8/K6k w - - 0 1", "insufficient_material"),
-        ("8/8/8/4k3/8/8/8/R3K3 w - - 100 80", "fifty_moves"),
         ("8/8/8/4k3/8/8/8/R3K3 w - - 150 100", "fifty_moves"),
     ],
 )
-def test_a_draw_by_material_or_by_the_moves_since_a_capture_or_pawn_move(
+def test_a_draw_by_material_or_by_seventy_five_moves_since_a_capture_or_pawn_move(
     fen: str, ending: Ending
 ) -> None:
     assert finished(chess.Board(fen)) == Finished("draw", ending)
 
 
-def test_a_draw_by_repetition_is_claimed_as_soon_as_it_can_be() -> None:
-    shuffle = [*SHUFFLE, *START_SQUARE_KNIGHT_SHUFFLE]
+def test_fifty_moves_without_a_capture_or_pawn_move_do_not_end_the_game() -> None:
+    assert finished(chess.Board("8/8/8/4k3/8/8/8/R3K3 w - - 100 80")) is None
+    assert finished(chess.Board("8/8/8/4k3/8/8/8/R3K3 w - - 149 100")) is None
+
+
+def test_a_repetition_that_can_only_be_claimed_does_not_end_the_game() -> None:
+    claimable = [*SHUFFLE, *START_SQUARE_KNIGHT_SHUFFLE]
 
     assert finished(board_after(SHUFFLE)) is None
-    assert finished(board_after(shuffle)) == Finished("draw", "repetition")
+    assert finished(board_after(claimable)) is None
 
 
-def test_five_repetitions_are_a_repetition_too() -> None:
+@pytest.mark.parametrize("times", [2, 3])
+def test_a_position_that_has_occurred_three_or_four_times_does_not_end_the_game(
+    times: int,
+) -> None:
+    board = board_after(SHUFFLE * times)
+
+    assert board.is_repetition(3)
+    assert finished(board) is None
+
+
+def test_five_occurrences_of_a_position_are_a_repetition() -> None:
     board = board_after(SHUFFLE * 4)
 
     assert finished(board) == Finished("draw", "repetition")
@@ -90,6 +104,10 @@ def test_replaying_a_finished_game_gives_its_ending(moves: list[str]) -> None:
     assert replay(moves) == finished(board_after(moves))
 
 
+def test_a_game_that_passes_through_a_threefold_goes_on_to_its_fivefold() -> None:
+    assert replay(SHUFFLE * 4) == Finished("draw", "repetition")
+
+
 @pytest.mark.parametrize(
     ("moves", "reason"),
     [
@@ -98,6 +116,8 @@ def test_replaying_a_finished_game_gives_its_ending(moves: list[str]) -> None:
         (["0000"], "not legal"),
         (["e2e4", "e2e4"], "not legal"),
         ([*FOOLS_MATE, "a2a3"], "after the end"),
+        ([*SHUFFLE * 4, "e2e4"], "after the end"),
+        (SHUFFLE * 2, "not ended"),
         (["e2e4", "e7e5"], "not ended"),
         ([], "not ended"),
     ],

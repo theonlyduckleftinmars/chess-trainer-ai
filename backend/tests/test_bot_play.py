@@ -6,7 +6,10 @@ from numpy.typing import NDArray
 from app import bot_play, bot_rules
 from app.bot_play import pick, play
 from app.bot_rules import replay
+from app.human_moves import ModelName
+from app.maia import open_model
 from app.maia_encoding import VOCABULARY_SIZE, encode, vocabulary
+from app.maia_files import NAMES, model_path
 
 INDEX = {move: n for n, move in enumerate(vocabulary())}
 FAR_BELOW = -1e4
@@ -136,3 +139,31 @@ def test_the_model_is_never_asked_after_the_game_has_ended() -> None:
         board.push_uci(uci)
     assert bot_rules.finished(board) is None
     assert len(infer.calls) == len(moves)
+
+
+def test_two_bots_that_shuffle_a_knight_play_on_to_the_fifth_repetition() -> None:
+    shuffling = Infer({"g1f3": 0.5, "f3g1": 0.5})
+
+    moves = play(shuffling, 3, 3, seed=1)
+
+    assert len(moves) == 16
+    assert moves[:4] == ["g1f3", "g8f6", "f3g1", "f6g8"]
+    assert replay(moves) == ("draw", "repetition")
+
+
+@pytest.mark.skipif(
+    not all(model_path(name).is_file() for name in NAMES),
+    reason="the exported models are not in this checkout",
+)
+@pytest.mark.parametrize("name", NAMES)
+def test_a_real_model_plays_a_legal_game_that_ends_and_the_same_seed_repeats_it(
+    name: ModelName,
+) -> None:
+    infer = open_model(model_path(name))
+
+    first = play(infer, 4, 7, seed=0)
+    again = play(infer, 4, 7, seed=0)
+
+    assert first == again
+    assert replay(first) is not None
+    assert 4 <= len(first) <= bot_rules.BOT_GAME_HALF_MOVES
