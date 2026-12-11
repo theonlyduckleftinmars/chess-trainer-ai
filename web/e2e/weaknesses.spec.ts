@@ -75,7 +75,7 @@ for (const [state, data, text] of [
   ["nothing flagged", nothingFlagged, "No moves were flagged"],
   ["no reviewed games", noReviewedGames, "You have no reviewed games yet"],
 ] as const) {
-  for (const width of [375, 1280]) {
+  for (const width of [320, 375, 1280]) {
     test(`the ${state} page is readable and every link, button and select is 44 pixels tall, top bar included, at ${width} pixels`, async ({
       page,
     }) => {
@@ -149,8 +149,9 @@ for (const [state, answer, text, retry] of [
       }
       await page.waitForTimeout(1500);
       await page.evaluate(() => {
-        window.dispatchEvent(new Event("focus"));
-        document.dispatchEvent(new Event("visibilitychange"));
+        document.dispatchEvent(
+          new Event("visibilitychange", { bubbles: true }),
+        );
       });
       await page.waitForTimeout(500);
 
