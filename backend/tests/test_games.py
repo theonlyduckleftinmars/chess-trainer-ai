@@ -1,6 +1,5 @@
 import logging
 from datetime import UTC, datetime
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, NamedTuple, cast
 from unittest.mock import MagicMock
@@ -13,7 +12,6 @@ from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
 
 from app.analysis_store import current_review
-from app.games import decode_cursor, encode_cursor
 from app.reviews import day_key
 from tests.support import FakeCounter, FakeDatabase, user_of
 
@@ -30,7 +28,6 @@ FOOLS_EVALS = [
     {"end": "checkmate"},
 ]
 DROP_OF_TWELVE = [{"cp": 0, "best": "e2e4"}, {"cp": -131, "best": "e7e5"}]
-BEFORE_PAGING = Path(__file__).parent / "fixtures" / "games_list_no_page.json"
 
 
 def auth(token: str) -> dict[str, str]:
@@ -122,60 +119,16 @@ def database(client: TestClient, session: MagicMock) -> FakeDatabase:
     return fake
 
 
-def test_a_cursor_is_the_time_and_id_of_the_last_game_and_survives_a_round_trip() -> (
-    None
-):
-    cursor = encode_cursor(PLAYED, GAME)
-
-    assert cursor == f"2026-12-07T10:30:15.123456Z_{GAME}"
-    assert decode_cursor(cursor) == (PLAYED, GAME)
-
-
-@pytest.mark.parametrize(
-    "cursor",
-    [
-        "",
-        "x",
-        CANARY,
-        f"2026-12-07T10:30:15Z_{GAME}",
-        f"2026-12-07T10:30:15.123456_{GAME}",
-        f"2026-12-07T10:30:15.123456+00:00_{GAME}",
-        f"2026-13-07T10:30:15.123456Z_{GAME}",
-        f"2026-02-30T10:30:15.123456Z_{GAME}",
-        f"0000-12-07T10:30:15.123456Z_{GAME}",
-        f"2026-12-07T25:30:15.123456Z_{GAME}",
-        f"٢٠٢٦-12-07T10:30:15.123456Z_{GAME}",
-        f" 2026-12-07T10:30:15.123456Z_{GAME}",
-        f"2026-12-07T10:30:15.123456Z_{GAME}\n",
-        f"2026-12-07T10:30:15.123456Z_{GAME} ",
-        f"2026-12-07T10:30:15.123456Z_{str(GAME).upper()}",
-        f"2026-12-07T10:30:15.123456Z_{{{GAME}}}",
-        f"2026-12-07T10:30:15.123456Z_urn:uuid:{GAME}",
-        f"2026-12-07T10:30:15.123456Z_{GAME.hex}",
-        f"2026-12-07T10:30:15.123456Z_{GAME}_{GAME}",
-        f"2026-12-07T10:30:15.123456Z_{GAME}'; drop table games; --",
-        f"2026-12-07T10:30:15.123456Z_{str(GAME)[:-1]}",
-    ],
-)
-def test_a_cursor_that_is_not_exactly_a_time_and_an_id_is_refused(cursor: str) -> None:
-    with pytest.raises(Exception) as refused:  # noqa: B017, PT011
-        decode_cursor(cursor)
-
-    assert getattr(refused.value, "status_code", None) == 422
-    assert getattr(refused.value, "code", None) == "invalid_cursor"
-    assert CANARY not in str(getattr(refused.value, "message", ""))
-
-
 def test_the_list_is_newest_first_with_counts_and_no_goal_means_the_middle_row(
     client: TestClient, token: str, session: MagicMock
 ) -> None:
-    session.execute.side_effect = results([game_row()], [])
+    session.execute.side_effect = results([game_row()], [], counted(1))
 
     response = client.get("/games", headers=auth(token))
 
     assert response.status_code == 200
     body = response.json()
-    assert body["meta"] == {"limit": 20, "next_cursor": None}
+    assert body["meta"] == {"limit": 20, "page": 1, "total": 1, "reviewing": 0}
     assert body["data"] == [
         {
             "id": str(GAME),
@@ -196,7 +149,7 @@ def test_the_list_is_newest_first_with_counts_and_no_goal_means_the_middle_row(
     games = sql(session.execute.call_args_list[0].args[0])
     assert "FROM games LEFT OUTER JOIN analyses ON analyses.game_id = games.id" in games
     assert "ORDER BY games.played_at DESC, games.id DESC" in games
-    assert 21 in params(session.execute.call_args_list[0].args[0])
+    assert 20 in params(session.execute.call_args_list[0].args[0])
     assert " LIMIT " in games
 
 
@@ -204,7 +157,7 @@ def test_a_game_with_no_opening_name_has_no_opening(
     client: TestClient, token: str, session: MagicMock
 ) -> None:
     untagged = game_row(opening_eco=None, opening_name=None, book_exit_ply=None)
-    session.execute.side_effect = results([untagged], [])
+    session.execute.side_effect = results([untagged], [], counted(0))
 
     response = client.get("/games", headers=auth(token))
 
@@ -215,7 +168,7 @@ def test_a_game_with_no_opening_name_has_no_opening(
 def test_the_list_asks_for_the_opening_columns(
     client: TestClient, token: str, session: MagicMock
 ) -> None:
-    session.execute.side_effect = results([], [])
+    session.execute.side_effect = results([], [], counted(0))
 
     client.get("/games", headers=auth(token))
 
@@ -224,66 +177,16 @@ def test_the_list_asks_for_the_opening_columns(
     assert "games.opening_name" in text
 
 
-def test_one_query_serves_every_game_on_the_page_and_one_more_the_goals(
+def test_one_query_serves_every_game_on_the_page_one_more_the_goals_and_one_the_totals(
     client: TestClient, token: str, session: MagicMock
 ) -> None:
     rows = [game_row(id=uuid4(), external_id=f"live-{n}") for n in range(20)]
-    session.execute.side_effect = results(rows, [])
+    session.execute.side_effect = results(rows, [], counted(0))
 
     response = client.get("/games", headers=auth(token))
 
     assert len(response.json()["data"]) == 20
-    assert session.execute.call_count == 2
-
-
-def test_the_page_asks_for_one_game_more_to_know_whether_there_is_a_next_page(
-    client: TestClient, token: str, session: MagicMock
-) -> None:
-    rows = [game_row(id=uuid4(), played_at=PLAYED.replace(second=s)) for s in (9, 8, 7)]
-    session.execute.side_effect = results(rows, [])
-
-    response = client.get("/games?limit=2", headers=auth(token))
-
-    body = response.json()
-    assert [g["id"] for g in body["data"]] == [str(rows[0].id), str(rows[1].id)]
-    assert body["meta"] == {
-        "limit": 2,
-        "next_cursor": encode_cursor(rows[1].played_at, rows[1].id),
-    }
-    statement = session.execute.call_args_list[0].args[0]
-    assert 3 in params(statement)
-
-
-def test_a_cursor_asks_only_for_games_older_than_the_one_it_names(
-    client: TestClient, token: str, session: MagicMock
-) -> None:
-    session.execute.side_effect = results([], [])
-    cursor = encode_cursor(PLAYED, GAME)
-
-    response = client.get(f"/games?cursor={cursor}", headers=auth(token))
-
-    assert response.status_code == 200
-    statement = session.execute.call_args_list[0].args[0]
-    text = sql(statement)
-    assert "games.played_at < " in text
-    assert "games.played_at = " in text
-    assert "games.id < " in text
-    assert {PLAYED, GAME, user_of(token)} <= set(params(statement))
-
-
-@pytest.mark.parametrize(
-    "query",
-    ["cursor=x", f"cursor={CANARY}", f"cursor={'a' * 500}", "cursor=%27%20or%201=1"],
-)
-def test_a_bad_cursor_is_a_422_with_its_own_code_and_no_query(
-    client: TestClient, token: str, session: MagicMock, query: str
-) -> None:
-    response = client.get(f"/games?{query}", headers=auth(token))
-
-    assert response.status_code == 422
-    assert response.json()["error"]["code"] in {"invalid_cursor", "invalid_request"}
-    assert CANARY not in response.text
-    session.execute.assert_not_called()
+    assert session.execute.call_count == 3
 
 
 def where(statement: Any) -> str:
@@ -293,7 +196,7 @@ def where(statement: Any) -> str:
 def test_with_no_filters_the_list_asks_for_this_users_games_only(
     client: TestClient, token: str, session: MagicMock
 ) -> None:
-    session.execute.side_effect = results([], [])
+    session.execute.side_effect = results([], [], counted(0))
 
     client.get("/games", headers=auth(token))
 
@@ -305,7 +208,7 @@ def test_with_no_filters_the_list_asks_for_this_users_games_only(
 def test_each_filter_is_an_equality_check_on_a_bound_value(
     client: TestClient, token: str, session: MagicMock
 ) -> None:
-    session.execute.side_effect = results([], [])
+    session.execute.side_effect = results([], [], counted(0))
 
     response = client.get(
         "/games?color=black&site=lichess&time_class=bullet&opening=Italian%20Game",
@@ -332,7 +235,7 @@ def test_each_filter_is_an_equality_check_on_a_bound_value(
 def test_an_opening_matches_its_whole_name_or_its_family(
     client: TestClient, token: str, session: MagicMock
 ) -> None:
-    session.execute.side_effect = results([], [])
+    session.execute.side_effect = results([], [], counted(0))
 
     client.get("/games?opening=Sicilian%20Defense", headers=auth(token))
 
@@ -344,7 +247,7 @@ def test_an_opening_matches_its_whole_name_or_its_family(
 def test_a_filter_value_is_never_part_of_the_statement_text(
     client: TestClient, token: str, session: MagicMock
 ) -> None:
-    session.execute.side_effect = results([], [])
+    session.execute.side_effect = results([], [], counted(0))
     hostile = "x' OR 1=1; drop table games; --"
 
     response = client.get("/games", params={"opening": hostile}, headers=auth(token))
@@ -355,23 +258,10 @@ def test_a_filter_value_is_never_part_of_the_statement_text(
     assert hostile in params(statement)
 
 
-def test_filters_and_a_cursor_work_together(
-    client: TestClient, token: str, session: MagicMock
-) -> None:
-    session.execute.side_effect = results([], [])
-    cursor = encode_cursor(PLAYED, GAME)
-
-    client.get(f"/games?site=chesscom&cursor={cursor}", headers=auth(token))
-
-    text = where(session.execute.call_args_list[0].args[0])
-    assert "games.site = " in text
-    assert "games.played_at < " in text
-
-
 def test_the_list_and_the_detail_count_as_reads(
     client: TestClient, token: str, session: MagicMock, counter: FakeCounter
 ) -> None:
-    session.execute.side_effect = results([], [], game_row(), None)
+    session.execute.side_effect = results([], [], counted(0), game_row(), None)
 
     client.get("/games?color=white&opening=Italian%20Game", headers=auth(token))
     client.get(f"/games/{GAME}", headers=auth(token))
@@ -419,7 +309,7 @@ def test_a_filter_value_that_is_not_allowed_is_a_422_that_does_not_repeat_it(
 def test_an_opening_of_120_characters_and_one_with_a_colon_and_accents_are_allowed(
     client: TestClient, token: str, session: MagicMock
 ) -> None:
-    session.execute.side_effect = results([], [], [], [])
+    session.execute.side_effect = results([], [], counted(0), [], [], counted(0))
 
     for value in ("x" * 120, "Réti Opening: Kingside Fianchetto"):
         response = client.get("/games", params={"opening": value}, headers=auth(token))
@@ -440,7 +330,7 @@ def test_a_limit_outside_one_to_fifty_is_a_422(
 def test_the_ends_of_the_limit_are_allowed(
     client: TestClient, token: str, session: MagicMock, limit: int
 ) -> None:
-    session.execute.side_effect = results([], [])
+    session.execute.side_effect = results([], [], counted(0))
 
     response = client.get(f"/games?limit={limit}", headers=auth(token))
 
@@ -456,32 +346,36 @@ def numbered(count: int) -> list[GameRow]:
     return [game_row(id=uuid4(), external_id=f"live-{n}") for n in range(count)]
 
 
-def test_without_page_the_answer_is_byte_for_byte_what_it_was_before_paging(
+def test_no_page_and_a_stray_cursor_answer_exactly_like_page_one(
     client: TestClient, token: str, session: MagicMock
 ) -> None:
-    rows = [
-        game_row(id=UUID(int=1), external_id="live-1"),
-        game_row(
-            id=UUID(int=2),
-            external_id="live-2",
-            played_at=PLAYED.replace(second=14),
-            opening_eco=None,
-            opening_name=None,
-            book_exit_ply=None,
-            evals=None,
-            analysis_status="queued",
-        ),
-        game_row(
-            id=UUID(int=3), external_id="live-3", played_at=PLAYED.replace(second=13)
-        ),
+    rows = numbered(3)
+    queries = (
+        "",
+        "?page=1",
+        f"?cursor=2026-12-07T10:30:15.123456Z_{GAME}",
+        "?cursor=x",
+    )
+    session.execute.side_effect = [
+        result for _ in queries for result in results(rows, [], counted(3, 1))
     ]
-    session.execute.side_effect = results(rows, [])
 
-    response = client.get("/games?limit=2", headers=auth(token))
+    answers = [client.get(f"/games{query}", headers=auth(token)) for query in queries]
 
-    assert response.status_code == 200
-    assert response.content == BEFORE_PAGING.read_bytes()
-    assert session.execute.call_count == 2
+    assert {answer.status_code for answer in answers} == {200}
+    assert len({answer.content for answer in answers}) == 1
+    assert answers[0].json()["meta"] == {
+        "limit": 20,
+        "page": 1,
+        "total": 3,
+        "reviewing": 1,
+    }
+    assert [g["id"] for g in answers[0].json()["data"]] == [str(r.id) for r in rows]
+    statements = [call.args[0] for call in session.execute.call_args_list]
+    assert len({sql(statement) for statement in statements}) == 3
+    assert len({tuple(map(str, params(statement))) for statement in statements}) == 3
+    assert statements[0]._offset == 0
+    assert "played_at <" not in sql(statements[0])
 
 
 def test_a_page_has_that_many_games_from_that_offset_and_the_totals(
@@ -573,18 +467,6 @@ def test_the_rows_are_shown_whatever_the_total_says(
 
     assert len(response.json()["data"]) == 3
     assert response.json()["meta"]["total"] == 0
-
-
-def test_a_page_has_no_cursor_and_the_cursor_answer_has_no_page_keys(
-    client: TestClient, token: str, session: MagicMock
-) -> None:
-    session.execute.side_effect = results([], [], counted(0), [], [])
-
-    paged = client.get("/games?page=1", headers=auth(token)).json()["meta"]
-    cursor = client.get("/games", headers=auth(token)).json()["meta"]
-
-    assert "next_cursor" not in paged
-    assert set(cursor) == {"limit", "next_cursor"}
 
 
 def counting(session: MagicMock) -> Any:
@@ -696,18 +578,6 @@ def test_the_ends_of_the_page_are_allowed(
     assert response.json()["meta"]["page"] == page
 
 
-def test_a_page_and_a_cursor_together_are_a_422_with_its_own_code_and_no_query(
-    client: TestClient, token: str, session: MagicMock
-) -> None:
-    cursor = encode_cursor(PLAYED, GAME)
-
-    response = client.get(f"/games?page=1&cursor={cursor}", headers=auth(token))
-
-    assert response.status_code == 422
-    assert response.json()["error"]["code"] == "page_and_cursor"
-    session.execute.assert_not_called()
-
-
 def test_a_page_needs_a_token_and_a_failed_token_runs_no_query(
     client: TestClient, session: MagicMock
 ) -> None:
@@ -739,7 +609,7 @@ def test_a_game_with_no_review_has_no_counts_and_a_dead_one_comes_back_failed(
             evals=None,
         ),
     ]
-    session.execute.side_effect = results(rows, [])
+    session.execute.side_effect = results(rows, [], counted(0))
 
     body = client.get("/games", headers=auth(token)).json()
 
@@ -762,7 +632,7 @@ def test_the_counts_follow_the_goal_of_each_game_site_and_time_class(
         SimpleNamespace(site="chesscom", time_class="rapid", goal_rating=1700),
         SimpleNamespace(site="chesscom", time_class="blitz", goal_rating=800),
     ]
-    session.execute.side_effect = results(rows, goals)
+    session.execute.side_effect = results(rows, goals, counted(0))
 
     body = client.get("/games", headers=auth(token)).json()
 
@@ -907,7 +777,7 @@ def test_a_move_that_is_the_engines_own_best_move_is_not_counted_whatever_the_dr
     client: TestClient, token: str, session: MagicMock
 ) -> None:
     session.execute.side_effect = results(
-        [game_row(evals=BEST_MOVE_PLAYED, moves="f2f3")], []
+        [game_row(evals=BEST_MOVE_PLAYED, moves="f2f3")], [], counted(0)
     )
 
     body = client.get("/games", headers=auth(token)).json()
@@ -931,7 +801,7 @@ def test_a_move_that_is_the_engines_own_best_move_is_not_flagged_whatever_the_dr
 def test_the_list_asks_for_the_moves_because_the_counts_need_them(
     client: TestClient, token: str, session: MagicMock
 ) -> None:
-    session.execute.side_effect = results([], [])
+    session.execute.side_effect = results([], [], counted(0))
 
     client.get("/games", headers=auth(token))
 
@@ -1385,7 +1255,7 @@ def test_stored_lines_that_do_not_fit_the_shape_are_a_500_without_their_content(
 def test_the_list_never_asks_for_the_lines_and_the_detail_does(
     client: TestClient, token: str, session: MagicMock
 ) -> None:
-    session.execute.side_effect = results([], [])
+    session.execute.side_effect = results([], [], counted(0))
     client.get("/games", headers=auth(token))
     listed = sql(session.execute.call_args_list[0].args[0])
     session.execute.side_effect = results(game_row(), None)

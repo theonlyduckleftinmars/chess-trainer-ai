@@ -133,14 +133,12 @@ def test_a_filtered_list_pages_through_only_its_own_games(
     for n in (2, 4, 6):
         opened(admin_engine, person_a, n, ITALIAN)
 
-    first = list_games(api, person_a, "?color=black&limit=2").json()
-    second = list_games(
-        api, person_a, f"?color=black&limit=2&cursor={first['meta']['next_cursor']}"
-    ).json()
+    first = list_games(api, person_a, "?color=black&limit=2&page=1").json()
+    second = list_games(api, person_a, "?color=black&limit=2&page=2").json()
 
     assert [g["id"] for g in first["data"]] == [wanted[2], wanted[1]]
     assert [g["id"] for g in second["data"]] == [wanted[0]]
-    assert second["meta"]["next_cursor"] is None
+    assert second["meta"]["total"] == 3
 
 
 def test_a_value_with_sql_in_it_is_just_text_and_a_bad_value_is_a_422(

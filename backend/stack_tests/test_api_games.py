@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from redis import Redis
-from sqlalchemy import Engine, delete, select, update
+from sqlalchemy import Engine, select, update
 
 from app.reviews import day_key
 from stack_tests.api import ApiProcess
@@ -235,12 +235,11 @@ def test_user_b_cannot_see_or_start_anything_of_user_as(
 ) -> None:
     secret = reviewed(admin_engine, person_a, 1)
     idle = add_game(admin_engine, person_a.user_id, number=2)
-    cursor = f"2099-01-01T00:00:00.000000Z_{idle}"
     assert list_games(api, person_a).json()["data"]
 
     assert call(api, "GET", f"/games/{secret}", person_b.token).status_code == 404
     assert list_games(api, person_b).json()["data"] == []
-    assert list_games(api, person_b, f"?cursor={cursor}").json()["data"] == []
+    assert list_games(api, person_b, "?page=1").json()["data"] == []
     refused = start_review(api, person_b, idle)
     assert refused.status_code == 404
     assert refused.json()["error"]["code"] == "not_found"
@@ -291,111 +290,24 @@ def test_the_list_pages_newest_first_without_gaps_or_repeats_even_for_equal_time
     assert set(expected) == {str(i) for i in ids}
 
     seen: list[str] = []
-    cursor = ""
-    pages = 0
-    while True:
-        response = list_games(api, person_a, f"?limit=3{cursor}")
+    for page in (1, 2, 3):
+        response = list_games(api, person_a, f"?limit=3&page={page}")
         assert response.status_code == 200
-        body = response.json()
-        seen += [g["id"] for g in body["data"]]
-        pages += 1
-        if body["meta"]["next_cursor"] is None:
-            break
-        cursor = f"&cursor={body['meta']['next_cursor']}"
+        seen += [g["id"] for g in response.json()["data"]]
 
     assert seen == expected
-    assert pages == 3
-    assert body["meta"]["limit"] == 3
-
-
-def test_games_added_between_pages_never_repeat_or_skip_an_older_game(
-    api: ApiProcess, admin_engine: Engine, person_a: Person
-) -> None:
-    base = datetime(2026, 6, 10, tzinfo=UTC)
-    original = [
-        str(
-            add_game(
-                admin_engine,
-                person_a.user_id,
-                number=n,
-                played_at=base + timedelta(hours=n),
-            )
-        )
-        for n in range(6)
-    ]
-    first = list_games(api, person_a, "?limit=2").json()
-    assert [g["id"] for g in first["data"]] == [original[5], original[4]]
-
-    newer = str(
-        add_game(
-            admin_engine,
-            person_a.user_id,
-            number=10,
-            played_at=base + timedelta(days=9),
-        )
-    )
-    between = str(
-        add_game(
-            admin_engine,
-            person_a.user_id,
-            number=11,
-            played_at=base + timedelta(hours=1, minutes=30),
-        )
-    )
-    rest = list_games(
-        api, person_a, f"?limit=50&cursor={first['meta']['next_cursor']}"
-    ).json()["data"]
-
-    assert [g["id"] for g in rest] == [
-        original[3],
-        original[2],
-        between,
-        original[1],
-        original[0],
-    ]
-    assert newer not in [g["id"] for g in rest]
-
-
-def test_a_page_marker_still_works_when_its_game_has_been_deleted(
-    api: ApiProcess, admin_engine: Engine, person_a: Person
-) -> None:
-    base = datetime(2026, 6, 10, tzinfo=UTC)
-    ids = [
-        str(
-            add_game(
-                admin_engine,
-                person_a.user_id,
-                number=n,
-                played_at=base + timedelta(hours=n),
-            )
-        )
-        for n in range(5)
-    ]
-    first = list_games(api, person_a, "?limit=2").json()
-    games = table("games")
-    with admin_engine.begin() as connection:
-        connection.execute(delete(games).where(games.c.id == ids[3]))
-
-    rest = list_games(api, person_a, f"?cursor={first['meta']['next_cursor']}").json()[
-        "data"
-    ]
-
-    assert [g["id"] for g in rest] == [ids[2], ids[1], ids[0]]
+    assert list_games(api, person_a, "?limit=3&page=4").json()["data"] == []
 
 
 @pytest.mark.parametrize(
     "query",
     [
-        "?cursor=x",
-        "?cursor=2026-06-10T00:00:00.000000Z_not-a-uuid",
-        "?cursor=2026-13-10T00:00:00.000000Z_00000000-0000-4000-8000-000000000000",
-        "?cursor=%27%3B%20drop%20table%20games%3B--",
         "?limit=0",
         "?limit=51",
         "?limit=x",
     ],
 )
-def test_a_bad_cursor_or_limit_is_a_422_and_never_reaches_the_database(
+def test_a_bad_limit_is_a_422_and_never_reaches_the_database(
     api: ApiProcess, person_a: Person, query: str
 ) -> None:
     response = list_games(api, person_a, query)
@@ -413,7 +325,7 @@ def test_the_list_gives_the_fifty_game_maximum_in_one_request(
     body = list_games(api, person_a, "?limit=50").json()
 
     assert len(body["data"]) == 50
-    assert body["meta"]["next_cursor"] is not None
+    assert body["meta"]["total"] == 55
 
 
 def test_changing_a_goal_changes_what_an_old_review_flags(
