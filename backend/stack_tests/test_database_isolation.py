@@ -25,7 +25,7 @@ from stack_tests.data import (
 )
 
 CHANGES: dict[str, dict[str, Any]] = {
-    "chess_accounts": {"last_synced_at": SOME_DAY},
+    "chess_accounts": {"last_synced_at": SOME_DAY, "auto_sync_until": SOME_DAY},
     "rating_goals": {"goal_rating": 2000},
     "games": {
         "analysis_status": "failed",

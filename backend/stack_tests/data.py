@@ -15,7 +15,7 @@ DELETABLE = frozenset(
     {"chess_accounts", "rating_goals", "games", "analyses", "sync_jobs"}
 )
 UPDATABLE_COLUMNS = {
-    "chess_accounts": frozenset({"last_synced_at"}),
+    "chess_accounts": frozenset({"last_synced_at", "auto_sync_until"}),
     "rating_goals": frozenset({"current_rating", "goal_rating"}),
     "games": frozenset(
         {

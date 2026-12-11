@@ -21,6 +21,7 @@ class ChessAccount(Base):
     site: Mapped[str]
     username: Mapped[str]
     last_synced_at: Mapped[datetime | None]
+    auto_sync_until: Mapped[datetime | None]
 
 
 class RatingGoal(Base):
