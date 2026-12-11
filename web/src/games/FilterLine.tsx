@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
+import { notice } from "@/components/printStyles";
 import type { GameFilter } from "@/lib/gameFilter";
+import { textLink } from "@/lib/utils";
 import { colorNames, siteNames, timeClassLabel } from "@/lib/vocab";
-import { link, notice } from "./styles";
 
 function openingFamily(name: string) {
   return name.split(":")[0];
@@ -38,7 +39,7 @@ export function FilterLine({
         : `Filtered by: ${description(filter, openingName)}`}{" "}
       <Link
         to="/games"
-        className={link}
+        className={textLink}
         onClick={(event) =>
           event.currentTarget.closest("main")?.querySelector("h1")?.focus()
         }

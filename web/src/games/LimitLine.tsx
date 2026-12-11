@@ -1,5 +1,5 @@
+import { notice } from "@/components/printStyles";
 import { apiMessage } from "@/lib/apiMessages";
-import { notice } from "./styles";
 import { REVIEW_LIMIT_REACHED } from "./useReview";
 
 export function LimitLine({ reached }: { reached: boolean }) {

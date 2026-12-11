@@ -3,9 +3,10 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { ErrorLine } from "@/components/ErrorLine";
+import { FormButton } from "@/components/FormButton";
 import { PageHeading } from "@/components/PageHeading";
-import { Button } from "@/components/ui/button";
-import { textLink } from "@/lib/utils";
+import { rowLink } from "@/components/printStyles";
 import { auth } from "./client";
 import { emailSent, errorCodeOf } from "./errorCode";
 import { forgotPasswordSent, messageFor } from "./messages";
@@ -36,20 +37,20 @@ export function ForgotPasswordPage() {
 
   if (sent) {
     return (
-      <>
+      <div className="max-w-md">
         <PageHeading>Check your email</PageHeading>
         <p>{forgotPasswordSent}</p>
         <p className="mt-4">
-          <Link to="/sign-in" className={textLink}>
+          <Link to="/sign-in" className={rowLink}>
             Back to sign in
           </Link>
         </p>
-      </>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className="max-w-md">
       <PageHeading>Forgot your password?</PageHeading>
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-4">
         <TextField
@@ -59,20 +60,18 @@ export function ForgotPasswordPage() {
           error={errors.email?.message}
           {...register("email")}
         />
-        {formError && (
-          <p role="alert" className="text-sm text-destructive">
-            {formError}
-          </p>
-        )}
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Sending..." : "Email me a link"}
-        </Button>
+        {formError && <ErrorLine>{formError}</ErrorLine>}
+        <FormButton type="submit" busy={isSubmitting} busyLabel="Sending...">
+          Email me a link
+        </FormButton>
       </form>
-      <p className="mt-4">
-        <Link to="/sign-in" className={textLink}>
-          Back to sign in
-        </Link>
-      </p>
-    </>
+      <div className="mt-6 border-t pt-2">
+        <p>
+          <Link to="/sign-in" className={rowLink}>
+            Back to sign in
+          </Link>
+        </p>
+      </div>
+    </div>
   );
 }

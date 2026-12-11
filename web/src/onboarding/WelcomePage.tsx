@@ -8,8 +8,9 @@ import { useEffect, useRef, useState } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { GoalForm } from "@/components/GoalForm";
 import { LinkForm } from "@/components/LinkForm";
+import { FormButton } from "@/components/FormButton";
 import { PageHeading } from "@/components/PageHeading";
-import { Button } from "@/components/ui/button";
+import { sectionHead, sectionTitle } from "@/components/printStyles";
 import { UnlinkDialog } from "@/components/UnlinkDialog";
 import {
   accountsQuery,
@@ -23,6 +24,7 @@ import {
 } from "@/lib/endpoints";
 import { useBeginImport } from "@/lib/useBeginImport";
 import { useUserMutation } from "@/lib/userMutation";
+import { cn } from "@/lib/utils";
 import { ImportLine } from "./ImportLine";
 
 function StepHeading({ children }: { children: string }) {
@@ -36,7 +38,7 @@ function StepHeading({ children }: { children: string }) {
     <h2
       ref={ref}
       tabIndex={-1}
-      className="mb-4 text-lg font-semibold outline-none"
+      className={cn(sectionHead, sectionTitle, "mb-4 outline-none")}
     >
       {children}
     </h2>
@@ -44,6 +46,14 @@ function StepHeading({ children }: { children: string }) {
 }
 
 export function WelcomePage() {
+  return (
+    <div className="max-w-xl">
+      <Welcome />
+    </div>
+  );
+}
+
+function Welcome() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const accounts = useQuery(accountsQuery);
@@ -93,7 +103,9 @@ export function WelcomePage() {
     return (
       <>
         <PageHeading>Welcome</PageHeading>
-        <p role="status">Loading...</p>
+        <p role="status" className="text-muted-foreground">
+          Loading...
+        </p>
       </>
     );
   }
@@ -125,13 +137,13 @@ export function WelcomePage() {
           error={begin.error}
           onLink={(values) => begin.mutate(values)}
         >
-          <Button
+          <FormButton
             type="button"
             variant="ghost"
             onClick={() => setSkipped(true)}
           >
             Skip for now
-          </Button>
+          </FormButton>
         </LinkForm>
       </>
     );

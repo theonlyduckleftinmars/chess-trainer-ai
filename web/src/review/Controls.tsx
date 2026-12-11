@@ -8,12 +8,11 @@ import {
   ChevronRight,
   type LucideIcon,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { ICON_STROKE, iconButton, iconWithText, quietButton } from "./styles";
+import { FormButton } from "@/components/FormButton";
+import { ICON_STROKE, iconButton } from "./styles";
 
 const KBD =
-  "inline-grid h-[1.375rem] min-w-6 place-items-center rounded-[3px] border border-input bg-paper px-1.5 text-foreground";
+  "inline-grid h-[1.375rem] min-w-6 place-items-center rounded-md border border-input bg-paper px-1.5 text-foreground";
 
 function Step({
   icon: Glyph,
@@ -27,16 +26,15 @@ function Step({
   onClick: () => void;
 }) {
   return (
-    <Button
+    <FormButton
       variant="outline"
-      size="icon"
-      className={cn(quietButton, iconButton)}
+      className={iconButton}
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
     >
       <Glyph aria-hidden="true" className="size-5" strokeWidth={ICON_STROKE} />
-    </Button>
+    </FormButton>
   );
 }
 
@@ -77,18 +75,14 @@ export function Controls({
         disabled={position === last}
         onClick={() => onSelect(last)}
       />
-      <Button
-        variant="outline"
-        className={cn(quietButton, iconWithText)}
-        onClick={onFlip}
-      >
+      <FormButton variant="outline" onClick={onFlip}>
         <ArrowUpDown
           aria-hidden="true"
           className="size-5"
           strokeWidth={ICON_STROKE}
         />
         Flip
-      </Button>
+      </FormButton>
       <p
         aria-hidden="true"
         className="ml-auto hidden items-center gap-1 text-xs text-muted-foreground sm:inline-flex"

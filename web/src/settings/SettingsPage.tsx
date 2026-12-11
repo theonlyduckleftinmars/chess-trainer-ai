@@ -6,7 +6,7 @@ import { PasswordSection } from "./PasswordSection";
 
 export function SettingsPage() {
   return (
-    <>
+    <div className="max-w-xl">
       <PageHeading>Settings</PageHeading>
       <div className="grid gap-10">
         <ChessAccountsSection />
@@ -14,6 +14,6 @@ export function SettingsPage() {
         <PasswordSection />
         <DataSection />
       </div>
-    </>
+    </div>
   );
 }

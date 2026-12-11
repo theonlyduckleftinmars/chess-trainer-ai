@@ -13,7 +13,7 @@ const DemoBoard = lazy(() => import("./DemoBoard"));
 const DEFAULT_GOAL: DemoGoal = 1500;
 
 const segment = cn(
-  "grid min-h-11 cursor-pointer place-items-center rounded-[3px] border border-primary-foreground/60 text-lg font-bold transition-colors",
+  "grid min-h-11 cursor-pointer place-items-center rounded-md border border-primary-foreground/60 text-lg font-bold transition-colors",
   "not-peer-checked:hover:bg-primary-foreground/12 peer-checked:bg-primary-foreground peer-checked:text-primary",
   "peer-focus-visible:ring-[3px] peer-focus-visible:ring-primary-foreground peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-primary",
 );

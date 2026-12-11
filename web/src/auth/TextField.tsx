@@ -1,4 +1,6 @@
 import { useId, type ComponentProps } from "react";
+import { ErrorMark } from "@/components/ErrorLine";
+import { errorText, fieldLabel } from "@/components/printStyles";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -17,11 +19,14 @@ export function TextField({
 
   return (
     <div className="grid gap-2">
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id} className={fieldLabel}>
+        {label}
+      </Label>
       <Input
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy || undefined}
+        className="h-11 bg-paper shadow-none md:text-base"
         {...input}
       />
       {hint && (
@@ -30,7 +35,8 @@ export function TextField({
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} className="text-sm text-destructive">
+        <p id={`${id}-error`} className={errorText}>
+          <ErrorMark />
           {error}
         </p>
       )}

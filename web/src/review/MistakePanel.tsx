@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import { useId } from "react";
-import { Button } from "@/components/ui/button";
+import { FormButton } from "@/components/FormButton";
+import { sectionTitle } from "@/components/printStyles";
 import type { FlaggedMove } from "@/lib/endpoints";
 import type { Severity } from "@/lib/vocab";
 import { cn } from "@/lib/utils";
@@ -17,13 +18,7 @@ import {
   previousMistake,
   type Replay,
 } from "./position";
-import {
-  ICON_STROKE,
-  iconButton,
-  panel,
-  quietButton,
-  sectionTitle,
-} from "./styles";
+import { ICON_STROKE, iconButton, panel } from "./styles";
 
 const SHAPES: Record<Severity, string> = {
   inaccuracy: "rounded-full",
@@ -43,16 +38,15 @@ function Pager({
   onSelect: (position: number) => void;
 }) {
   return (
-    <Button
+    <FormButton
       variant="outline"
-      size="icon"
-      className={cn(quietButton, iconButton)}
+      className={iconButton}
       aria-label={label}
       disabled={to === undefined}
       onClick={() => to !== undefined && onSelect(to)}
     >
       <Glyph aria-hidden="true" className="size-5" strokeWidth={ICON_STROKE} />
-    </Button>
+    </FormButton>
   );
 }
 

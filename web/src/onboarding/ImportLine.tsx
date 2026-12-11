@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { FailureNotice } from "@/components/FailureNotice";
-import { Button } from "@/components/ui/button";
+import { FormButton } from "@/components/FormButton";
+import { notice } from "@/components/printStyles";
 import { ApiError } from "@/lib/api";
 import {
   isRunning,
@@ -8,6 +9,7 @@ import {
   type Account,
   type Sync,
 } from "@/lib/endpoints";
+import { cn } from "@/lib/utils";
 import { siteNames } from "@/lib/vocab";
 
 const UNKNOWN_USERNAME = "unknown_username";
@@ -67,7 +69,13 @@ export function ImportLine({
       />
     );
   }
-  if (latest.isPending) return <p role="status">Checking your import...</p>;
+  if (latest.isPending) {
+    return (
+      <p role="status" className="text-muted-foreground">
+        Checking your import...
+      </p>
+    );
+  }
 
   const current = latest.data?.site === account.site ? latest.data : null;
   const sync = starting || startError ? null : current;
@@ -75,7 +83,7 @@ export function ImportLine({
   if (startError) {
     line = <FailureNotice error={startError} onRetry={onStart} />;
   } else if (starting) {
-    line = <p>{waiting(account)}</p>;
+    line = <p className={notice}>{waiting(account)}</p>;
   } else if (sync?.status === "failed") {
     const error = new ApiError(sync.error_code ?? "internal_error");
     line =
@@ -84,22 +92,22 @@ export function ImportLine({
           error={error}
           message={`We couldn't find ${account.username} on ${siteNames[account.site]}. Check the spelling and the site, then try again.`}
         >
-          <Button variant="outline" size="sm" onClick={onChangeUsername}>
+          <FormButton variant="outline" onClick={onChangeUsername}>
             Change username
-          </Button>
+          </FormButton>
         </FailureNotice>
       ) : (
         <FailureNotice error={error} onRetry={onStart} />
       );
   } else if (sync) {
-    line = <p>{progress(sync, account)}</p>;
+    line = <p className={notice}>{progress(sync, account)}</p>;
   } else {
     line = (
-      <div className="grid justify-items-start gap-2">
+      <div className={cn(notice, "grid justify-items-start gap-3")}>
         <p>The import hasn&apos;t started.</p>
-        <Button variant="outline" size="sm" onClick={onStart}>
+        <FormButton variant="outline" onClick={onStart}>
           Start the import
-        </Button>
+        </FormButton>
       </div>
     );
   }

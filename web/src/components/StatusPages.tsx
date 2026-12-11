@@ -1,14 +1,16 @@
 import { Link } from "@tanstack/react-router";
 import { PageHeading } from "@/components/PageHeading";
-import { textLink } from "@/lib/utils";
+import { rowLink } from "@/components/printStyles";
 
 export function NotFoundPage() {
   return (
     <>
       <PageHeading>Page not found</PageHeading>
-      <Link to="/" className={textLink}>
-        Go to the home page
-      </Link>
+      <p>
+        <Link to="/" className={rowLink}>
+          Go to the home page
+        </Link>
+      </p>
     </>
   );
 }

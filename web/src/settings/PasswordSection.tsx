@@ -3,7 +3,10 @@ import { auth } from "@/auth/client";
 import { emailSent, errorCodeOf } from "@/auth/errorCode";
 import { forgotPasswordSent, messageFor } from "@/auth/messages";
 import { useUserEmail } from "@/auth/session";
-import { Button } from "@/components/ui/button";
+import { ErrorLine } from "@/components/ErrorLine";
+import { FormButton } from "@/components/FormButton";
+import { sectionHead, sectionTitle } from "@/components/printStyles";
+import { cn } from "@/lib/utils";
 
 export function PasswordSection() {
   const email = useUserEmail();
@@ -24,26 +27,26 @@ export function PasswordSection() {
   }
 
   return (
-    <section aria-labelledby="password-heading" className="grid gap-4">
-      <h2 id="password-heading" className="text-lg font-semibold">
+    <section
+      aria-labelledby="password-heading"
+      className={cn(sectionHead, "grid gap-4")}
+    >
+      <h2 id="password-heading" className={sectionTitle}>
         Password
       </h2>
-      <Button
+      <FormButton
         variant="outline"
-        disabled={sending || email === undefined}
+        disabled={email === undefined}
+        busy={sending}
         className="justify-self-start"
         onClick={send}
       >
         Email me a link to change my password
-      </Button>
+      </FormButton>
       <p role="status" className="text-sm">
         {notice && !notice.failed ? notice.text : ""}
       </p>
-      {notice?.failed && (
-        <p role="alert" className="text-sm text-destructive">
-          {notice.text}
-        </p>
-      )}
+      {notice?.failed && <ErrorLine>{notice.text}</ErrorLine>}
     </section>
   );
 }

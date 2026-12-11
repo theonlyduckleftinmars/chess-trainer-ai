@@ -5,9 +5,10 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { ErrorLine } from "@/components/ErrorLine";
+import { FormButton } from "@/components/FormButton";
 import { PageHeading } from "@/components/PageHeading";
-import { Button } from "@/components/ui/button";
-import { textLink } from "@/lib/utils";
+import { rowLink } from "@/components/printStyles";
 import { auth, confirmationAuth } from "./client";
 import { takeEmailLink, type EmailLink } from "./emailLink";
 import { errorCodeOf } from "./errorCode";
@@ -22,7 +23,7 @@ import { NewLinkForm } from "./NewLinkForm";
 
 const signInLink = (
   <p>
-    <Link to="/sign-in" className={textLink}>
+    <Link to="/sign-in" className={rowLink}>
       Sign in
     </Link>
   </p>
@@ -73,52 +74,48 @@ function PendingLink({ link }: { link: EmailLink }) {
 
   if (confirmed) {
     return (
-      <>
+      <div className="max-w-md">
         <PageHeading>Email confirmed</PageHeading>
         <p>{emailConfirmed}</p>
         {signInLink}
-      </>
+      </div>
     );
   }
 
   if (code === "otp_expired") {
     return (
-      <>
+      <div className="max-w-md">
         <PageHeading>Link expired</PageHeading>
         <div className="grid gap-4">
-          <p role="alert">{messageFor(code)}</p>
+          <ErrorLine>{messageFor(code)}</ErrorLine>
           {signInLink}
           {signUp ? (
             <NewLinkForm />
           ) : (
             <p>
-              <Link to="/forgot-password" className={textLink}>
+              <Link to="/forgot-password" className={rowLink}>
                 Send a new link
               </Link>
             </p>
           )}
         </div>
-      </>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className="max-w-md">
       <PageHeading>
         {signUp ? "Confirm your email" : "Reset your password"}
       </PageHeading>
-      <div className="grid justify-items-start gap-4">
-        {code !== undefined && (
-          <p role="alert" className="text-sm text-destructive">
-            {linkMessageFor(code)}
-          </p>
-        )}
-        <Button onClick={press} disabled={pending}>
+      <div className="grid gap-4">
+        {code !== undefined && <ErrorLine>{linkMessageFor(code)}</ErrorLine>}
+        <FormButton onClick={press} busy={pending}>
           {signUp ? "Confirm my email" : "Choose a new password"}
-        </Button>
-        <p>{notAskedFor}</p>
+        </FormButton>
+        <p className="text-muted-foreground">{notAskedFor}</p>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -135,11 +132,11 @@ export function CallbackPage() {
 
   if (taken.link === null) {
     return (
-      <>
+      <div className="max-w-md">
         <PageHeading>Open the link again</PageHeading>
         <p className="mb-4">{openLinkAgain}</p>
         {signInLink}
-      </>
+      </div>
     );
   }
 

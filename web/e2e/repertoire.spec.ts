@@ -188,7 +188,7 @@ for (const width of [320, 1280]) {
     const alert = page.getByRole("alert");
     await expect(alert).toContainText("Request ID: req-e2e");
     await expect(page.getByRole("table", { name: "As White" })).toBeVisible();
-    const notice = await alert.locator("..").boundingBox();
+    const notice = await alert.boundingBox();
     const results = await page
       .getByText("2 games aren't labelled yet. Press Sync.")
       .boundingBox();

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { ErrorMark } from "@/components/ErrorLine";
+import { FormButton } from "@/components/FormButton";
+import { errorText } from "@/components/printStyles";
 import { auth } from "./client";
 import { emailSent, errorCodeOf } from "./errorCode";
 import { messageFor, resendSent } from "./messages";
@@ -47,23 +49,22 @@ export function ResendButton({
 
   return (
     <div className="grid justify-items-start gap-2">
-      <Button
+      <FormButton
         type="button"
         variant="outline"
-        disabled={locked || sending}
+        disabled={locked}
+        busy={sending}
         onClick={resend}
       >
         Send it again
-      </Button>
+      </FormButton>
       {locked && (
         <p className="text-sm text-muted-foreground">
           You can send it again in {Math.ceil((readyAt - now) / 1000)} seconds.
         </p>
       )}
-      <p
-        role="status"
-        className={notice?.failed ? "text-sm text-destructive" : "text-sm"}
-      >
+      <p role="status" className={notice?.failed ? errorText : "text-sm"}>
+        {notice?.failed && <ErrorMark />}
         {notice?.text}
       </p>
     </div>
