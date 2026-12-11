@@ -115,6 +115,15 @@ export async function renderAt(path: string, current: Session | null = null) {
   return router;
 }
 
+export function mainNav(layout: "wide" | "phone") {
+  const banner = screen.getByRole("banner");
+  const nav = screen
+    .getAllByRole("navigation", { name: "Main" })
+    .find((candidate) => banner.contains(candidate) === (layout === "wide"));
+  if (!nav) throw new Error(`no ${layout} main navigation`);
+  return nav;
+}
+
 export function type(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }

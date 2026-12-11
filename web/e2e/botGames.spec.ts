@@ -17,6 +17,7 @@ import {
 import { expectLittleShift } from "./layoutShift";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { expectReadable } from "./readable";
+import { shellFits, shownControls, targetsOf } from "./shell";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
 const TARGET = 44;
@@ -25,7 +26,6 @@ const FONT_DELAY_MS = 600;
 const POLL_WAIT_MS = 10_000;
 const RETRY_WAIT_MS = 15_000;
 const WIDTHS = [320, 360, 375, 414, 639, 640, 768, 1024, 1280, 1920];
-const HEADER_CONTROLS = 6;
 
 type Options = Parameters<typeof answerBotGames>[1];
 
@@ -52,7 +52,7 @@ async function openGame(
 }
 
 async function expectTargetsTall(page: Page) {
-  const targets = page.locator("header, main").locator("a, button, select");
+  const targets = targetsOf(page, "a, button, select");
   for (const target of await targets.all()) {
     expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(TARGET);
   }
@@ -410,23 +410,21 @@ for (const width of WIDTHS) {
     const fits = () =>
       page.evaluate(() => ({
         page: document.documentElement.scrollWidth <= window.innerWidth,
-        header: [...document.querySelectorAll("header a, header button")].map(
-          (control) => {
-            const box = control.getBoundingClientRect();
-            return box.left >= 0 && box.right <= window.innerWidth;
-          },
-        ),
       }));
 
     expect((await fits()).page).toBe(true);
-    expect((await fits()).header).toEqual(Array(HEADER_CONTROLS).fill(true));
+    expect(await shellFits(page)).toEqual(
+      Array(shownControls(width)).fill(true),
+    );
     await page
       .getByRole("link", { name: /^Your bot won as White/ })
       .first()
       .click();
     await expect(page.getByRole("img", { name: /^Chess board/ })).toBeVisible();
     expect((await fits()).page).toBe(true);
-    expect((await fits()).header).toEqual(Array(HEADER_CONTROLS).fill(true));
+    expect(await shellFits(page)).toEqual(
+      Array(shownControls(width)).fill(true),
+    );
   });
 
   test(`the widest game never scrolls sideways at ${width} pixels`, async ({

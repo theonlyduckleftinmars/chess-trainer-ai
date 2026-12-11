@@ -1,9 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { auth } from "@/auth/client";
 import { fakeServer, reply } from "@/test/fakeServer";
 import {
   click,
+  mainNav,
   networkFailure,
   renderAt,
   session,
@@ -96,75 +97,162 @@ test.each(["/", "/sign-up", "/sign-in"])(
   },
 );
 
-test("the top bar links Games, Repertoire, Weak spots, Settings and Sign out, in that order", async () => {
+test("the wide top bar links Games, Puzzles, Weak spots, Bots, Repertoire, Settings and Sign out, in that order", async () => {
   await renderAt("/games", session);
 
-  const nav = screen.getByRole("navigation", { name: "Main" });
+  const nav = mainNav("wide");
   expect(
-    Array.from(nav.querySelectorAll("a, button")).map(
+    Array.from(screen.getByRole("banner").querySelectorAll("a, button")).map(
       (item) => item.textContent,
     ),
   ).toEqual([
     APP_NAME,
     "Games",
-    "Repertoire",
+    "Puzzles",
     "Weak spots",
+    "Bots",
+    "Repertoire",
     "Settings",
     "Sign out",
   ]);
   expect(
-    within(nav).getByRole("link", { name: "Repertoire" }).getAttribute("href"),
-  ).toBe("/repertoire");
-  expect(
-    within(nav).getByRole("link", { name: "Weak spots" }).getAttribute("href"),
-  ).toBe("/weaknesses");
+    Array.from(nav.querySelectorAll("a")).map((link) =>
+      link.getAttribute("href"),
+    ),
+  ).toEqual([
+    "/games",
+    "/puzzles",
+    "/weaknesses",
+    "/bot-games",
+    "/repertoire",
+    "/settings",
+  ]);
 });
 
-test("the top bar marks Weak spots on its page", async () => {
+test("the bottom bar links Games, Puzzles, Weak spots and Bots, then More with Repertoire and Settings after it", async () => {
+  await renderAt("/games", session);
+
+  const nav = mainNav("phone");
+  expect(
+    Array.from(nav.querySelectorAll("a, button")).map(
+      (item) => item.textContent,
+    ),
+  ).toEqual([
+    "Games",
+    "Puzzles",
+    "Weak spots",
+    "Bots",
+    "More",
+    "Repertoire",
+    "Settings",
+  ]);
+  expect(
+    Array.from(nav.querySelectorAll("a")).map((link) =>
+      link.getAttribute("href"),
+    ),
+  ).toEqual([
+    "/games",
+    "/puzzles",
+    "/weaknesses",
+    "/bot-games",
+    "/repertoire",
+    "/settings",
+  ]);
+});
+
+test("the bottom bar is the sibling right after the banner and before the main region", async () => {
+  await renderAt("/games", session);
+
+  const banner = screen.getByRole("banner");
+  expect(banner.nextElementSibling).toBe(mainNav("phone"));
+  expect(mainNav("phone").nextElementSibling).toBe(screen.getByRole("main"));
+  expect(within(banner).queryAllByRole("navigation", { name: "Main" })).toEqual(
+    [mainNav("wide")],
+  );
+});
+
+test.each(["wide", "phone"] as const)(
+  "the %s bar marks Weak spots on its page",
+  async (layout) => {
+    fakeServer({
+      "GET /weaknesses": () =>
+        reply({ games: 0, phases: [], types: [], goals: [] }),
+    });
+    await renderAt("/weaknesses", session);
+
+    const nav = within(mainNav(layout));
+    expect(
+      nav
+        .getByRole("link", { name: "Weak spots" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    expect(
+      nav.getByRole("link", { name: "Games" }).getAttribute("aria-current"),
+    ).toBeNull();
+  },
+);
+
+test("the wide bar marks Weak spots and not Repertoire on the weak spots page", async () => {
   fakeServer({
     "GET /weaknesses": () =>
       reply({ games: 0, phases: [], types: [], goals: [] }),
   });
   await renderAt("/weaknesses", session);
 
-  const nav = screen.getByRole("navigation", { name: "Main" });
+  const nav = within(mainNav("wide"));
   expect(
-    within(nav)
-      .getByRole("link", { name: "Weak spots" })
-      .getAttribute("aria-current"),
+    nav.getByRole("link", { name: "Weak spots" }).getAttribute("aria-current"),
   ).toBe("page");
   expect(
-    within(nav)
-      .getByRole("link", { name: "Repertoire" })
-      .getAttribute("aria-current"),
+    nav.getByRole("link", { name: "Repertoire" }).getAttribute("aria-current"),
   ).toBeNull();
 });
 
-test("the top bar marks the page you are on", async () => {
+test("the wide bar marks the page you are on", async () => {
   await renderAt("/settings", session);
 
-  const nav = screen.getByRole("navigation", { name: "Main" });
+  const nav = within(mainNav("wide"));
   expect(
-    within(nav)
-      .getByRole("link", { name: "Settings" })
-      .getAttribute("aria-current"),
+    nav.getByRole("link", { name: "Settings" }).getAttribute("aria-current"),
   ).toBe("page");
   expect(
-    within(nav)
-      .getByRole("link", { name: "Games" })
-      .getAttribute("aria-current"),
+    nav.getByRole("link", { name: "Games" }).getAttribute("aria-current"),
   ).toBeNull();
 });
 
-test("the top bar marks Games on the games page", async () => {
-  await renderAt("/games", session);
+test.each(["wide", "phone"] as const)(
+  "the %s bar marks Games on the games page",
+  async (layout) => {
+    await renderAt("/games", session);
 
-  const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(
+      within(mainNav(layout))
+        .getByRole("link", { name: "Games" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+  },
+);
+
+test("signed-out pages and the loading band keep one Main navigation and no bottom bar", async () => {
+  await renderAt("/sign-in");
+
+  expect(screen.getAllByRole("navigation", { name: "Main" })).toHaveLength(1);
   expect(
-    within(nav)
-      .getByRole("link", { name: "Games" })
-      .getAttribute("aria-current"),
-  ).toBe("page");
+    within(mainNav("wide")).getByRole("link", { name: "Sign in" }),
+  ).toBeDefined();
+  expect(document.querySelector("[data-tab-bar]")).toBeNull();
+  expect(screen.queryByRole("button", { name: /^More/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+
+  act(() => {
+    const announce = vi.mocked(auth.onAuthStateChange).mock.calls[0][0];
+    void announce("SIGNED_IN", session);
+  });
+
+  const nav = await screen.findByText("Loading...");
+  expect(nav.parentElement).toBe(mainNav("wide"));
+  expect(screen.getAllByRole("navigation", { name: "Main" })).toHaveLength(1);
+  expect(document.querySelector("[data-tab-bar]")).toBeNull();
 });
 
 test.each([

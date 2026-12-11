@@ -16,7 +16,7 @@ import {
   page,
   reply,
 } from "@/test/fakeServer";
-import { click, renderAt, session, type } from "@/test/helpers";
+import { click, mainNav, renderAt, session, type } from "@/test/helpers";
 import { goalItems } from "@/test/goalItems";
 import { APP_NAME } from "@/lib/appName";
 
@@ -751,7 +751,7 @@ test("leaving after step 1 for the games page keeps the import going", async () 
     "Importing rook_roller's games from chess.com: 3 games so far.",
   );
 
-  screen.getByRole("link", { name: "Games" }).click();
+  within(mainNav("wide")).getByRole("link", { name: "Games" }).click();
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/games"));
 });

@@ -3,6 +3,7 @@ import game from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi, gamesMeta } from "./fakeApi";
 import { answerBotGames, detailWidest, typical } from "./botGamesData";
 import { answerRepertoire } from "./repertoireData";
+import { BAR, shownControls } from "./shell";
 import { ALL_EDGES, expectFocusRing } from "./ringProbe";
 import { answerAuth, seed, signInAs } from "./signedIn";
 import { answerWeaknesses } from "./weaknessesData";
@@ -263,10 +264,12 @@ function shellControls(page: Page) {
   return page
     .getByRole("banner")
     .or(page.getByRole("contentinfo"))
-    .locator("a, button");
+    .or(page.locator(BAR))
+    .locator("a, button")
+    .filter({ visible: true });
 }
 
-const SHELL_WIDTHS = [320, 375, 639, 640, 1280, 1920];
+const SHELL_WIDTHS = [320, 375, 639, 640, 1023, 1024, 1280, 1920];
 
 for (const width of SHELL_WIDTHS) {
   test(`every keyboard-focused link and button in the top bar and footer shows a ring on all four sides, signed in at ${width} pixels`, async ({
@@ -282,7 +285,7 @@ for (const width of SHELL_WIDTHS) {
     await page.goto("/settings");
 
     const controls = shellControls(page);
-    await expect(controls).toHaveCount(6);
+    await expect(controls).toHaveCount(shownControls(width));
     for (const control of await controls.all()) {
       await expectFocusRing(page, control, ALL_EDGES);
     }

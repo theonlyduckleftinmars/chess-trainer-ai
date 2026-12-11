@@ -70,11 +70,11 @@ test("opens a finished game at its start with the board, the result in words, an
       .map((button) => button.textContent),
   ).toEqual(["f3", "e5", "g4", "Qh4#"]);
   expect(screen.queryByText("Better move")).toBeNull();
-  const nav = screen.getByRole("navigation", { name: "Main" });
+  const navs = screen.getAllByRole("navigation", { name: "Main" });
   expect(
     screen
       .getAllByRole("link", { name: "Bot games" })
-      .filter((link) => !nav.contains(link))
+      .filter((link) => !navs.some((nav) => nav.contains(link)))
       .map((link) => link.getAttribute("href")),
   ).toEqual(["/bot-games"]);
 });
