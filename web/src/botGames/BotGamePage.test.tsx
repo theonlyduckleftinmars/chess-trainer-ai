@@ -16,6 +16,7 @@ import {
   openBotGame,
 } from "@/test/botGamesServer";
 import { failure, reply } from "@/test/fakeServer";
+import { OPENING_NOTE } from "./Bots";
 import { click, renderAt, session } from "@/test/helpers";
 import { announcements, boardLabel, pieceOn, press } from "@/test/reviewDom";
 import { prefersReducedMotion } from "@/test/reviewServer";
@@ -30,7 +31,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const TITLE = "The goal bot won as White, Rapid, 850 vs 1000, Dec 10";
+const TITLE = "Your bot lost as White, Rapid, 850 vs 1000, Dec 10";
 const waiting = { status: "queued", result: null, ending: null, moves: null };
 
 function advance(ms: number) {
@@ -103,10 +104,36 @@ test("labels the bots honestly: Maia-2 at your rating, a goal bot at your goal, 
     ),
   ).toBeDefined();
   expect(screen.queryByText(/same Maia-2 rating group/)).toBeNull();
-  expect(
-    screen.getByText(/Maia-2 wasn.t trained on the first 10 half-moves/),
-  ).toBeDefined();
 });
+
+test.each([
+  ["finished", aBotGameWithMoves()],
+  ["waiting", aBotGameWithMoves(waiting)],
+  [
+    "failed",
+    aBotGameWithMoves({
+      status: "failed",
+      error_code: "internal_error",
+      result: null,
+      ending: null,
+      moves: null,
+    }),
+  ],
+])(
+  "a %s game always says where the bots' first moves come from, in those words",
+  async (_, game) => {
+    backend(game);
+    await openBotGame(game.id);
+
+    const note = screen.getByText(OPENING_NOTE);
+    expect(note.textContent).toBe(
+      "Each side's first 5 moves come from named openings in the Lichess list. The bots play from move 6.",
+    );
+    expect(document.body.textContent).not.toMatch(
+      /popular|common|first 10 half-moves|untrained|wasn.t trained/i,
+    );
+  },
+);
 
 test("says so when both bots play like the same Maia-2 rating group", async () => {
   const game = aBotGameWithMoves({ same_group: true });

@@ -4,8 +4,8 @@ import type { BotGame } from "@/lib/botGames";
 import { colorNames, type Color } from "@/lib/vocab";
 import { yourBotText } from "./describe";
 
-const OPENING_NOTE =
-  "Maia-2 wasn't trained on the first 10 half-moves, so the opening looks less human.";
+export const OPENING_NOTE =
+  "Each side's first 5 moves come from named openings in the Lichess list. The bots play from move 6.";
 
 function Side({ color }: { color: Color }) {
   return (
