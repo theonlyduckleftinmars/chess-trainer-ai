@@ -44,6 +44,15 @@ const byCode = new Map([
     "daily_review_limit_reached",
     "You've reached today's review limit. Reviews start again tomorrow (UTC).",
   ],
+  ["goal_needed", "Set a rating goal for that site and time control first."],
+  [
+    "bot_game_running",
+    "A bot game is already waiting or being played. Wait for it to finish.",
+  ],
+  [
+    "daily_bot_game_limit_reached",
+    "You've reached today's limit of 5 bot games. They start again tomorrow (UTC).",
+  ],
   [
     "invalid_cursor",
     "We couldn't load more games. Reload the page and try again.",
@@ -84,4 +93,17 @@ const reviewFailures = new Map([
 
 export function reviewFailureMessage(code: string | null) {
   return (code && reviewFailures.get(code)) ?? generalMessage;
+}
+
+const botGameFailures = new Map([
+  [
+    "bot_game_timed_out",
+    "The game took too long and was stopped. Delete it and start another.",
+  ],
+  ["queue_unavailable", "We couldn't start the game. Try again in a minute."],
+  ["internal_error", "Something went wrong on our side. Try again later."],
+]);
+
+export function botGameFailureMessage(code: string | null) {
+  return (code && botGameFailures.get(code)) ?? generalMessage;
 }

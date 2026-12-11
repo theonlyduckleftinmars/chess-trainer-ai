@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 import { generalMessage } from "@/auth/messages";
-import { apiMessage, reviewFailureMessage } from "./apiMessages";
+import {
+  apiMessage,
+  botGameFailureMessage,
+  reviewFailureMessage,
+} from "./apiMessages";
 
 test.each([
   ["analysis_in_progress", "This game is already waiting for a review"],
@@ -8,6 +12,12 @@ test.each([
   [
     "daily_review_limit_reached",
     "You've reached today's review limit. Reviews start again tomorrow (UTC).",
+  ],
+  ["goal_needed", "Set a rating goal for that site and time control first."],
+  ["bot_game_running", "A bot game is already waiting or being played."],
+  [
+    "daily_bot_game_limit_reached",
+    "You've reached today's limit of 5 bot games. They start again tomorrow (UTC).",
   ],
   ["invalid_cursor", "We couldn't load more games. Reload the page"],
   ["not_found", "That was already removed. Reload the page."],
@@ -38,4 +48,17 @@ test.each([
 test("a failed review with no code or a new one gets the general message", () => {
   expect(reviewFailureMessage(null)).toBe(generalMessage);
   expect(reviewFailureMessage("something_new")).toBe(generalMessage);
+});
+
+test.each([
+  ["bot_game_timed_out", "The game took too long and was stopped."],
+  ["queue_unavailable", "We couldn't start the game."],
+  ["internal_error", "Something went wrong on our side."],
+])("a bot game that failed with %s says what to do", (code, start) => {
+  expect(botGameFailureMessage(code)).toContain(start);
+});
+
+test("a failed bot game with no code or a new one gets the general message", () => {
+  expect(botGameFailureMessage(null)).toBe(generalMessage);
+  expect(botGameFailureMessage("something_new")).toBe(generalMessage);
 });
