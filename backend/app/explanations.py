@@ -127,7 +127,9 @@ def _facts(
         row, goal = review_of(session, user_id, game_id)
         stored = session.execute(
             select(Explanation.facts_sha256, Explanation.text).where(
-                Explanation.game_id == game_id, Explanation.half_move == half_move
+                Explanation.game_id == game_id,
+                Explanation.user_id == user_id,
+                Explanation.half_move == half_move,
             )
         ).one_or_none()
     found = None if stored is None else (stored.facts_sha256, stored.text)
@@ -189,7 +191,9 @@ def _store(
         with database.transaction(user_id) as session:
             session.execute(
                 delete(Explanation).where(
-                    Explanation.game_id == game_id, Explanation.half_move == half_move
+                    Explanation.game_id == game_id,
+                    Explanation.user_id == user_id,
+                    Explanation.half_move == half_move,
                 )
             )
             session.execute(

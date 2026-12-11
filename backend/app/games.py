@@ -331,7 +331,7 @@ def get_game(
             for found in session.execute(
                 select(
                     Explanation.half_move, Explanation.facts_sha256, Explanation.text
-                ).where(Explanation.game_id == game_id)
+                ).where(Explanation.game_id == game_id, Explanation.user_id == user_id)
             )
         }
     return ok(

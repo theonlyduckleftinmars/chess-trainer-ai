@@ -176,7 +176,12 @@ def test_an_answer_that_passes_the_check_is_shown_and_stored_as_the_one_row_of_t
     assert provider.calls == [render(FACTS)]
     delete, insert = (call.args[0] for call in session.execute.call_args_list[3:])
     assert sql(delete).startswith("DELETE FROM explanations WHERE")
-    assert params(delete) == {"game_id_1": GAME, "half_move_1": 3}
+    assert "explanations.user_id = " in sql(delete)
+    assert params(delete) == {
+        "game_id_1": GAME,
+        "user_id_1": user_of(token),
+        "half_move_1": 3,
+    }
     assert sql(insert).endswith("ON CONFLICT DO NOTHING")
     assert params(insert) == {
         "game_id": GAME,
@@ -207,7 +212,12 @@ def test_the_requests_own_user_and_game_are_what_the_database_is_asked_for(
     assert "JOIN analyses ON analyses.game_id = games.id" in sql(game)
     assert params(game) == {"id_1": GAME, "user_id_1": user_of(token)}
     assert params(goal)["user_id_1"] == user_of(token)
-    assert params(stored) == {"game_id_1": GAME, "half_move_1": 3}
+    assert "explanations.user_id = " in sql(stored)
+    assert params(stored) == {
+        "game_id_1": GAME,
+        "user_id_1": user_of(token),
+        "half_move_1": 3,
+    }
 
 
 def test_the_transactions_close_before_the_provider_is_called_and_a_new_one_stores(
@@ -681,7 +691,8 @@ def test_with_a_provider_the_game_says_so_and_a_flagged_move_has_its_stored_answ
     assert data["llm_available"] is True
     assert [m["llm_explanation"] for m in data["flagged"]] == [GOOD]
     stored = session.execute.call_args_list[2].args[0]
-    assert params(stored) == {"game_id_1": GAME}
+    assert "explanations.user_id = " in sql(stored)
+    assert params(stored) == {"game_id_1": GAME, "user_id_1": user_of(token)}
 
 
 @pytest.mark.parametrize(
