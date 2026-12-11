@@ -1,5 +1,7 @@
+import asyncio
 import itertools
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any, NamedTuple, cast
@@ -13,7 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError
 
-from app import weakness_tags, weaknesses
+from app import puzzles, weakness_tags, weaknesses
 from app.engine import PositionTooSlow
 from app.evals import Position
 from app.limits import PUZZLE_BATCH, PUZZLE_CHECKS_PER_DAY
@@ -726,6 +728,37 @@ def test_the_search_runs_with_no_transaction_open(
     attempt(client, token, session, "b1c3")
 
     assert events == ["open", "close", "search", "open", "close"]
+
+
+def on_the_event_loop() -> bool:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
+def test_the_database_read_and_write_run_in_the_thread_pool_not_on_the_event_loop(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: dict[str, bool] = {}
+
+    def watch(name: str, step: Callable[..., Any]) -> Callable[..., Any]:
+        def watched(*args: Any) -> Any:
+            seen[name] = on_the_event_loop()
+            return step(*args)
+
+        return watched
+
+    monkeypatch.setattr(puzzles, "_judge", watch("read", puzzles._judge))
+    monkeypatch.setattr(puzzles, "_finish", watch("write", puzzles._finish))
+
+    assert attempt(client, token, session, "b1c3").status_code == 200
+
+    assert seen == {"read": False, "write": False}
 
 
 def test_a_day_count_is_taken_for_a_search_only_and_after_the_slot(
