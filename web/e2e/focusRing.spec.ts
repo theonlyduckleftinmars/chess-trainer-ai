@@ -3,6 +3,7 @@ import game from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi } from "./fakeApi";
 import { answerRepertoire } from "./repertoireData";
 import { answerAuth, seed, signInAs } from "./signedIn";
+import { answerWeaknesses } from "./weaknessesData";
 
 const MIN_CONTRAST = 3;
 const MIN_WIDTH = 2;
@@ -416,7 +417,7 @@ for (const width of SHELL_WIDTHS) {
     await page.goto("/settings");
 
     const controls = shellControls(page);
-    await expect(controls).toHaveCount(5);
+    await expect(controls).toHaveCount(6);
     for (const control of await controls.all()) {
       await expectFocusRing(page, control, ALL_EDGES);
     }
@@ -437,6 +438,27 @@ for (const width of [320, 1280]) {
       .getByRole("main")
       .locator("select, a, [role='region']");
     await expect(controls).toHaveCount(6);
+    for (const control of await controls.all()) {
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+      await expectFocusRing(page, control, ALL_EDGES);
+    }
+  });
+}
+
+for (const width of [320, 1280]) {
+  test(`every keyboard-focused filter, goal link, table scroll box and example link on the weak spots page shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await answerWeaknesses(page);
+    await answerAuth(page, signInAs("a"));
+    await seed(page, "a");
+    await page.goto("/weaknesses");
+
+    const controls = page
+      .getByRole("main")
+      .locator("select, a, [role='region']");
+    await expect(controls).toHaveCount(12);
     for (const control of await controls.all()) {
       await page.evaluate(() => (document.activeElement as HTMLElement).blur());
       await expectFocusRing(page, control, ALL_EDGES);
