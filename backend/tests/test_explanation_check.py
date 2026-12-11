@@ -100,7 +100,6 @@ def test_a_hash_or_equals_sign_is_allowed_only_inside_an_allowed_move() -> None:
     "text",
     [
         "Ng5 was bad.",
-        "Ng5+ was bad.",
         "Ng5! was bad.",
         "Ng5?! was bad.",
         "d3 and d5 were the moves.",
@@ -111,6 +110,40 @@ def test_a_hash_or_equals_sign_is_allowed_only_inside_an_allowed_move() -> None:
 )
 def test_an_allowed_move_passes_with_or_without_its_marks(text: str) -> None:
     passes(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "d5+ was the reply.",
+        "Ng5+ was bad.",
+        "d3++ was better.",
+        "O-O+ was common.",
+        "Ng5+! was bad.",
+        "(d5+) was the reply.",
+    ],
+)
+def test_a_check_mark_written_on_a_move_that_has_none_in_the_sheet_is_refused(
+    text: str,
+) -> None:
+    assert check(text, FACTS) is Reason.MOVE, text
+
+
+def test_a_check_mark_is_allowed_only_where_the_sheet_has_it_and_may_be_left_off() -> (
+    None
+):
+    check_move = replace(FACTS, best="Bxf7+")
+    mate_move = replace(FACTS, best="Ra8#")
+
+    assert check("Bxf7+ was possible.", check_move) is None
+    assert check("Bxf7 was possible.", check_move) is None
+    assert check("Bxf7+! was possible.", check_move) is None
+    assert check("Bxf7# was possible.", check_move) is Reason.CHARACTERS
+    assert check("Ra8# was possible.", mate_move) is None
+    assert check("Ra8 was possible.", mate_move) is None
+    assert check("Ra8+ was possible.", mate_move) is Reason.MOVE
+    assert check("Ng5+ was bad.", check_move) is Reason.MOVE
+    assert check("Look at g5+.", FACTS) is Reason.MOVE
 
 
 @pytest.mark.parametrize(

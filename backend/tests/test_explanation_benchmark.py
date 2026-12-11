@@ -68,3 +68,20 @@ def test_the_same_sentences_with_one_false_claim_added_all_fail() -> None:
         assert check(f"{facts.fact} It was a fork.", facts) is Reason.WORD
         assert check(f"{facts.fact} Your chance is 101%.", facts) is Reason.NUMBER
         assert check(f"{facts.fact} Qa1 was best.", facts) is Reason.MOVE
+
+
+def test_no_allowed_move_passes_with_a_check_mark_the_sheet_does_not_give_it() -> None:
+    unmarked = marked = 0
+    for facts in SHEETS:
+        for move in facts.allowed_moves:
+            bare = move.rstrip("+#")
+            assert check(f"{bare} was the reply.", facts) is None, move
+            assert check(f"{move} was the reply.", facts) is None, move
+            if move == bare:
+                unmarked += 1
+                assert check(f"{bare}+ was the reply.", facts) is Reason.MOVE, move
+            else:
+                marked += 1
+
+    assert unmarked > 500
+    assert marked > 20

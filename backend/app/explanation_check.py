@@ -52,6 +52,7 @@ CLAIM_FORMS = {
 CLAIMS = {word: claim for claim, forms in CLAIM_FORMS.items() for word in forms.split()}
 
 RUN = re.compile(r"[A-Za-z0-9=-]+")
+MARKED_RUN = re.compile(r"([A-Za-z0-9=-]+)([+#]*)")
 SQUARE_IN_RUN = re.compile(r"[a-h][1-8]", re.IGNORECASE)
 CASTLING = re.compile(r"[O0](?:-[O0]){1,2}", re.IGNORECASE)
 BARE_SQUARE = re.compile(r"[a-h][1-8]")
@@ -115,17 +116,23 @@ def _characters(text: str, facts: ExplanationFacts) -> Reason | None:
 
 
 def _moves(text: str, facts: ExplanationFacts) -> Reason | None:
-    allowed = {move.rstrip("+#") for move in facts.allowed_moves}
+    marks = {
+        move.rstrip("+#"): move[len(move.rstrip("+#")) :]
+        for move in facts.allowed_moves
+    }
     squares = {square.name for square in facts.squares}
-    for run in RUN.findall(text):
-        run = run.strip("=-")
-        if not _is_move(run) or run in allowed:
+    for found in MARKED_RUN.finditer(text):
+        run, mark = found[1].strip("=-"), found[2]
+        if not _is_move(run):
             continue
-        if BARE_SQUARE.fullmatch(run):
+        if run in marks:
+            if mark not in ("", marks[run]):
+                return Reason.MOVE
+        elif BARE_SQUARE.fullmatch(run) and not mark:
             if run not in squares:
                 return Reason.SQUARE
-            continue
-        return Reason.MOVE
+        else:
+            return Reason.MOVE
     return Reason.MOVE if MOVE_IN_WORDS.search(text) else None
 
 
