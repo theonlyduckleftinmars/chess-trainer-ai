@@ -323,7 +323,7 @@ for (const width of [320, 1280]) {
     const controls = page
       .getByRole("main")
       .locator("select, a, [role='region']");
-    await expect(controls).toHaveCount(12);
+    await expect(controls).toHaveCount(13);
     for (const control of await controls.all()) {
       await page.evaluate(() => (document.activeElement as HTMLElement).blur());
       await expectFocusRing(page, control, ALL_EDGES);

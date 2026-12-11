@@ -1,32 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { FailureNotice } from "@/components/FailureNotice";
 import { PageHeading } from "@/components/PageHeading";
 import { notice, rowLink } from "@/components/printStyles";
+import { ReadFailure } from "@/components/ReadFailure";
 import { SiteFilters } from "@/components/SiteFilters";
 import { Goals, Strip } from "@/games/GoalLine";
 import { weaknessesQuery, type Weaknesses } from "@/lib/endpoints";
-import type { ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { PhaseTable } from "./PhaseTable";
 import { TypeTable } from "./TypeTable";
 
-const RATE_LIMITED = "rate_limited";
 const noticeWithLink = cn(
   notice,
   "flex w-fit max-w-full flex-wrap items-center gap-x-4 gap-y-2",
 );
-
-function Failure({ error, retry }: { error: ApiError; retry: () => void }) {
-  return error.code === RATE_LIMITED ? (
-    <FailureNotice
-      error={error}
-      message="You've asked for this too often. Try again in a minute."
-    />
-  ) : (
-    <FailureNotice error={error} onRetry={retry} />
-  );
-}
 
 function Nothing({ filtered }: { filtered: boolean }) {
   return (
@@ -85,9 +72,14 @@ export function WeaknessesPage() {
   return (
     <div>
       <PageHeading>Your weak spots</PageHeading>
-      <p className="mb-6 max-w-[65ch] text-muted-foreground">
+      <p className="mb-2 max-w-[65ch] text-muted-foreground">
         The moves we flagged in your reviewed games, grouped by when in the game
         they happened and by what went wrong.
+      </p>
+      <p className="mb-4">
+        <Link to="/puzzles" className={rowLink}>
+          Practice puzzles
+        </Link>
       </p>
       <SiteFilters
         filter={filter}
@@ -95,7 +87,7 @@ export function WeaknessesPage() {
       />
       <div className="mt-8 grid gap-8">
         {weaknesses.isError && (
-          <Failure
+          <ReadFailure
             error={weaknesses.error}
             retry={() => void weaknesses.refetch()}
           />

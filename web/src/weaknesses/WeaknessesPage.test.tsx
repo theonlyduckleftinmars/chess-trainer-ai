@@ -437,3 +437,15 @@ test("the page names its two tables with headings", async () => {
       .map((heading) => heading.textContent),
   ).toEqual(["By phase", "By type"]);
 });
+
+test.each([
+  ["with results", undefined],
+  ["with no reviewed games", { games: 0, phases: [], types: [], goals: [] }],
+])("the page links to the puzzles %s", async (_, data) => {
+  weaknessesBackend(data ? { "GET /weaknesses": () => reply(data) } : {});
+  await openWeaknesses();
+
+  expect(
+    screen.getByRole("link", { name: "Practice puzzles" }).getAttribute("href"),
+  ).toBe("/puzzles");
+});
