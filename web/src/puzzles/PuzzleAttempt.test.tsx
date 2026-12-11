@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { failure, reply } from "@/test/fakeServer";
 import {
   aBatch,
@@ -256,6 +256,36 @@ test("Show the answer sends no move, with the counts so far, and ends the try on
   });
   expect(statusText()).toContain("Here is the answer.");
 });
+
+test.each([
+  [false, "smooth"],
+  [true, "auto"],
+])(
+  "a result is scrolled into view once, with reduced motion %s moving %s, and a hint is not",
+  async (reduced, behavior) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: reduced,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    puzzlesBackend({ [POST]: () => reply(wrongGuess) });
+    await openPuzzles();
+    fireEvent.click(screen.getByRole("button", { name: /^Hint:/ }));
+    expect(scroll).not.toHaveBeenCalled();
+
+    play(GAME_MOVE);
+
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest", behavior });
+    expect((scroll.mock.contexts[0] as HTMLElement).textContent).toContain(
+      "Not quite.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Hint:/ }));
+    expect(scroll).toHaveBeenCalledTimes(1);
+  },
+);
 
 test("while a check runs the board and Play take no second move", async () => {
   let release!: () => void;

@@ -1,7 +1,10 @@
 import { Check, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { ErrorMark } from "@/components/ErrorLine";
 import { errorText } from "@/components/printStyles";
 import type { Puzzle } from "@/lib/puzzles";
+import { cn } from "@/lib/utils";
+import { useReducedMotion } from "@/review/useReducedMotion";
 import type { Session } from "./session";
 import { hintText, resultOf, type Tone } from "./words";
 
@@ -22,6 +25,15 @@ export function Status({
   session: Session;
 }) {
   const result = session.last && resultOf(session.last);
+  const line = useRef<HTMLParagraphElement>(null);
+  const reducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    line.current?.scrollIntoView({
+      block: "nearest",
+      behavior: reducedMotion ? "auto" : "smooth",
+    });
+  }, [session.tries, reducedMotion]);
 
   return (
     <div role="status" aria-atomic="false" className="grid gap-2">
@@ -33,12 +45,14 @@ export function Status({
       ))}
       {result && (
         <p
+          ref={line}
           key={session.tries}
-          className={
+          className={cn(
+            "scroll-mb-4",
             result.tone === "good"
               ? "flex items-start gap-2 font-semibold"
-              : errorText
-          }
+              : errorText,
+          )}
         >
           <Mark tone={result.tone} />
           {result.text}
