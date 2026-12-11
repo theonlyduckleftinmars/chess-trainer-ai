@@ -19,6 +19,7 @@ const aLinkedAccount = {
   site: "lichess",
   username: "bee",
   last_synced_at: null,
+  verified_at: "2026-12-11T10:00:00Z",
 };
 
 const answers = {
@@ -76,7 +77,12 @@ test("a link started for one user sends nothing for another who signs in while i
     calls,
     "PUT",
     "/chess-accounts/lichess",
-    { site: "lichess", username: "alice", last_synced_at: null },
+    {
+      site: "lichess",
+      username: "alice",
+      last_synced_at: null,
+      verified_at: "2026-12-11T10:00:00Z",
+    },
   );
   await answerAuth(first, signInAs("a"));
   await first.goto("/welcome");

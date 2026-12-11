@@ -25,6 +25,26 @@ test.each([
     "You've reached today's limit for AI explanations. They start again tomorrow (UTC).",
   ],
   ["not_flagged", "That move is no longer one of this game's mistakes."],
+  [
+    "account_not_verified",
+    "Verify your Lichess account in Settings before you sync it.",
+  ],
+  [
+    "lichess_account_mismatch",
+    "You signed in to a different Lichess account than the one you linked.",
+  ],
+  [
+    "lichess_state_invalid",
+    "That Lichess sign-in expired or wasn't recognised. Start again from Settings.",
+  ],
+  [
+    "account_claimed",
+    "This Lichess account is already verified by another Chess Coach user.",
+  ],
+  [
+    "verify_limit_reached",
+    "You've tried to verify too many times this hour. Try again later.",
+  ],
   ["not_found", "That was already removed. Reload the page."],
   ["rate_limited", "Too many requests. Wait a moment and try again."],
   ["service_unavailable", "The service is unavailable. Try again in a minute."],

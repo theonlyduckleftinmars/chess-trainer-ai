@@ -59,6 +59,37 @@ test("does not exchange a code found in the address", async () => {
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
+test("does not exchange the code and state Lichess sends to the verify page", async () => {
+  stubFetch(200, {});
+  const first = (await import("./client")).auth;
+  await first.resetPasswordForEmail("a@example.com");
+  vi.resetModules();
+  const state = "s".repeat(43);
+  window.history.pushState(
+    null,
+    "",
+    `/settings/lichess?code=liu_abc&state=${state}`,
+  );
+  const fetchMock = stubFetch(400, {});
+  const { auth, confirmationAuth } = await import("./client");
+
+  await auth.getSession();
+  await confirmationAuth.getSession();
+
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(window.location.search).toBe(`?code=liu_abc&state=${state}`);
+});
+
+test("both clients are pinned to never read a session from the address", async () => {
+  const { auth, confirmationAuth } = await import("./client");
+
+  for (const client of [auth, confirmationAuth]) {
+    expect(
+      (client as unknown as { detectSessionInUrl: boolean }).detectSessionInUrl,
+    ).toBe(false);
+  }
+});
+
 test("a local sign-out removes the stored session even when the server is unreachable", async () => {
   localStorage.setItem(
     "supabase.auth.token",

@@ -19,6 +19,7 @@ import {
   chesscomAccount,
   failure,
   fakeServer,
+  lichessAccount,
   page,
   reply,
 } from "@/test/fakeServer";
@@ -372,7 +373,7 @@ test("a username typed on the welcome page for one account is not linked to anot
     "GET /chess-accounts": (call) =>
       reply(
         bearer(call.headers) === "Bearer access-b"
-          ? [{ site: "lichess", username: "bee", last_synced_at: null }]
+          ? [{ ...lichessAccount, username: "bee" }]
           : [],
       ),
     "GET /syncs/latest": () =>
@@ -633,18 +634,14 @@ function settle() {
   return new Promise((resolve) => setTimeout(resolve, 200));
 }
 
-const aliceLinked = {
-  site: "lichess",
-  username: "alice",
-  last_synced_at: null,
-};
+const aliceLinked = { ...lichessAccount, username: "alice" };
 
 function bAlreadyLinkedLichess(extra: Handlers = {}) {
   return backend({
     "GET /chess-accounts": (call) =>
       reply(
         bearer(call.headers) === "Bearer access-b"
-          ? [{ site: "lichess", username: "bee", last_synced_at: null }]
+          ? [{ ...lichessAccount, username: "bee" }]
           : [],
       ),
     "GET /goals": () => reply([]),

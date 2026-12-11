@@ -29,6 +29,12 @@ import { cn, frame } from "@/lib/utils";
 import { hasAccountAndGoal } from "@/onboarding/firstPage";
 import { WelcomePage } from "@/onboarding/WelcomePage";
 import { RepertoirePage } from "@/repertoire/RepertoirePage";
+import { LichessReturnPage } from "@/settings/LichessReturnPage";
+import {
+  LICHESS_RETURN_PATH,
+  signInReturnAddress,
+  takeLichessReturn,
+} from "@/settings/lichessReturn";
 import { SettingsPage } from "@/settings/SettingsPage";
 import { WeaknessesPage } from "@/weaknesses/WeaknessesPage";
 
@@ -82,7 +88,10 @@ const signedInRoute = createRoute({
   id: "signed-in",
   beforeLoad: ({ location }) => {
     if (!isSignedIn()) {
-      throw redirect({ to: "/sign-in", search: { redirect: location.href } });
+      throw redirect({
+        to: "/sign-in",
+        search: { redirect: signInReturnAddress(location) },
+      });
     }
   },
   component: SignedInOnly,
@@ -212,6 +221,14 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
+const lichessReturnRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: LICHESS_RETURN_PATH,
+  loader: ({ location }) => takeLichessReturn(location.searchStr),
+  gcTime: 0,
+  component: LichessReturnPage,
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   signUpRoute,
@@ -229,6 +246,7 @@ const routeTree = rootRoute.addChildren([
     botGameRoute,
     welcomeRoute,
     settingsRoute,
+    lichessReturnRoute,
   ]),
 ]);
 
@@ -245,6 +263,7 @@ declare module "@tanstack/history" {
   interface HistoryState {
     passwordChanged?: boolean;
     accountDeleted?: boolean;
+    lichessVerify?: string | false;
   }
 }
 

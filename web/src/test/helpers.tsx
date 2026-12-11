@@ -3,7 +3,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { AuthApiError, AuthRetryableFetchError } from "@supabase/auth-js";
 import type { AuthChangeEvent, Session } from "@supabase/auth-js";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { vi } from "vitest";
 import { auth, storageKey } from "@/auth/client";
 import { watchSession } from "@/auth/session";
@@ -76,17 +76,22 @@ export function withSession(current: Session | null) {
   emitAuth(current ? "SIGNED_IN" : "SIGNED_OUT", current);
 }
 
-export function mountRouter() {
+export function mountRouter(strict = false) {
   const router = createAppRouter(client);
-  render(
+  const app = (
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  render(strict ? <StrictMode>{app}</StrictMode> : app);
   return router;
 }
 
-export async function renderAt(path: string, current: Session | null = null) {
+export async function renderAt(
+  path: string,
+  current: Session | null = null,
+  strict = false,
+) {
   listeners.clear();
   latest = current;
   storeSession(current);
@@ -106,7 +111,7 @@ export async function renderAt(path: string, current: Session | null = null) {
   client = createQueryClient();
   await watchSession(client);
   window.history.pushState(null, "", path);
-  const router = mountRouter();
+  const router = mountRouter(strict);
   await waitFor(() => {
     if (screen.queryAllByRole("heading", { level: 1 }).length === 0) {
       throw new Error("page has not rendered");

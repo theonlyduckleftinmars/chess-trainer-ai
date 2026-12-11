@@ -45,6 +45,7 @@ async function openGames(
         {
           site,
           username: "rook_roller",
+          verified_at: "2026-12-11T10:00:00Z",
           last_synced_at:
             age === null ? null : new Date(NOW.getTime() - age).toISOString(),
         },

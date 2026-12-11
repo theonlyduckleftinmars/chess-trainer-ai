@@ -6,6 +6,7 @@ import {
   latestSync,
   latestSyncQuery,
   linkAccount,
+  needsVerifying,
   startSync,
 } from "@/lib/endpoints";
 import { useUserMutation } from "@/lib/userMutation";
@@ -23,7 +24,10 @@ export function useBeginImport() {
       { site, username }: { site: Site; username?: string },
       owner,
     ) => {
-      if (username !== undefined) await linkAccount(site, username, owner);
+      if (username !== undefined) {
+        const linked = await linkAccount(site, username, owner);
+        if (needsVerifying(linked)) return null;
+      }
       return startSync(site, owner).catch(async (error: unknown) => {
         if (!(error instanceof ApiError) || error.code !== ALREADY_RUNNING) {
           throw error;
@@ -38,8 +42,9 @@ export function useBeginImport() {
         throw error;
       });
     },
-    onSuccess: (sync) =>
-      queryClient.setQueryData(latestSyncQuery.queryKey, sync),
+    onSuccess: (sync) => {
+      if (sync) queryClient.setQueryData(latestSyncQuery.queryKey, sync);
+    },
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey }),
   });

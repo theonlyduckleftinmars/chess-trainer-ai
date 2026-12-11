@@ -4,22 +4,27 @@ import { useEffect, useRef, useState } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { LinkForm } from "@/components/LinkForm";
 import { FormButton } from "@/components/FormButton";
-import { sectionHead, sectionTitle } from "@/components/printStyles";
+import { notice, sectionHead, sectionTitle } from "@/components/printStyles";
 import { UnlinkDialog } from "@/components/UnlinkDialog";
+import { ApiError } from "@/lib/api";
 import {
   accountsQuery,
   linkAccount,
   unlinkAccount,
   type Account,
 } from "@/lib/endpoints";
+import { useShownOnce } from "@/lib/useShownOnce";
 import { useUserMutation } from "@/lib/userMutation";
 import { cn, textLink } from "@/lib/utils";
 import { siteNames, sites, type Site } from "@/lib/vocab";
 import { AutoSyncLine } from "./AutoSyncLine";
+import { VERIFIED } from "./lichessReturn";
+import { VerifyLine } from "./VerifyLine";
 
 export function ChessAccountsSection() {
   const queryClient = useQueryClient();
   const accounts = useQuery(accountsQuery);
+  const verifyResult = useShownOnce("lichessVerify");
   const [unlinking, setUnlinking] = useState<Account | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusLost = useRef(false);
@@ -93,6 +98,7 @@ export function ChessAccountsSection() {
                       Unlink
                     </FormButton>
                   </div>
+                  {site === "lichess" && <VerifyLine account={account} />}
                   <AutoSyncLine account={account} />
                   {linkError && <FailureNotice error={linkError} />}
                 </>
@@ -126,6 +132,20 @@ export function ChessAccountsSection() {
       >
         Chess accounts
       </h2>
+      {verifyResult === VERIFIED && (
+        <p role="status" className={cn(notice, "mb-4")}>
+          Your Lichess account is verified.{" "}
+          <Link to="/games" className={textLink}>
+            Go to Games
+          </Link>{" "}
+          and press Sync to import.
+        </p>
+      )}
+      {verifyResult && verifyResult !== VERIFIED && (
+        <div className="mb-4">
+          <FailureNotice error={new ApiError(verifyResult)} />
+        </div>
+      )}
       {content}
       <p role="status" className="mt-4 text-sm">
         {link.isSuccess && (

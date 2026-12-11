@@ -1,10 +1,11 @@
+import { Link } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { FormButton } from "@/components/FormButton";
-import { notice } from "@/components/printStyles";
+import { notice, rowLink } from "@/components/printStyles";
 import { ApiError } from "@/lib/api";
-import type { Account, Sync } from "@/lib/endpoints";
+import { needsVerifying, type Account, type Sync } from "@/lib/endpoints";
 import type { BeginImport } from "@/lib/useBeginImport";
 import { cn } from "@/lib/utils";
 import { siteNames } from "@/lib/vocab";
@@ -22,6 +23,7 @@ function statusLine(
     return <p className={notice}>Waiting to start.</p>;
   }
   if (asked && begin.error) return <FailureNotice error={begin.error} />;
+  if (needsVerifying(account)) return null;
   if (sync?.site !== account.site) return null;
   if (sync.status === "failed") {
     return (
@@ -97,15 +99,21 @@ export function AccountLines({
                 ? `imported ${ago(account.last_synced_at)}`
                 : "not imported yet"}
             </p>
-            <FormButton
-              variant="outline"
-              aria-label={`Sync ${siteNames[account.site]}`}
-              disabled={busy}
-              onClick={() => begin.mutate({ site: account.site })}
-            >
-              <RefreshCw aria-hidden="true" />
-              Sync
-            </FormButton>
+            {needsVerifying(account) ? (
+              <Link to="/settings" className={rowLink}>
+                Verify your {siteNames[account.site]} account to sync
+              </Link>
+            ) : (
+              <FormButton
+                variant="outline"
+                aria-label={`Sync ${siteNames[account.site]}`}
+                disabled={busy}
+                onClick={() => begin.mutate({ site: account.site })}
+              >
+                <RefreshCw aria-hidden="true" />
+                Sync
+              </FormButton>
+            )}
           </div>
           <Detail
             account={account}
