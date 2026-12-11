@@ -26,6 +26,7 @@ const accountSchema = z.object({
   site: z.enum(sites),
   username: z.string(),
   last_synced_at: timestamp.nullable(),
+  auto_sync_until: timestamp.nullable().default(null),
 });
 
 const goalSchema = z.object({
@@ -231,6 +232,15 @@ export const startReview = (gameId: string, owner: string) =>
 
 export const linkAccount = (site: Site, username: string, owner: string) =>
   request("PUT", `/chess-accounts/${site}`, accountSchema, { username }, owner);
+
+export const setAutoSync = (site: Site, on: boolean, owner: string) =>
+  request(
+    "PUT",
+    `/chess-accounts/${site}/auto-sync`,
+    accountSchema,
+    { on },
+    owner,
+  );
 
 export const unlinkAccount = (site: Site, owner: string) =>
   request("DELETE", `/chess-accounts/${site}`, z.null(), undefined, owner);

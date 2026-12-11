@@ -395,6 +395,48 @@ test.each([
   },
 );
 
+test.each([
+  ["unknown_username", "We couldn't find that username."],
+  ["site_busy", "The site is busy right now. Try again in a minute."],
+  ["sync_timed_out", "The import took too long. Try again."],
+])(
+  "a failed sync of an account whose daily sync was switched off says %s the same way",
+  async (code, text) => {
+    gamesBackend({
+      "GET /chess-accounts": () =>
+        reply([{ ...chesscomAccount, auto_sync_until: null }]),
+      "GET /syncs/latest": () =>
+        reply(aSync({ status: "failed", error_code: code })),
+    });
+    await openGames();
+
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain(text);
+    expect(
+      within(alert).getByRole("button", { name: "Try again" }),
+    ).toBeDefined();
+  },
+);
+
+test("an account with a daily sync still on shows the same lines as one without", async () => {
+  gamesBackend({
+    "GET /chess-accounts": () =>
+      reply([
+        {
+          ...chesscomAccount,
+          last_synced_at: minutesAgo(5),
+          auto_sync_until: "2099-01-01T00:00:00Z",
+        },
+      ]),
+    "GET /syncs/latest": () =>
+      reply(aSync({ status: "done", imported_count: 2 })),
+  });
+  await openGames();
+
+  expect(screen.getByText("chess.com: imported 5 min ago")).toBeDefined();
+  expect(screen.getByText(/Imported your newest 2 games/)).toBeDefined();
+});
+
 test("pressing Sync starts a sync for that site, shows it waiting and disables every button", async () => {
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));

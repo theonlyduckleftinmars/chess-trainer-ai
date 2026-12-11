@@ -15,6 +15,7 @@ import {
 import { useUserMutation } from "@/lib/userMutation";
 import { cn, textLink } from "@/lib/utils";
 import { siteNames, sites, type Site } from "@/lib/vocab";
+import { AutoSyncLine } from "./AutoSyncLine";
 
 export function ChessAccountsSection() {
   const queryClient = useQueryClient();
@@ -92,6 +93,7 @@ export function ChessAccountsSection() {
                       Unlink
                     </FormButton>
                   </div>
+                  <AutoSyncLine account={account} />
                   {linkError && <FailureNotice error={linkError} />}
                 </>
               ) : (
