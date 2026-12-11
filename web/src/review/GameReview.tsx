@@ -172,6 +172,8 @@ export function GameReview({
           ) : (
             <div className="grid gap-4">
               <MistakePanel
+                gameId={game.id}
+                explainable={game.llm_available}
                 mistakes={mistakes}
                 replayed={replayed}
                 position={position}

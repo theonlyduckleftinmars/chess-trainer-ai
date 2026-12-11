@@ -5,6 +5,7 @@ import { sectionTitle } from "@/components/printStyles";
 import type { FlaggedMove } from "@/lib/endpoints";
 import type { Severity } from "@/lib/vocab";
 import { cn } from "@/lib/utils";
+import { Explain } from "./Explain";
 import { HumanLine } from "./HumanLine";
 import {
   chancesText,
@@ -51,10 +52,14 @@ function Pager({
 }
 
 function Entry({
+  gameId,
+  explainable,
   mistake,
   replayed,
   rating,
 }: {
+  gameId: string;
+  explainable: boolean;
   mistake: FlaggedMove;
   replayed: Replay;
   rating: number | null;
@@ -84,6 +89,12 @@ function Entry({
           </span>
         </p>
         <p>{mistake.explanation}</p>
+        <Explain
+          key={mistake.half_move}
+          gameId={gameId}
+          mistake={mistake}
+          available={explainable}
+        />
         <HumanLine moves={mistake.human_moves} rating={rating} />
         <p className="text-sm text-muted-foreground">{chancesText(mistake)}</p>
       </div>
@@ -92,12 +103,16 @@ function Entry({
 }
 
 export function MistakePanel({
+  gameId,
+  explainable,
   mistakes,
   replayed,
   position,
   rating,
   onSelect,
 }: {
+  gameId: string;
+  explainable: boolean;
   mistakes: readonly FlaggedMove[];
   replayed: Replay;
   position: number;
@@ -136,7 +151,13 @@ export function MistakePanel({
         </div>
       </div>
       {mistake ? (
-        <Entry mistake={mistake} replayed={replayed} rating={rating} />
+        <Entry
+          gameId={gameId}
+          explainable={explainable}
+          mistake={mistake}
+          replayed={replayed}
+          rating={rating}
+        />
       ) : (
         <p>Use the arrows to see your mistakes.</p>
       )}
