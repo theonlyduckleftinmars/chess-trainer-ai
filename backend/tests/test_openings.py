@@ -23,6 +23,16 @@ SMALL = [
     ("C45", "Scotch Game", "1. e4 e5 2. Nf3 Nc6 3. d4 exd4"),
 ]
 ONE_LINE = "A00\tGrob Opening\t1. g4"
+LONG = [
+    ("C60", "Ruy Lopez", "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7"),
+    ("C50", "Italian Game", "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d3 d6"),
+    (
+        "D30",
+        "Queen's Gambit Declined",
+        "1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bg5 Be7 5. e3 O-O",
+    ),
+    ("A10", "English Opening", "1. c4 e5 2. Nc3 Nf6"),
+]
 
 
 def uci(line: str) -> str:
@@ -69,6 +79,17 @@ def test_the_notice_names_the_source_the_commit_and_the_license() -> None:
     assert "https://github.com/lichess-org/chess-openings" in notice
     assert "48a8c0e733facfdc9a3723fe882e51ec28014074" in notice
     assert "CC0" in notice
+
+
+def test_book_moves_lead_into_lines_of_ten_half_moves_by_count_then_uci() -> None:
+    start = chess.Board()
+
+    found = Book(parse_line(*row) for row in LONG).book_moves(start)
+    tied = Book(parse_line(*row) for row in (LONG[0], LONG[2])).book_moves(start)
+
+    assert found == [("e2e4", 2), ("d2d4", 1)]
+    assert tied == [("d2d4", 1), ("e2e4", 1)]
+    assert start == chess.Board()
 
 
 def test_the_real_book_loads_once_and_every_first_move_is_named() -> None:

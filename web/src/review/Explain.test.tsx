@@ -269,3 +269,74 @@ test("clears a failure when you move to another mistake", async () => {
   await screen.findByText(SECOND.explanation);
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+test("keeps the button pending when you leave the mistake and come back before the answer lands, and sends one request", async () => {
+  let release: (() => void) | undefined;
+  const server = reviewBackend(available, {
+    [POST]: () =>
+      new Promise((resolve) => {
+        release = () => resolve(answered(TEXT)());
+      }),
+  });
+  await openReview();
+  click(BUTTON);
+  await waitFor(() => expect(button().disabled).toBe(true));
+
+  click("Next mistake");
+  await screen.findByText(SECOND.explanation);
+  expect(button().disabled).toBe(false);
+  expect(button().getAttribute("aria-busy")).toBeNull();
+  click("Previous mistake");
+
+  await screen.findByText(FIRST.explanation);
+  expect(button().disabled).toBe(true);
+  expect(button().getAttribute("aria-busy")).toBe("true");
+  expect(document.querySelectorAll("[aria-busy]")).toHaveLength(1);
+  click(BUTTON);
+  expect(callsTo(server, POST)).toHaveLength(1);
+  release?.();
+
+  await screen.findByText(TEXT);
+  expect(screen.queryByRole("button", { name: BUTTON })).toBeNull();
+  expect(callsTo(server, POST)).toHaveLength(1);
+});
+
+test("writes an answer that lands while you are on another mistake to the move that was asked for", async () => {
+  let release: (() => void) | undefined;
+  const server = reviewBackend(available, {
+    [POST]: () =>
+      new Promise((resolve) => {
+        release = () => resolve(answered(TEXT)());
+      }),
+  });
+  await openReview();
+  click(BUTTON);
+  await waitFor(() => expect(button().disabled).toBe(true));
+  click("Next mistake");
+  await screen.findByText(SECOND.explanation);
+
+  release?.();
+  await waitFor(() => expect(callsTo(server, POST)).toHaveLength(1));
+  click("Previous mistake");
+
+  await screen.findByText(TEXT);
+  expect(screen.queryByRole("button", { name: BUTTON })).toBeNull();
+});
+
+test("refuses an answer that names another move, shows the general message, and writes nothing", async () => {
+  reviewBackend(available, {
+    [POST]: answered(TEXT, "llm", null, SECOND.half_move),
+  });
+  await openReview();
+
+  click(BUTTON);
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain(generalMessage);
+  expect(screen.queryByText(TEXT)).toBeNull();
+  expect(button().disabled).toBe(false);
+  click("Next mistake");
+  await screen.findByText(SECOND.explanation);
+  expect(screen.queryByText(TEXT)).toBeNull();
+  expect(button().disabled).toBe(false);
+});
