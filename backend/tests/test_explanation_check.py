@@ -1,0 +1,379 @@
+from dataclasses import replace
+
+import pytest
+
+from app.explanation_check import (
+    MAX_CHARS,
+    REFUSED_CHARACTERS,
+    Reason,
+    check,
+)
+from tests.fake_provider import GOOD_ANSWERS, bad_answers, italian_facts
+
+FACTS = italian_facts()
+NO_CASTLING = replace(FACTS, goal_moves=FACTS.goal_moves[:1])
+
+
+def passes(text: str) -> None:
+    assert check(text, FACTS) is None, text
+
+
+@pytest.mark.parametrize("text", GOOD_ANSWERS)
+def test_answers_that_say_only_what_the_facts_say_pass(text: str) -> None:
+    passes(text)
+
+
+def test_every_bad_answer_of_the_fake_fails_on_the_rule_it_was_written_for() -> None:
+    for name, (text, reason) in bad_answers(FACTS).items():
+        assert check(text, FACTS) is reason, name
+
+
+def test_the_echo_of_the_prompt_is_refused_by_a_character_rule_not_by_its_size() -> (
+    None
+):
+    echo = bad_answers(FACTS)["echo"].text
+
+    assert 0 < len(echo) <= MAX_CHARS
+    assert "\n" not in echo
+    assert "_" in echo
+    assert check(echo, FACTS) is Reason.CHARACTERS
+
+
+def test_a_text_of_exactly_the_most_characters_passes_and_one_more_does_not() -> None:
+    longest = "d3 " * 133 + "d"
+
+    assert len(longest) == MAX_CHARS
+    passes(longest)
+    assert check(longest + "d", FACTS) is Reason.SIZE
+
+
+@pytest.mark.parametrize("text", ["", " ", "   "])
+def test_nothing_is_refused_as_size(text: str) -> None:
+    assert check(text, FACTS) is Reason.SIZE
+
+
+def test_four_sentences_pass_and_five_do_not() -> None:
+    four = "Ng5 was bad. d3 was better. d5 was bad. O-O was fine."
+
+    passes(four)
+    assert check(four + " Ng5 again.", FACTS) is Reason.SENTENCES
+
+
+def test_a_second_paragraph_or_a_new_line_is_refused() -> None:
+    assert check("Ng5 was bad.\nd3 was better.", FACTS) is Reason.PARAGRAPH
+    assert check("Ng5 was bad.\r\n\r\nd3 was better.", FACTS) is Reason.PARAGRAPH
+
+
+@pytest.mark.parametrize("char", sorted(REFUSED_CHARACTERS))
+def test_every_refused_character_fails_where_a_plain_one_would_not(char: str) -> None:
+    assert check(f"d3 {char} d5", FACTS) is Reason.CHARACTERS
+    passes("d3 - d5")
+
+
+@pytest.mark.parametrize(
+    "text", ["♘g5 was bad.", "Ng5 — bad.", "Bеtter was d3.", "d3\tbetter"]
+)
+def test_only_the_ascii_printable_characters_are_allowed(text: str) -> None:
+    assert check(text, FACTS) is Reason.CHARACTERS
+
+
+@pytest.mark.parametrize(
+    "text", ["see http", "WWW.example", "go to www.x", "mail me@x", "HTTPS"]
+)
+def test_links_and_addresses_are_refused(text: str) -> None:
+    assert check(text, FACTS) is Reason.LINK
+
+
+def test_a_hash_or_equals_sign_is_allowed_only_inside_an_allowed_move() -> None:
+    mate = replace(FACTS, best="Ra8#", type="missed_mate")
+    promotion = replace(FACTS, best="a8=Q")
+
+    assert check("Ra8# was checkmate.", mate) is None
+    assert check("Ra8 was checkmate.", mate) is None
+    assert check("Ng5# was checkmate.", mate) is Reason.CHARACTERS
+    assert check("Promoting with a8=Q was better.", promotion) is None
+    assert check("Promoting with a8=R was better.", promotion) is Reason.CHARACTERS
+    assert check("# Ng5 was bad.", FACTS) is Reason.CHARACTERS
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Ng5 was bad.",
+        "Ng5+ was bad.",
+        "Ng5! was bad.",
+        "Ng5?! was bad.",
+        "d3 and d5 were the moves.",
+        "O-O was common.",
+        "(Ng5) was bad.",
+        "Ng5, d3, d5 and O-O.",
+    ],
+)
+def test_an_allowed_move_passes_with_or_without_its_marks(text: str) -> None:
+    passes(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Nf3 was better.",
+        "Ng4 was bad.",
+        "nf3 was better.",
+        "NG5 was bad.",
+        "ng5 was bad.",
+        "Nxg5 was bad.",
+        "N5g5 was bad.",
+        "Ngf3 was better.",
+        "dxe4 was bad.",
+        "exd5 was bad.",
+        "d4 was better.",
+        "O-O-O was better.",
+        "o-o was common.",
+        "0-0 was common.",
+        "0-0-0 was common.",
+        "g1f3 was bad.",
+        "G1F3 was bad.",
+        "e7e8q was bad.",
+        "Ng1-f3 was bad.",
+        "Ng1f3 was bad.",
+        "e2-e4 was bad.",
+        "e2e4 was bad.",
+        "ab3 was bad.",
+        "D3 was better.",
+        "E4 was better.",
+        "d3-d5 was bad.",
+    ],
+)
+def test_a_move_that_is_not_allowed_is_refused_in_any_form_or_case(text: str) -> None:
+    assert check(text, FACTS) in (Reason.MOVE, Reason.SQUARE), text
+
+
+@pytest.mark.parametrize(
+    "text", ["Better was d3.", "Look at g5 and f3.", "The d2 pawn."]
+)
+def test_a_square_the_sheet_names_is_allowed(text: str) -> None:
+    passes(text)
+
+
+@pytest.mark.parametrize("text", ["The pawn on e4 is loose.", "Look at h4.", "a1"])
+def test_a_square_the_sheet_does_not_name_is_refused(text: str) -> None:
+    assert check(text, FACTS) is Reason.SQUARE
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "A knight takes g5.",
+        "The knight captures f3.",
+        "Knight to g5 was bad.",
+        "The knight moves to g5.",
+        "The knight goes g5.",
+        "The pawn takes the knight.",
+        "The knights takes your pawn.",
+        "Black takes on g5.",
+        "White captures on f3.",
+    ],
+)
+def test_a_move_written_in_words_is_refused(text: str) -> None:
+    assert check(text, FACTS) is Reason.MOVE
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Your knight to be taken on g5 would hurt.",
+        "Your knight could be taken.",
+        "It takes time to see d5.",
+        "Taking on g5 was bad.",
+    ],
+)
+def test_a_sentence_that_only_sounds_like_a_move_is_not_refused(text: str) -> None:
+    passes(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Your knight on g5 was loose.",
+        "Your knight on f3 was fine.",
+        "White's knight on g5 was loose.",
+        "The knight on g5 was loose.",
+        "Your knight was loose.",
+        "Their pawn on d7 stays.",
+        "Your opponent's pawn on d7 stays.",
+        "Black's pawn on d7 stays.",
+        "Your king on e1 is safe.",
+        "Your pawn on d2 stays.",
+        "Your pawns are fine.",
+    ],
+)
+def test_a_piece_that_the_facts_name_and_that_is_where_it_says_passes(
+    text: str,
+) -> None:
+    passes(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("Ng5 loses your queen.", Reason.PIECE),
+        ("Your rook is loose.", Reason.PIECE),
+        ("A bishop was loose.", Reason.PIECE),
+        ("Your bishop on g5 was loose.", Reason.PIECE),
+        ("Your knight on d3 was loose.", Reason.PIECE_SQUARE),
+        ("Your knight on d5 was loose.", Reason.PIECE_SQUARE),
+        ("Your pawn on g5 was loose.", Reason.PIECE_SQUARE),
+        ("Their knight on g5 was loose.", Reason.OWNER),
+        ("Your opponent's knight on f3 was loose.", Reason.OWNER),
+        ("Black's knight on g5 was loose.", Reason.OWNER),
+        ("White's pawn on d7 stays.", Reason.OWNER),
+        ("Your pawn on d7 stays.", Reason.OWNER),
+        ("Their king was loose.", Reason.OWNER),
+    ],
+)
+def test_a_piece_that_is_not_named_not_there_or_not_whose_it_says_is_refused(
+    text: str, reason: Reason
+) -> None:
+    assert check(text, FACTS) is reason
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Your chance fell from 62% to 31%.",
+        "Your chance fell from 62 to 31.",
+        "41% of players chose d3.",
+        "O-O is played 22% of the time.",
+    ],
+)
+def test_numbers_that_are_in_the_facts_pass(text: str) -> None:
+    passes(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Your chance fell to 40%.",
+        "This lets Black mate in 2.",
+        "You lost 3 points.",
+        "Your chance fell by 31 points to 0.",
+        "It was 100% bad.",
+        "2% of players chose d3.",
+        "Played in 7 moves.",
+        "A 6% chance.",
+    ],
+)
+def test_a_number_that_is_not_in_the_facts_is_refused(text: str) -> None:
+    assert check(text, FACTS) is Reason.NUMBER
+
+
+def test_a_number_without_a_percent_sign_may_be_a_number_from_the_template() -> None:
+    mate = italian_facts("missed_mate", "You had a forced checkmate in 3 moves.")
+
+    assert check("It was checkmate in 3 moves.", mate) is None
+    assert check("It was checkmate in 3%.", mate) is Reason.NUMBER
+    assert check("It was checkmate in 4 moves.", mate) is Reason.NUMBER
+
+
+@pytest.mark.parametrize(
+    "word", ["two", "Three", "TEN", "twelve", "twenty", "fifty", "hundred"]
+)
+def test_the_number_words_two_to_twenty_and_the_larger_ones_are_refused(
+    word: str,
+) -> None:
+    assert check(f"d5 came {word} moves later.", FACTS) is Reason.NUMBER
+
+
+@pytest.mark.parametrize("text", ["One move later.", "It twisted.", "A tenth try."])
+def test_other_words_that_are_not_number_words_pass(text: str) -> None:
+    passes(text)
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        "fork",
+        "Forks",
+        "pinned",
+        "skewer",
+        "discovered",
+        "sacrifice",
+        "trapped",
+        "zugzwang",
+        "windmill",
+    ],
+)
+def test_a_tactic_word_no_fact_backs_is_refused(word: str) -> None:
+    assert check(f"d5 was a {word}.", FACTS) is Reason.WORD
+
+
+@pytest.mark.parametrize(
+    "phrase", ["en passant", "x-ray", "back rank", "double attack"]
+)
+def test_a_tactic_phrase_no_fact_backs_is_refused(phrase: str) -> None:
+    assert check(f"d5 was an {phrase} idea.", FACTS) is Reason.WORD
+
+
+@pytest.mark.parametrize(
+    "text", ["This was spinning.", "A pinch of luck.", "Prefork.", "A feedback rank."]
+)
+def test_a_word_that_only_contains_a_tactic_word_passes(text: str) -> None:
+    passes(text)
+
+
+def test_check_and_mate_words_need_a_check_or_a_mate_in_the_facts() -> None:
+    plain = FACTS
+    gives_check = replace(FACTS, best="Bxf7+")
+    mate_move = replace(FACTS, best="Ra8#")
+    mate_type = replace(FACTS, type="allowed_mate")
+
+    for word in ("check", "Checks", "checked"):
+        assert check(f"d5 {word} you.", plain) is Reason.WORD
+        assert check(f"d5 {word} you.", gives_check) is None
+        assert check(f"d5 {word} you.", mate_move) is None
+    for word in ("checkmate", "mate", "mated"):
+        assert check(f"d5 was {word}.", plain) is Reason.WORD
+        assert check(f"d5 was {word}.", gives_check) is Reason.WORD
+        assert check(f"d5 was {word}.", mate_move) is None
+        assert check(f"d5 was {word}.", mate_type) is None
+
+
+def test_stalemate_castling_and_promotion_need_their_own_fact() -> None:
+    stalemate = replace(FACTS, type="stalemate")
+    promotion = replace(FACTS, best="a8=Q")
+
+    assert check("d5 was stalemate.", FACTS) is Reason.WORD
+    assert check("d5 was stalemate.", stalemate) is None
+    assert check("Castling was common.", NO_CASTLING) is Reason.WORD
+    assert check("Castling was common.", FACTS) is None
+    assert check("He castled.", NO_CASTLING) is Reason.WORD
+    assert check("A promotion was better.", FACTS) is Reason.WORD
+    assert check("A promotion was better.", promotion) is None
+    assert check("Promoting was better.", FACTS) is Reason.WORD
+
+
+def test_stalemate_is_not_read_as_mate() -> None:
+    stalemate = replace(FACTS, type="stalemate")
+
+    assert check("d5 was stalemate.", stalemate) is None
+    assert check("d5 was mate.", stalemate) is Reason.WORD
+
+
+def test_only_the_severity_in_the_facts_may_be_named() -> None:
+    blunder = replace(FACTS, severity="blunder")
+    inaccuracy = replace(FACTS, severity="inaccuracy")
+
+    assert check("It was a mistake.", FACTS) is None
+    assert check("These mistakes cost you.", FACTS) is None
+    assert check("It was a blunder.", FACTS) is Reason.WORD
+    assert check("It was an inaccuracy.", FACTS) is Reason.WORD
+    assert check("It was a blunder.", blunder) is None
+    assert check("It was a mistake.", blunder) is Reason.WORD
+    assert check("It was an inaccuracy.", inaccuracy) is None
+    assert check("It was a mistake.", inaccuracy) is Reason.WORD
+
+
+def test_the_rules_run_in_a_fixed_order_so_the_reason_is_the_first_that_fails() -> None:
+    assert check("<b>Qa5</b> forks two pieces on h4.", FACTS) is Reason.CHARACTERS
+    assert check("Qa5 forks two pieces on h4.", FACTS) is Reason.MOVE
+    assert check("Ng5 forks two pieces on h4.", FACTS) is Reason.SQUARE
