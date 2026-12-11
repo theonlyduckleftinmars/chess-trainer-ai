@@ -11,6 +11,7 @@ FALLBACKS = logging.getLogger("app.explanations")
 ProviderReason = Literal["timeout", "rate_limited", "unavailable"]
 FallbackReason = Literal[
     "no_provider",
+    "busy",
     "timeout",
     "rate_limited",
     "unavailable",
@@ -34,6 +35,7 @@ TIMEOUT: ProviderReason = "timeout"
 RATE_LIMITED: ProviderReason = "rate_limited"
 UNAVAILABLE: ProviderReason = "unavailable"
 NO_PROVIDER: FallbackReason = "no_provider"
+BUSY: FallbackReason = "busy"
 PROVIDER_ERROR: FallbackReason = "provider_error"
 BAD_ANSWER: FallbackReason = "bad_answer"
 
@@ -51,6 +53,9 @@ class ExplainerError(Exception):
 
 
 class Explainer(Protocol):
+    provider: str
+    model: str
+
     def explain(self, prompt: Prompt) -> str: ...
 
 
@@ -70,23 +75,23 @@ def explain_or_template(
     prompt. The reason is logged as a code, never the answer.
     """
     if explainer is None:
-        return _template(facts, NO_PROVIDER)
+        return template(facts, NO_PROVIDER)
     try:
         answer = explainer.explain(render(facts))
     except ExplainerError as error:
-        return _template(facts, error.reason)
+        return template(facts, error.reason)
     except Exception as error:
-        return _template(facts, PROVIDER_ERROR, type(error).__name__)
+        return template(facts, PROVIDER_ERROR, type(error).__name__)
     if not isinstance(answer, str):
-        return _template(facts, BAD_ANSWER, type(answer).__name__)
+        return template(facts, BAD_ANSWER, type(answer).__name__)
     text = answer.strip()
     failed = check(text, facts)
     if failed is not None:
-        return _template(facts, cast(FallbackReason, f"check_{failed}"))
+        return template(facts, cast(FallbackReason, f"check_{failed}"))
     return Explained(text, "llm")
 
 
-def _template(
+def template(
     facts: ExplanationFacts, reason: FallbackReason, kind: str | None = None
 ) -> Explained:
     FALLBACKS.info(

@@ -28,7 +28,14 @@ CANARY_KEY = "canary-5d5d5"
 EXPORT = ("GET", "/account/export")
 DELETE = ("DELETE", "/account")
 BOTH = [EXPORT, DELETE]
-TABLES = {"chess_accounts", "rating_goals", "games", "analyses", "sync_jobs"}
+TABLES = {
+    "chess_accounts",
+    "rating_goals",
+    "games",
+    "analyses",
+    "explanations",
+    "sync_jobs",
+}
 FILE_NAME = re.compile(
     r'^attachment; filename="chess-coach-export-\d{4}-\d{2}-\d{2}\.json"$'
 )

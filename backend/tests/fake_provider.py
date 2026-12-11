@@ -126,6 +126,9 @@ class FakeProvider:
     returned as it is, so a test can hand back something that is not text.
     """
 
+    provider = "fake"
+    model = "fake-1"
+
     def __init__(self, *script: object) -> None:
         self._script = list(script)
         self.calls: list[Prompt] = []
