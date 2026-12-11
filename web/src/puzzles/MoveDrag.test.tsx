@@ -232,6 +232,35 @@ test("a cancelled pointer puts the piece back and sends nothing", () => {
   expect(marked()).toEqual([]);
 });
 
+test("a lost pointer capture puts the piece back and sends nothing", () => {
+  const { onMove } = show();
+
+  press("e2");
+  moveTo("e4");
+  expect(placement()).toBe(WITHOUT_E2);
+  fireEvent.lostPointerCapture(layer(), { ...pointer, ...centre("e4") });
+  click("e4");
+
+  expect(onMove).not.toHaveBeenCalled();
+  expect(placement()).toBe(START_PLACEMENT);
+  expect(copy()).toBeUndefined();
+  expect(marked()).toEqual([]);
+});
+
+test("a square handing its pointer capture to the board leaves the drag going", () => {
+  const { onMove } = show();
+
+  press("e2");
+  moveTo("e4");
+  fireEvent.lostPointerCapture(document.querySelector('[data-tap="e2"]')!, {
+    ...pointer,
+    ...centre("e4"),
+  });
+  release("e4");
+
+  expect(onMove).toHaveBeenCalledExactlyOnceWith("e2e4");
+});
+
 test("the opponent's piece, an empty square and a second finger start no drag", () => {
   const { onMove } = show();
 
