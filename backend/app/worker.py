@@ -11,15 +11,15 @@ from rq.worker import SpawnWorker, Worker
 from app.db import Database, DatabaseConfigError
 from app.engine import EngineError
 from app.engine import check as check_engine
-from app.jobs import SERIALIZER, analysis_queue, sync_queue
+from app.jobs import SERIALIZER, analysis_queue, play_queue, sync_queue
 from app.logs import configure_logging
 from app.maia_files import ModelsMissing, check_models
 from app.openings import BookError, book
 from app.settings import SettingsError, load_settings
 
-QUEUES: dict[str, Callable[[Redis], Queue]] = {
-    "sync": sync_queue,
-    "analysis": analysis_queue,
+QUEUES: dict[str, tuple[Callable[[Redis], Queue], ...]] = {
+    "sync": (sync_queue,),
+    "analysis": (analysis_queue, play_queue),
 }
 
 
@@ -62,7 +62,7 @@ def start(queue_name: str, pick: Callable[[str], type[Worker]] = worker_class) -
     configure_logging()
     connection = Redis.from_url(settings.redis_url.get_secret_value())
     worker_type(
-        [QUEUES[queue_name](connection)],
+        [make(connection) for make in QUEUES[queue_name]],
         connection=connection,
         serializer=SERIALIZER,
         log_job_description=False,

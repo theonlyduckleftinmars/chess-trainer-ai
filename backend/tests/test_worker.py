@@ -168,7 +168,7 @@ def test_a_database_without_a_checked_certificate_stops_the_worker(
     assert FakeWorker.started == []
 
 
-def test_the_analysis_worker_listens_to_the_analysis_queue_after_checking_the_engine(
+def test_the_analysis_worker_listens_to_analysis_then_play_after_checking_the_engine(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     set_env(monkeypatch)
@@ -179,9 +179,12 @@ def test_the_analysis_worker_listens_to_the_analysis_queue_after_checking_the_en
 
     [started] = FakeWorker.started
     assert checks == ["checked"]
-    assert [queue.name for queue in started.queues] == ["analysis"]
+    assert [queue.name for queue in started.queues] == ["analysis", "play"]
     assert started.options["serializer"] == "json"
     assert started.options["log_job_description"] is False
+    assert {queue.connection for queue in started.queues} == {
+        started.options["connection"]
+    }
 
 
 def test_the_analysis_worker_refuses_to_start_on_the_wrong_engine(
