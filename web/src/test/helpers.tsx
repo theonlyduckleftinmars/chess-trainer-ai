@@ -122,3 +122,7 @@ export function type(label: string, value: string) {
 export function click(name: string) {
   fireEvent.click(screen.getByRole("button", { name }));
 }
+
+export function clickLink(name: string | RegExp) {
+  fireEvent.click(screen.getByRole("link", { name }));
+}

@@ -84,21 +84,21 @@ test("starts as the time control with the most games among the newest 20 and the
   );
 });
 
-test("counts the newest 20 games only, and does not read the older ones", async () => {
+test("counts the newest 20 games only, and reads page 1 only", async () => {
   const server = fakeServer({
     "GET /chess-accounts": () => reply([chesscomAccount]),
     "GET /goals": () => reply([]),
     "GET /syncs/latest": () => reply(aSync({ status: "done" })),
-    "GET /games": () => page(blitzPlayer(), "older"),
+    "GET /games": () => page(blitzPlayer(), { total: 45 }),
   });
   await openStepTwo();
 
   await waitFor(() => expect(timeControl()).toBe("blitz"));
-  const cursors = server.calls
+  const pages = server.calls
     .filter((call) => call.key === "GET /games")
-    .map((call) => call.url.searchParams.get("cursor"));
-  expect(cursors.length).toBeGreaterThan(0);
-  expect(cursors.every((cursor) => cursor === null)).toBe(true);
+    .map((call) => call.url.searchParams.get("page"));
+  expect(pages.length).toBeGreaterThan(0);
+  expect(pages.every((asked) => asked === "1")).toBe(true);
 });
 
 test("starts as Rapid with no rating when no game has arrived", async () => {

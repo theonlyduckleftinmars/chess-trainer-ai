@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { answerApi } from "./fakeApi";
+import { answerApi, gamesMeta } from "./fakeApi";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
 const account = {
@@ -39,7 +39,7 @@ for (const width of [375, 1280]) {
       "GET /chess-accounts": { data: [account] },
       "GET /goals": { data: [] },
       "GET /syncs/latest": { data: failedSync },
-      "GET /games": { data: [], meta: { next_cursor: null } },
+      "GET /games": { data: [], meta: gamesMeta() },
     });
     await answerAuth(page, signInAs("a"));
     await seed(page, "a");
@@ -58,7 +58,7 @@ for (const width of [375, 1280]) {
       "GET /chess-accounts": { data: [account] },
       "GET /goals": { data: [] },
       "GET /syncs/latest": { data: null },
-      "GET /games": { data: [], meta: { next_cursor: null } },
+      "GET /games": { data: [], meta: gamesMeta() },
       "POST /syncs": { status: 429, data: null, error: "rate_limited" },
     });
     await answerAuth(page, signInAs("a"));

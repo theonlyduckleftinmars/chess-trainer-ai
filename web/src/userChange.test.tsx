@@ -22,7 +22,7 @@ import {
   page,
   reply,
 } from "@/test/fakeServer";
-import { click, type } from "@/test/helpers";
+import { click, clickLink, type } from "@/test/helpers";
 import { otherTab } from "@/test/otherTab";
 import { secondTab } from "@/test/secondTab";
 import { reviewedGame } from "@/test/reviewedGame";
@@ -150,15 +150,15 @@ function gamesBackend(extra: Handlers = {}) {
     "GET /chess-accounts": () => reply([chesscomAccount]),
     "GET /games": (call) => {
       if (bearer(call.headers) === "Bearer access-b") return page([gameOfB]);
-      return call.url.searchParams.has("cursor")
-        ? page([secondGameOfA])
-        : page([gameOfA], "cursor-of-a");
+      return call.url.searchParams.get("page") === "2"
+        ? page([secondGameOfA], { page: 2, total: 21 })
+        : page([gameOfA], { total: 21 });
     },
     ...extra,
   });
 }
 
-test("the games of one account are gone, with the pages opened, when another tab signs in as someone else", async () => {
+test("the games of one account are gone, with the page opened, when another tab signs in as someone else", async () => {
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   const server = gamesBackend({
@@ -167,51 +167,51 @@ test("the games of one account are gone, with the pages opened, when another tab
         await held;
         return page([gameOfB]);
       }
-      return call.url.searchParams.has("cursor")
-        ? page([secondGameOfA])
-        : page([gameOfA], "cursor-of-a");
+      return call.url.searchParams.get("page") === "2"
+        ? page([secondGameOfA], { page: 2, total: 21 })
+        : page([gameOfA], { total: 21 });
     },
   });
   await openAs("/games");
   await screen.findByText(textOfA);
-  click("Show more");
+  clickLink("Go to next page");
   await screen.findByText(secondTextOfA);
 
   await aDifferentAccountSignsInInTheSecondTab();
 
-  await waitFor(() => expect(screen.queryByText(textOfA)).toBeNull());
-  expect(screen.queryByText(secondTextOfA)).toBeNull();
-  expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  await waitFor(() => expect(screen.queryByText(secondTextOfA)).toBeNull());
   release();
   await screen.findByText(textOfB);
   expect(screen.queryByText(textOfA)).toBeNull();
-  expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  expect(screen.queryByText(secondTextOfA)).toBeNull();
   const asked = server.calls
     .filter((call) => call.key === "GET /games")
-    .map((call) => [bearer(call.headers), call.url.searchParams.get("cursor")]);
+    .map((call) => [bearer(call.headers), call.url.searchParams.get("page")]);
   expect(asked).toEqual([
-    ["Bearer access-a", null],
-    ["Bearer access-a", "cursor-of-a"],
-    ["Bearer access-b", null],
+    ["Bearer access-a", "1"],
+    ["Bearer access-a", "2"],
+    ["Bearer access-b", "2"],
   ]);
   expect(puts(server)).toEqual([]);
 });
 
-test("a reread of the pages of one account goes no further when another tab signs in as someone else", async () => {
+test("a reread of the page of one account goes no further when another tab signs in as someone else", async () => {
   let rereads = 0;
   const held = gate();
   const server = gamesBackend({
     "GET /games": async (call) => {
       if (bearer(call.headers) === "Bearer access-b") return page([gameOfB]);
-      if (call.url.searchParams.has("cursor")) return page([secondGameOfA]);
+      if (call.url.searchParams.get("page") !== "2") {
+        return page([gameOfA], { total: 21 });
+      }
       rereads += 1;
       if (rereads === 2) await held.opened;
-      return page([gameOfA], "cursor-of-a");
+      return page([secondGameOfA], { page: 2, total: 21 });
     },
   });
   await openAs("/games");
   await screen.findByText(textOfA);
-  click("Show more");
+  clickLink("Go to next page");
   await screen.findByText(secondTextOfA);
   act(() => focusManager.setFocused(false));
   act(() => focusManager.setFocused(true));
@@ -224,12 +224,12 @@ test("a reread of the pages of one account goes no further when another tab sign
 
   const asked = server.calls
     .filter((call) => call.key === "GET /games")
-    .map((call) => [bearer(call.headers), call.url.searchParams.get("cursor")]);
+    .map((call) => [bearer(call.headers), call.url.searchParams.get("page")]);
   expect(asked).toEqual([
-    ["Bearer access-a", null],
-    ["Bearer access-a", "cursor-of-a"],
-    ["Bearer access-a", null],
-    ["Bearer access-b", null],
+    ["Bearer access-a", "1"],
+    ["Bearer access-a", "2"],
+    ["Bearer access-a", "2"],
+    ["Bearer access-b", "2"],
   ]);
 });
 
@@ -255,7 +255,7 @@ test("the next page of one account is not asked for as another when the switch h
   await screen.findByText(textOfA);
   theSecondTabSwitchesWithoutTellingUs();
 
-  click("Show more");
+  clickLink("Go to next page");
 
   await screen.findByText(textOfB);
   expect(screen.queryByText(textOfA)).toBeNull();
@@ -264,8 +264,8 @@ test("the next page of one account is not asked for as another when the switch h
       (call) =>
         call.key === "GET /games" && bearer(call.headers) === "Bearer access-b",
     )
-    .map((call) => call.url.searchParams.get("cursor"));
-  expect(asked).toEqual([null]);
+    .map((call) => call.url.searchParams.get("page"));
+  expect(asked).toEqual(["2"]);
 });
 
 test("a goal typed for one account is gone, with its data, when another tab signs in as someone else", async () => {
@@ -1034,8 +1034,8 @@ test("a filtered game list of one account is gone when another tab signs in as s
     .filter((call) => call.key === "GET /games")
     .map((call) => [bearer(call.headers), call.url.search]);
   expect(asked).toEqual([
-    ["Bearer access-a", "?opening=Sicilian+Defense&color=white"],
-    ["Bearer access-b", "?opening=Sicilian+Defense&color=white"],
+    ["Bearer access-a", "?opening=Sicilian+Defense&color=white&page=1"],
+    ["Bearer access-b", "?opening=Sicilian+Defense&color=white&page=1"],
   ]);
   expect(puts(server)).toEqual([]);
 });

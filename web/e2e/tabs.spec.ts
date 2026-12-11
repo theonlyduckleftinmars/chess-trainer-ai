@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import reviewedGame from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
-import { answerApi } from "./fakeApi";
+import { answerApi, gamesMeta } from "./fakeApi";
 import { SESSION_KEY, padBeforeSessionWrites } from "./storage";
 import {
   answerAuth,
@@ -248,7 +248,7 @@ const gameListAnswers = {
   "GET /syncs/latest": { data: null },
   "GET /games": (_body: unknown, token: string | undefined) => ({
     data: [gameOf(token === users.b.token ? "b" : "a")],
-    meta: { limit: 20, next_cursor: null },
+    meta: gamesMeta(),
   }),
 };
 

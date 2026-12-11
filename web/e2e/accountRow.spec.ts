@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { answerApi } from "./fakeApi";
+import { answerApi, gamesMeta } from "./fakeApi";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
 const NOW = new Date("2026-12-10T10:00:30Z");
@@ -52,7 +52,7 @@ async function openGames(
     },
     "GET /goals": { data: [] },
     "GET /syncs/latest": { data: null },
-    "GET /games": { data: [], meta: { next_cursor: null } },
+    "GET /games": { data: [], meta: gamesMeta() },
   });
   await answerAuth(page, signInAs("a"));
   await seed(page, "a");

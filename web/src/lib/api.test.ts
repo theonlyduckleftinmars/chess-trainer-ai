@@ -87,32 +87,51 @@ test("sends the token and the body to the API and returns the checked data", asy
   expect(call.body).toEqual({ goal_rating: 1000 });
 });
 
-test("reads a page with the cursor of the next one", async () => {
+test("reads a page with its numbers", async () => {
   fakeServer({
-    "GET /games": () => page([{ site: "chesscom" }], "cursor-2"),
+    "GET /games": () =>
+      page([{ site: "chesscom" }], { page: 2, total: 21, reviewing: 1 }),
   });
   await startSignedIn();
 
-  expect(await requestPage("/games", goals)).toEqual({
+  expect(await requestPage("/games?page=2", goals)).toEqual({
     data: [{ site: "chesscom" }],
-    next: "cursor-2",
+    meta: { limit: 20, page: 2, total: 21, reviewing: 1 },
   });
 });
 
-test("reads the last page, which has no next cursor", async () => {
-  fakeServer({ "GET /games": () => page([]) });
+test("reads a page past the end, which has no rows and a total", async () => {
+  fakeServer({ "GET /games": () => page([], { page: 9, total: 21 }) });
   await startSignedIn();
 
-  expect(await requestPage("/games", goals)).toEqual({ data: [], next: null });
+  expect(await requestPage("/games?page=9", goals)).toEqual({
+    data: [],
+    meta: { limit: 20, page: 9, total: 21, reviewing: 0 },
+  });
 });
 
 test.each([
   ["no meta", () => reply([])],
   [
-    "a cursor that is not text",
+    "the cursor meta of a read without a page",
     () =>
       new Response(
-        JSON.stringify({ success: true, data: [], meta: { next_cursor: 4 } }),
+        JSON.stringify({
+          success: true,
+          data: [],
+          meta: { limit: 20, next_cursor: null },
+        }),
+      ),
+  ],
+  [
+    "a total that is not a count",
+    () =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: [],
+          meta: { limit: 20, page: 1, total: -1, reviewing: 0 },
+        }),
       ),
   ],
 ])("a page with %s is a bad response", async (_name, answer) => {

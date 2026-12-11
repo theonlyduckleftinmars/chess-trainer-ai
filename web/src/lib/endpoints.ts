@@ -1,8 +1,4 @@
-import {
-  infiniteQueryOptions,
-  queryOptions,
-  type InfiniteData,
-} from "@tanstack/react-query";
+import { hashKey, queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { request, requestPage } from "./api";
 import {
@@ -10,7 +6,7 @@ import {
   type GameFilter,
   type RepertoireFilter,
 } from "./gameFilter";
-import { listPollMs, polling } from "./polling";
+import { polling } from "./polling";
 import {
   colors,
   mistakeTypes,
@@ -187,7 +183,13 @@ export type Explanation = z.infer<typeof explanationSchema>;
 export type Repertoire = z.infer<typeof repertoireSchema>;
 export type RepertoireRow = z.infer<typeof repertoireRowSchema>;
 export type Weaknesses = z.infer<typeof weaknessesSchema>;
-export type GamesPage = { games: Game[]; next: string | null };
+export type GamesPage = {
+  games: Game[];
+  limit: number;
+  page: number;
+  total: number;
+  reviewing: number;
+};
 
 const get = <T>(path: string, schema: z.ZodType<T>, signal: AbortSignal) =>
   request("GET", path, schema, undefined, undefined, signal);
@@ -229,29 +231,28 @@ export function isReviewing(game: Game) {
   );
 }
 
-export type GamesData = InfiniteData<GamesPage, string | null>;
-
-function anyReviewing(data: GamesData | undefined) {
-  return data?.pages.some((page) => page.games.some(isReviewing)) ?? false;
-}
-
 export const gamesKey = ["games"] as const;
 
-export const gamesQuery = (filter: GameFilter = {}) =>
-  infiniteQueryOptions({
-    queryKey: [...gamesKey, filter],
-    queryFn: async ({ pageParam, signal }): Promise<GamesPage> => {
-      const { data, next } = await requestPage(
-        withParams("/games", { ...filter, cursor: pageParam }),
+export const gamesQuery = (filter: GameFilter = {}, page = 1) =>
+  queryOptions({
+    queryKey: [...gamesKey, filter, page],
+    queryFn: async ({ signal }): Promise<GamesPage> => {
+      const { data, meta } = await requestPage(
+        withParams("/games", { ...filter, page: String(page) }),
         z.array(gameSchema),
         undefined,
         signal,
       );
-      return { games: data, next };
+      return { games: data, ...meta };
     },
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.next,
-    ...polling(anyReviewing, (data) => listPollMs(data?.pages.length ?? 1)),
+    placeholderData: (previous, previousQuery) =>
+      previous?.games.length &&
+      previousQuery &&
+      hashKey(previousQuery.queryKey.slice(0, 2)) ===
+        hashKey([...gamesKey, filter])
+        ? previous
+        : undefined,
+    ...polling((data: GamesPage | undefined) => (data?.reviewing ?? 0) > 0),
   });
 
 export const gameQuery = (gameId: string) =>

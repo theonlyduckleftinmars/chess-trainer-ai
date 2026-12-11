@@ -22,16 +22,18 @@ export function LinkedGames({
   accounts,
   begin,
   filter,
+  page,
 }: {
   accounts: Account[];
   begin: BeginImport;
   filter: GameFilter;
+  page: number;
 }) {
   const queryClient = useQueryClient();
   const latest = useQuery(latestSyncQuery);
   const limit = useReviewLimit();
   const syncEnded = useEnded(isRunning(latest.data));
-  const list = useGameList(useArrivals(latest.data), filter);
+  const list = useGameList(useArrivals(latest.data), filter, page);
   const reviewsEnded = useEnded(list.reviewing > 0);
 
   useEffect(() => {

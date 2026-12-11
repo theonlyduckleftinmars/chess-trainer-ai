@@ -59,7 +59,7 @@ test("the repertoire page filters and opens a filtered game list under the conte
   await expect(
     page.getByText("Filtered by: Sicilian Defense, playing White"),
   ).toBeVisible();
-  expect(asked).toContain("/games?opening=Sicilian+Defense&color=white");
+  expect(asked).toContain("/games?opening=Sicilian+Defense&color=white&page=1");
   await expectNoViolations(page, violations);
 });
 

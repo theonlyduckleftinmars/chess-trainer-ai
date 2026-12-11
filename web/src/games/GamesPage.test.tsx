@@ -23,7 +23,7 @@ import {
   openGames,
   shownIds,
 } from "@/test/gamesServer";
-import { click, type } from "@/test/helpers";
+import { click, clickLink, type } from "@/test/helpers";
 import { lineText } from "@/test/lineText";
 import { APP_NAME } from "@/lib/appName";
 
@@ -682,8 +682,8 @@ test("when the accounts fail to load again the page stays, with a notice whose T
     "GET /games": db.handler,
   });
   await openGames();
-  click("Show more");
-  await waitFor(() => expect(shownIds()).toHaveLength(4));
+  clickLink("Go to next page");
+  await waitFor(() => expect(shownIds()).toEqual(db.ids().slice(2, 4)));
   const region = screen.getByRole("region", { name: "Games" });
   const shown = shownIds();
 

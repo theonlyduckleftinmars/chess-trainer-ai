@@ -371,7 +371,9 @@ test("with no games it says so", async () => {
   await openGames();
 
   expect(screen.getByText("No games yet.")).toBeDefined();
-  expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  expect(
+    screen.queryByRole("navigation", { name: "Pages of your games" }),
+  ).toBeNull();
 });
 
 test("a row shows the opening name under the result, cut short on a phone, and no ECO code", async () => {

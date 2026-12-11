@@ -1,65 +1,46 @@
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import {
-  gamesKey,
-  gamesQuery,
-  isReviewing,
-  type GamesData,
-} from "@/lib/endpoints";
+import { gamesKey, gamesQuery } from "@/lib/endpoints";
 import type { GameFilter } from "@/lib/gameFilter";
 
-export function useGameList(resets: number, filter: GameFilter) {
+export function useGameList(resets: number, filter: GameFilter, page: number) {
   const queryClient = useQueryClient();
-  const list = useInfiniteQuery(gamesQuery(filter));
+  const list = useQuery(gamesQuery(filter, page));
   const [focusPage, setFocusPage] = useState<number>();
-  const pages = list.data?.pages ?? [];
+  const focusing =
+    !list.isPlaceholderData &&
+    list.data !== undefined &&
+    list.data.page === focusPage;
 
   useEffect(() => {
     if (resets === 0) return;
-    setFocusPage(undefined);
-    queryClient.setQueriesData<GamesData>(
-      { queryKey: gamesKey },
-      (data) =>
-        data && {
-          pages: data.pages.slice(0, 1),
-          pageParams: data.pageParams.slice(0, 1),
-        },
-    );
     void queryClient.invalidateQueries({ queryKey: gamesKey });
   }, [resets, queryClient]);
 
   useEffect(() => {
-    if (focusPage !== undefined && pages.length > focusPage) {
-      setFocusPage(undefined);
-    }
-  }, [focusPage, pages.length]);
+    if (focusing) setFocusPage(undefined);
+  }, [focusing]);
 
-  const rows = pages.flatMap((page, index) =>
-    page.games.map((game, position) => ({
-      game,
-      autoFocus: index === focusPage && position === 0,
-    })),
-  );
-  const nextPageFailed = list.isFetchNextPageError;
+  const total = list.data?.total ?? 0;
+  const pages = Math.ceil(total / (list.data?.limit ?? 1));
 
   return {
-    rows,
+    rows: (list.data?.games ?? []).map((game, position) => ({
+      game,
+      autoFocus: focusing && position === 0,
+    })),
+    page,
+    pages,
+    lastPage: Math.max(pages, page),
+    total,
     pending: list.isPending,
     loaded: list.data !== undefined,
+    changing: list.isPlaceholderData,
     failure: list.isError
-      ? {
-          error: list.error,
-          retry: () =>
-            void (nextPageFailed ? list.fetchNextPage() : list.refetch()),
-        }
+      ? { error: list.error, retry: () => void list.refetch() }
       : undefined,
-    reviewing: rows.filter((row) => isReviewing(row.game)).length,
-    loadingMore: list.isFetchingNextPage,
-    hasMore: list.hasNextPage && !nextPageFailed,
-    showMore: () => {
-      setFocusPage(pages.length);
-      void list.fetchNextPage();
-    },
+    reviewing: list.data?.reviewing ?? 0,
+    focusOnArrival: setFocusPage,
   };
 }
 
