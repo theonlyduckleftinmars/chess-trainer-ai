@@ -270,6 +270,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await open(page);
 
     await lift(page, "e2", "e5");
+    await frames(page);
+    await expect(piece(page, "e2")).toHaveCount(0);
     await page.mouse.up();
     await frames(page);
 
@@ -356,6 +358,7 @@ test("a drag mid-way shows nothing of the answer, in the board or its label", as
   const label = await plate.getAttribute("aria-label");
 
   await lift(page, "e2", "e4");
+  await expect(copy(plate)).toHaveCount(1);
 
   const layer = plate.locator("[data-tap]").first().locator("..");
   expect(await layer.evaluate((node) => node.textContent)).toBe("");
@@ -423,6 +426,11 @@ test.describe("on a touch screen", () => {
 
     await expect(piece(page, "g1")).toHaveAttribute("data-piece", "wN");
     expect(sent(calls)).toEqual([]);
+    await touchPath(
+      page,
+      line(await centre(page, "g1"), await centre(page, "f3")),
+    );
+    await expect.poll(() => sent(calls)).toEqual(["g1f3"]);
   });
 
   for (const [width, height] of [

@@ -180,6 +180,8 @@ const states: [string, (page: Page, width: number) => Promise<void>][] = [
     async (page, width) => {
       await openPuzzles(page, { width, list: false });
       await showFirstPuzzle(page);
+      await expect(listControl(page)).toHaveCount(1);
+      await expect(yourMove(page)).toHaveCount(0);
     },
   ],
 ];
@@ -582,6 +584,7 @@ test("the board's label and caption name neither the game's move nor the better 
     steps: 6,
   });
   const layer = plate.locator("[data-tap]").first().locator("..");
+  await expect(layer.locator("svg")).toHaveCount(1);
   expect(await layer.evaluate((node) => node.textContent)).toBe("");
   expect(await plate.getAttribute("aria-label")).toBe(label);
   expect(await plate.innerText()).not.toMatch(/Nxe5|better|answer/i);

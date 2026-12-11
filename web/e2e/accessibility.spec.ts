@@ -141,9 +141,9 @@ test("a browser that cannot save still shows the list for this page load", async
 });
 
 test("signing out keeps the choice", async ({ page }) => {
-  await openPuzzles(page, { list: true });
-  await showFirstPuzzle(page);
-  await expect(yourMove(page)).toBeVisible();
+  await openSettings(page);
+  await box(page).check();
+  await expect.poll(() => stored(page)).toBe("on");
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/$/);

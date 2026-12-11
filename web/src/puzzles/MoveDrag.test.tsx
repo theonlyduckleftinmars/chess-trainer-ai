@@ -115,28 +115,44 @@ test("lifts the piece off its square and marks its targets, with no animation on
   expect(lastOptions().showAnimations).toBe(false);
 });
 
-test("a press that moves less than 4 pixels is a tap, not a drag", () => {
+test("a press lifts the piece only once it has moved 4 pixels, and a tap before that still picks", () => {
   const { onMove } = show();
+  const from = centre("e2");
 
   press("e2");
   fireEvent.pointerMove(layer(), {
     ...pointer,
-    clientX: centre("e2").clientX + 3,
-    clientY: centre("e2").clientY,
+    clientX: from.clientX + 3,
+    clientY: from.clientY,
   });
-  release("e2");
   expect(placement()).toBe(START_PLACEMENT);
   expect(copy()).toBeUndefined();
+  fireEvent.pointerMove(layer(), {
+    ...pointer,
+    clientX: from.clientX + 4,
+    clientY: from.clientY,
+  });
+  expect(placement()).toBe(WITHOUT_E2);
+  expect(copy()).not.toBeUndefined();
+  fireEvent.keyDown(window, { key: "Escape" });
+  release("e2");
+  expect(onMove).not.toHaveBeenCalled();
+
+  press("e2");
+  release("e2");
   click("e2");
   click("e4");
-
   expect(onMove).toHaveBeenCalledExactlyOnceWith("e2e4");
 });
 
 test("a drop on a square that is no target puts the piece back and sends nothing", () => {
   const { onMove } = show();
 
-  drag("e2", "e5");
+  press("e2");
+  moveTo("e5");
+  expect(placement()).toBe(WITHOUT_E2);
+  release("e5");
+  click("e5");
 
   expect(onMove).not.toHaveBeenCalled();
   expect(placement()).toBe(START_PLACEMENT);
@@ -153,6 +169,7 @@ test("a drop on its own square, after a drag, sends nothing and the click picks 
     clientX: centre("e2").clientX + 20,
     clientY: centre("e2").clientY,
   });
+  expect(placement()).toBe(WITHOUT_E2);
   release("e2");
   click("e2");
 
@@ -166,6 +183,7 @@ test("a drop outside the board puts the piece back and sends nothing", () => {
 
   press("e2");
   moveTo("e4");
+  expect(placement()).toBe(WITHOUT_E2);
   fireEvent.pointerMove(layer(), { ...pointer, clientX: 900, clientY: 300 });
   fireEvent.pointerUp(layer(), { ...pointer, clientX: 900, clientY: 300 });
 
@@ -205,6 +223,7 @@ test("a cancelled pointer puts the piece back and sends nothing", () => {
 
   press("e2");
   moveTo("e4");
+  expect(placement()).toBe(WITHOUT_E2);
   fireEvent.pointerCancel(layer(), { ...pointer, ...centre("e4") });
   click("e4");
 
@@ -234,6 +253,10 @@ test("the opponent's piece, an empty square and a second finger start no drag", 
   expect(placement()).toBe(START_PLACEMENT);
   expect(copy()).toBeUndefined();
   expect(onMove).not.toHaveBeenCalled();
+
+  drag("e2", "e4");
+
+  expect(onMove).toHaveBeenCalledExactlyOnceWith("e2e4");
 });
 
 test("a pawn dragged onto the last rank becomes a queen", () => {
@@ -255,6 +278,7 @@ test("a drag takes no move while a check is pending, even one begun just before"
   pend(false);
   press("e2");
   moveTo("e4");
+  expect(placement()).toBe(WITHOUT_E2);
   pend(true);
   release("e4");
 
