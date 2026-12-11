@@ -179,6 +179,7 @@ test.each([
   ["/weaknesses", "Your weak spots"],
   ["/weaknesses?site=lichess&time_class=blitz", "Your weak spots"],
   ["/bot-games", "Bot games"],
+  ["/games?page=3", "Your games"],
   ["/puzzles", "Practice puzzles"],
   ["/puzzles?type=left_piece&phase=endgame", "Practice puzzles"],
   [
