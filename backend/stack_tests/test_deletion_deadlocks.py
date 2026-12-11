@@ -18,7 +18,7 @@ from app.db import DEADLOCK, Database
 from app.envelope import ApiError
 from app.logs import sqlstate
 from app.sync_store import SyncStore
-from app.syncs import _begin
+from app.syncs import begin_sync
 from app.vocab import Site
 from stack_tests.api import ApiProcess
 from stack_tests.data import TABLES, seed, table
@@ -138,7 +138,7 @@ def test_deleting_the_account_while_a_sync_starts_over_a_dead_one_still_succeeds
     try:
         with ThreadPoolExecutor(2) as pool:
             starting = pool.submit(
-                _begin,
+                begin_sync,
                 paused(database, pause),
                 queue,
                 person.user_id,
