@@ -312,8 +312,13 @@ const savedGoal = {
 };
 
 const bothAccounts = [
-  savedAccount,
-  { ...savedAccount, site: "lichess", username: "rook_roller_li" },
+  { ...savedAccount, auto_sync_until: "2099-01-01T00:00:00Z" },
+  {
+    ...savedAccount,
+    site: "lichess",
+    username: "rook_roller_li",
+    auto_sync_until: "2020-01-01T00:00:00Z",
+  },
 ];
 const fiveGoals = [
   "bullet",
@@ -338,7 +343,7 @@ for (const [width, height] of [
     ],
     ["no account and no goal", [], [], "No goals yet. Add one below."],
     [
-      "both accounts and five goals",
+      "both accounts, one with the daily sync on and one that ended, and five goals",
       bothAccounts,
       fiveGoals,
       "chess.com Rapid: 850 to 1000",
