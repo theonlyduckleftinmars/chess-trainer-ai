@@ -166,7 +166,9 @@ test.each([
     await renderAt(path, signedIn);
 
     const footer = screen.getByRole("contentinfo");
-    expect(footer.textContent).toMatch(/Stockfish.*Maia-2.*Lichess/);
+    expect(footer.textContent).toBe(
+      "Reviews by Stockfish, human moves and bots by Maia-2, opening names from Lichess (CC0).",
+    );
     expect(within(footer).queryAllByRole("link")).toEqual([]);
   },
 );
@@ -176,6 +178,7 @@ test.each([
   ["/repertoire?site=lichess&time_class=blitz", "Your repertoire"],
   ["/weaknesses", "Your weak spots"],
   ["/weaknesses?site=lichess&time_class=blitz", "Your weak spots"],
+  ["/bot-games", "Bot games"],
   [
     "/games?opening=Sicilian+Defense&color=white&site=chesscom&time_class=rapid",
     "Your games",
@@ -196,6 +199,7 @@ test.each([
         reply({ games: 0, phases: [], types: [], goals: [] }),
       "GET /chess-accounts": () => reply([]),
       "GET /goals": () => reply([]),
+      "GET /bot-games": () => reply([]),
     });
     const router = await renderAt(address);
     expect(router.state.location.pathname).toBe("/sign-in");
@@ -264,6 +268,49 @@ test.each([
   `//games/${gameId}`,
 ])(
   "sign-in drops the look-alike game address %s and goes to /games",
+  async (redirect) => {
+    const router = await signInFromRedirect(redirect);
+
+    expect(router.state.location.pathname).toBe("/games");
+  },
+);
+
+test("a signed-in visitor to a bot game address sees its page with its own title", async () => {
+  const router = await renderAt(`/bot-games/${gameId}`, session);
+
+  expect(router.state.location.pathname).toBe(`/bot-games/${gameId}`);
+  const heading = screen.getByRole("heading", { level: 1 });
+  expect(heading.textContent).toBe("Bot game");
+  expect(document.title).toBe(`Bot game | ${APP_NAME}`);
+  expect(document.activeElement).toBe(heading);
+});
+
+test("a signed-out visitor to a bot game address is sent to sign-in and returns to it", async () => {
+  signInWillSucceed();
+  const router = await renderAt(`/bot-games/${gameId}?move=3`);
+  expect(router.state.location.pathname).toBe("/sign-in");
+  expect(router.state.location.search).toEqual({
+    redirect: `/bot-games/${gameId}?move=3`,
+  });
+
+  type("Email", "a@example.com");
+  type("Password", "correct horse battery");
+  click("Sign in");
+
+  await screen.findByRole("heading", { level: 1, name: "Bot game" });
+  expect(router.state.location.pathname).toBe(`/bot-games/${gameId}`);
+  expect(window.location.search).toBe("?move=3");
+});
+
+test.each([
+  "/bot-games/not-an-id",
+  "/bot-games/$botGameId",
+  `/bot-games/${gameId}/extra`,
+  `/bot-games/${gameId.toUpperCase()}`,
+  `//bot-games/${gameId}`,
+  `/bot-games\\${gameId}`,
+])(
+  "sign-in drops the look-alike bot game address %s and goes to /games",
   async (redirect) => {
     const router = await signInFromRedirect(redirect);
 

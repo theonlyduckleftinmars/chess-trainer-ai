@@ -16,6 +16,7 @@ import { ResetPasswordPage } from "@/auth/ResetPasswordPage";
 import { isSignedIn } from "@/auth/session";
 import { SignInPage } from "@/auth/SignInPage";
 import { SignUpPage } from "@/auth/SignUpPage";
+import { BotGamesPage } from "@/botGames/BotGamesPage";
 import { Footer } from "@/components/Footer";
 import { ErrorPage, NotFoundPage } from "@/components/StatusPages";
 import { SignedInOnly } from "@/components/SignedInOnly";
@@ -164,6 +165,23 @@ const weaknessesRoute = createRoute({
   component: WeaknessesPage,
 });
 
+const botGamesRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/bot-games",
+  component: BotGamesPage,
+});
+
+const botGameRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/bot-games/$botGameId",
+  staticData: { wide: true },
+  component: lazyRouteComponent(
+    () => import("@/botGames/BotGamePage"),
+    "BotGamePage",
+  ),
+  pendingComponent: () => <p role="status">Loading...</p>,
+});
+
 const welcomeRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/welcome",
@@ -193,6 +211,8 @@ const routeTree = rootRoute.addChildren([
     reviewRoute,
     repertoireRoute,
     weaknessesRoute,
+    botGamesRoute,
+    botGameRoute,
     welcomeRoute,
     settingsRoute,
   ]),
