@@ -14,10 +14,10 @@ const WENT_WRONG: Record<MistakeType, string> = {
   other: "In the game your move made the position worse.",
 };
 
-const NOT_CHECKED: Record<string, string> = {
-  busy: "We couldn't check that move because another check was running.",
-  engine_failed: "We couldn't check that move because the engine stopped.",
-};
+const NOT_CHECKED = new Map([
+  ["busy", "We couldn't check that move because another check was running."],
+  ["engine_failed", "We couldn't check that move because the engine stopped."],
+]);
 const NOT_CHECKED_ANY = "We couldn't check that move.";
 const NOT_COUNTED = "It wasn't counted as wrong. Try it again.";
 
@@ -80,7 +80,7 @@ export function resultOf(checked: Checked): { tone: Tone; text: string } {
     case "not_checked":
       return {
         tone: "unchecked",
-        text: `${NOT_CHECKED[checked.reason ?? ""] ?? NOT_CHECKED_ANY} ${NOT_COUNTED}`,
+        text: `${NOT_CHECKED.get(checked.reason ?? "") ?? NOT_CHECKED_ANY} ${NOT_COUNTED}`,
       };
   }
 }

@@ -105,6 +105,15 @@ test.each([
   },
 );
 
+test.each(["constructor", "__proto__", "toString", "hasOwnProperty"])(
+  "a reason that is a name on every object (%s) gets the general sentence",
+  (reason) => {
+    expect(result(notChecked(reason)).text).toBe(
+      "We couldn't check that move. It wasn't counted as wrong. Try it again.",
+    );
+  },
+);
+
 test("a reveal says here is the answer", () => {
   expect(result(revealed).text).toBe("Here is the answer.");
 });

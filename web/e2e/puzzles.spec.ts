@@ -324,6 +324,24 @@ for (const [width, height] of [
   });
 }
 
+for (const [width, height] of [
+  [320, 568],
+  [375, 667],
+] as const) {
+  test(`the result of a tapped move is on screen with no scrolling, even with the board at the foot of the screen, at ${width} by ${height}`, async ({
+    page,
+  }) => {
+    await openPuzzles(page, { width, height, attempt: { data: wrong } });
+    const plate = await showFirstPuzzle(page);
+    await plate.evaluate((node) => node.scrollIntoView({ block: "end" }));
+
+    await page.locator("[data-tap='f3']").click();
+    await page.locator("[data-tap='e5']").click();
+
+    await expect(page.getByText(/^Not quite\./)).toBeInViewport({ ratio: 1 });
+  });
+}
+
 test("a puzzle is solved with the keyboard alone, and focus is never on the page body", async ({
   page,
 }) => {

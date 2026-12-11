@@ -121,7 +121,10 @@ export function PuzzlesPage() {
             {moved && <Stage focus>We couldn&apos;t load your puzzles</Stage>}
             <ReadFailure
               error={puzzles.error}
-              retry={() => void puzzles.refetch()}
+              retry={() => {
+                setMoved(true);
+                void puzzles.refetch();
+              }}
             />
           </>
         )}

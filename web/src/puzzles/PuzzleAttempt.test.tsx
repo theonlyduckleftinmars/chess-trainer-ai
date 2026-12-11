@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { failure, reply } from "@/test/fakeServer";
 import {
   aBatch,
@@ -257,6 +257,36 @@ test("Show the answer sends no move, with the counts so far, and ends the try on
   expect(statusText()).toContain("Here is the answer.");
 });
 
+test.each([
+  [false, "smooth"],
+  [true, "auto"],
+])(
+  "a result is scrolled into view once, with reduced motion %s moving %s, and a hint is not",
+  async (reduced, behavior) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: reduced,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    puzzlesBackend({ [POST]: () => reply(wrongGuess) });
+    await openPuzzles();
+    fireEvent.click(screen.getByRole("button", { name: /^Hint:/ }));
+    expect(scroll).not.toHaveBeenCalled();
+
+    play(GAME_MOVE);
+
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest", behavior });
+    expect((scroll.mock.contexts[0] as HTMLElement).textContent).toContain(
+      "Not quite.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Hint:/ }));
+    expect(scroll).toHaveBeenCalledTimes(1);
+  },
+);
+
 test("while a check runs the board and Play take no second move", async () => {
   let release!: () => void;
   const server = puzzlesBackend({
@@ -318,14 +348,17 @@ test("Next puzzle opens the next one, turned to its side, and puts focus on its 
 });
 
 test("the last Next puzzle reads a new batch, keeps focus on a heading while it loads, and ends on the done state", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
   let batches = 0;
   const server = puzzlesBackend({
-    "GET /puzzles": () =>
-      reply(
-        batches++ === 0
-          ? aBatch([aPuzzle()])
-          : aBatch([], { due: 0, new: 0, next_due_at: "2026-12-12T12:00:00Z" }),
-      ),
+    "GET /puzzles": async () => {
+      if (batches++ === 0) return reply(aBatch([aPuzzle()]));
+      await held;
+      return reply(
+        aBatch([], { due: 0, new: 0, next_due_at: "2026-12-12T12:00:00Z" }),
+      );
+    },
   });
   await openPuzzles();
   play(BEST);
@@ -333,6 +366,12 @@ test("the last Next puzzle reads a new batch, keeps focus on a heading while it 
 
   fireEvent.click(screen.getByRole("button", { name: "Next puzzle" }));
 
+  const loading = await screen.findByRole("heading", {
+    level: 2,
+    name: "Loading your next puzzles...",
+  });
+  expect(document.activeElement).toBe(loading);
+  release();
   const done = await screen.findByRole("heading", {
     level: 2,
     name: "You're done for now",
@@ -340,6 +379,27 @@ test("the last Next puzzle reads a new batch, keeps focus on a heading while it 
   await waitFor(() => expect(document.activeElement).toBe(done));
   expect(askedFor(server)).toHaveLength(2);
   expect(document.activeElement).not.toBe(document.body);
+});
+
+test("a new batch that fails to load puts focus on the failure heading", async () => {
+  let batches = 0;
+  puzzlesBackend({
+    "GET /puzzles": () =>
+      batches++ === 0
+        ? reply(aBatch([aPuzzle()]))
+        : failure(503, "service_unavailable"),
+  });
+  await openPuzzles();
+  play(BEST);
+  await answerHeading();
+
+  fireEvent.click(screen.getByRole("button", { name: "Next puzzle" }));
+
+  const failed = await screen.findByRole("heading", {
+    level: 2,
+    name: "We couldn't load your puzzles",
+  });
+  await waitFor(() => expect(document.activeElement).toBe(failed));
 });
 
 test("a repeat that is done is taken off the to repeat count, and a new one off the new count", async () => {
