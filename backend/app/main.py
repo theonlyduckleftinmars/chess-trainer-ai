@@ -11,7 +11,7 @@ from redis.asyncio import Redis
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 
-from app import account, chess_accounts, games, goals, repertoire, syncs
+from app import account, chess_accounts, games, goals, repertoire, syncs, weaknesses
 from app.auth import TokenVerifier
 from app.db import Database, DatabaseConfigError
 from app.envelope import Envelope, install_error_handlers, ok
@@ -129,6 +129,7 @@ def create_app(
     app.include_router(goals.router)
     app.include_router(repertoire.router)
     app.include_router(syncs.router)
+    app.include_router(weaknesses.router)
     return app
 
 

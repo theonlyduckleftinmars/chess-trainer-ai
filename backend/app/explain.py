@@ -1,5 +1,7 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
+from typing import Literal, NamedTuple
 
 import chess
 
@@ -17,6 +19,22 @@ VALUES = {
 PIECES = frozenset({chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN})
 PAWNS = frozenset({chess.PAWN})
 PAWN_DROP_LIMIT = 200
+
+MistakeType = Literal[
+    "stalemate",
+    "missed_mate",
+    "allowed_mate",
+    "left_piece",
+    "missed_piece",
+    "left_pawn",
+    "missed_pawn",
+    "other",
+]
+
+
+class Explanation(NamedTuple):
+    text: str
+    type: MistakeType
 
 
 @dataclass(frozen=True)
@@ -193,7 +211,7 @@ def _left(m: _Move, victims: frozenset[int]) -> str | None:
 def _took_back(board: chess.Board, capture: _Capture) -> bool:
     if not board.move_stack:
         return False
-    earlier = board.copy()
+    earlier = board.copy(stack=1)
     last = earlier.pop()
     lost = _taken(earlier, last)
     return (
@@ -217,26 +235,27 @@ def _missed(m: _Move, victims: frozenset[int]) -> str | None:
     return m.better(f"You missed a chance to win a {victim} for a {taker}.")
 
 
-TEMPLATES = (
-    _stalemate,
-    _missed_mate,
-    _allowed_mate,
-    partial(_left, victims=PIECES),
-    partial(_missed, victims=PIECES),
-    partial(_left, victims=PAWNS),
-    partial(_missed, victims=PAWNS),
+TEMPLATES: tuple[tuple[MistakeType, Callable[[_Move], str | None]], ...] = (
+    ("stalemate", _stalemate),
+    ("missed_mate", _missed_mate),
+    ("allowed_mate", _allowed_mate),
+    ("left_piece", partial(_left, victims=PIECES)),
+    ("missed_piece", partial(_missed, victims=PIECES)),
+    ("left_pawn", partial(_left, victims=PAWNS)),
+    ("missed_pawn", partial(_missed, victims=PAWNS)),
 )
 
 
 def explain(
     board: chess.Board, played: chess.Move, before: Position, after: Position
-) -> str:
-    """Why the move played, from `board`, cost winning chances. `before` and `after`
-    are what the engine said about the position before and after the move. The first
-    template whose situation is there and checks out on the board decides, and if
-    none does the answer is the general message. Every move named is legal. Taking
-    back what the opponent's last move took is said as taking back, not as winning a
-    piece, which needs the moves before `board` to be on it.
+) -> Explanation:
+    """Why the move played, from `board`, cost winning chances, and which kind of
+    mistake it was. `before` and `after` are what the engine said about the position
+    before and after the move. The first template whose situation is there and checks
+    out on the board decides, and if none does the answer is the general message, of
+    type "other". Every move named is legal. Taking back what the opponent's last move
+    took is said as taking back, not as winning a piece, which needs the moves before
+    `board` to be on it.
     """
     best = before.best_move(board)
     after_board = board.copy(stack=False)
@@ -252,8 +271,8 @@ def explain(
         reply=after.best_move(after_board),
         user=board.turn,
     )
-    for template in TEMPLATES:
+    for kind, template in TEMPLATES:
         text = template(moment)
         if text is not None:
-            return text
-    return moment.general
+            return Explanation(text, kind)
+    return Explanation(moment.general, "other")
