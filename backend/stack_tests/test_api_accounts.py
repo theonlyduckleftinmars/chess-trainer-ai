@@ -125,12 +125,14 @@ def test_each_site_has_its_own_link_and_the_list_is_in_site_order(
             "username": "x2",
             "last_synced_at": None,
             "auto_sync_until": None,
+            "verified_at": None,
         },
         {
             "site": "lichess",
             "username": "x1",
             "last_synced_at": None,
             "auto_sync_until": None,
+            "verified_at": None,
         },
     ]
 

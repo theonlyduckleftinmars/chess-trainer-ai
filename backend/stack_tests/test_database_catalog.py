@@ -1,7 +1,7 @@
 from sqlalchemy import Engine, bindparam, text
 
 from stack_tests.acl import GRANTS_OF_ROLE
-from stack_tests.data import DELETABLE, TABLES, UPDATABLE_COLUMNS
+from stack_tests.data import DELETABLE, INSERTABLE_COLUMNS, TABLES, UPDATABLE_COLUMNS
 
 EXPECTED_POLICY_EXPRESSION = "(( SELECT auth.uid() AS uid) = user_id)"
 APP_API = "app_api"
@@ -59,6 +59,11 @@ AUTHENTICATED_PRIVILEGES = text("""
             select a.attname::text from pg_attribute a
             where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
             and has_column_privilege('authenticated', c.oid, a.attnum, 'update')
+        ),
+        array(
+            select a.attname::text from pg_attribute a
+            where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+            and has_column_privilege('authenticated', c.oid, a.attnum, 'insert')
         )
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind in ('r', 'p')
@@ -174,13 +179,16 @@ def test_authenticated_holds_exactly_the_planned_grants(admin_engine: Engine) ->
         trigger,
         refs,
         columns,
+        insertable,
     ) in held.items():
         assert (select, insert, update, delete) == (
             True,
-            True,
+            table not in INSERTABLE_COLUMNS,
             False,
             table in DELETABLE,
         )
+        if table in INSERTABLE_COLUMNS:
+            assert set(insertable) == INSERTABLE_COLUMNS[table], table
         assert (truncate, trigger, refs) == (False, False, False), table
         assert set(columns) == UPDATABLE_COLUMNS[table], table
 
@@ -346,7 +354,11 @@ def test_the_deletion_and_log_functions_are_the_only_ones_and_deletion_is_locked
             """)
         ).all()
 
-    assert functions == ["private.delete_my_account", "private.discard_auth_log_row"]
+    assert functions == [
+        "private.delete_my_account",
+        "private.discard_auth_log_row",
+        "private.verify_chess_account",
+    ]
     assert tuple(function) == (True, ['search_path=""'], 0, "postgres")
     assert execute_by == {
         "authenticated": (True, True),

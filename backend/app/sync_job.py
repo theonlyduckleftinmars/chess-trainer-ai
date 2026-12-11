@@ -19,13 +19,14 @@ from app.reviews import RedisReviews, Reviews
 from app.settings import load_settings
 from app.site_http import SiteBusy, SiteError, UserNotFound
 from app.sync_state import TIMED_OUT
-from app.sync_store import AccountGone, NewGame, SyncGone, SyncStore
+from app.sync_store import AccountGone, AccountNotVerified, NewGame, SyncGone, SyncStore
 from app.vocab import Site
 
 BUSY_SECONDS = 60
 BUSY_KEY = "rl:site:{site}:busy"
 INTERNAL_ERROR = "internal_error"
 ACCOUNT_NOT_LINKED = "account_not_linked"
+ACCOUNT_NOT_VERIFIED = "account_not_verified"
 SCHEDULED_OVERLAP = timedelta(days=3)
 
 
@@ -162,6 +163,8 @@ def run(
         return
     except AccountGone:
         store.fail(user_id, sync_id, ACCOUNT_NOT_LINKED, switch_off)
+    except AccountNotVerified:
+        store.fail(user_id, sync_id, ACCOUNT_NOT_VERIFIED)
     except SiteError as error:
         if isinstance(error, SiteBusy):
             backoff.start(site)

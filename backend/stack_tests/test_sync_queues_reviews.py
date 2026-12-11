@@ -27,6 +27,7 @@ from stack_tests.sync_helpers import (
 
 pytestmark = pytest.mark.usefixtures("clean_limits", "saved_worker")
 LICHESS_USER = "bishop_bender"
+SECOND_LICHESS_USER = "second_bender"
 JOB_SECONDS = 30.0
 
 
@@ -78,7 +79,7 @@ def statuses(admin_engine: Engine, person: Person) -> dict[str, str]:
 def test_a_sync_queues_a_review_for_each_of_the_newest_ten_games_it_imported(
     api: ApiProcess, admin_engine: Engine, redis_client: Redis, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", LICHESS_USER)
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
 
     done = sync_and_queue(api, redis_client, person_a)
 
@@ -100,7 +101,7 @@ def test_a_sync_queues_a_review_for_each_of_the_newest_ten_games_it_imported(
 def test_a_second_sync_that_imports_nothing_queues_nothing(
     api: ApiProcess, admin_engine: Engine, redis_client: Redis, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", LICHESS_USER)
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
     sync_and_queue(api, redis_client, person_a)
 
     second = sync_and_queue(api, redis_client, person_a)
@@ -113,7 +114,7 @@ def test_a_second_sync_that_imports_nothing_queues_nothing(
 def test_a_user_with_twenty_five_reviews_used_gets_five_and_the_sync_still_succeeds(
     api: ApiProcess, admin_engine: Engine, redis_client: Redis, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", LICHESS_USER)
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
     redis_client.set(day_key(person_a.user_id, datetime.now(UTC)), 25, ex=3600)
 
     done = sync_and_queue(api, redis_client, person_a)
@@ -136,7 +137,7 @@ def test_a_user_with_twenty_five_reviews_used_gets_five_and_the_sync_still_succe
 def test_a_user_at_the_daily_limit_gets_no_reviews_and_the_sync_still_succeeds(
     api: ApiProcess, admin_engine: Engine, redis_client: Redis, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", LICHESS_USER)
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
     redis_client.set(day_key(person_a.user_id, datetime.now(UTC)), 30, ex=3600)
 
     done = sync_and_queue(api, redis_client, person_a)
@@ -154,8 +155,8 @@ def test_one_users_reviews_do_not_use_up_anothers(
     person_b: Person,
 ) -> None:
     redis_client.set(day_key(person_a.user_id, datetime.now(UTC)), 30, ex=3600)
-    link(api, person_a, "lichess", LICHESS_USER)
-    link(api, person_b, "lichess", LICHESS_USER)
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
+    link(api, person_b, "lichess", SECOND_LICHESS_USER, admin_engine)
 
     sync_and_queue(api, redis_client, person_a)
     sync_and_queue(api, redis_client, person_b)
@@ -167,7 +168,7 @@ def test_one_users_reviews_do_not_use_up_anothers(
 def test_games_the_500_game_cap_drops_are_never_queued(
     api: ApiProcess, admin_engine: Engine, redis_client: Redis, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", LICHESS_USER)
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
     seed_games(
         admin_engine, person_a.user_id, "lichess", 500, datetime(2027, 1, 1, tzinfo=UTC)
     )
@@ -182,7 +183,7 @@ def test_games_the_500_game_cap_drops_are_never_queued(
 def test_a_sync_and_the_start_endpoint_share_one_limit_of_thirty_a_day(
     api: ApiProcess, admin_engine: Engine, redis_client: Redis, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", LICHESS_USER)
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
     sync_and_queue(api, redis_client, person_a)
     idle = [
         game

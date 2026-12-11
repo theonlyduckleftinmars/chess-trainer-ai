@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Request
@@ -6,6 +7,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Select, case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
 
 from app.db import Database
 from app.deps import UserId, UserSession, user_must_exist
@@ -15,7 +17,7 @@ from app.logs import PROBLEMS, describe_error
 from app.models import ChessAccount, SyncJob
 from app.ratelimit import RateLimited, RateLimiter
 from app.sync_state import DEAD, TIMED_OUT
-from app.vocab import Site, SyncStatus
+from app.vocab import GATED_SITE, Site, SyncStatus
 
 router = APIRouter(prefix="/syncs")
 
@@ -70,13 +72,34 @@ def _not_linked() -> ApiError:
     )
 
 
-def _linked(user_id: UUID, site: Site, scheduled: bool) -> Select[UUID]:
-    account = select(ChessAccount.id).where(
+def _not_verified() -> ApiError:
+    return ApiError(
+        409,
+        "account_not_verified",
+        "Verify your account for this site before syncing.",
+    )
+
+
+def _linked(user_id: UUID, site: Site, scheduled: bool) -> Select[Any]:
+    account = select(ChessAccount.verified_at.is_not(None)).where(
         ChessAccount.user_id == user_id, ChessAccount.site == site
     )
     if scheduled:
         account = account.where(ChessAccount.auto_sync_until > func.now())
     return account
+
+
+def _require_verified(
+    session: Session, user_id: UUID, site: Site, scheduled: bool, lock: bool = False
+) -> None:
+    query = _linked(user_id, site, scheduled)
+    if lock:
+        query = query.with_for_update(read=True, key_share=True)
+    verified = session.scalar(query)
+    if verified is None:
+        raise _not_linked()
+    if site == GATED_SITE and not verified:
+        raise _not_verified()
 
 
 def begin_sync(
@@ -92,9 +115,7 @@ def begin_sync(
             .where(SyncJob.user_id == user_id, DEAD)
             .values(status="failed", error_code=TIMED_OUT, updated_at=func.now())
         )
-        linked = session.scalar(_linked(user_id, site, scheduled))
-        if linked is None:
-            raise _not_linked()
+        _require_verified(session, user_id, site, scheduled)
         row = session.execute(
             insert(SyncJob)
             .values(user_id=user_id, site=site, status="queued")
@@ -109,11 +130,7 @@ def begin_sync(
             )
         # Locked after the insert, which takes the user row: locking the account row
         # first deadlocks with deleting the account, which takes them in that order
-        still_linked = session.scalar(
-            _linked(user_id, site, scheduled).with_for_update(read=True, key_share=True)
-        )
-        if still_linked is None:
-            raise _not_linked()
+        _require_verified(session, user_id, site, scheduled, lock=True)
         newest = (
             select(SyncJob.id)
             .where(SyncJob.user_id == user_id)

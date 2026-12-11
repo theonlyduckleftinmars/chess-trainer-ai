@@ -26,6 +26,7 @@ COLUMNS = (
     ChessAccount.username,
     ChessAccount.last_synced_at,
     ChessAccount.auto_sync_until,
+    ChessAccount.verified_at,
 )
 
 
@@ -48,6 +49,7 @@ class LinkedAccount(BaseModel):
     username: str
     last_synced_at: datetime | None
     auto_sync_until: datetime | None
+    verified_at: datetime | None
 
 
 @router.get("")

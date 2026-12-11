@@ -64,7 +64,7 @@ def sync_ids(admin_engine: Engine, user_id: UUID) -> set[str]:
 def test_a_sync_is_saved_queued_and_answered_with_its_row(
     api: ApiProcess, admin_engine: Engine, redis_client: Redis, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", "some_player")
+    link(api, person_a, "lichess", "some_player", admin_engine)
 
     response = begin(api, person_a, "lichess")
 
@@ -98,9 +98,9 @@ def test_a_sync_is_saved_queued_and_answered_with_its_row(
 
 
 def test_when_the_queue_takes_no_job_the_row_is_failed_and_the_answer_is_a_503(
-    api: ApiProcess, redis_client: Redis, person_a: Person
+    admin_engine: Engine, api: ApiProcess, redis_client: Redis, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", "some_player")
+    link(api, person_a, "lichess", "some_player", admin_engine)
     redis_client.set("rq:queue:sync", "not a list")
     try:
         response = begin(api, person_a, "lichess")
@@ -117,7 +117,7 @@ def test_when_the_queue_takes_no_job_the_row_is_failed_and_the_answer_is_a_503(
 def test_a_site_without_a_linked_account_is_refused_and_leaves_nothing(
     api: ApiProcess, admin_engine: Engine, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", "some_player")
+    link(api, person_a, "lichess", "some_player", admin_engine)
 
     response = begin(api, person_a, "chesscom")
 
@@ -129,7 +129,7 @@ def test_a_site_without_a_linked_account_is_refused_and_leaves_nothing(
 def test_one_sync_at_a_time_for_a_user_whatever_the_site(
     api: ApiProcess, admin_engine: Engine, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", "some_player")
+    link(api, person_a, "lichess", "some_player", admin_engine)
     link(api, person_a, "chesscom", "other_player")
 
     first = begin(api, person_a, "lichess")
@@ -146,7 +146,7 @@ def test_one_sync_at_a_time_for_a_user_whatever_the_site(
 def test_a_finished_sync_does_not_block_the_next_one(
     api: ApiProcess, admin_engine: Engine, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", "some_player")
+    link(api, person_a, "lichess", "some_player", admin_engine)
     first = begin(api, person_a, "lichess").json()["data"]["id"]
 
     set_status(admin_engine, first, "done")
@@ -158,7 +158,7 @@ def test_a_finished_sync_does_not_block_the_next_one(
 def test_simultaneous_starts_make_exactly_one_sync(
     api: ApiProcess, admin_engine: Engine, redis_client: Redis, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", "some_player")
+    link(api, person_a, "lichess", "some_player", admin_engine)
 
     with ThreadPoolExecutor(max_workers=PARALLEL) as pool:
         sent = list(
@@ -177,7 +177,7 @@ def test_simultaneous_starts_make_exactly_one_sync(
 def test_the_sixth_start_in_an_hour_is_a_429_with_its_own_code(
     api: ApiProcess, redis_client: Redis, admin_engine: Engine, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", "some_player")
+    link(api, person_a, "lichess", "some_player", admin_engine)
     for _ in range(5):
         started = begin(api, person_a, "lichess")
         assert started.status_code == 202
@@ -196,8 +196,8 @@ def test_the_sixth_start_in_an_hour_is_a_429_with_its_own_code(
 def test_the_hourly_limit_is_per_user(
     api: ApiProcess, admin_engine: Engine, person_a: Person, person_b: Person
 ) -> None:
-    link(api, person_a, "lichess", "some_player")
-    link(api, person_b, "lichess", "some_player")
+    link(api, person_a, "lichess", "some_player", admin_engine)
+    link(api, person_b, "lichess", "other_player", admin_engine)
     for _ in range(5):
         started = begin(api, person_a, "lichess")
         set_status(admin_engine, started.json()["data"]["id"], "done")
@@ -225,7 +225,7 @@ def test_only_a_live_sync_blocks_a_new_one_and_a_dead_one_is_marked_failed_first
     age_minutes: int,
     blocks: bool,
 ) -> None:
-    link(api, person_a, "lichess", "some_player")
+    link(api, person_a, "lichess", "some_player", admin_engine)
     old = add_sync(admin_engine, person_a.user_id, "lichess", status, age_minutes)
 
     response = begin(api, person_a, "lichess")
@@ -264,7 +264,7 @@ def test_a_live_sync_is_shown_as_it_is(
 def test_starting_a_sync_leaves_only_the_newest_five_rows_of_that_user(
     api: ApiProcess, admin_engine: Engine, person_a: Person, person_b: Person
 ) -> None:
-    link(api, person_a, "lichess", "some_player")
+    link(api, person_a, "lichess", "some_player", admin_engine)
     older = [
         add_sync(admin_engine, person_a.user_id, "lichess", "done") for _ in range(7)
     ]
@@ -285,7 +285,7 @@ def test_starting_a_sync_leaves_only_the_newest_five_rows_of_that_user(
 def test_a_refused_start_deletes_nothing(
     api: ApiProcess, admin_engine: Engine, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", "some_player")
+    link(api, person_a, "lichess", "some_player", admin_engine)
     for _ in range(6):
         add_sync(admin_engine, person_a.user_id, "lichess", "done")
     add_sync(admin_engine, person_a.user_id, "lichess", "running")
@@ -318,7 +318,7 @@ def test_user_b_cannot_see_or_touch_user_as_syncs(
     person_a: Person,
     person_b: Person,
 ) -> None:
-    link(api, person_a, "lichess", "some_player")
+    link(api, person_a, "lichess", "some_player", admin_engine)
     mine = begin(api, person_a, "lichess").json()["data"]["id"]
 
     seen = call(api, "GET", f"{SYNCS}/{mine}", person_b.token)
@@ -346,11 +346,11 @@ def test_user_b_cannot_see_or_touch_user_as_syncs(
 def test_user_b_starting_a_sync_for_the_same_username_makes_its_own(
     api: ApiProcess, admin_engine: Engine, person_a: Person, person_b: Person
 ) -> None:
-    link(api, person_a, "lichess", "some_player")
-    link(api, person_b, "lichess", "some_player")
+    link(api, person_a, "chesscom", "some_player")
+    link(api, person_b, "chesscom", "some_player")
 
-    first = begin(api, person_a, "lichess")
-    second = begin(api, person_b, "lichess")
+    first = begin(api, person_a, "chesscom")
+    second = begin(api, person_b, "chesscom")
 
     assert (first.status_code, second.status_code) == (202, 202)
     assert first.json()["data"]["id"] != second.json()["data"]["id"]
@@ -380,7 +380,7 @@ def test_bad_input_is_a_422_and_nothing_is_written(
     person_a: Person,
     body: Any,
 ) -> None:
-    link(api, person_a, "lichess", "some_player")
+    link(api, person_a, "lichess", "some_player", admin_engine)
 
     response = call(api, "POST", SYNCS, person_a.token, json=body)
 
@@ -451,7 +451,7 @@ def test_when_redis_is_unreachable_starting_a_sync_is_a_503_and_leaves_no_row(
     person_a: Person,
     api: ApiProcess,
 ) -> None:
-    link(api, person_a, "lichess", "some_player")
+    link(api, person_a, "lichess", "some_player", admin_engine)
     proxy_api, proxy = through_a_proxy
     proxy.stop()
 

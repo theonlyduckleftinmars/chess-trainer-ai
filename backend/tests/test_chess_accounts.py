@@ -12,7 +12,11 @@ from tests.support import FakeCounter, user_of
 
 CANARY = "canary-7a41c"
 LINKED = SimpleNamespace(
-    site="lichess", username="bob", last_synced_at=None, auto_sync_until=None
+    site="lichess",
+    username="bob",
+    last_synced_at=None,
+    auto_sync_until=None,
+    verified_at=None,
 )
 JSON = {"content-type": "application/json"}
 AUTO_SYNC = "/chess-accounts/lichess/auto-sync"
@@ -104,6 +108,7 @@ def test_linking_gives_back_the_account_and_nothing_internal(
         "username": "bob",
         "last_synced_at": None,
         "auto_sync_until": None,
+        "verified_at": None,
     }
 
 
@@ -223,7 +228,11 @@ def test_listing_gives_the_users_accounts_filtered_by_the_user(
     client: TestClient, token: str, session: MagicMock
 ) -> None:
     other = SimpleNamespace(
-        site="chesscom", username="rob", last_synced_at=None, auto_sync_until=None
+        site="chesscom",
+        username="rob",
+        last_synced_at=None,
+        auto_sync_until=None,
+        verified_at=None,
     )
     session.execute.return_value.all.return_value = [other, LINKED]
 
@@ -265,6 +274,7 @@ def test_the_listing_shows_when_auto_sync_ends(
         username="bob",
         last_synced_at=None,
         auto_sync_until=datetime(2026, 1, 9, tzinfo=UTC),
+        verified_at=None,
     )
     session.execute.return_value.all.return_value = [on]
 
@@ -372,7 +382,11 @@ def test_switching_auto_sync_on_sets_30_days_from_now_for_that_users_site_only(
 ) -> None:
     until = datetime(2026, 1, 9, tzinfo=UTC)
     session.execute.return_value.one_or_none.return_value = SimpleNamespace(
-        site="lichess", username="bob", last_synced_at=None, auto_sync_until=until
+        site="lichess",
+        username="bob",
+        last_synced_at=None,
+        auto_sync_until=until,
+        verified_at=None,
     )
 
     response = client.put(AUTO_SYNC, json={"on": True}, headers=auth(token))
@@ -383,6 +397,7 @@ def test_switching_auto_sync_on_sets_30_days_from_now_for_that_users_site_only(
         "username": "bob",
         "last_synced_at": None,
         "auto_sync_until": "2026-01-09T00:00:00Z",
+        "verified_at": None,
     }
     [statement] = statements(session, "execute")
     assert str(statement).startswith(

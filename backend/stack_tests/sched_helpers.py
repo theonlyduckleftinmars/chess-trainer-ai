@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Engine, func, insert
@@ -18,6 +19,7 @@ def link(
     synced_days_ago: float | None = None,
     synced_at: datetime | None = None,
     username: str | None = None,
+    verified: bool = True,
 ) -> None:
     ahead = None if days_left is None else func.now() + timedelta(days=days_left)
     behind = (
@@ -25,7 +27,8 @@ def link(
         if synced_days_ago is None
         else func.now() - timedelta(days=synced_days_ago)
     )
-    names = {} if username is None else {"username": username}
+    names: dict[str, Any] = {} if username is None else {"username": username}
+    names["verified_at"] = func.now() if verified else None
     with admin_engine.begin() as connection:
         connection.execute(
             insert(table("chess_accounts")).values(

@@ -26,7 +26,7 @@ from app.logs import FOREIGN_KEY_VIOLATION, PROBLEMS, sqlstate
 from app.models import ChessAccount, Game, SyncJob
 from app.openings import tag_game
 from app.sync_state import ACTIVE, DEAD
-from app.vocab import Site
+from app.vocab import GATED_SITE, Site
 
 
 class NewGame(NamedTuple):
@@ -39,6 +39,10 @@ class SyncGone(Exception):
 
 
 class AccountGone(Exception):
+    pass
+
+
+class AccountNotVerified(Exception):
     pass
 
 
@@ -147,11 +151,17 @@ class SyncStore:
 
     def username(self, user_id: UUID, site: Site) -> str | None:
         with self._database.transaction(user_id) as session:
-            return session.scalar(
-                select(ChessAccount.username).where(
+            row = session.execute(
+                select(ChessAccount.username, ChessAccount.verified_at).where(
                     ChessAccount.user_id == user_id, ChessAccount.site == site
                 )
-            )
+            ).one_or_none()
+        if row is None:
+            return None
+        if site == GATED_SITE and row.verified_at is None:
+            raise AccountNotVerified
+        username: str = row.username
+        return username
 
     def last_synced_at(self, user_id: UUID, site: Site) -> datetime | None:
         with self._database.transaction(user_id) as session:

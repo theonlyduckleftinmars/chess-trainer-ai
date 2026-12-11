@@ -20,7 +20,13 @@ RQ_FINISH_SECONDS = 10.0
 OVER = ("done", "failed")
 
 
-def link(api: ApiProcess, person: Person, site: str, username: str) -> None:
+def link(
+    api: ApiProcess,
+    person: Person,
+    site: str,
+    username: str,
+    admin_engine: Engine | None = None,
+) -> None:
     response = call(
         api,
         "PUT",
@@ -29,6 +35,14 @@ def link(api: ApiProcess, person: Person, site: str, username: str) -> None:
         json={"username": username},
     )
     assert response.status_code == 200, response.text
+    if admin_engine is not None:
+        accounts = table("chess_accounts")
+        with admin_engine.begin() as connection:
+            connection.execute(
+                update(accounts)
+                .where(accounts.c.user_id == person.user_id, accounts.c.site == site)
+                .values(verified_at=func.now())
+            )
 
 
 def begin(api: ApiProcess, person: Person, site: str) -> httpx2.Response:

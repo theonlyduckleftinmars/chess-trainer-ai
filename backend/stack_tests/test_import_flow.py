@@ -37,6 +37,7 @@ from stack_tests.sync_helpers import (
 pytestmark = pytest.mark.usefixtures("clean_limits", "saved_worker")
 CHESSCOM_USER = "rook_roller"
 LICHESS_USER = "bishop_bender"
+SECOND_LICHESS_USER = "second_bender"
 CHESSCOM_ID = re.compile(r"(live|daily)-[0-9]{1,20}")
 LICHESS_ID = re.compile(r"[A-Za-z0-9]{8}")
 UCI_MOVES = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?( [a-h][1-8][a-h][1-8][qrbn]?)*")
@@ -103,9 +104,9 @@ def test_a_chess_com_sync_imports_the_newest_100_games_and_counts_what_it_skippe
 
 
 def test_the_worker_log_names_each_sync_but_never_the_user(
-    api: ApiProcess, saved_worker: WorkerProcess, person_a: Person
+    admin_engine: Engine, api: ApiProcess, saved_worker: WorkerProcess, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", LICHESS_USER)
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
 
     done = sync_through(api, person_a, "lichess")
 
@@ -134,7 +135,7 @@ def test_a_sync_labels_the_users_old_games_on_both_sites_and_no_one_elses(
     api: ApiProcess, admin_engine: Engine, person_a: Person, person_b: Person
 ) -> None:
     link(api, person_a, "chesscom", CHESSCOM_USER)
-    link(api, person_a, "lichess", LICHESS_USER)
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
     seed_games(admin_engine, person_a.user_id, "lichess", 3, OCTOBER, "old")
     add_game(admin_engine, person_b.user_id)
 
@@ -176,7 +177,7 @@ def test_a_stored_game_that_cannot_be_replayed_does_not_fail_the_sync(
 def test_a_lichess_sync_imports_every_game_that_qualifies(
     api: ApiProcess, admin_engine: Engine, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", LICHESS_USER)
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
 
     done = sync_through(api, person_a, "lichess")
 
@@ -202,7 +203,7 @@ def test_both_sites_can_be_synced_one_after_the_other(
     api: ApiProcess, admin_engine: Engine, person_a: Person
 ) -> None:
     link(api, person_a, "chesscom", CHESSCOM_USER)
-    link(api, person_a, "lichess", LICHESS_USER)
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
 
     sync_through(api, person_a, "chesscom")
     sync_through(api, person_a, "lichess")
@@ -406,7 +407,7 @@ def test_a_job_that_runs_past_its_time_limit_fails_its_row_and_is_not_a_failed_j
 def test_a_dead_row_does_not_stop_a_new_sync_and_is_marked_failed(
     api: ApiProcess, admin_engine: Engine, person_a: Person
 ) -> None:
-    link(api, person_a, "lichess", LICHESS_USER)
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
     dead = add_sync(admin_engine, person_a.user_id, "lichess", "running", 20)
     assert read_sync(api, person_a, str(dead))["status"] == "failed"
 
@@ -424,7 +425,7 @@ def test_a_job_that_waited_in_the_queue_past_the_dead_line_does_not_revive_its_r
     saved_worker: WorkerProcess,
     person_a: Person,
 ) -> None:
-    link(api, person_a, "lichess", LICHESS_USER)
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
     dead = add_sync(admin_engine, person_a.user_id, "lichess", "queued", 16)
     before = sync_row(admin_engine, dead)
 
@@ -481,7 +482,7 @@ def test_a_sync_failed_meanwhile_stops_without_storing_anything(
 def test_a_username_the_site_does_not_know_fails_the_sync_with_its_own_code(
     api: ApiProcess, admin_engine: Engine, person_a: Person, site: str, username: str
 ) -> None:
-    link(api, person_a, site, username)
+    link(api, person_a, site, username, admin_engine)
 
     over = sync_through(api, person_a, site)
 
@@ -492,10 +493,10 @@ def test_a_username_the_site_does_not_know_fails_the_sync_with_its_own_code(
 
 
 def test_while_a_site_rests_a_sync_for_it_fails_at_once_and_the_rest_is_not_extended(
-    api: ApiProcess, redis_client: Redis, person_a: Person
+    admin_engine: Engine, api: ApiProcess, redis_client: Redis, person_a: Person
 ) -> None:
     link(api, person_a, "chesscom", CHESSCOM_USER)
-    link(api, person_a, "lichess", LICHESS_USER)
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
     redis_client.set("rl:site:chesscom:busy", 1, ex=40)
 
     resting = sync_through(api, person_a, "chesscom")
@@ -525,13 +526,13 @@ def test_a_site_that_says_too_many_requests_fails_the_sync_and_rests_for_a_minut
 def test_user_b_sees_nothing_of_user_as_import(
     api: ApiProcess, admin_engine: Engine, person_a: Person, person_b: Person
 ) -> None:
-    link(api, person_a, "lichess", LICHESS_USER)
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
     mine = sync_through(api, person_a, "lichess")
 
     assert call(api, "GET", f"/syncs/{mine['id']}", person_b.token).status_code == 404
     assert call(api, "GET", "/syncs/latest", person_b.token).json()["data"] is None
     assert games_of(admin_engine, person_b.user_id) == []
-    link(api, person_b, "lichess", LICHESS_USER)
+    link(api, person_b, "lichess", SECOND_LICHESS_USER, admin_engine)
     theirs = sync_through(api, person_b, "lichess")
     assert theirs["id"] != mine["id"]
     assert theirs["imported_count"] == 60

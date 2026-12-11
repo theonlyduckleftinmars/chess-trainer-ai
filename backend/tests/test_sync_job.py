@@ -18,7 +18,7 @@ from app.site_http import (
     UserNotFound,
 )
 from app.sync_job import run
-from app.sync_store import AccountGone, NewGame, SyncGone
+from app.sync_store import AccountGone, AccountNotVerified, NewGame, SyncGone
 from app.vocab import Site
 
 USER = uuid4()
@@ -52,7 +52,9 @@ class FakeStore:
         known: set[int] | None = None,
         tag_error: Exception | None = None,
         last_synced: datetime | None = None,
+        unverified: bool = False,
     ) -> None:
+        self.unverified = unverified
         self.tag_error = tag_error
         self.last_synced = last_synced
         self.site = site
@@ -73,6 +75,8 @@ class FakeStore:
 
     def username(self, user_id: UUID, site: Site) -> str | None:
         self.calls.append(("username", site))
+        if self.unverified:
+            raise AccountNotVerified
         return self.name
 
     def last_synced_at(self, user_id: UUID, site: Site) -> datetime | None:
@@ -350,6 +354,18 @@ def test_an_unlinked_account_fails_the_sync_without_any_request() -> None:
     store, _ = do(client, FakeStore(username=None))
 
     assert store.calls[-1] == ("fail", "account_not_linked")
+    assert client.asked == []
+
+
+@pytest.mark.parametrize("scheduled", [False, True])
+def test_an_unverified_account_fails_the_sync_and_keeps_auto_sync_on(
+    scheduled: bool,
+) -> None:
+    client = FakeClient([[1]])
+
+    store, _ = do(client, FakeStore(unverified=True), scheduled=scheduled)
+
+    assert store.calls[-1] == ("fail", "account_not_verified")
     assert client.asked == []
 
 

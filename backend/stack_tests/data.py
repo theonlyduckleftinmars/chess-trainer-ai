@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Column, Table
+from sqlalchemy import Column, Table, insert
 from sqlalchemy.exc import DBAPIError
 
 from app.db import Database
@@ -56,6 +56,7 @@ UPDATABLE_COLUMNS = {
         {"status", "error_code", "moves", "result", "ending", "updated_at"}
     ),
 }
+INSERTABLE_COLUMNS = {"chess_accounts": frozenset({"user_id", "site", "username"})}
 FIRST_SITE = "chesscom"
 SECOND_SITE = "lichess"
 SOME_MOVES = "e2e4 e7e5 g1f3"
@@ -174,13 +175,17 @@ class World:
 
 def seed(database: Database, user_id: UUID, site: str = FIRST_SITE) -> Seeded:
     with database.transaction(user_id) as session:
-        account = ChessAccount(**valid_values("chess_accounts", user_id, site=site))
+        account_id = session.execute(
+            insert(ChessAccount)
+            .values(**valid_values("chess_accounts", user_id, site=site))
+            .returning(ChessAccount.id)
+        ).scalar_one()
         goal = RatingGoal(**valid_values("rating_goals", user_id, site=site))
         game = Game(**valid_values("games", user_id, site=site))
         spare_game = Game(**valid_values("games", user_id, site=site))
         sync = SyncJob(**valid_values("sync_jobs", user_id, site=site))
         bot_game = BotGame(**valid_values("bot_games", user_id, site=site))
-        session.add_all([account, goal, game, spare_game, sync, bot_game])
+        session.add_all([goal, game, spare_game, sync, bot_game])
         session.flush()
         analysis = Analysis(**valid_values("analyses", user_id, game_id=game.id))
         explanation = Explanation(
@@ -194,7 +199,7 @@ def seed(database: Database, user_id: UUID, site: str = FIRST_SITE) -> Seeded:
         return Seeded(
             user_id,
             site,
-            account.id,
+            account_id,
             goal.id,
             game.id,
             spare_game.id,

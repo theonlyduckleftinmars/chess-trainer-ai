@@ -3,14 +3,14 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request
-from sqlalchemy import func, select, text
+from sqlalchemy import func, insert, select, text
 from starlette.responses import StreamingResponse
 
 from app.deps import UserId, UserSession
 from app.envelope import Envelope, ok
 from app.explanations import ProviderGate
 from app.main import app_from_env
-from app.models import ChessAccount, Game
+from app.models import ChessAccount, Game, RatingGoal
 from stack_tests.data import valid_values
 from stack_tests.stack_explainer import StackExplainer, decode
 
@@ -58,12 +58,20 @@ def app_for_tests() -> FastAPI:
 
     @app.post("/test/accounts")
     def create_account(session: UserSession, user_id: UserId) -> Envelope[str]:
-        session.add(ChessAccount(user_id=user_id, site="lichess", username="kept"))
+        session.execute(
+            insert(ChessAccount).values(
+                user_id=user_id, site="lichess", username="kept"
+            )
+        )
         return ok("created")
 
     @app.post("/test/accounts/rollback")
     def create_then_fail(session: UserSession, user_id: UserId) -> Envelope[str]:
-        session.add(ChessAccount(user_id=user_id, site="lichess", username="gone"))
+        session.execute(
+            insert(ChessAccount).values(
+                user_id=user_id, site="lichess", username="gone"
+            )
+        )
         session.flush()
         raise HTTPException(404)
 
@@ -92,7 +100,15 @@ def app_for_tests() -> FastAPI:
     @app.post("/test/db-error/unique")
     def db_unique(value: str, session: UserSession, user_id: UserId) -> Envelope[str]:
         for _ in range(2):
-            session.add(ChessAccount(user_id=user_id, site="lichess", username=value))
+            session.add(
+                RatingGoal(
+                    user_id=user_id,
+                    site="lichess",
+                    time_class="blitz",
+                    current_rating=1000,
+                    goal_rating=1500,
+                )
+            )
         return ok("unreachable")
 
     @app.get("/test/db-error/input")

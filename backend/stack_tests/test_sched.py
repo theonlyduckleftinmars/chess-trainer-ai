@@ -237,3 +237,33 @@ def test_nothing_user_b_does_makes_user_a_due_or_not_due(
     assert changed == [0, 0, 0]
     raises_permission_denied(caught)
     assert due_of(database, [a, b]) == [(a, FIRST_SITE)]
+
+
+def test_an_unverified_lichess_account_is_not_due_and_a_verified_one_is(
+    database: Database, admin_engine: Engine, users: Users
+) -> None:
+    unverified, verified = users(2)
+    link(admin_engine, unverified, SECOND_SITE, verified=False)
+    link(admin_engine, verified, SECOND_SITE)
+
+    assert due_of(database, [unverified, verified]) == [(verified, SECOND_SITE)]
+
+
+def test_an_unverified_chesscom_account_is_still_due(
+    database: Database, admin_engine: Engine, users: Users
+) -> None:
+    [user] = users(1)
+    link(admin_engine, user, FIRST_SITE, verified=False)
+
+    assert due_of(database, [user]) == [(user, FIRST_SITE)]
+
+
+def test_unverified_lichess_accounts_do_not_use_up_the_limit_of_verified_ones(
+    database: Database, admin_engine: Engine, users: Users
+) -> None:
+    *unverified, verified = users(MAX_ROWS + 2)
+    for user in unverified:
+        link(admin_engine, user, SECOND_SITE, synced_days_ago=None, verified=False)
+    link(admin_engine, verified, SECOND_SITE, synced_days_ago=9)
+
+    assert due_of(database, [*unverified, verified]) == [(verified, SECOND_SITE)]
