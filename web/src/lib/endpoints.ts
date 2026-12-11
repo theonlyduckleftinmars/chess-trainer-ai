@@ -13,6 +13,8 @@ import {
 import { listPollMs, polling } from "./polling";
 import {
   colors,
+  mistakeTypes,
+  phases,
   severities,
   sites,
   timeClasses,
@@ -125,6 +127,41 @@ const repertoireSchema = z.object({
   untagged_games: count,
 });
 
+const severityCounts = z.object({
+  inaccuracy: count,
+  mistake: count,
+  blunder: count,
+});
+
+export const weaknessesSchema = z.object({
+  games: count,
+  phases: z.array(
+    z.object({
+      phase: z.enum(phases),
+      your_moves: count,
+      flagged: severityCounts,
+    }),
+  ),
+  types: z.array(
+    z.object({
+      type: z.enum(mistakeTypes),
+      flagged: severityCounts,
+      also_at_goal: count,
+      rare_at_goal: count,
+      unknown_at_goal: count,
+      examples: z
+        .array(
+          z.object({
+            game_id: z.uuid(),
+            half_move: z.number().int().positive(),
+          }),
+        )
+        .max(3),
+    }),
+  ),
+  goals: z.array(goalSchema),
+});
+
 const exportSchema = z.record(
   z.string(),
   z.array(z.record(z.string(), z.unknown())),
@@ -138,6 +175,7 @@ export type GameDetail = z.infer<typeof gameDetailSchema>;
 export type FlaggedMove = z.infer<typeof flaggedMoveSchema>;
 export type Repertoire = z.infer<typeof repertoireSchema>;
 export type RepertoireRow = z.infer<typeof repertoireRowSchema>;
+export type Weaknesses = z.infer<typeof weaknessesSchema>;
 export type GamesPage = { games: Game[]; next: string | null };
 
 const get = <T>(path: string, schema: z.ZodType<T>, signal: AbortSignal) =>
@@ -218,6 +256,14 @@ export const repertoireQuery = (filter: RepertoireFilter) =>
     queryKey: ["repertoire", filter],
     queryFn: ({ signal }) =>
       get(withParams("/repertoire", filter), repertoireSchema, signal),
+  });
+
+export const weaknessesQuery = (filter: RepertoireFilter) =>
+  queryOptions({
+    queryKey: ["weaknesses", filter],
+    queryFn: ({ signal }) =>
+      get(withParams("/weaknesses", filter), weaknessesSchema, signal),
+    refetchOnWindowFocus: false,
   });
 
 export const startReview = (gameId: string, owner: string) =>

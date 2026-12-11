@@ -4,10 +4,10 @@ import { Fragment, type ReactNode } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { rowLink } from "@/components/printStyles";
 import { goalsQuery, type Goal } from "@/lib/endpoints";
-import { cn, textLink } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { siteNames, timeClassLabel } from "@/lib/vocab";
 
-function Strip({ children }: { children: ReactNode }) {
+export function Strip({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-[4.4375rem] flex-wrap items-center gap-x-4 gap-y-1 border-t-3 border-spot bg-paper px-4 py-3">
       {children}
@@ -15,12 +15,12 @@ function Strip({ children }: { children: ReactNode }) {
   );
 }
 
-function Goals({ goals }: { goals: Goal[] }) {
+export function Goals({ goals }: { goals: Goal[] }) {
   if (goals.length === 0) {
     return (
       <p>
         No goal set.{" "}
-        <Link to="/settings" className={textLink}>
+        <Link to="/settings" className={rowLink}>
           Set a goal
         </Link>
       </p>

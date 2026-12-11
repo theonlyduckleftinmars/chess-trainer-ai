@@ -13,7 +13,7 @@ export function Counts({
   className,
 }: {
   counts: NonNullable<Game["counts"]>;
-  className: string;
+  className?: string;
 }) {
   return (
     <p className={cn("flex flex-wrap gap-x-3 gap-y-1", className)}>
