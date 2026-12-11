@@ -1,5 +1,6 @@
 import re
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Any
 
 from app import site_http
@@ -50,6 +51,11 @@ def _rating(entry: dict[str, Any], color: Color) -> int | None:
     return rating(player.get("rating")) if isinstance(player, dict) else None
 
 
+def _month_of(moment: datetime) -> tuple[int, int]:
+    utc = moment.astimezone(UTC)
+    return utc.year, utc.month
+
+
 def _external_id(url: object) -> str | None:
     found = GAME_URL.fullmatch(url) if isinstance(url, str) else None
     return f"{found[1]}-{found[2]}" if found else None
@@ -65,7 +71,9 @@ class ChessCom:
     def download(self, url: str) -> bytes:
         return site_http.download(url, API_PREFIX, "application/json", self._user_agent)
 
-    def pages(self, username: str) -> Iterator[list[object]]:
+    def pages(
+        self, username: str, since: datetime | None = None
+    ) -> Iterator[list[object]]:
         player = f"{API_PREFIX}player/{username}/games/"
         try:
             archives = _list_field(
@@ -73,11 +81,15 @@ class ChessCom:
             )
         except NotFound:
             raise UserNotFound from None
-        month = re.compile(re.escape(player) + "[0-9]{4}/[0-9]{2}")
+        month = re.compile(re.escape(player) + "([0-9]{4})/([0-9]{2})")
+        oldest = (0, 0) if since is None else _month_of(since)
         for url in reversed(archives[-MAX_ARCHIVES:]):
-            if not isinstance(url, str) or not month.fullmatch(url):
+            found = month.fullmatch(url) if isinstance(url, str) else None
+            if found is None:
                 raise BadResponse
-            games = _list_field(site_http.json_body(self.download(url)), "games")
+            if (int(found[1]), int(found[2])) < oldest:
+                continue
+            games = _list_field(site_http.json_body(self.download(found[0])), "games")
             yield games[::-1]
 
     def to_game(self, entry: object, username: str) -> ImportedGame | None:

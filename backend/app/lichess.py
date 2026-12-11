@@ -1,5 +1,6 @@
 import re
 from collections.abc import Iterator
+from datetime import datetime
 from typing import Any
 
 from app import site_http
@@ -67,9 +68,14 @@ class Lichess:
             url, API_PREFIX, "application/x-ndjson", self._user_agent
         )
 
-    def pages(self, username: str) -> Iterator[list[object]]:
+    def pages(
+        self, username: str, since: datetime | None = None
+    ) -> Iterator[list[object]]:
+        query = GAMES_QUERY
+        if since is not None:
+            query += f"&since={int(since.timestamp() * MILLISECONDS)}"
         try:
-            body = self.download(f"{API_PREFIX}games/user/{username}?{GAMES_QUERY}")
+            body = self.download(f"{API_PREFIX}games/user/{username}?{query}")
         except NotFound:
             raise UserNotFound from None
         yield [site_http.json_body(line) for line in body.split(b"\n") if line.strip()]

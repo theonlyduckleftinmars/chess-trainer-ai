@@ -1,5 +1,6 @@
 import os
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
@@ -25,12 +26,15 @@ BUSY_SECONDS = 60
 BUSY_KEY = "rl:site:{site}:busy"
 INTERNAL_ERROR = "internal_error"
 ACCOUNT_NOT_LINKED = "account_not_linked"
+SCHEDULED_OVERLAP = timedelta(days=3)
 
 
 class SiteClient(Protocol):
     def valid_username(self, username: str) -> bool: ...
 
-    def pages(self, username: str) -> Iterator[list[object]]: ...
+    def pages(
+        self, username: str, since: datetime | None
+    ) -> Iterator[list[object]]: ...
 
     def to_game(self, entry: object, username: str) -> ImportedGame | None: ...
 
@@ -41,6 +45,8 @@ class Store(Protocol):
     def tag_untagged(self, user_id: UUID) -> None: ...
 
     def username(self, user_id: UUID, site: Site) -> str | None: ...
+
+    def last_synced_at(self, user_id: UUID, site: Site) -> datetime | None: ...
 
     def save(
         self,
@@ -53,7 +59,13 @@ class Store(Protocol):
 
     def finish(self, user_id: UUID, sync_id: UUID, site: Site) -> None: ...
 
-    def fail(self, user_id: UUID, sync_id: UUID, code: str) -> None: ...
+    def fail(
+        self,
+        user_id: UUID,
+        sync_id: UUID,
+        code: str,
+        switch_off: Site | None = None,
+    ) -> None: ...
 
 
 class Backoff(Protocol):
@@ -80,12 +92,18 @@ def real_clients(user_agent: str) -> Mapping[Site, SiteClient]:
 SITE_CLIENTS: Callable[[str], Mapping[Site, SiteClient]] = real_clients
 
 
+def _since(store: Store, user_id: UUID, site: Site, scheduled: bool) -> datetime | None:
+    last = store.last_synced_at(user_id, site) if scheduled else None
+    return None if last is None else last - SCHEDULED_OVERLAP
+
+
 def _import(
     store: Store,
     client: SiteClient,
     user_id: UUID,
     sync_id: UUID,
     site: Site,
+    scheduled: bool,
 ) -> list[NewGame]:
     username = store.username(user_id, site)
     if username is None:
@@ -94,7 +112,7 @@ def _import(
         raise UserNotFound
     seen = 0
     imported: list[NewGame] = []
-    for page in client.pages(username):
+    for page in client.pages(username, _since(store, user_id, site, scheduled)):
         games: list[ImportedGame] = []
         skipped = 0
         for entry in page:
@@ -128,24 +146,27 @@ def run(
     clients: Mapping[Site, SiteClient],
     backoff: Backoff,
     reviews: Reviews,
+    scheduled: bool = False,
 ) -> None:
     site = store.claim(user_id, sync_id)
     if site is None:
         return
+    switch_off = site if scheduled else None
     try:
         if backoff.active(site):
             store.fail(user_id, sync_id, SiteBusy.code)
             return
         store.tag_untagged(user_id)
-        imported = _import(store, clients[site], user_id, sync_id, site)
+        imported = _import(store, clients[site], user_id, sync_id, site, scheduled)
     except SyncGone:
         return
     except AccountGone:
-        store.fail(user_id, sync_id, ACCOUNT_NOT_LINKED)
+        store.fail(user_id, sync_id, ACCOUNT_NOT_LINKED, switch_off)
     except SiteError as error:
         if isinstance(error, SiteBusy):
             backoff.start(site)
-        store.fail(user_id, sync_id, error.code)
+        gone = isinstance(error, UserNotFound)
+        store.fail(user_id, sync_id, error.code, switch_off if gone else None)
     except JobTimeoutException:
         store.fail(user_id, sync_id, TIMED_OUT)
     except Exception as error:
@@ -156,7 +177,7 @@ def run(
             _review_newest(reviews, user_id, imported)
 
 
-def sync_games(sync_id: str, user_id: str) -> None:
+def sync_games(sync_id: str, user_id: str, scheduled: bool = False) -> None:
     configure_logging()
     settings = load_settings(os.environ)
     database = Database(
@@ -173,6 +194,7 @@ def sync_games(sync_id: str, user_id: str) -> None:
             RedisReviews(
                 AnalysisStore(database), RqAnalysisQueue(analysis_queue(redis)), redis
             ),
+            scheduled,
         )
     finally:
         database.dispose()
