@@ -123,6 +123,9 @@ export function useDragGesture(
         finish(event, squareAt(event)),
       onPointerCancel: (event: PointerEvent<HTMLElement>) =>
         finish(event, null),
+      onLostPointerCapture: (event: PointerEvent<HTMLElement>) => {
+        if (event.target === event.currentTarget) finish(event, null);
+      },
     },
   };
 }
