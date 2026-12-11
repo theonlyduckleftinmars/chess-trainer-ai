@@ -35,6 +35,26 @@ print(json.dumps([name for name in {HEAVY!r} if name in sys.modules]))
     assert fresh(code) == []
 
 
+def test_the_api_and_the_workers_never_import_the_scheduler() -> None:
+    code = """
+import json, sys
+import app.main, app.worker, app.sync_job, app.analysis_job, app.syncs
+import app.chess_accounts
+print(json.dumps("app.scheduler" in sys.modules))
+"""
+    assert fresh(code) is False
+
+
+def test_the_scheduler_is_imported_by_no_other_module() -> None:
+    importers = [
+        path.name
+        for path in sorted((BACKEND / "app").glob("*.py"))
+        if "scheduler" in path.read_text()
+    ]
+
+    assert importers == ["scheduler.py"]
+
+
 def test_maia_is_imported_only_after_the_engine_has_finished() -> None:
     code = f"""
 import json, sys

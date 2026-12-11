@@ -51,8 +51,10 @@ class FakeStore:
         on_save: Callable[[], None] | None = None,
         known: set[int] | None = None,
         tag_error: Exception | None = None,
+        last_synced: datetime | None = None,
     ) -> None:
         self.tag_error = tag_error
+        self.last_synced = last_synced
         self.site = site
         self.name = username
         self.on_save = on_save
@@ -72,6 +74,10 @@ class FakeStore:
     def username(self, user_id: UUID, site: Site) -> str | None:
         self.calls.append(("username", site))
         return self.name
+
+    def last_synced_at(self, user_id: UUID, site: Site) -> datetime | None:
+        self.calls.append(("last_synced_at", site))
+        return self.last_synced
 
     def save(
         self,
@@ -93,8 +99,16 @@ class FakeStore:
         self.calls.append(("finish", site))
         self.events.append("finish")
 
-    def fail(self, user_id: UUID, sync_id: UUID, code: str) -> None:
-        self.calls.append(("fail", code))
+    def fail(
+        self,
+        user_id: UUID,
+        sync_id: UUID,
+        code: str,
+        switch_off: Site | None = None,
+    ) -> None:
+        self.calls.append(
+            ("fail", code) if switch_off is None else ("fail", code, switch_off)
+        )
 
     def kinds(self) -> list[str]:
         return [call[0] for call in self.calls]
@@ -132,12 +146,14 @@ class FakeClient:
         self._error = error
         self.pages_read = 0
         self.asked: list[str] = []
+        self.since: list[datetime | None] = []
 
     def valid_username(self, username: str) -> bool:
         return self._valid
 
-    def pages(self, username: str) -> Iterator[list[object]]:
+    def pages(self, username: str, since: datetime | None) -> Iterator[list[object]]:
         self.asked.append(username)
+        self.since.append(since)
         if self._error is not None:
             raise self._error
         for page in self._pages:
@@ -165,6 +181,7 @@ def do(
     store: FakeStore | None = None,
     backoff: FakeBackoff | None = None,
     reviews: FakeReviews | None = None,
+    scheduled: bool = False,
 ) -> tuple[FakeStore, FakeBackoff]:
     store = store or FakeStore()
     backoff = backoff or FakeBackoff()
@@ -176,6 +193,7 @@ def do(
         {"chesscom": client, "lichess": client},
         backoff,
         reviews,
+        scheduled,
     )
     return store, backoff
 
@@ -309,7 +327,7 @@ def test_an_error_after_some_pages_keeps_what_was_saved() -> None:
         raise SiteUnavailable
 
     client = FakeClient()
-    client.pages = lambda username: pages()  # type: ignore[method-assign]
+    client.pages = lambda username, since: pages()  # type: ignore[method-assign]
 
     store, _ = do(client)
 
@@ -556,3 +574,115 @@ def test_a_sync_that_fails_queues_no_reviews() -> None:
 
     assert reviews.queued == []
     assert "reviews" not in store.events
+
+
+LAST_SYNC = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
+
+
+def test_a_scheduled_sync_asks_for_games_from_three_days_before_the_last_sync() -> None:
+    client = FakeClient([[1]])
+
+    store, _ = do(client, FakeStore(last_synced=LAST_SYNC), scheduled=True)
+
+    assert client.since == [LAST_SYNC - timedelta(days=3)]
+    assert store.kinds() == [
+        "claim",
+        "tag",
+        "username",
+        "last_synced_at",
+        "save",
+        "finish",
+    ]
+
+
+def test_a_scheduled_sync_of_an_account_never_synced_takes_the_normal_fetch() -> None:
+    client = FakeClient([[1]])
+
+    do(client, FakeStore(last_synced=None), scheduled=True)
+
+    assert client.since == [None]
+
+
+def test_a_manual_sync_never_reads_the_last_sync_and_asks_for_the_newest_games() -> (
+    None
+):
+    client = FakeClient([[1]])
+
+    store, _ = do(client, FakeStore(last_synced=LAST_SYNC))
+
+    assert client.since == [None]
+    assert "last_synced_at" not in store.kinds()
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (UserNotFound(), "unknown_username"),
+        (AccountGone(), "account_not_linked"),
+    ],
+)
+def test_a_scheduled_sync_switches_auto_sync_off_when_the_account_is_gone(
+    error: Exception, code: str
+) -> None:
+    store, _ = do(FakeClient(error=error), scheduled=True)
+
+    assert store.calls[-1] == ("fail", code, "lichess")
+
+
+def test_a_username_the_site_could_not_have_switches_a_scheduled_sync_off() -> None:
+    store, _ = do(FakeClient([[1]], valid=False), scheduled=True)
+
+    assert store.calls[-1] == ("fail", "unknown_username", "lichess")
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        SiteBusy(),
+        SiteUnavailable(),
+        BadResponse(),
+        JobTimeoutException(),
+        RuntimeError(CANARY),
+    ],
+)
+def test_no_other_failure_switches_a_scheduled_sync_off(error: BaseException) -> None:
+    store, _ = do(FakeClient(error=error), scheduled=True)
+
+    assert len(store.calls[-1]) == 2
+
+
+def test_a_site_at_rest_fails_a_scheduled_sync_without_switching_it_off() -> None:
+    store, _ = do(FakeClient([[1]]), backoff=FakeBackoff(active=True), scheduled=True)
+
+    assert store.calls[-1] == ("fail", "site_busy")
+
+
+def test_a_manual_sync_never_switches_auto_sync_off() -> None:
+    store, _ = do(FakeClient(error=UserNotFound()))
+
+    assert store.calls[-1] == ("fail", "unknown_username")
+
+
+def test_the_queue_entry_passes_the_scheduled_flag_to_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    for name, value in {
+        "DATABASE_URL": "postgresql+pg8000://app_api:pw@127.0.0.1:1/postgres",
+        "SUPABASE_URL": "http://127.0.0.1:54321",
+        "SUPABASE_PUBLISHABLE_KEY": "not-a-real-key",
+        "WEB_ORIGIN": "http://localhost:5173",
+        "REDIS_URL": "redis://127.0.0.1:1/0",
+    }.items():
+        monkeypatch.setenv(name, value)
+    flags: list[bool] = []
+    monkeypatch.setattr(sync_job, "Database", lambda url, ca: Closable())
+    monkeypatch.setattr(Redis, "from_url", lambda url: Closable())
+    monkeypatch.setattr(sync_job, "SyncStore", lambda db: FakeStore())
+    monkeypatch.setattr(sync_job, "run", lambda *args, **kwargs: flags.append(args[-1]))
+
+    sync_job.sync_games(str(SYNC), str(USER))
+    sync_job.sync_games(str(SYNC), str(USER), scheduled=True)
+    sync_job.sync_games(str(SYNC), str(USER), True)
+
+    assert flags == [False, True, True]

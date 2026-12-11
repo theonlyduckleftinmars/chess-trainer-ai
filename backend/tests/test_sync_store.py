@@ -58,9 +58,10 @@ def test_every_step_runs_as_the_user(session: MagicMock) -> None:
 
     store.claim(USER, SYNC)
     store.username(USER, "lichess")
-    store.fail(USER, SYNC, "x")
+    store.last_synced_at(USER, "lichess")
+    store.fail(USER, SYNC, "x", "lichess")
 
-    assert database.opened_for == [USER, USER, USER]
+    assert database.opened_for == [USER, USER, USER, USER]
 
 
 def test_claiming_moves_only_a_live_queued_sync_of_this_user_to_running(
@@ -100,6 +101,19 @@ def test_the_username_is_the_one_linked_for_that_user_and_site(
     statement = session.scalar.call_args.args[0]
     assert {USER, "lichess"} <= set(params(statement).values())
     assert "chess_accounts.username" in sql(statement)
+
+
+def test_the_last_sync_is_the_one_stored_on_that_users_account_for_that_site(
+    store: SyncStore, session: MagicMock
+) -> None:
+    last = datetime(2026, 12, 9, tzinfo=UTC)
+    session.scalar.return_value = last
+
+    assert store.last_synced_at(USER, "chesscom") == last
+
+    statement = session.scalar.call_args.args[0]
+    assert {USER, "chesscom"} <= set(params(statement).values())
+    assert "chess_accounts.last_synced_at" in sql(statement)
 
 
 def stored(session: MagicMock, added: list[NewGame], dropped: list[UUID]) -> None:
@@ -272,6 +286,32 @@ def test_failing_records_the_code_only_on_a_queued_or_running_sync(
     assert bound["error_code"] == "site_busy"
     assert (bound["id_1"], bound["user_id_1"]) == (SYNC, USER)
     assert sorted(bound["status_1"]) == ["queued", "running"]
+
+
+def test_failing_with_a_site_also_switches_auto_sync_off_for_that_users_account(
+    store: SyncStore, session: MagicMock
+) -> None:
+    store.fail(USER, SYNC, "unknown_username", "chesscom")
+
+    job, account = [call.args[0] for call in session.execute.call_args_list]
+    assert sql(job).startswith("UPDATE sync_jobs")
+    text = sql(account)
+    assert text.startswith(
+        "UPDATE chess_accounts SET auto_sync_until=%(auto_sync_until)s"
+    )
+    assert "chess_accounts.user_id = %(user_id_1)s" in text
+    assert "chess_accounts.site = %(site_1)s" in text
+    bound = params(account)
+    assert bound["auto_sync_until"] is None
+    assert (bound["user_id_1"], bound["site_1"]) == (USER, "chesscom")
+
+
+def test_failing_without_a_site_leaves_the_account_alone(
+    store: SyncStore, session: MagicMock
+) -> None:
+    store.fail(USER, SYNC, "site_busy")
+
+    assert session.execute.call_count == 1
 
 
 def test_saving_gives_back_the_games_that_are_new_and_still_kept_with_their_time(

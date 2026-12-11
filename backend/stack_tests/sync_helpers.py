@@ -169,8 +169,9 @@ def forget_jobs(admin_engine: Engine, connection: Redis, *user_ids: UUID) -> Non
         for sync_id in ids:
             wait_for_rq(connection, str(sync_id))
             connection.delete(f"rq:job:{sync_id}", f"rq:results:{sync_id}")
-            connection.lrem("rq:queue:sync", 0, str(sync_id))
-            connection.zrem("rq:failed:sync", str(sync_id))
+            for queue in ("sync", "sync-auto"):
+                connection.lrem(f"rq:queue:{queue}", 0, str(sync_id))
+                connection.zrem(f"rq:failed:{queue}", str(sync_id))
 
 
 def imported_game(number: int, played_at: datetime) -> ImportedGame:

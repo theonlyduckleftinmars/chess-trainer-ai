@@ -79,7 +79,7 @@ def test_production_refuses_to_pick_a_worker_off_linux(
         worker.worker_class("production")
 
 
-def test_the_worker_listens_to_the_sync_queue_with_json_and_the_env_redis(
+def test_the_sync_worker_listens_to_sync_before_sync_auto_with_json_and_the_env_redis(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     set_env(monkeypatch, REDIS_URL="redis://127.0.0.1:6390/3")
@@ -96,10 +96,12 @@ def test_the_worker_listens_to_the_sync_queue_with_json_and_the_env_redis(
 
     [started] = FakeWorker.started
     assert seen == ["redis://127.0.0.1:6390/3"]
-    assert [queue.name for queue in started.queues] == ["sync"]
+    assert [queue.name for queue in started.queues] == ["sync", "sync-auto"]
     assert started.options["serializer"] == "json"
     assert started.options["log_job_description"] is False
-    assert started.options["connection"] is started.queues[0].connection
+    assert all(
+        started.options["connection"] is queue.connection for queue in started.queues
+    )
 
 
 def test_main_starts_the_queue_it_is_given(
@@ -337,7 +339,10 @@ def test_the_sync_worker_builds_the_opening_lookup_before_it_listens(
     worker.start("sync", pick_fake)
 
     assert built == ["built"]
-    assert [queue.name for queue in FakeWorker.started[0].queues] == ["sync"]
+    assert [queue.name for queue in FakeWorker.started[0].queues] == [
+        "sync",
+        "sync-auto",
+    ]
 
 
 def test_the_analysis_worker_does_not_need_the_opening_lookup(

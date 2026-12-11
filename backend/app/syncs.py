@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import case, delete, func, select, update
+from sqlalchemy import Select, case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.db import Database
@@ -70,18 +70,29 @@ def _not_linked() -> ApiError:
     )
 
 
-def _begin(database: Database, queue: SyncQueue, user_id: UUID, site: Site) -> Sync:
+def _linked(user_id: UUID, site: Site, scheduled: bool) -> Select[UUID]:
+    account = select(ChessAccount.id).where(
+        ChessAccount.user_id == user_id, ChessAccount.site == site
+    )
+    if scheduled:
+        account = account.where(ChessAccount.auto_sync_until > func.now())
+    return account
+
+
+def begin_sync(
+    database: Database,
+    queue: SyncQueue,
+    user_id: UUID,
+    site: Site,
+    scheduled: bool = False,
+) -> Sync:
     with user_must_exist(), database.transaction(user_id) as session:
         session.execute(
             update(SyncJob)
             .where(SyncJob.user_id == user_id, DEAD)
             .values(status="failed", error_code=TIMED_OUT, updated_at=func.now())
         )
-        linked = session.scalar(
-            select(ChessAccount.id).where(
-                ChessAccount.user_id == user_id, ChessAccount.site == site
-            )
-        )
+        linked = session.scalar(_linked(user_id, site, scheduled))
         if linked is None:
             raise _not_linked()
         row = session.execute(
@@ -99,9 +110,7 @@ def _begin(database: Database, queue: SyncQueue, user_id: UUID, site: Site) -> S
         # Locked after the insert, which takes the user row: locking the account row
         # first deadlocks with deleting the account, which takes them in that order
         still_linked = session.scalar(
-            select(ChessAccount.id)
-            .where(ChessAccount.user_id == user_id, ChessAccount.site == site)
-            .with_for_update(read=True, key_share=True)
+            _linked(user_id, site, scheduled).with_for_update(read=True, key_share=True)
         )
         if still_linked is None:
             raise _not_linked()
@@ -151,7 +160,7 @@ async def start_sync(
             headers=refusal.headers,
         ) from None
     sync = await run_in_threadpool(
-        _begin,
+        begin_sync,
         request.app.state.database,
         request.app.state.sync_queue,
         user_id,

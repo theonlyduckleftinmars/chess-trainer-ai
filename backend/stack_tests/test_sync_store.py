@@ -102,6 +102,28 @@ def test_the_username_is_the_users_own_link(
     assert store.username(new_user(), SITE) is None
 
 
+def test_the_last_sync_is_the_users_own_and_never_another_users(
+    store: SyncStore,
+    user: UUID,
+    new_user: Callable[[], UUID],
+    admin_engine: Engine,
+) -> None:
+    stranger = new_user()
+    assert store.last_synced_at(user, SITE) is None
+    when = datetime(2026, 12, 8, 9, 30, tzinfo=UTC)
+    accounts = table("chess_accounts")
+    with admin_engine.begin() as connection:
+        connection.execute(
+            update(accounts)
+            .where(accounts.c.user_id == user)
+            .values(last_synced_at=when)
+        )
+
+    assert store.last_synced_at(user, SITE) == when
+    assert store.last_synced_at(user, "chesscom") is None
+    assert store.last_synced_at(stranger, SITE) is None
+
+
 def test_saving_stores_the_games_and_adds_to_the_counts(
     store: SyncStore, user: UUID, admin_engine: Engine
 ) -> None:
@@ -310,6 +332,65 @@ def test_failing_someone_elses_sync_does_nothing(
     store.fail(new_user(), sync_id, "site_busy")
 
     assert sync_row(admin_engine, sync_id)["status"] == "running"
+
+
+def switch_on(admin_engine: Engine, user_id: UUID) -> None:
+    accounts = table("chess_accounts")
+    with admin_engine.begin() as connection:
+        connection.execute(
+            update(accounts)
+            .where(accounts.c.user_id == user_id)
+            .values(auto_sync_until=datetime(2099, 1, 1, tzinfo=UTC))
+        )
+
+
+def auto_sync_of(admin_engine: Engine, user_id: UUID) -> datetime | None:
+    accounts = table("chess_accounts")
+    with admin_engine.connect() as connection:
+        value: datetime | None = connection.execute(
+            select(accounts.c.auto_sync_until).where(accounts.c.user_id == user_id)
+        ).scalar_one()
+    return value
+
+
+def test_failing_with_a_site_switches_off_that_users_account_in_the_same_step(
+    store: SyncStore, user: UUID, admin_engine: Engine
+) -> None:
+    running = add_sync(admin_engine, user, SITE, "running")
+    switch_on(admin_engine, user)
+
+    store.fail(user, running, "unknown_username", SITE)
+
+    failed = sync_row(admin_engine, running)
+    assert (failed["status"], failed["error_code"]) == ("failed", "unknown_username")
+    assert auto_sync_of(admin_engine, user) is None
+
+
+def test_failing_without_a_site_leaves_auto_sync_on(
+    store: SyncStore, user: UUID, admin_engine: Engine
+) -> None:
+    running = add_sync(admin_engine, user, SITE, "running")
+    switch_on(admin_engine, user)
+
+    store.fail(user, running, "site_busy")
+
+    assert auto_sync_of(admin_engine, user) is not None
+
+
+def test_switching_off_in_the_name_of_another_user_changes_nobody_elses_account(
+    store: SyncStore,
+    user: UUID,
+    new_user: Callable[[], UUID],
+    admin_engine: Engine,
+) -> None:
+    stranger = new_user()
+    running = add_sync(admin_engine, user, SITE, "running")
+    switch_on(admin_engine, user)
+
+    store.fail(stranger, running, "unknown_username", SITE)
+
+    assert sync_row(admin_engine, running)["status"] == "running"
+    assert auto_sync_of(admin_engine, user) is not None
 
 
 TAG_COLUMNS = ("opening_eco", "opening_name", "book_exit_ply", "book_exit_by")

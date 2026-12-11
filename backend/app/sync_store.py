@@ -153,6 +153,14 @@ class SyncStore:
                 )
             )
 
+    def last_synced_at(self, user_id: UUID, site: Site) -> datetime | None:
+        with self._database.transaction(user_id) as session:
+            return session.scalar(
+                select(ChessAccount.last_synced_at).where(
+                    ChessAccount.user_id == user_id, ChessAccount.site == site
+                )
+            )
+
     def save(
         self,
         user_id: UUID,
@@ -206,7 +214,13 @@ class SyncStore:
                 .values(last_synced_at=func.now())
             )
 
-    def fail(self, user_id: UUID, sync_id: UUID, code: str) -> None:
+    def fail(
+        self,
+        user_id: UUID,
+        sync_id: UUID,
+        code: str,
+        switch_off: Site | None = None,
+    ) -> None:
         with self._database.transaction(user_id) as session:
             session.execute(
                 update(SyncJob)
@@ -217,3 +231,12 @@ class SyncStore:
                 )
                 .values(status="failed", error_code=code, updated_at=func.now())
             )
+            if switch_off is not None:
+                session.execute(
+                    update(ChessAccount)
+                    .where(
+                        ChessAccount.user_id == user_id,
+                        ChessAccount.site == switch_off,
+                    )
+                    .values(auto_sync_until=None)
+                )

@@ -17,7 +17,7 @@ from app.chess_accounts import _unlink
 from app.db import Database
 from app.envelope import ApiError
 from app.models import ChessAccount, SyncJob
-from app.syncs import _begin
+from app.syncs import begin_sync
 from app.vocab import Site
 from stack_tests.data import seed
 from stack_tests.pausing import (
@@ -34,7 +34,7 @@ DELETE_ACCOUNT = text("select private.delete_my_account()")
 
 
 def start_sync(database: Any, queue: FakeQueue, user_id: UUID) -> Any:
-    return _begin(database, queue, user_id, SITE)
+    return begin_sync(database, queue, user_id, SITE)
 
 
 def unlink(database: Any, user_id: UUID) -> None:
