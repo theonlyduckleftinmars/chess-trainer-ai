@@ -2,10 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { APP_NAME } from "../src/lib/appName.ts";
 import game from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi } from "./fakeApi";
+import { expectLittleShift } from "./layoutShift";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
-const MAX_LAYOUT_SHIFT = 0.1;
 const FONT_DELAY_MS = 600;
 const SLOW_ANSWER_MS = 300;
 const NOW = new Date("2026-12-10T10:00:30Z");
@@ -25,40 +25,6 @@ async function openReview(page: Page, delayMs = 0) {
   await seed(page, "a");
   await page.goto(`/games/${game.id}`);
   await expect(page.locator("svg.recharts-surface")).toBeVisible();
-}
-
-function layoutShift(page: Page, since = 0) {
-  return page.evaluate(
-    (after) =>
-      new Promise<{ total: number; steps: string[] }>((resolve) => {
-        let total = 0;
-        const steps: string[] = [];
-        new PerformanceObserver((list) => {
-          for (const entry of list.getEntries()) {
-            const shift = entry as PerformanceEntry & {
-              value: number;
-              hadRecentInput: boolean;
-              sources?: { node: Node | null }[];
-            };
-            if (shift.hadRecentInput || shift.startTime <= after) continue;
-            total += shift.value;
-            const moved = (shift.sources ?? [])
-              .map((source) => source.node?.nodeName ?? "?")
-              .join(" ");
-            steps.push(
-              `${shift.value.toFixed(3)} at ${Math.round(shift.startTime)} ms moved ${moved}`,
-            );
-          }
-        }).observe({ type: "layout-shift", buffered: true });
-        setTimeout(() => resolve({ total, steps }), 200);
-      }),
-    since,
-  );
-}
-
-async function expectLittleShift(page: Page, since = 0) {
-  const { total, steps } = await layoutShift(page, since);
-  expect(total, steps.join("; ")).toBeLessThanOrEqual(MAX_LAYOUT_SHIFT);
 }
 
 function archivoLoaded(page: Page) {
