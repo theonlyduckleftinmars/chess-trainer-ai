@@ -211,7 +211,7 @@ def _left(m: _Move, victims: frozenset[int]) -> str | None:
 def _took_back(board: chess.Board, capture: _Capture) -> bool:
     if not board.move_stack:
         return False
-    earlier = board.copy()
+    earlier = board.copy(stack=1)
     last = earlier.pop()
     lost = _taken(earlier, last)
     return (

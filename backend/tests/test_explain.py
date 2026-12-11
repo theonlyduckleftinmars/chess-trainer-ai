@@ -445,6 +445,27 @@ def test_taking_back_a_pawn_the_opponent_just_took_is_said_as_taking_back() -> N
     assert text == "You could have taken back on d4. Better was Nxd4."
 
 
+def test_taking_back_copies_only_the_last_move_of_a_long_game(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original = chess.Board.copy
+    sizes: list[int] = []
+
+    def spy(self: chess.Board, *, stack: bool | int = True) -> chess.Board:
+        found = original(self, stack=stack)
+        sizes.append(len(found.move_stack))
+        return found
+
+    monkeypatch.setattr(chess.Board, "copy", spy)
+    shuffle = ("e8d8", "e1d1", "d8e8", "d1e1") * 10
+
+    text = say(TOOK_ON_D4, "e1e2", cp(0, "f3d4"), cp(-100, "e8e7"), (*shuffle, "e5d4"))
+
+    assert text == "You could have taken back on d4. Better was Nxd4."
+    assert sizes
+    assert max(sizes) <= 1
+
+
 def test_taking_back_works_for_black_too() -> None:
     fen = "4k3/8/5n2/3p4/4P3/8/8/4K3 w - - 0 1"
 
