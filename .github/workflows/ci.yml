@@ -10,7 +10,60 @@ env:
   STOCKFISH_SHA256: 9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f
 
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.scope.outputs.web }}
+      backend: ${{ steps.scope.outputs.backend }}
+      image: ${{ steps.scope.outputs.image }}
+      supabase: ${{ steps.scope.outputs.supabase }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: scope
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # pull_request.base.sha goes stale, so diff the merge commit against its own first parent.
+          set -- $(git rev-list --parents -n 1 HEAD)
+          [ "$#" = 3 ] && [ "$3" = "${HEAD_SHA:?}" ] || { echo "HEAD is not the merge of the pull request head" >&2; exit 1; }
+          changed=$(mktemp)
+          git diff --name-only --no-renames -z HEAD^1 HEAD > "$changed"
+          web=false backend=false image=false supabase=false
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              .github/workflows/ci.yml) web=true backend=true image=true supabase=true ;;
+            esac
+            case "$file" in
+              web/*) web=true ;;
+            esac
+            # The backend tests also read the migrations and the README.
+            case "$file" in
+              backend/ml/*|backend/shadow/*) ;;
+              backend/*|supabase/migrations/*|README.md) backend=true ;;
+            esac
+            case "$file" in
+              backend/Dockerfile|backend/.dockerignore|backend/pyproject.toml|backend/uv.lock|backend/.python-version) image=true ;;
+              backend/app/*|backend/certs/*|backend/maia_export/*|backend/tests/fixtures/maia2_reference.json) image=true ;;
+            esac
+            # The stack flows build and drive the web app, so only the web tests are left out.
+            case "$file" in
+              web/e2e/stack/*|web/playwright.stack.config.ts) supabase=true ;;
+              web/e2e/*.spec.ts|web/*.test.ts|web/src/*.test.ts|web/src/*.test.tsx|web/src/test/*) ;;
+              web/playwright.config.ts|web/eslint.config.js) ;;
+              web/*|supabase/*|README.md) supabase=true ;;
+              backend/app/*|backend/stack_tests/*|backend/scripts/*) supabase=true ;;
+              backend/pyproject.toml|backend/uv.lock|backend/.python-version) supabase=true ;;
+            esac
+          done < "$changed"
+          printf 'web=%s\nbackend=%s\nimage=%s\nsupabase=%s\n' "$web" "$backend" "$image" "$supabase" | tee -a "$GITHUB_OUTPUT"
+
   web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -38,6 +91,8 @@ jobs:
       - run: npm run test:e2e
 
   backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -66,6 +121,8 @@ jobs:
       - run: uv audit --locked --preview-features audit-command
 
   image:
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -114,6 +171,8 @@ jobs:
           exit 1
 
   supabase:
+    needs: changes
+    if: needs.changes.outputs.supabase == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
