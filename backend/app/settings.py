@@ -82,6 +82,7 @@ class Settings(BaseModel):
     import_user_agent: str = Field(
         default=DEFAULT_IMPORT_USER_AGENT, validate_default=True
     )
+    llm_provider: Literal["none"] = "none"
 
     @property
     def development(self) -> bool:

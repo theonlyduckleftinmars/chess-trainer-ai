@@ -8,12 +8,26 @@ from sqlalchemy import Column, Table
 from sqlalchemy.exc import DBAPIError
 
 from app.db import Database
-from app.models import Analysis, Base, ChessAccount, Game, RatingGoal, SyncJob
-
-TABLES = ("chess_accounts", "rating_goals", "games", "analyses", "sync_jobs")
-DELETABLE = frozenset(
-    {"chess_accounts", "rating_goals", "games", "analyses", "sync_jobs"}
+from app.models import (
+    Analysis,
+    Base,
+    ChessAccount,
+    Explanation,
+    Game,
+    RatingGoal,
+    SyncJob,
 )
+
+TABLES = (
+    "chess_accounts",
+    "rating_goals",
+    "games",
+    "analyses",
+    "explanations",
+    "sync_jobs",
+)
+DELETABLE = frozenset(TABLES)
+GAME_KEYED = ("analyses", "explanations")
 UPDATABLE_COLUMNS = {
     "chess_accounts": frozenset({"last_synced_at", "auto_sync_until"}),
     "rating_goals": frozenset({"current_rating", "goal_rating"}),
@@ -29,6 +43,7 @@ UPDATABLE_COLUMNS = {
         }
     ),
     "analyses": frozenset[str](),
+    "explanations": frozenset[str](),
     "sync_jobs": frozenset(
         {"status", "imported_count", "skipped_count", "error_code", "updated_at"}
     ),
@@ -50,7 +65,7 @@ def table(name: str) -> Table:
 
 
 def key_column(name: str) -> Column[UUID]:
-    return table(name).c["game_id" if name == "analyses" else "id"]
+    return table(name).c["game_id" if name in GAME_KEYED else "id"]
 
 
 def pg_error(error: DBAPIError) -> dict[str, str]:
@@ -86,6 +101,14 @@ def valid_values(table: str, user_id: UUID, **overrides: Any) -> dict[str, Any]:
             "evals": [{"cp": 20, "best": "e2e4"}],
             "human_moves": [],
         },
+        "explanations": {
+            "half_move": 3,
+            "facts_sha256": "a" * 64,
+            "text": "g4 let your opponent play Qh4, which is checkmate.",
+            "provider": "fake",
+            "model": "fake-1",
+            "prompt_version": 1,
+        },
         "sync_jobs": {"site": FIRST_SITE, "status": "done"},
     }
     return {"user_id": user_id, **values[table], **overrides}
@@ -107,6 +130,7 @@ class Seeded:
             "rating_goals": self.goal_id,
             "games": self.game_id,
             "analyses": self.game_id,
+            "explanations": self.game_id,
             "sync_jobs": self.sync_id,
         }
 
@@ -127,7 +151,10 @@ def seed(database: Database, user_id: UUID, site: str = FIRST_SITE) -> Seeded:
         session.add_all([account, goal, game, spare_game, sync])
         session.flush()
         analysis = Analysis(**valid_values("analyses", user_id, game_id=game.id))
-        session.add(analysis)
+        explanation = Explanation(
+            **valid_values("explanations", user_id, game_id=game.id)
+        )
+        session.add_all([analysis, explanation])
         session.flush()
         return Seeded(
             user_id, site, account.id, goal.id, game.id, spare_game.id, sync.id
