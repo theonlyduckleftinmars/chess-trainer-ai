@@ -1,9 +1,14 @@
 from sqlalchemy import Engine, bindparam, text
 
+from stack_tests.acl import GRANTS_OF_ROLE
 from stack_tests.data import DELETABLE, TABLES, UPDATABLE_COLUMNS
 
 EXPECTED_POLICY_EXPRESSION = "(( SELECT auth.uid() AS uid) = user_id)"
 APP_API = "app_api"
+SCHEDULER_GRANTS = [
+    ("function", "sched.due_auto_syncs(integer)", "EXECUTE"),
+    ("schema", "sched", "USAGE"),
+]
 
 RELATIONS_IN_PUBLIC = text("""
     select c.relname
@@ -256,6 +261,9 @@ def test_app_api_is_a_member_of_authenticated_only_and_does_not_inherit_it(
 
 def test_app_api_holds_no_grants_of_its_own(admin_engine: Engine) -> None:
     with admin_engine.connect() as connection:
+        granted = [
+            tuple(row) for row in connection.execute(GRANTS_OF_ROLE, {"role": APP_API})
+        ]
         held = (
             connection.execute(
                 text("""
@@ -285,6 +293,7 @@ def test_app_api_holds_no_grants_of_its_own(admin_engine: Engine) -> None:
             {"role": APP_API},
         ).one()
 
+    assert granted == SCHEDULER_GRANTS
     assert held == []
     assert tuple(schema) == (False, False, False, False)
 
