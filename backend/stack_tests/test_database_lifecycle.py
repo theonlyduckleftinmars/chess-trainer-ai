@@ -9,6 +9,7 @@ from app.db import Database
 from stack_tests.data import (
     FIRST_SITE,
     FOREIGN_KEY_VIOLATION,
+    GAME_KEYED,
     INSUFFICIENT_PRIVILEGE,
     SECOND_SITE,
     TABLES,
@@ -54,6 +55,7 @@ def test_unlinking_an_account_removes_that_sites_games_and_reviews_only(
     seed_both_sites(database, bystander)
     bystander_before = {name: count(admin_engine, name, bystander) for name in TABLES}
     games, analyses = table("games"), table("analyses")
+    explanations = table("explanations")
 
     with database.transaction(user_id) as session:
         removed = session.execute(
@@ -74,9 +76,14 @@ def test_unlinking_an_account_removes_that_sites_games_and_reviews_only(
                 select(analyses.c.game_id).where(analyses.c.user_id == user_id)
             ).scalars()
         )
+        explanation_ids = set(
+            connection.execute(
+                select(explanations.c.game_id).where(explanations.c.user_id == user_id)
+            ).scalars()
+        )
     assert game_ids == {second.game_id, second.spare_game_id}
-    assert analysis_ids == {second.game_id}
-    assert first.game_id not in game_ids | analysis_ids
+    assert analysis_ids == explanation_ids == {second.game_id}
+    assert first.game_id not in game_ids | analysis_ids | explanation_ids
     bystander_after = {name: count(admin_engine, name, bystander) for name in TABLES}
     assert bystander_after == bystander_before
 
@@ -110,7 +117,7 @@ def test_the_deleted_users_unexpired_identity_cannot_create_rows(
         session.execute(DELETE_ACCOUNT)
 
     for name in TABLES:
-        extra = {"game_id": seeded.game_id} if name == "analyses" else {}
+        extra = {"game_id": seeded.game_id} if name in GAME_KEYED else {}
         with (
             pytest.raises(DBAPIError) as caught,
             database.transaction(user_id) as session,

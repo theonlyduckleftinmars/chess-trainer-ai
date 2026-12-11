@@ -176,6 +176,7 @@ def test_unlinking_removes_that_sites_games_and_reviews_and_nothing_else(
         "rating_goals": 2,
         "games": 2,
         "analyses": 1,
+        "explanations": 1,
         "sync_jobs": 2,
     }
     games = table("games")

@@ -11,6 +11,7 @@ from stack_tests.data import (
     DELETABLE,
     FIRST_SITE,
     FOREIGN_KEY_VIOLATION,
+    GAME_KEYED,
     INSUFFICIENT_PRIVILEGE,
     SECOND_SITE,
     SOME_DAY,
@@ -39,7 +40,12 @@ NEW_ROW_FOR_A: dict[str, dict[str, Any]] = {
     "rating_goals": {"time_class": "rapid"},
     "games": {},
     "analyses": {},
+    "explanations": {},
     "sync_jobs": {},
+}
+NO_UPDATE_ATTEMPT = {
+    "analyses": {"engine": "Other 1"},
+    "explanations": {"text": "Other"},
 }
 UPDATABLE = [name for name in TABLES if UPDATABLE_COLUMNS[name]]
 NOT_UPDATABLE = [name for name in TABLES if not UPDATABLE_COLUMNS[name]]
@@ -75,7 +81,7 @@ def test_user_b_cannot_insert_a_row_for_user_a(
     database: Database, world: World, name: str
 ) -> None:
     extra = {**NEW_ROW_FOR_A[name]}
-    if name == "analyses":
+    if name in GAME_KEYED:
         extra["game_id"] = world.a.spare_game_id
     before = rows_as(database, world.a.user_id, name)
 
@@ -131,7 +137,7 @@ def test_nobody_can_change_rows_of_a_table_with_no_update_grant(
         pytest.raises(DBAPIError) as caught,
         database.transaction(world.a.user_id) as session,
     ):
-        session.execute(update(table(name)).values(engine="Other 1"))
+        session.execute(update(table(name)).values(**NO_UPDATE_ATTEMPT[name]))
 
     assert pg_error(caught.value)["C"] == INSUFFICIENT_PRIVILEGE
     assert rows_as(database, world.a.user_id, name) == before
@@ -192,27 +198,26 @@ def test_nobody_can_delete_rows_of_a_table_with_no_delete_grant(
     assert rows_as(database, world.a.user_id, name) == before
 
 
-def test_user_b_cannot_attach_an_analysis_to_user_a_game(
-    database: Database, world: World
+@pytest.mark.parametrize("name", GAME_KEYED)
+def test_user_b_cannot_attach_a_review_or_an_explanation_to_user_a_game(
+    database: Database, world: World, name: str
 ) -> None:
-    before = rows_as(database, world.a.user_id, "analyses")
+    before = rows_as(database, world.a.user_id, name)
 
     with (
         pytest.raises(DBAPIError) as caught,
         database.transaction(world.b.user_id) as session,
     ):
         session.execute(
-            insert(table("analyses")).values(
-                **valid_values(
-                    "analyses", world.b.user_id, game_id=world.a.spare_game_id
-                )
+            insert(table(name)).values(
+                **valid_values(name, world.b.user_id, game_id=world.a.spare_game_id)
             )
         )
 
     error = pg_error(caught.value)
     assert error["C"] == FOREIGN_KEY_VIOLATION
-    assert error["n"] == "analyses_game_id_user_id_fkey"
-    assert rows_as(database, world.a.user_id, "analyses") == before
+    assert error["n"] == f"{name}_game_id_user_id_fkey"
+    assert rows_as(database, world.a.user_id, name) == before
 
 
 def test_user_b_cannot_attach_a_game_to_user_a_chess_account(
