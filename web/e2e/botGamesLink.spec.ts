@@ -4,6 +4,7 @@ import { answerAuth, seed, signInAs } from "./signedIn";
 
 const TARGET = 44;
 const WIDTHS = [320, 375, 1280];
+const SLACK_PX = 2;
 
 async function openGames(page: Page, width: number) {
   await page.setViewportSize({ width, height: 800 });
@@ -64,3 +65,20 @@ test("the games page with the Watch bot games link never scrolls sideways at 320
     ),
   ).toBe(true);
 });
+
+for (const width of [320, 1280]) {
+  test(`the Watch bot games link is no wider than its text at ${width} pixels`, async ({
+    page,
+  }) => {
+    const link = await openGames(page, width);
+
+    const box = await link.boundingBox();
+    const text = await link.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().width;
+    });
+    expect(text).toBeGreaterThan(0);
+    expect(box?.width).toBeLessThanOrEqual(text + SLACK_PX);
+  });
+}

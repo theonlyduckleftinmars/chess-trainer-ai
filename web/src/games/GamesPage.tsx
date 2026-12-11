@@ -8,6 +8,7 @@ import { notice, rowLink } from "@/components/printStyles";
 import { accountsQuery } from "@/lib/endpoints";
 import { useBeginImport, type BeginImport } from "@/lib/useBeginImport";
 import { useShownOnce } from "@/lib/useShownOnce";
+import { cn } from "@/lib/utils";
 import { GoalLine } from "./GoalLine";
 import { LinkedGames } from "./LinkedGames";
 
@@ -57,7 +58,7 @@ export function GamesPage() {
   return (
     <div className="grid gap-4">
       <PageHeading>Your games</PageHeading>
-      <Link to="/bot-games" className={rowLink}>
+      <Link to="/bot-games" className={cn(rowLink, "justify-self-start")}>
         Watch bot games
       </Link>
       {changed && (
