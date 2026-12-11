@@ -173,6 +173,13 @@ export async function showFirstPuzzle(page: Page) {
   await expect(plate).toBeVisible();
   await expect(page.locator("[data-tap]")).toHaveCount(64);
   await page.evaluate(() => document.fonts.ready);
+  await plate.evaluate((node) => {
+    const bar = document.querySelector("nav[data-tab-bar]");
+    if (!bar?.checkVisibility()) return;
+    const hidden =
+      node.getBoundingClientRect().bottom - bar.getBoundingClientRect().top;
+    if (hidden > 0) scrollBy(0, hidden);
+  });
   return plate;
 }
 

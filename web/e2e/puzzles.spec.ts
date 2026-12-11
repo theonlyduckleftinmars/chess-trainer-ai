@@ -16,6 +16,7 @@ import {
   solved,
   wrong,
 } from "./puzzlesData";
+import { shellFits, targetsOf } from "./shell";
 
 const TARGET = 44;
 const MIN_SQUARE = 32;
@@ -195,9 +196,7 @@ for (const [name, reach] of states) {
       await page.evaluate(() => document.fonts.ready);
 
       await expectReadable(page.locator("body"));
-      const targets = page
-        .locator("header, main")
-        .locator("a, button, select, summary");
+      const targets = targetsOf(page, "a, button, select, summary");
       for (const target of await targets.all()) {
         const box = await target.boundingBox();
         if (await clippedControl(page, target, box)) continue;
@@ -282,18 +281,12 @@ for (const width of WIDTHS) {
 
       const fits = await page.evaluate(() => ({
         page: document.documentElement.scrollWidth <= window.innerWidth,
-        header: [...document.querySelectorAll("header a, header button")].map(
-          (control) => {
-            const box = control.getBoundingClientRect();
-            return box.left >= 0 && box.right <= window.innerWidth;
-          },
-        ),
         squares: [...document.querySelectorAll("[data-square]")].map(
           (square) => square.getBoundingClientRect().width,
         ),
       }));
       expect(fits.page).toBe(true);
-      expect(fits.header.every(Boolean)).toBe(true);
+      expect((await shellFits(page)).every(Boolean)).toBe(true);
       expect(fits.squares).toHaveLength(64);
       if (width >= 320) {
         expect(Math.min(...fits.squares)).toBeGreaterThanOrEqual(MIN_SQUARE);
