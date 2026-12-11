@@ -11,7 +11,13 @@ from rq.worker import SpawnWorker, Worker
 from app.db import Database, DatabaseConfigError
 from app.engine import EngineError
 from app.engine import check as check_engine
-from app.jobs import SERIALIZER, analysis_queue, sync_auto_queue, sync_queue
+from app.jobs import (
+    SERIALIZER,
+    analysis_queue,
+    play_queue,
+    sync_auto_queue,
+    sync_queue,
+)
 from app.logs import configure_logging
 from app.maia_files import ModelsMissing, check_models
 from app.openings import BookError, book
@@ -19,7 +25,7 @@ from app.settings import SettingsError, load_settings
 
 QUEUES: dict[str, tuple[Callable[[Redis], Queue], ...]] = {
     "sync": (sync_queue, sync_auto_queue),
-    "analysis": (analysis_queue,),
+    "analysis": (analysis_queue, play_queue),
 }
 
 

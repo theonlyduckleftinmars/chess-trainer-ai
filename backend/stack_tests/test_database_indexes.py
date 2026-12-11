@@ -7,6 +7,10 @@ GAME_LIST = (
     "select id from public.games where user_id = :user_id "
     "order by played_at desc, id desc limit 50"
 )
+LATEST_BOT_GAMES = (
+    "select id from public.bot_games where user_id = :user_id "
+    "order by created_at desc, id desc limit 10"
+)
 DISABLED_PLAN_TYPES = ("enable_seqscan", "enable_bitmapscan", "enable_sort")
 LATEST_SYNC = (
     "select id from public.sync_jobs where user_id = :user_id "
@@ -19,6 +23,9 @@ LATEST_SYNC = (
     [
         pytest.param(GAME_LIST, "games_user_played_at_idx", id="game-list"),
         pytest.param(LATEST_SYNC, "sync_jobs_user_created_at_idx", id="latest-sync"),
+        pytest.param(
+            LATEST_BOT_GAMES, "bot_games_user_created_at_idx", id="bot-game-list"
+        ),
     ],
 )
 def test_the_newest_first_queries_read_an_index_in_order(

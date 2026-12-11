@@ -34,6 +34,7 @@ CHANGES: dict[str, dict[str, Any]] = {
         "opening_name": "Changed by B",
     },
     "sync_jobs": {"imported_count": 7},
+    "bot_games": {"error_code": "changed_by_b"},
 }
 NEW_ROW_FOR_A: dict[str, dict[str, Any]] = {
     "chess_accounts": {"site": SECOND_SITE},
@@ -42,6 +43,7 @@ NEW_ROW_FOR_A: dict[str, dict[str, Any]] = {
     "analyses": {},
     "explanations": {},
     "sync_jobs": {},
+    "bot_games": {},
 }
 NO_UPDATE_ATTEMPT = {
     "analyses": {"engine": "Other 1"},

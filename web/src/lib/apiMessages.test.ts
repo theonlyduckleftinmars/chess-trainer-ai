@@ -3,6 +3,7 @@ import { generalMessage } from "@/auth/messages";
 import {
   apiMessage,
   botGameFailureMessage,
+  explanationFallbackMessage,
   reviewFailureMessage,
 } from "./apiMessages";
 
@@ -19,6 +20,11 @@ test.each([
     "daily_bot_game_limit_reached",
     "You've reached today's limit of 5 bot games. They start again tomorrow (UTC).",
   ],
+  [
+    "daily_explanation_limit_reached",
+    "You've reached today's limit for AI explanations. They start again tomorrow (UTC).",
+  ],
+  ["not_flagged", "That move is no longer one of this game's mistakes."],
   ["invalid_cursor", "We couldn't load more games. Reload the page"],
   ["not_found", "That was already removed. Reload the page."],
   ["rate_limited", "Too many requests. Wait a moment and try again."],
@@ -61,4 +67,20 @@ test.each([
 test("a failed bot game with no code or a new one gets the general message", () => {
   expect(botGameFailureMessage(null)).toBe(generalMessage);
   expect(botGameFailureMessage("something_new")).toBe(generalMessage);
+});
+
+test.each([
+  ["timeout", "The AI service isn't available right now"],
+  ["busy", "The AI service isn't available right now"],
+  ["rate_limited", "The AI service isn't available right now"],
+  ["unavailable", "The AI service isn't available right now"],
+  ["provider_error", "The AI service isn't available right now"],
+  ["bad_answer", "The AI's answer didn't pass our checks"],
+  ["check_number", "The AI's answer didn't pass our checks"],
+  ["no_provider", "We couldn't get an AI explanation"],
+  [null, "We couldn't get an AI explanation"],
+  ["something_new", "We couldn't get an AI explanation"],
+])("an explanation that fell back for %s says why", (reason, start) => {
+  expect(explanationFallbackMessage(reason)).toContain(start);
+  expect(explanationFallbackMessage(reason)).toContain("standard one");
 });

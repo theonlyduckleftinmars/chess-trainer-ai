@@ -54,6 +54,14 @@ const byCode = new Map([
     "You've reached today's limit of 5 bot games. They start again tomorrow (UTC).",
   ],
   [
+    "daily_explanation_limit_reached",
+    "You've reached today's limit for AI explanations. They start again tomorrow (UTC).",
+  ],
+  [
+    "not_flagged",
+    "That move is no longer one of this game's mistakes. Reload the page.",
+  ],
+  [
     "invalid_cursor",
     "We couldn't load more games. Reload the page and try again.",
   ],
@@ -106,4 +114,22 @@ const botGameFailures = new Map([
 
 export function botGameFailureMessage(code: string | null) {
   return (code && botGameFailures.get(code)) ?? generalMessage;
+}
+
+const AI_SERVICE_REASONS = new Set([
+  "busy",
+  "timeout",
+  "rate_limited",
+  "unavailable",
+  "provider_error",
+]);
+
+export function explanationFallbackMessage(reason: string | null) {
+  if (reason && AI_SERVICE_REASONS.has(reason)) {
+    return "The AI service isn't available right now, so the explanation above is the standard one. Try again later.";
+  }
+  if (reason === "bad_answer" || reason?.startsWith("check_")) {
+    return "The AI's answer didn't pass our checks, so the explanation above is the standard one.";
+  }
+  return "We couldn't get an AI explanation for this move, so the explanation above is the standard one.";
 }

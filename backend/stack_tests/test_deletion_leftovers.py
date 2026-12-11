@@ -28,6 +28,7 @@ FOUND_BEFORE = {
     "public.analyses.user_id",
     "public.explanations.user_id",
     "public.sync_jobs.user_id",
+    "public.bot_games.user_id",
 }
 FLOW_ROWS = text("select count(*) from auth.flow_state")
 FLOW_ROWS_OF = text(

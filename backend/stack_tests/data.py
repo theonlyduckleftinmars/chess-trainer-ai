@@ -11,6 +11,7 @@ from app.db import Database
 from app.models import (
     Analysis,
     Base,
+    BotGame,
     ChessAccount,
     Explanation,
     Game,
@@ -25,6 +26,7 @@ TABLES = (
     "analyses",
     "explanations",
     "sync_jobs",
+    "bot_games",
 )
 DELETABLE = frozenset(TABLES)
 GAME_KEYED = ("analyses", "explanations")
@@ -46,6 +48,9 @@ UPDATABLE_COLUMNS = {
     "explanations": frozenset[str](),
     "sync_jobs": frozenset(
         {"status", "imported_count", "skipped_count", "error_code", "updated_at"}
+    ),
+    "bot_games": frozenset(
+        {"status", "error_code", "moves", "result", "ending", "updated_at"}
     ),
 }
 FIRST_SITE = "chesscom"
@@ -110,6 +115,20 @@ def valid_values(table: str, user_id: UUID, **overrides: Any) -> dict[str, Any]:
             "prompt_version": 1,
         },
         "sync_jobs": {"site": FIRST_SITE, "status": "done"},
+        "bot_games": {
+            "site": FIRST_SITE,
+            "time_class": "blitz",
+            "model": "blitz",
+            "your_color": "white",
+            "your_source": "rating",
+            "your_rating": 1000,
+            "goal_rating": 1500,
+            "seed": 1,
+            "status": "done",
+            "moves": SOME_MOVES,
+            "result": "draw",
+            "ending": "move_cap",
+        },
     }
     return {"user_id": user_id, **values[table], **overrides}
 
@@ -123,6 +142,7 @@ class Seeded:
     game_id: UUID
     spare_game_id: UUID
     sync_id: UUID
+    bot_game_id: UUID
 
     def ids(self) -> dict[str, UUID]:
         return {
@@ -132,6 +152,7 @@ class Seeded:
             "analyses": self.game_id,
             "explanations": self.game_id,
             "sync_jobs": self.sync_id,
+            "bot_games": self.bot_game_id,
         }
 
 
@@ -148,7 +169,8 @@ def seed(database: Database, user_id: UUID, site: str = FIRST_SITE) -> Seeded:
         game = Game(**valid_values("games", user_id, site=site))
         spare_game = Game(**valid_values("games", user_id, site=site))
         sync = SyncJob(**valid_values("sync_jobs", user_id, site=site))
-        session.add_all([account, goal, game, spare_game, sync])
+        bot_game = BotGame(**valid_values("bot_games", user_id, site=site))
+        session.add_all([account, goal, game, spare_game, sync, bot_game])
         session.flush()
         analysis = Analysis(**valid_values("analyses", user_id, game_id=game.id))
         explanation = Explanation(
@@ -157,5 +179,12 @@ def seed(database: Database, user_id: UUID, site: str = FIRST_SITE) -> Seeded:
         session.add_all([analysis, explanation])
         session.flush()
         return Seeded(
-            user_id, site, account.id, goal.id, game.id, spare_game.id, sync.id
+            user_id,
+            site,
+            account.id,
+            goal.id,
+            game.id,
+            spare_game.id,
+            sync.id,
+            bot_game.id,
         )

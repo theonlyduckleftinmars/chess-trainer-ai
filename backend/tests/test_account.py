@@ -35,6 +35,7 @@ TABLES = {
     "analyses",
     "explanations",
     "sync_jobs",
+    "bot_games",
 }
 FILE_NAME = re.compile(
     r'^attachment; filename="chess-coach-export-\d{4}-\d{2}-\d{2}\.json"$'
