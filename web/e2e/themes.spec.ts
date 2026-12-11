@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { APP_NAME } from "../src/lib/appName.ts";
 import game from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi, gamesMeta } from "./fakeApi";
-import { expectLittleShift } from "./layoutShift";
+import { GOALS } from "./goalLineData";
+import { expectLittleShift, layoutShift } from "./layoutShift";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
@@ -172,27 +173,6 @@ const IMPORT_LINE = {
   error_code: null,
 };
 
-const GOALS = [
-  {
-    site: "chesscom",
-    time_class: "rapid",
-    current_rating: 850,
-    goal_rating: 1000,
-  },
-  {
-    site: "lichess",
-    time_class: "blitz",
-    current_rating: 900,
-    goal_rating: 1100,
-  },
-  {
-    site: "lichess",
-    time_class: "correspondence",
-    current_rating: 1200,
-    goal_rating: 1400,
-  },
-];
-
 async function openGames(
   page: Page,
   delayMs: number,
@@ -267,6 +247,23 @@ for (const [width, height] of [
     });
   }
 }
+
+test("the games page with ten goals, an import line and slow answers, at 320 pixels, reports its layout shift", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+
+  await openGames(page, SLOW_ANSWER_MS, { imported: true, goals: 10 });
+
+  const { total, steps } = await layoutShift(page, 0);
+  test.info().annotations.push({
+    type: "layout shift",
+    description: `${total.toFixed(3)} (${steps.join("; ")})`,
+  });
+  await expect(
+    page.getByRole("list", { name: "Goals" }).getByRole("listitem"),
+  ).toHaveCount(10);
+});
 
 const savedAccount = {
   site: "chesscom",

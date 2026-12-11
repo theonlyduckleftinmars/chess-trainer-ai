@@ -24,7 +24,7 @@ import {
   shownIds,
 } from "@/test/gamesServer";
 import { click, clickLink, type } from "@/test/helpers";
-import { lineText } from "@/test/lineText";
+import { goalItems } from "@/test/goalItems";
 import { APP_NAME } from "@/lib/appName";
 
 const minutesAgo = (minutes: number) =>
@@ -185,7 +185,7 @@ test("shows one status line with its own Sync button for each linked account", a
   });
   await openGames();
 
-  const lines = screen.getAllByRole("listitem");
+  const lines = within(screen.getAllByRole("list")[0]).getAllByRole("listitem");
   expect(lines).toHaveLength(2);
   expect(
     within(lines[0]).getByText("chess.com: imported 2 min ago"),
@@ -579,13 +579,11 @@ test("the goal line gives each goal's site, time control and ratings with a way 
   });
   await openGames();
 
-  expect(
-    screen.getByText(
-      lineText(
-        /Goals: chess.com Rapid 850 to 1000; Lichess Blitz 1200 to 1400/,
-      ),
-    ),
-  ).toBeDefined();
+  expect(goalItems("Goals")).toEqual([
+    "chess.com Rapid 850 to 1000",
+    "Lichess Blitz 1200 to 1400",
+  ]);
+  expect(screen.getByText("Goals").parentElement?.textContent).toBe("Goals:");
   expect(
     screen
       .getByRole("link", { name: "Change your goals" })
@@ -603,22 +601,17 @@ test("the goal line names a chess.com daily goal Daily and a Lichess one Corresp
   });
   await openGames();
 
-  expect(
-    screen.getByText(
-      lineText(
-        /Goals: chess.com Daily 850 to 1000; Lichess Correspondence 850 to 1000/,
-      ),
-    ),
-  ).toBeDefined();
+  expect(goalItems("Goals")).toEqual([
+    "chess.com Daily 850 to 1000",
+    "Lichess Correspondence 850 to 1000",
+  ]);
 });
 
 test("a single goal reads as Goal", async () => {
   gamesBackend();
   await openGames();
 
-  expect(
-    screen.getByText(lineText(/Goal: chess.com Rapid 850 to 1000/)),
-  ).toBeDefined();
+  expect(goalItems()).toEqual(["chess.com Rapid 850 to 1000"]);
 });
 
 test("with no goal it says so and offers to set one", async () => {
@@ -626,6 +619,7 @@ test("with no goal it says so and offers to set one", async () => {
   await openGames();
 
   expect(screen.getByText(/No goal set\./)).toBeDefined();
+  expect(screen.queryByRole("list", { name: /^Goals?$/ })).toBeNull();
   expect(
     screen.getByRole("link", { name: "Set a goal" }).getAttribute("href"),
   ).toBe("/settings");
@@ -644,7 +638,9 @@ test("a goal line that cannot load says so with Try again", async () => {
   up = true;
   click("Try again");
 
-  await screen.findByText(lineText(/Goal: chess.com Rapid 850 to 1000/));
+  await waitFor(() =>
+    expect(goalItems()).toEqual(["chess.com Rapid 850 to 1000"]),
+  );
 });
 
 test("when the accounts cannot load it shows one failure with Try again and nothing else", async () => {
@@ -710,25 +706,19 @@ test("a goal line that fails to load again keeps the goals, with a notice and Tr
       up ? reply([aGoal()]) : failure(503, "service_unavailable", "req-goals"),
   });
   await openGames();
-  expect(
-    screen.getByText(lineText(/Goal: chess.com Rapid 850 to 1000/)),
-  ).toBeDefined();
+  expect(goalItems()).toEqual(["chess.com Rapid 850 to 1000"]);
 
   up = false;
   showAgain();
 
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("Request ID: req-goals");
-  expect(
-    screen.getByText(lineText(/Goal: chess.com Rapid 850 to 1000/)),
-  ).toBeDefined();
+  expect(goalItems()).toEqual(["chess.com Rapid 850 to 1000"]);
   up = true;
   click("Try again");
 
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-  expect(
-    screen.getByText(lineText(/Goal: chess.com Rapid 850 to 1000/)),
-  ).toBeDefined();
+  expect(goalItems()).toEqual(["chess.com Rapid 850 to 1000"]);
 });
 
 test("a list with no games keeps saying so when it fails to load again, with a notice", async () => {
