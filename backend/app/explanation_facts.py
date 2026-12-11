@@ -1,26 +1,14 @@
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal
 
 import chess
 
 from app.evals import Position
-from app.explain import VALUES
+from app.explain import VALUES, MistakeType
 from app.human_view import HumanMove
 from app.judging import Flag, Severity
 from app.vocab import Color
-
-MistakeType = Literal[
-    "missed_mate",
-    "allowed_mate",
-    "left_piece",
-    "missed_piece",
-    "left_pawn",
-    "missed_pawn",
-    "stalemate",
-    "other",
-]
 
 MAX_LOOSE = 4
 SQUARE_NAME = re.compile(r"\b[a-h][1-8]\b")
