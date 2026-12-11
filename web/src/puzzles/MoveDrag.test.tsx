@@ -18,6 +18,7 @@ const CELL = SIDE / 8;
 
 beforeEach(() => {
   setMoveList(false);
+  document.elementFromPoint = vi.fn(() => layer().firstElementChild);
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
     new DOMRect(0, 0, SIDE, SIDE),
   );
@@ -190,6 +191,28 @@ test("a drop outside the board puts the piece back and sends nothing", () => {
   expect(onMove).not.toHaveBeenCalled();
   expect(placement()).toBe(START_PLACEMENT);
 });
+
+test.each([
+  ["the bottom bar", () => document.createElement("nav")],
+  ["nothing on the page", () => null],
+])(
+  "a release where %s is on top of the board puts the piece back and sends nothing",
+  (_, topmost) => {
+    const { onMove } = show();
+    vi.mocked(document.elementFromPoint).mockReturnValue(topmost());
+
+    press("e2");
+    moveTo("e4");
+    expect(placement()).toBe(WITHOUT_E2);
+    release("e4");
+    click("e4");
+
+    expect(onMove).not.toHaveBeenCalled();
+    expect(placement()).toBe(START_PLACEMENT);
+    expect(marked()).toEqual([]);
+    expect(copy()).toBeUndefined();
+  },
+);
 
 test("Escape puts the piece back, and the release after it sends nothing", () => {
   const { onMove } = show();
