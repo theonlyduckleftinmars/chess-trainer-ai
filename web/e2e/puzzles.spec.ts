@@ -342,6 +342,31 @@ for (const [width, height] of [
   });
 }
 
+test("the daily limit notice is on screen after the tap, even with the board at the foot of the screen, at 320 by 568", async ({
+  page,
+}) => {
+  await openPuzzles(page, {
+    width: 320,
+    height: 568,
+    attempt: {
+      status: 429,
+      data: null,
+      error: "daily_puzzle_check_limit",
+      headers: { "retry-after": "3600" },
+    },
+  });
+  const plate = await showFirstPuzzle(page);
+  await plate.evaluate((node) => node.scrollIntoView({ block: "end" }));
+
+  await page.locator("[data-tap='f3']").click();
+  await page.locator("[data-tap='e5']").click();
+
+  await expect(page.getByRole("alert")).toContainText(
+    "today's limit of 100 move checks",
+  );
+  await expect(page.getByRole("alert")).toBeInViewport({ ratio: 1 });
+});
+
 test("a puzzle is solved with the keyboard alone, and focus is never on the page body", async ({
   page,
 }) => {

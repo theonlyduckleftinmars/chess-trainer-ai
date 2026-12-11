@@ -31,7 +31,7 @@ export function Status({
   useEffect(() => {
     line.current?.scrollIntoView({
       block: "nearest",
-      behavior: reducedMotion ? "auto" : "smooth",
+      behavior: reducedMotion ? "instant" : "smooth",
     });
   }, [session.tries, reducedMotion]);
 
