@@ -33,6 +33,7 @@ CHANGES: dict[str, dict[str, Any]] = {
         "opening_name": "Changed by B",
     },
     "sync_jobs": {"imported_count": 7},
+    "bot_games": {"error_code": "changed_by_b"},
 }
 NEW_ROW_FOR_A: dict[str, dict[str, Any]] = {
     "chess_accounts": {"site": SECOND_SITE},
@@ -40,6 +41,7 @@ NEW_ROW_FOR_A: dict[str, dict[str, Any]] = {
     "games": {},
     "analyses": {},
     "sync_jobs": {},
+    "bot_games": {},
 }
 UPDATABLE = [name for name in TABLES if UPDATABLE_COLUMNS[name]]
 NOT_UPDATABLE = [name for name in TABLES if not UPDATABLE_COLUMNS[name]]

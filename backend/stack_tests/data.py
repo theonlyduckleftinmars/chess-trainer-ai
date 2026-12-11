@@ -8,11 +8,33 @@ from sqlalchemy import Column, Table
 from sqlalchemy.exc import DBAPIError
 
 from app.db import Database
-from app.models import Analysis, Base, ChessAccount, Game, RatingGoal, SyncJob
+from app.models import (
+    Analysis,
+    Base,
+    BotGame,
+    ChessAccount,
+    Game,
+    RatingGoal,
+    SyncJob,
+)
 
-TABLES = ("chess_accounts", "rating_goals", "games", "analyses", "sync_jobs")
+TABLES = (
+    "chess_accounts",
+    "rating_goals",
+    "games",
+    "analyses",
+    "sync_jobs",
+    "bot_games",
+)
 DELETABLE = frozenset(
-    {"chess_accounts", "rating_goals", "games", "analyses", "sync_jobs"}
+    {
+        "chess_accounts",
+        "rating_goals",
+        "games",
+        "analyses",
+        "sync_jobs",
+        "bot_games",
+    }
 )
 UPDATABLE_COLUMNS = {
     "chess_accounts": frozenset({"last_synced_at", "auto_sync_until"}),
@@ -31,6 +53,9 @@ UPDATABLE_COLUMNS = {
     "analyses": frozenset[str](),
     "sync_jobs": frozenset(
         {"status", "imported_count", "skipped_count", "error_code", "updated_at"}
+    ),
+    "bot_games": frozenset(
+        {"status", "error_code", "moves", "result", "ending", "updated_at"}
     ),
 }
 FIRST_SITE = "chesscom"
@@ -87,6 +112,20 @@ def valid_values(table: str, user_id: UUID, **overrides: Any) -> dict[str, Any]:
             "human_moves": [],
         },
         "sync_jobs": {"site": FIRST_SITE, "status": "done"},
+        "bot_games": {
+            "site": FIRST_SITE,
+            "time_class": "blitz",
+            "model": "blitz",
+            "your_color": "white",
+            "your_source": "rating",
+            "your_rating": 1000,
+            "goal_rating": 1500,
+            "seed": 1,
+            "status": "done",
+            "moves": SOME_MOVES,
+            "result": "draw",
+            "ending": "move_cap",
+        },
     }
     return {"user_id": user_id, **values[table], **overrides}
 
@@ -100,6 +139,7 @@ class Seeded:
     game_id: UUID
     spare_game_id: UUID
     sync_id: UUID
+    bot_game_id: UUID
 
     def ids(self) -> dict[str, UUID]:
         return {
@@ -108,6 +148,7 @@ class Seeded:
             "games": self.game_id,
             "analyses": self.game_id,
             "sync_jobs": self.sync_id,
+            "bot_games": self.bot_game_id,
         }
 
 
@@ -124,11 +165,19 @@ def seed(database: Database, user_id: UUID, site: str = FIRST_SITE) -> Seeded:
         game = Game(**valid_values("games", user_id, site=site))
         spare_game = Game(**valid_values("games", user_id, site=site))
         sync = SyncJob(**valid_values("sync_jobs", user_id, site=site))
-        session.add_all([account, goal, game, spare_game, sync])
+        bot_game = BotGame(**valid_values("bot_games", user_id, site=site))
+        session.add_all([account, goal, game, spare_game, sync, bot_game])
         session.flush()
         analysis = Analysis(**valid_values("analyses", user_id, game_id=game.id))
         session.add(analysis)
         session.flush()
         return Seeded(
-            user_id, site, account.id, goal.id, game.id, spare_game.id, sync.id
+            user_id,
+            site,
+            account.id,
+            goal.id,
+            game.id,
+            spare_game.id,
+            sync.id,
+            bot_game.id,
         )

@@ -8,7 +8,14 @@ from sqlalchemy import Engine, delete, func, select
 from stack_tests.api import ApiProcess
 from stack_tests.data import TABLES, table
 
-WIPE_ORDER = ("analyses", "games", "sync_jobs", "rating_goals", "chess_accounts")
+WIPE_ORDER = (
+    "analyses",
+    "games",
+    "sync_jobs",
+    "bot_games",
+    "rating_goals",
+    "chess_accounts",
+)
 
 
 @dataclass(frozen=True)
