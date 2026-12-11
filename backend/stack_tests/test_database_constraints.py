@@ -32,6 +32,7 @@ BOT_ENDINGS = (
     "insufficient_material",
     "move_cap",
 )
+PUZZLE_RESULTS = ("clean", "helped", "missed")
 BOT_GAME_HALF_MOVES = 300
 ONE_MOVE = "e2e4"
 MAX_HALF_MOVES = 600
@@ -237,6 +238,9 @@ CASES = [
     *cases("explanations", "provider", ("x", "x" * 40), ("", "x" * 41)),
     *cases("explanations", "model", ("x", "x" * 100), ("", "x" * 101)),
     *cases("explanations", "prompt_version", (1, 2), (0, -1)),
+    *cases("puzzle_progress", "half_move", (1, 300, 600), (0, -1, 601)),
+    *cases("puzzle_progress", "step", (0, 1, 4), (-1, 5)),
+    *listed("puzzle_progress", "last_result", PUZZLE_RESULTS),
     *cases(
         "games",
         "moves",
@@ -571,4 +575,27 @@ def test_a_move_has_at_most_one_explanation_and_a_game_may_have_one_per_move(
         context.user_id,
         "explanations",
         row("explanations", context, half_move=5),
+    )
+
+
+def test_a_move_has_at_most_one_puzzle_row_and_a_game_may_have_one_per_move(
+    database: Database, context: Context
+) -> None:
+    insert_row(
+        database, context.user_id, "puzzle_progress", row("puzzle_progress", context)
+    )
+
+    assert_rejected(
+        database,
+        context.user_id,
+        "puzzle_progress",
+        row("puzzle_progress", context, step=2),
+        UNIQUE_VIOLATION,
+        "puzzle_progress_pkey",
+    )
+    insert_row(
+        database,
+        context.user_id,
+        "puzzle_progress",
+        row("puzzle_progress", context, half_move=5),
     )
