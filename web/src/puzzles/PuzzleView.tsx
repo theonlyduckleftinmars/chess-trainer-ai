@@ -98,7 +98,11 @@ export function PuzzleView({
           )}
         </div>
         <div className="grid min-w-0 gap-4 md:col-start-2 md:row-span-2 md:row-start-1">
-          <Status puzzle={puzzle} session={session} />
+          <Status
+            puzzle={puzzle}
+            session={session}
+            checking={ask.isPending && ask.variables?.move !== null}
+          />
           {ask.error && <CheckFailure error={ask.error} />}
           {ended && session.last ? (
             <Answer

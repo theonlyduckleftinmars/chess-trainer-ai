@@ -375,6 +375,55 @@ test("while a check runs the board and Play take no second move", async () => {
   expect(attemptsOf(server)).toHaveLength(1);
 });
 
+const at = (square: string) =>
+  document
+    .querySelector(`[data-square="${square}"] [data-piece]`)
+    ?.getAttribute("data-piece") ?? null;
+
+test("with the list off, a tapped move stays on its target and a line says it is being checked, until the result comes", async () => {
+  let release!: () => void;
+  const server = puzzlesBackend({
+    [POST]: () =>
+      new Promise((resolve) => {
+        release = () => resolve(reply(wrongGuess));
+      }),
+  });
+  await openPuzzles("/puzzles", false);
+  expect(screen.queryByRole("combobox", { name: "Your move" })).toBeNull();
+  expect(at("d2")).toBe("wP");
+
+  fireEvent.click(document.querySelector("[data-tap='d2']")!);
+  fireEvent.click(document.querySelector("[data-tap='d3']")!);
+
+  await waitFor(() => expect(attemptsOf(server)).toHaveLength(1));
+  expect(statusText()).toContain("Checking your move...");
+  expect([at("d2"), at("d3")]).toEqual([null, "wP"]);
+
+  release();
+  await waitFor(() => expect(statusText()).toContain("Not quite."));
+  expect(statusText()).not.toContain("Checking your move...");
+  expect([at("d2"), at("d3")]).toEqual(["wP", null]);
+});
+
+test("showing the answer is not said to be a move being checked", async () => {
+  let release!: () => void;
+  const server = puzzlesBackend({
+    [POST]: () =>
+      new Promise((resolve) => {
+        release = () => resolve(reply(revealed));
+      }),
+  });
+  await openPuzzles("/puzzles", false);
+
+  fireEvent.click(screen.getByRole("button", { name: "Show the answer" }));
+
+  await waitFor(() => expect(attemptsOf(server)).toHaveLength(1));
+  expect(statusText()).not.toContain("Checking your move...");
+  expect(at("d2")).toBe("wP");
+  release();
+  await answerHeading();
+});
+
 test("Next puzzle opens the next one, turned to its side, and puts focus on its heading", async () => {
   puzzlesBackend();
   await openPuzzles();

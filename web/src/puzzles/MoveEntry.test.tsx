@@ -1,12 +1,15 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { Chessboard } from "react-chessboard";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
+import { setMoveList } from "@/lib/useMoveList";
 import { MoveEntry } from "./MoveEntry";
 
 vi.mock("react-chessboard", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-chessboard")>();
   return { ...actual, Chessboard: vi.fn(actual.Chessboard) };
 });
+
+beforeEach(() => setMoveList(true));
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const BLACK_TO_MOVE =
@@ -280,4 +283,83 @@ test("while a check is pending, Play is busy and neither the list nor a tap send
   expect(document.activeElement).toBe(
     screen.getByRole("combobox", { name: "Your move" }),
   );
+});
+
+const LINE = "Drag your piece to its square.";
+const control = () =>
+  screen.queryByRole("button", { name: "Choose moves from a list" });
+const tabStops = () =>
+  [...document.querySelectorAll<HTMLElement>("*")].filter(
+    (element) => element.tabIndex >= 0 && !element.closest("[inert]"),
+  );
+
+test("with the list off, there is no select and no Play, only the drag line and one control straight after it", () => {
+  setMoveList(false);
+  show(START);
+
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
+  const line = screen.getByText(LINE);
+  expect(line.closest("[aria-hidden='true']")).toBeNull();
+  expect(line.nextElementSibling).toBe(control());
+  expect(tabStops()).toEqual([control()]);
+});
+
+test("with the list on, there is no control and the form follows the drag line", () => {
+  show(START);
+
+  expect(control()).toBeNull();
+  expect(screen.getByText(LINE).nextElementSibling?.localName).toBe("form");
+});
+
+test("the control turns the list on, takes the control's place and puts focus on the select", () => {
+  setMoveList(false);
+  show(START);
+
+  fireEvent.click(control()!);
+
+  expect(control()).toBeNull();
+  expect(document.activeElement).toBe(
+    screen.getByRole("combobox", { name: "Your move" }),
+  );
+  expect(localStorage.getItem("puzzle-move-list")).toBe("on");
+});
+
+test("the list stays for the next puzzle, and goes when the setting is turned off", () => {
+  setMoveList(false);
+  const { rerender } = show(START);
+  fireEvent.click(control()!);
+  const next = (fen: string) =>
+    rerender(
+      <MoveEntry
+        fen={fen}
+        orientation="white"
+        label="Chess board."
+        caption="A position."
+        onMove={vi.fn()}
+      />,
+    );
+
+  next(BLACK_TO_MOVE);
+  expect(screen.getByRole("combobox", { name: "Your move" })).toBeDefined();
+  expect(document.activeElement).not.toBe(
+    screen.getByRole("combobox", { name: "Your move" }),
+  );
+
+  act(() => setMoveList(false));
+
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(control()).not.toBeNull();
+});
+
+test("a failed write still shows the list for this page load", () => {
+  setMoveList(false);
+  show(START);
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+
+  fireEvent.click(control()!);
+
+  expect(screen.getByRole("combobox", { name: "Your move" })).toBeDefined();
 });

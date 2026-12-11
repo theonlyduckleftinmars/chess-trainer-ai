@@ -25,6 +25,7 @@ vi.mock("@/auth/client", () => ({
 
 window.scrollTo = () => undefined;
 Element.prototype.scrollIntoView = () => undefined;
+Element.prototype.setPointerCapture = () => undefined;
 
 window.matchMedia = (query) =>
   ({

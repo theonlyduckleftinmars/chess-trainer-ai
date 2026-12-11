@@ -20,9 +20,11 @@ function Mark({ tone }: { tone: Tone }) {
 export function Status({
   puzzle,
   session,
+  checking,
 }: {
   puzzle: Puzzle;
   session: Session;
+  checking: boolean;
 }) {
   const result = session.last && resultOf(session.last);
   const line = useRef<HTMLParagraphElement>(null);
@@ -58,6 +60,7 @@ export function Status({
           {result.text}
         </p>
       )}
+      {checking && <p className="font-semibold">Checking your move...</p>}
     </div>
   );
 }

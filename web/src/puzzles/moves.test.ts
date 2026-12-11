@@ -1,6 +1,12 @@
 import { Chess } from "chess.js";
 import { expect, test } from "vitest";
-import { analyse, marksFor, targetMove } from "./moves";
+import {
+  afterMove,
+  analyse,
+  marksFor,
+  targetMove,
+  withoutPiece,
+} from "./moves";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const TWO_TAKERS = "4k3/8/8/8/2p5/1P6/8/4KB2 w - - 0 1";
@@ -84,6 +90,29 @@ test("knows which squares hold the side to move's pieces", () => {
   expect(own.has("e7")).toBe(false);
   expect(own.has("e4")).toBe(false);
   expect(own.size).toBe(16);
+  expect(own.get("e2")).toBe("wP");
+  expect(own.get("g1")).toBe("wN");
+  expect(own.get("d1")).toBe("wQ");
+  expect(analyse("4k3/8/8/8/8/8/8/4K3 b - - 0 1").own.get("e8")).toBe("bK");
+});
+
+test("shows the board after a move, and the board without a lifted piece", () => {
+  const move = targetMove(analyse(START).candidates, "e2", "e4")!;
+
+  expect(afterMove(START, move).split(" ")[0]).toBe(
+    "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR",
+  );
+  expect(withoutPiece(START, "e2").split(" ")[0]).toBe(
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR",
+  );
+  expect(withoutPiece(START, "e4").split(" ")[0]).toBe(START.split(" ")[0]);
+});
+
+test("shows a promotion as the piece chosen, and lets a king be lifted", () => {
+  const move = targetMove(analyse(PROMOTING).candidates, "a7", "a8")!;
+
+  expect(afterMove(PROMOTING, move).split(" ")[0]).toBe("Q7/7k/8/8/8/8/8/K7");
+  expect(withoutPiece(PROMOTING, "a1").split(" ")[0]).toBe("8/P6k/8/8/8/8/8/8");
 });
 
 test("marks the selected piece, its targets and the hint, and calls a capture a capture", () => {

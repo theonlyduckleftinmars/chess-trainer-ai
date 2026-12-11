@@ -110,7 +110,9 @@ test("a site that is not linked has no box", async () => {
   await openSettings();
 
   expect(screen.queryByRole("checkbox", { name: LICHESS })).toBeNull();
-  expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+  expect(
+    screen.getAllByRole("checkbox", { name: /^Sync new games once a day/ }),
+  ).toHaveLength(1);
 });
 
 test("switching it on sends on: true, shows it saving, then shows the new end date", async () => {

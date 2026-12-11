@@ -247,7 +247,7 @@ for (const width of PAGE_WIDTHS) {
         name: "Sync new games once a day on chess.com",
       }),
     ).toBeVisible();
-    await expectEveryRing(page, mainControls(page), 14);
+    await expectEveryRing(page, mainControls(page), 15);
 
     await page.getByRole("button", { name: "Unlink chess.com" }).click();
     await expectEveryRing(page, dialogControls(page), 2);
