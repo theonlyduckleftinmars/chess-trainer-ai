@@ -3,7 +3,7 @@ import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  { ignores: ["dist", "dist-harness", "test-results"] },
+  { ignores: ["dist", "test-results"] },
   js.configs.recommended,
   tseslint.configs.recommended,
   {

@@ -1,5 +1,15 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { HARNESS_PAGE } from "./harnessUrl";
+import {
+  aBatch,
+  aPuzzle,
+  attemptBodies,
+  FACING_PAWNS,
+  openPuzzles,
+  PROMOTING_CAPTURES,
+  showFirstPuzzle,
+  START,
+  wrong,
+} from "./puzzlesData";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { expectReadable } from "./readable";
 import { ALL_EDGES, expectFocusRing } from "./ringProbe";
@@ -15,22 +25,32 @@ const RING = 0.075;
 
 const BLACK_TO_MOVE =
   "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
-const FACING_PAWNS = "4k3/8/8/3pp3/3PP3/8/8/4K3 w - - 0 1";
-const PROMOTING_CAPTURES = "1rr1k3/P7/8/8/8/8/8/4K3 w - - 0 1";
 
-async function open(
-  page: Page,
-  query: Record<string, string> = {},
-  width = DESKTOP,
-) {
-  await page.setViewportSize({ width, height: 900 });
-  await page.goto(`${HARNESS_PAGE}?${new URLSearchParams(query)}`);
-  await expect(page.getByRole("combobox", { name: "Your move" })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  return page.getByRole("img", { name: /^Chess board\./ });
+type Scene = {
+  fen?: string;
+  orientation?: "white" | "black";
+  hint?: string;
+};
+
+async function open(page: Page, scene: Scene = {}, width = DESKTOP) {
+  const puzzle = aPuzzle({
+    fen: scene.fen ?? START,
+    your_color: scene.orientation ?? "white",
+    hint_square: scene.hint ?? "e2",
+    previous_move: null,
+    previous_san: null,
+  });
+  const { calls } = await openPuzzles(page, {
+    batches: [aBatch([puzzle])],
+    attempt: { data: wrong },
+    width,
+  });
+  const plate = await showFirstPuzzle(page);
+  return { plate, calls };
 }
 
-const moves = (page: Page) => page.locator("main > p[role=status]");
+const sent = (calls: Parameters<typeof attemptBodies>[0]) =>
+  attemptBodies(calls).map((body) => body.move);
 const yourMove = (page: Page) =>
   page.getByRole("combobox", { name: "Your move" });
 const playButton = (page: Page) => page.getByRole("button", { name: "Play" });
@@ -52,15 +72,19 @@ test("the page keeps to the Content Security Policy, and its text reads at AA", 
   page,
 }) => {
   const violations = await watchForViolations(page);
-  const response = await page.goto(`${HARNESS_PAGE}`);
-  await expect(yourMove(page)).toBeVisible();
+  const { response } = await openPuzzles(page, {
+    batches: [aBatch([aPuzzle()])],
+    attempt: { data: wrong },
+  });
+  await showFirstPuzzle(page);
 
   expect(response?.headers()["content-security-policy"]).toContain(
     "default-src 'self'",
   );
-  await page.keyboard.press("Tab");
-  await page.keyboard.type("Pawn e2 to e4");
+  await yourMove(page).focus();
+  await page.keyboard.type("Knight f3 takes e5");
   await playButton(page).click();
+  await expect(page.getByText(/^Not quite\./)).toBeVisible();
   await expectReadable(page.locator("main"));
   await playButton(page).click();
   await expect(page.getByRole("alert")).toBeVisible();
@@ -117,16 +141,17 @@ test("the squares are at least 32 pixels wide and nothing scrolls sideways at 32
 test("a move is made with the keyboard alone, and focus is never left on the page", async ({
   page,
 }) => {
-  await open(page);
+  const { calls } = await open(page);
 
   const stops = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("main *")]
       .filter((element) => element.tabIndex >= 0 && !element.closest("[inert]"))
       .map((element) => element.localName),
   );
-  expect(stops).toEqual(["select", "button"]);
+  expect(stops.slice(0, 4)).toEqual(["select", "select", "select", "button"]);
+  expect(stops).not.toContain("div");
 
-  await page.keyboard.press("Tab");
+  await yourMove(page).focus();
   await expectFocusOn(page, yourMove(page));
   await page.keyboard.type("Knight g1 to f3");
   await expect(yourMove(page)).toHaveValue("g1f3");
@@ -134,7 +159,7 @@ test("a move is made with the keyboard alone, and focus is never left on the pag
   await expectFocusOn(page, playButton(page));
   await page.keyboard.press("Enter");
 
-  await expect(moves(page)).toHaveText("Moves: g1f3");
+  await expect.poll(() => sent(calls)).toEqual(["g1f3"]);
   await expectFocusOn(page, yourMove(page));
   await expect(yourMove(page)).toHaveValue("");
 
@@ -143,33 +168,37 @@ test("a move is made with the keyboard alone, and focus is never left on the pag
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alert")).toHaveText("Choose a move first.");
   await expectFocusOn(page, yourMove(page));
-  await expect(moves(page)).toHaveText("Moves: g1f3");
+  expect(sent(calls)).toEqual(["g1f3"]);
 });
 
 test("a mouse click on a piece, then on a target, makes the move, on the board as it is painted", async ({
   page,
 }) => {
-  await open(page);
+  const { calls } = await open(page);
 
   await clickSquare(page, "e2");
   await clickSquare(page, "e2");
   await clickSquare(page, "e7");
-  await expect(moves(page)).toHaveText("No move yet.");
+  await expect(page.getByText(/^Not quite\./)).toHaveCount(0);
+  expect(sent(calls)).toEqual([]);
   await clickSquare(page, "e2");
   await clickSquare(page, "e4");
 
-  await expect(moves(page)).toHaveText("Moves: e2e4");
+  await expect.poll(() => sent(calls)).toEqual(["e2e4"]);
 });
 
 test("a click lands on the right square when the board is turned around", async ({
   page,
 }) => {
-  await open(page, { fen: BLACK_TO_MOVE, orientation: "black" });
+  const { calls } = await open(page, {
+    fen: BLACK_TO_MOVE,
+    orientation: "black",
+  });
 
   await clickSquare(page, "e7");
   await clickSquare(page, "e5");
 
-  await expect(moves(page)).toHaveText("Moves: e7e5");
+  await expect.poll(() => sent(calls)).toEqual(["e7e5"]);
 });
 
 test.describe("on a touch screen", () => {
@@ -178,7 +207,8 @@ test.describe("on a touch screen", () => {
   test("a tap on a piece, then on a target, makes the move", async ({
     page,
   }) => {
-    await open(page, {}, PHONE);
+    const { calls, plate } = await open(page, {}, PHONE);
+    await plate.scrollIntoViewIfNeeded();
     const centre = async (square: string) => {
       const box = await page.locator(`[data-square="${square}"]`).boundingBox();
       if (!box) throw new Error(`no square ${square}`);
@@ -190,7 +220,7 @@ test.describe("on a touch screen", () => {
     const to = await centre("f3");
     await page.touchscreen.tap(to.x, to.y);
 
-    await expect(moves(page)).toHaveText("Moves: g1f3");
+    await expect.poll(() => sent(calls)).toEqual(["g1f3"]);
   });
 });
 
@@ -256,56 +286,68 @@ const flag = (square: string): Shape => ({
 
 const scenes: {
   name: string;
-  query: Record<string, string>;
+  scene: Scene;
   taps: string[];
+  hints: boolean;
   shapes: Shape[];
 }[] = [
   {
     name: "a pawn on a light square",
-    query: {},
+    scene: {},
     taps: ["e2"],
+    hints: false,
     shapes: [bracket("e2"), dot("e3"), dot("e4")],
   },
   {
     name: "a pawn on a dark square",
-    query: {},
+    scene: {},
     taps: ["d2"],
+    hints: false,
     shapes: [bracket("d2"), dot("d3"), dot("d4")],
   },
   {
     name: "a capture on a dark square",
-    query: { fen: FACING_PAWNS },
+    scene: { fen: FACING_PAWNS },
     taps: ["d4"],
+    hints: false,
     shapes: [bracket("d4"), ring("e5")],
   },
   {
     name: "a capture on a light square",
-    query: { fen: FACING_PAWNS },
+    scene: { fen: FACING_PAWNS },
     taps: ["e4"],
+    hints: false,
     shapes: [bracket("e4"), ring("d5")],
   },
   {
     name: "a hint on a dark square",
-    query: { hint: "e5" },
+    scene: { hint: "e5" },
     taps: [],
+    hints: true,
     shapes: [flag("e5")],
   },
   {
     name: "a hint on a light square",
-    query: { hint: "d5" },
+    scene: { hint: "d5" },
     taps: [],
+    hints: true,
     shapes: [flag("d5")],
   },
 ];
 
-for (const scene of scenes) {
-  test(`the marks differ by shape and reach 3:1 on their squares, for ${scene.name}`, async ({
+for (const { name, scene, taps, hints, shapes } of scenes) {
+  test(`the marks differ by shape and reach 3:1 on their squares, for ${name}`, async ({
     page,
   }) => {
-    const plate = await open(page, scene.query);
-    for (const square of scene.taps) await clickSquare(page, square);
+    const { plate } = await open(page, scene);
+    if (hints) {
+      await page.getByRole("button", { name: "Hint: what went wrong" }).click();
+      await page.getByRole("button", { name: "Hint: which piece" }).click();
+      await expect(page.getByText(/^Hint 2:/)).toBeVisible();
+    }
+    for (const square of taps) await clickSquare(page, square);
 
-    for (const shape of scene.shapes) {
+    for (const shape of shapes) {
       const { pixels, tokens } = await readSpots(plate, [
         ...shape.on,
         ...shape.off,
@@ -340,7 +382,7 @@ for (const scene of scenes) {
 test("a click on a square that is no target clears the marks", async ({
   page,
 }) => {
-  const plate = await open(page);
+  const { plate } = await open(page);
   const corner = { square: "e2", fx: 0, fy: 0, px: EDGE, py: EDGE };
 
   await clickSquare(page, "e2");
@@ -350,10 +392,4 @@ test("a click on a square that is no target clears the marks", async ({
   await clickSquare(page, "e5");
   const cleared = await readSpots(plate, [corner]);
   expect(nearly(cleared.pixels[0], cleared.tokens.light)).toBe(true);
-});
-
-test("the production build serves no harness page", async ({ request }) => {
-  const response = await request.get("/e2e/harness/index.html");
-
-  expect(await response.text()).not.toContain("harness");
 });
