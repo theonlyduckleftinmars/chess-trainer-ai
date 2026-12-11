@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { APP_NAME } from "../src/lib/appName.ts";
 import game from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
-import { answerApi } from "./fakeApi";
+import { answerApi, gamesMeta } from "./fakeApi";
 import { expectLittleShift } from "./layoutShift";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { answerAuth, seed, signInAs } from "./signedIn";
@@ -217,7 +217,7 @@ async function openGames(
       "GET /syncs/latest": { data: imported ? IMPORT_LINE : null },
       "GET /games": {
         data: Array.from({ length: 20 }, (_, n) => aGame(n + 1)),
-        meta: { next_cursor: null },
+        meta: gamesMeta(),
       },
     },
     { delayMs },

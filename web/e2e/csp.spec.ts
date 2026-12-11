@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { answerApi, answerSignIn, aSession } from "./fakeApi";
+import { answerApi, answerSignIn, aSession, gamesMeta } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { expectReadable } from "./readable";
 import { padBeforeSessionWrites, SESSION_KEY } from "./storage";
@@ -172,7 +172,7 @@ test("the welcome page links an account, shows the import and saves a goal under
     "GET /chess-accounts": () => ({ data: linked }),
     "GET /goals": { data: [] },
     "GET /syncs/latest": { data: sync },
-    "GET /games": { data: [], meta: { limit: 20, next_cursor: null } },
+    "GET /games": { data: [], meta: gamesMeta() },
     "PUT /chess-accounts/chesscom": () => {
       linked = [
         { site: "chesscom", username: "rook_roller", last_synced_at: null },
@@ -423,7 +423,7 @@ const secondPage = [
   }),
 ];
 
-test("the game list shows every review state, more games, the daily limit and a game page under the content security policy", async ({
+test("the game list shows every review state, the daily limit, a second page and a game page under the content security policy", async ({
   page,
 }) => {
   const violations = await watchForViolations(page);
@@ -435,9 +435,12 @@ test("the game list shows every review state, more games, the daily limit and a 
       data: { ...sync, status: "done", imported_count: 6, skipped_count: 2 },
     },
     "GET /games": (_body, _token, url) =>
-      url.searchParams.has("cursor")
-        ? { data: secondPage, meta: { limit: 20, next_cursor: null } }
-        : { data: firstPage, meta: { limit: 20, next_cursor: "next" } },
+      url.searchParams.get("page") === "2"
+        ? { data: secondPage, meta: gamesMeta({ limit: 5, page: 2, total: 6 }) }
+        : {
+            data: firstPage,
+            meta: gamesMeta({ limit: 5, total: 6, reviewing: 2 }),
+          },
     [`POST /games/${firstPage[4].id}/analysis`]: {
       status: 429,
       data: null,
@@ -465,11 +468,6 @@ test("the game list shows every review state, more games, the daily limit and a 
     await expect(page.getByText(text)).toBeVisible();
   }
 
-  await page.getByRole("button", { name: "Show more" }).click();
-  await expect(page.getByText("No mistakes")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Show more" })).toBeHidden();
-  expect(calls.map((call) => call.key)).toContain("GET /games");
-
   await page.getByRole("button", { name: /^Review:/ }).click();
   await expect(
     page
@@ -481,6 +479,16 @@ test("the game list shows every review state, more games, the daily limit and a 
   ).toBeDisabled();
   await expect(page.getByRole("button", { name: /^Review:/ })).toBeDisabled();
   await expectReadable(page.locator("body"));
+
+  await page.getByRole("link", { name: "Go to next page" }).click();
+  await expect(page.getByText("No mistakes")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Go to next page" }),
+  ).toHaveAttribute("aria-disabled", "true");
+  expect(
+    calls.filter((call) => call.key === "GET /games").length,
+  ).toBeGreaterThan(1);
+  await page.getByRole("link", { name: "Go to previous page" }).click();
 
   await page.getByRole("link", { name: /^Draw as White/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -507,7 +515,7 @@ test("the game list with no account and with an import in progress loads under t
         skipped_count: 6,
       },
     },
-    "GET /games": { data: [], meta: { limit: 20, next_cursor: null } },
+    "GET /games": { data: [], meta: gamesMeta() },
     "PUT /chess-accounts/chesscom": () => {
       linked = [account];
       return { data: account };

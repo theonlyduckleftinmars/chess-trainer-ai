@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { answerApi } from "./fakeApi";
+import { answerApi, gamesMeta } from "./fakeApi";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
 const MIN_GAP = 0.5;
@@ -37,7 +37,7 @@ async function openList(page: Page) {
     "GET /syncs/latest": { data: null },
     "GET /games": {
       data: [game(2, "white"), game(1, "black")],
-      meta: { next_cursor: null },
+      meta: gamesMeta(),
     },
   });
   await answerAuth(page, signInAs("a"));

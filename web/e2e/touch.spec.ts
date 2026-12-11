@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
 import reviewedGame from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
-import { answerApi } from "./fakeApi";
+import { answerApi, gamesMeta } from "./fakeApi";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
 const TARGET = 44;
@@ -28,7 +28,8 @@ const controls = [
   ["button", "Sync chess.com"],
   ["button", /^Review: /],
   ["button", /^Try again: /],
-  ["button", "Show more"],
+  ["link", "Go to previous page"],
+  ["link", "Go to next page"],
   ["link", /^Won as White/],
   ["link", "Change your goals"],
 ] as const;
@@ -37,7 +38,7 @@ for (const [where, width, height] of [
   ["a phone", 375, 800],
   ["a desktop", 1280, 900],
 ] as const) {
-  test(`the Sync, Review, Try again and Show more buttons and the row and goal links on the game list are 44 pixels tall on ${where}`, async ({
+  test(`the Sync, Review and Try again buttons, the page links and the row and goal links on the game list are 44 pixels tall on ${where}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -70,12 +71,12 @@ for (const [where, width, height] of [
             analysis_error: "engine_failed",
           }),
         ],
-        meta: { next_cursor: "next" },
+        meta: gamesMeta({ page: 2, total: 60 }),
       },
     });
     await answerAuth(page, signInAs("a"));
     await seed(page, "a");
-    await page.goto("/games");
+    await page.goto("/games?page=2");
 
     for (const [role, name] of controls) {
       const box = await page.getByRole(role, { name }).first().boundingBox();
