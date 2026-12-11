@@ -177,6 +177,7 @@ def test_unlinking_removes_that_sites_games_and_reviews_and_nothing_else(
         "games": 2,
         "analyses": 1,
         "explanations": 1,
+        "puzzle_progress": 1,
         "sync_jobs": 2,
         "bot_games": 2,
     }

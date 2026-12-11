@@ -34,6 +34,7 @@ TABLES = {
     "games",
     "analyses",
     "explanations",
+    "puzzle_progress",
     "sync_jobs",
     "bot_games",
 }
