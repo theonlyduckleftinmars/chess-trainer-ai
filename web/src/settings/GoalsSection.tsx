@@ -4,7 +4,13 @@ import { FailureNotice } from "@/components/FailureNotice";
 import { GoalForm } from "@/components/GoalForm";
 import { FormButton } from "@/components/FormButton";
 import { sectionHead, sectionTitle } from "@/components/printStyles";
-import { goalsQuery, removeGoal, saveGoal, type Goal } from "@/lib/endpoints";
+import {
+  goalsQuery,
+  removeGoal,
+  saveGoal,
+  type Goal,
+  type SyncedGoal,
+} from "@/lib/endpoints";
 import { useUserMutation } from "@/lib/userMutation";
 import { cn } from "@/lib/utils";
 import { siteNames, timeClassLabel } from "@/lib/vocab";
@@ -13,6 +19,13 @@ const blank = { site: "chesscom", time_class: "rapid" } as const;
 
 function name(goal: Goal) {
   return `${siteNames[goal.site]} ${timeClassLabel(goal.site, goal.time_class)}`;
+}
+
+function savedLine(saved: SyncedGoal, sent: Goal) {
+  const line = `Saved the ${name(saved)} goal: ${saved.current_rating} to ${saved.goal_rating}.`;
+  return saved.rating_synced_at && saved.current_rating !== sent.current_rating
+    ? `${line} Your ${siteNames[saved.site]} rating is synced, so we used ${saved.current_rating} instead of ${sent.current_rating}.`
+    : line;
 }
 
 export function GoalsSection() {
@@ -110,8 +123,7 @@ export function GoalsSection() {
       {content}
       {remove.error && <FailureNotice error={remove.error} />}
       <p role="status" className="mt-4 text-sm">
-        {save.isSuccess &&
-          `Saved the ${name(save.data)} goal: ${save.data.current_rating} to ${save.data.goal_rating}.`}
+        {save.isSuccess && savedLine(save.data, save.variables)}
       </p>
       <h3 className="mt-8 mb-4 text-lg leading-[1.3] font-semibold">
         {editing ? `Change the ${name(editing)} goal` : "Add a goal"}
@@ -124,6 +136,7 @@ export function GoalsSection() {
         pending={save.isPending}
         error={save.error}
         autoFocus={editing !== undefined}
+        synced={goals.data}
         onSave={(goal) => save.mutate(goal)}
       />
     </section>

@@ -7,7 +7,8 @@ import { FormButton } from "@/components/FormButton";
 import { SelectField } from "@/components/SelectField";
 import { TextField } from "@/auth/TextField";
 import type { ApiError } from "@/lib/api";
-import type { Game, Goal } from "@/lib/endpoints";
+import { SyncedRating, syncedRatingOf } from "@/components/SyncedRating";
+import type { Game, Goal, SyncedGoal } from "@/lib/endpoints";
 import { mostPlayedTimeClass, newestRating } from "@/lib/startingGoal";
 import {
   MAX_RATING,
@@ -45,6 +46,7 @@ export function GoalForm({
   error,
   autoFocus = false,
   games,
+  synced: syncedGoals,
   onSave,
 }: {
   defaults: Pick<Goal, "site" | "time_class"> & Partial<Goal>;
@@ -54,6 +56,7 @@ export function GoalForm({
   error: ApiError | null;
   autoFocus?: boolean;
   games?: readonly Game[];
+  synced?: readonly SyncedGoal[];
   onSave: (goal: Goal) => void;
 }) {
   const {
@@ -68,6 +71,13 @@ export function GoalForm({
   const [ratingIsTheirs, setRatingIsTheirs] = useState(false);
   const site = watch("site");
   const timeClass = watch("time_class");
+  const synced = syncedRatingOf(syncedGoals, site, timeClass);
+  const syncedRating = synced?.rating;
+
+  useEffect(() => {
+    if (syncedRating === undefined) resetField("current_rating");
+    else setValue("current_rating", syncedRating);
+  }, [syncedRating, setValue, resetField]);
 
   useEffect(() => {
     if (!games || timeClassIsTheirs) return;
@@ -78,11 +88,19 @@ export function GoalForm({
   }, [games, site, timeClassIsTheirs, setValue, defaults.time_class]);
 
   useEffect(() => {
-    if (!games || ratingIsTheirs) return;
+    if (!games || ratingIsTheirs || syncedRating !== undefined) return;
     const rating = newestRating(games, site, timeClass);
     if (rating === undefined) resetField("current_rating");
     else setValue("current_rating", rating);
-  }, [games, site, timeClass, ratingIsTheirs, setValue, resetField]);
+  }, [
+    games,
+    site,
+    timeClass,
+    ratingIsTheirs,
+    syncedRating,
+    setValue,
+    resetField,
+  ]);
 
   return (
     <form onSubmit={handleSubmit(onSave)} noValidate className="grid gap-4">
@@ -101,16 +119,20 @@ export function GoalForm({
             onBlur: () => setTimeClassIsTheirs(true),
           })}
         />
-        <TextField
-          label="Rating now"
-          type="number"
-          inputMode="numeric"
-          error={errors.current_rating?.message}
-          {...register("current_rating", {
-            valueAsNumber: true,
-            onChange: () => setRatingIsTheirs(true),
-          })}
-        />
+        {synced ? (
+          <SyncedRating site={site} synced={synced} />
+        ) : (
+          <TextField
+            label="Rating now"
+            type="number"
+            inputMode="numeric"
+            error={errors.current_rating?.message}
+            {...register("current_rating", {
+              valueAsNumber: true,
+              onChange: () => setRatingIsTheirs(true),
+            })}
+          />
+        )}
         <TextField
           label="Goal rating"
           type="number"
