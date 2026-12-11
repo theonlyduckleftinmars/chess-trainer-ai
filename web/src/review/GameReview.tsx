@@ -1,16 +1,17 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { PageHeading } from "@/components/PageHeading";
 import { FormButton } from "@/components/FormButton";
-import { notice, rowLink, sectionTitle } from "@/components/printStyles";
+import { notice, sectionTitle } from "@/components/printStyles";
 import { describeGame } from "@/games/describe";
 import type { ApiError } from "@/lib/api";
 import { isReviewing, type GameDetail } from "@/lib/endpoints";
 import { useEnded } from "@/lib/useEnded";
 import { cn, textLink } from "@/lib/utils";
 import { siteNames, timeClassLabel } from "@/lib/vocab";
+import { BackLink } from "./BackLink";
 import { Board } from "./Board";
 import { Controls } from "./Controls";
 import { originalGameUrl } from "./gameLink";
@@ -32,22 +33,6 @@ import { ReviewStatus } from "./ReviewStatus";
 import { ICON_STROKE, panel } from "./styles";
 import { useArrowKeys } from "./useArrowKeys";
 import { WinningChances } from "./WinningChances";
-
-export function BackLink() {
-  return (
-    <Link
-      to="/games"
-      className={cn(rowLink, "gap-2 no-underline hover:underline")}
-    >
-      <ArrowLeft
-        aria-hidden="true"
-        className="size-5"
-        strokeWidth={ICON_STROKE}
-      />
-      Games
-    </Link>
-  );
-}
 
 function JudgedLine({ game }: { game: GameDetail }) {
   if (game.goal) {

@@ -1,7 +1,7 @@
 const BASE = "http://return.invalid";
 const CALLBACK_PATH = "/auth/callback";
 const GAME_PATH =
-  /^\/games\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  /^\/(?:games|bot-games)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function isRoute(pathname: string, routePaths: readonly string[]) {
   return (
