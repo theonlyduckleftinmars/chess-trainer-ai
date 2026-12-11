@@ -1,16 +1,24 @@
 import json
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from app import chesscom
+from app import chesscom, site_http
 from app.chesscom import ChessCom
 from app.game_check import ImportedGame
-from app.site_http import BadResponse, NotFound, SiteBusy, UserNotFound
+from app.ratings import SiteRating
+from app.site_http import (
+    BadResponse,
+    NotFound,
+    SiteBusy,
+    SiteUnavailable,
+    UserNotFound,
+)
 from tests.games import END_TIME, FOOLS_UCI, chesscom_entry, pgn
-from tests.site_server import json_reply, reply, site_server
+from tests.site_server import SiteServer, json_reply, reply, site_server
 
 AGENT = "test-agent/1.0"
 BASE = "https://api.chess.com/pub/player/alice/games/"
@@ -22,7 +30,7 @@ class Canned(ChessCom):
         self.answers = answers
         self.requested: list[str] = []
 
-    def download(self, url: str) -> bytes:
+    def download(self, url: str, quick: bool = False) -> bytes:
         self.requested.append(url)
         answer = self.answers[url]
         if isinstance(answer, Exception):
@@ -461,3 +469,94 @@ def test_a_game_the_user_played_against_themselves_is_skipped() -> None:
     )
 
     assert game_of(entry) is None
+
+
+STATS_FIXTURE = Path(__file__).parent / "fixtures" / "chesscom_stats.json"
+
+
+def ratings_from(
+    server: SiteServer, monkeypatch: pytest.MonkeyPatch
+) -> list[SiteRating]:
+    monkeypatch.setattr(chesscom, "API_PREFIX", f"{server.url}/pub/")
+    return ChessCom(AGENT).ratings("alice")
+
+
+def test_the_ratings_come_from_one_json_request_for_the_stats(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with site_server() as server:
+        server.routes["/pub/player/alice/stats"] = json_reply(
+            json.loads(STATS_FIXTURE.read_text())
+        )
+
+        found = ratings_from(server, monkeypatch)
+
+        assert found == [
+            SiteRating("bullet", 1511, False),
+            SiteRating("blitz", 1604, False),
+            SiteRating("rapid", 1688, False),
+            SiteRating("correspondence", 1456, False),
+        ]
+        [seen] = server.requests
+        assert (seen["method"], seen["path"]) == ("GET", "/pub/player/alice/stats")
+        assert seen["headers"]["User-Agent"] == AGENT
+        assert seen["headers"]["Accept"] == "application/json"
+        assert not {"Authorization", "Cookie"} & set(seen["headers"])
+
+
+def test_the_ratings_request_has_the_short_limits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(site_http, "QUICK_RESPONSE_BYTES", 100)
+    with site_server() as server:
+        server.routes["/pub/player/alice/stats"] = json_reply(
+            json.loads(STATS_FIXTURE.read_text())
+        )
+
+        with pytest.raises(BadResponse):
+            ratings_from(server, monkeypatch)
+
+
+def test_a_404_for_the_stats_is_a_bad_response_not_an_unknown_username(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with site_server() as server, pytest.raises(NotFound):
+        ratings_from(server, monkeypatch)
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [(429, SiteBusy), (503, SiteUnavailable), (500, SiteUnavailable)],
+)
+def test_other_answers_for_the_stats_are_passed_on(
+    status: int, error: type[Exception], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with site_server() as server:
+        server.routes["/pub/player/alice/stats"] = reply(status)
+
+        with pytest.raises(error):
+            ratings_from(server, monkeypatch)
+
+
+@pytest.mark.parametrize("body", [b"<html>", b"", b"[" * 200_000, b"[]", b"null"])
+def test_stats_that_are_not_an_object_are_a_bad_response(
+    body: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with site_server() as server:
+        server.routes["/pub/player/alice/stats"] = reply(body=body)
+
+        with pytest.raises(BadResponse):
+            ratings_from(server, monkeypatch)
+
+
+@pytest.mark.parametrize("username", ["../x", "a/b", "a?b=1", "", "ab", "a b"])
+def test_a_username_the_site_could_not_have_is_unknown_without_any_stats_request(
+    username: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with site_server() as server:
+        monkeypatch.setattr(chesscom, "API_PREFIX", f"{server.url}/pub/")
+
+        with pytest.raises(UserNotFound):
+            ChessCom(AGENT).ratings(username)
+
+        assert server.requests == []

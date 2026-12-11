@@ -107,6 +107,35 @@ def test_the_busy_username_is_answered_as_too_many_requests(
         client(AGENT).download(url)
 
 
+def test_the_saved_ratings_go_through_the_real_parsers() -> None:
+    assert [r.time_class for r in SavedChessCom(AGENT).ratings(CHESSCOM_USER)] == [
+        "bullet",
+        "blitz",
+        "rapid",
+        "correspondence",
+    ]
+    assert [r.time_class for r in SavedLichess(AGENT).ratings(LICHESS_USER)] == [
+        "bullet",
+        "blitz",
+        "rapid",
+        "correspondence",
+    ]
+
+
+@pytest.mark.parametrize("client_class", [SavedChessCom, SavedLichess])
+def test_an_unsaved_username_has_no_ratings(client_class: type) -> None:
+    with pytest.raises(NotFound):
+        client_class(AGENT).ratings("nobody_saved")
+
+
+@pytest.mark.parametrize("client_class", [SavedChessCom, SavedLichess])
+def test_the_busy_username_has_ratings_answered_as_too_many_requests(
+    client_class: type,
+) -> None:
+    with pytest.raises(SiteBusy):
+        client_class(AGENT).ratings(BUSY_USER)
+
+
 def test_every_name_in_the_saved_files_is_invented() -> None:
     names: set[str] = set()
     for path in SAVED.rglob("*.json"):

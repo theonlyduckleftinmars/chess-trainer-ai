@@ -182,6 +182,42 @@ def test_a_size_exactly_at_the_limit_is_fine(
     assert get(server) == b"x" * 1000
 
 
+def test_a_quick_download_has_a_small_size_limit_and_a_short_time_limit() -> None:
+    assert site_http.QUICK_RESPONSE_BYTES == 256 * 1024
+    assert site_http.QUICK_SECONDS == 10
+
+
+def test_a_quick_download_is_cut_at_its_own_size_limit(
+    server: SiteServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(site_http, "QUICK_RESPONSE_BYTES", 1000)
+    server.routes["/pub/x"] = reply(body=b"x" * 1001)
+    server.routes["/pub/y"] = reply(body=b"x" * 1000)
+    prefix = f"{server.url}/pub/"
+
+    with pytest.raises(BadResponse):
+        download(f"{server.url}/pub/x", prefix, "text/plain", AGENT, quick=True)
+    assert download(f"{server.url}/pub/y", prefix, "text/plain", AGENT, quick=True) == (
+        b"x" * 1000
+    )
+    assert get(server, "/pub/x") == b"x" * 1001
+
+
+def test_a_quick_download_gives_up_at_the_short_limit_and_a_normal_one_does_not(
+    server: SiteServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(site_http, "TOTAL_SECONDS", 5)
+    monkeypatch.setattr(site_http, "QUICK_SECONDS", 0.3)
+    monkeypatch.setattr(site_http, "READ_SECONDS", 2)
+    server.routes["/pub/x"] = silent
+    started = time.monotonic()
+
+    with pytest.raises(SiteUnavailable):
+        download(f"{server.url}/pub/x", f"{server.url}/pub/", "text/plain", AGENT, True)
+
+    assert time.monotonic() - started < 1.5
+
+
 def odd_length(length: str, body: bytes) -> Script:
     def send(handler: BaseHTTPRequestHandler) -> None:
         handler.wfile.write(
