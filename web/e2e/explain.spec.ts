@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import game from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi, API_ORIGIN } from "./fakeApi";
-import { expectLittleShift } from "./layoutShift";
+import { expectLittleShift, expectNoneMoved, holdAbove } from "./layoutShift";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { expectReadable } from "./readable";
 import { answerAuth, seed, signInAs } from "./signedIn";
@@ -14,10 +14,17 @@ const SENDS =
 const LABEL =
   "Written by an AI model. Its moves, squares and numbers were checked. Its wording was not.";
 const FIRST = game.flagged[0];
+const ANSWER_LENGTH = 400;
 const TEXT =
-  'Nd5 let the knight be taken. <b>Nxd5</b> <img src="x" onerror="window.pwned = 1"> was free.';
+  'Nd5 let the knight be taken. <b>Nxd5</b> <img src="x" onerror="window.pwned = 1"> was free.'.padEnd(
+    ANSWER_LENGTH,
+    " It also left the d-file open to the rook, so a second piece soon hung and the whole position fell apart for you.",
+  );
 const MIN_TARGET = 44;
 const SLOW_ANSWER_MS = 800;
+const AWAY_ANSWER_MS = 1500;
+const NEAR_TOP_PX = 80;
+const DESKTOP_WIDTH = 1280;
 const available = { ...game, llm_available: true };
 const answer = (
   text: string,
@@ -46,14 +53,18 @@ async function expectNoSidewaysScroll(page: Page) {
   expect(widths.page).toBeLessThanOrEqual(widths.window);
 }
 
-for (const width of [375, 1280]) {
-  test(`Explain asks for the move, waits, and shows the answer as plain text under the content security policy, with little shift, at ${width} pixels`, async ({
+for (const [width, height] of [
+  [320, 568],
+  [375, 667],
+  [DESKTOP_WIDTH, 800],
+] as const) {
+  test(`Explain asks for the move, waits, and shows a ${ANSWER_LENGTH}-character answer as plain text under the content security policy, moving nothing above the button, at ${width}×${height}`, async ({
     page,
   }) => {
     const violations = await watchForViolations(page);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height });
     await answerAuth(page, signInAs("a"));
     await seed(page, "a");
     const calls = await answerApi(
@@ -70,6 +81,13 @@ for (const width of [375, 1280]) {
     expect(box?.height).toBeGreaterThanOrEqual(MIN_TARGET);
     expect(box?.width).toBeGreaterThanOrEqual(MIN_TARGET);
 
+    await button(page).evaluate(
+      (node, near) =>
+        scrollTo(0, node.getBoundingClientRect().top + scrollY - near),
+      NEAR_TOP_PX,
+    );
+    expect((await button(page).boundingBox())?.y).toBeLessThan(NEAR_TOP_PX + 1);
+    const above = await holdAbove(button(page));
     const asked = await page.evaluate(() => performance.now());
     await button(page).click();
     await expect(button(page)).toHaveAttribute("aria-busy", "true");
@@ -86,7 +104,8 @@ for (const width of [375, 1280]) {
     await expect(button(page)).toHaveCount(0);
     await expect(page.getByText(SENDS)).toHaveCount(0);
     await expect(mistakes.locator("[aria-live='polite']")).toContainText(TEXT);
-    await expectLittleShift(page, asked);
+    await expectNoneMoved(above);
+    if (width === DESKTOP_WIDTH) await expectLittleShift(page, asked);
     await expectReadable(page.locator("body"));
     expect(calls.filter((call) => call.key === POST)).toEqual([
       expect.objectContaining({ body: { half_move: FIRST.half_move } }),
@@ -95,6 +114,38 @@ for (const width of [375, 1280]) {
     await expectNoViolations(page, violations);
   });
 }
+
+test("Explain stays pending when you leave the mistake and come back before the answer, and sends one request", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await openReview(page, 375, available);
+  const calls = await answerApi(
+    page,
+    { [`GET ${PATH}`]: { data: available }, [POST]: answer(TEXT) },
+    { delayMs: AWAY_ANSWER_MS },
+  );
+
+  await button(page).click();
+  await expect(button(page)).toBeDisabled();
+  await page.getByRole("button", { name: "Next mistake" }).click();
+  await expect(page.getByText(game.flagged[1].explanation)).toBeVisible();
+  await expect(button(page)).toBeEnabled();
+  await page.getByRole("button", { name: "Previous mistake" }).click();
+
+  await expect(page.getByText(FIRST.explanation)).toBeVisible();
+  await expect(button(page)).toHaveAttribute("aria-busy", "true");
+  await expect(button(page)).toBeDisabled();
+  await button(page).click({ force: true });
+  await expect(
+    page
+      .getByRole("region", { name: /^Your mistakes/ })
+      .locator("p", { hasText: "Nd5 let the knight" }),
+  ).toHaveText(TEXT);
+  await expect(button(page)).toHaveCount(0);
+  expect(calls.filter((call) => call.key === POST)).toHaveLength(1);
+  await expectNoViolations(page, violations);
+});
 
 test("a game with no provider set up shows no Explain button and no line about sending", async ({
   page,
