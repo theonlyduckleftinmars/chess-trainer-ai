@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisDown
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import DBAPIError
 
 from app import explanations
 from app.evals import EVALS
@@ -715,3 +716,17 @@ def test_a_stored_answer_of_another_provider_or_model_is_not_shown(
 
     assert data["llm_available"] is True
     assert [m["llm_explanation"] for m in data["flagged"]] == [None]
+
+
+@pytest.mark.parametrize(("code", "status"), [("23503", 404), ("40001", 500)])
+def test_a_game_deleted_during_the_call_is_not_found_and_other_errors_show(
+    client: TestClient, token: str, session: MagicMock, code: str, status: int
+) -> None:
+    provide(client, FakeProvider(GOOD))
+    script(session, *reads())
+    failure = DBAPIError("insert", None, Exception({"C": code}))
+    session.execute.side_effect = itertools.chain(reads(), [MagicMock(), failure])
+
+    response = ask(client, token)
+
+    assert response.status_code == status
