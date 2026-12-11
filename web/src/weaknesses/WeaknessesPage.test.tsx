@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { auth } from "@/auth/client";
 import { APP_NAME } from "@/lib/appName";
 import { failure, reply } from "@/test/fakeServer";
+import { goalItems } from "@/test/goalItems";
 import { click, renderAt, session, withSession } from "@/test/helpers";
 import {
   aWeaknesses,
@@ -153,9 +154,10 @@ test("the goals the games were judged against are shown in the goal strip", asyn
   });
   await openWeaknesses();
 
-  const strip = screen.getByText("Goals").closest("p");
-  expect(strip?.textContent).toContain("chess.com Rapid 850 to 1000");
-  expect(strip?.textContent).toContain("Lichess Blitz 900 to 1100");
+  expect(goalItems("Goals")).toEqual([
+    "chess.com Rapid 850 to 1000",
+    "Lichess Blitz 900 to 1100",
+  ]);
   expect(screen.queryByText(/With no goal/)).toBeNull();
 });
 

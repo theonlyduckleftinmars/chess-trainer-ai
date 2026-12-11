@@ -10,7 +10,7 @@ type Shift = PerformanceEntry & {
   sources?: { node: Node | null }[];
 };
 
-function layoutShift(page: Page, since: number) {
+export function layoutShift(page: Page, since: number) {
   return page.evaluate(
     ([after, settle]) =>
       new Promise<{ total: number; steps: string[] }>((resolve) => {
