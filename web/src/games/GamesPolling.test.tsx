@@ -16,7 +16,7 @@ import {
   openGames,
   shownIds,
 } from "@/test/gamesServer";
-import { click } from "@/test/helpers";
+import { click, clickLink } from "@/test/helpers";
 import { lineText } from "@/test/lineText";
 import { POLL_MS } from "@/lib/polling";
 
@@ -47,22 +47,21 @@ function statuses() {
 function pagesAsked(server: ReturnType<typeof gamesBackend>) {
   return server.calls
     .filter((call) => call.key === "GET /games")
-    .map((call) => call.url.searchParams.get("cursor"));
+    .map((call) => call.url.searchParams.get("page"));
 }
 
-function reviewingPages(count: number, reviewing: number[]) {
+function pagesWithReviewsOnTheFirst(count: number) {
   const games = Array.from({ length: count }, (_, index) =>
-    aGame({
-      played_at: day(count - index),
-      ...(reviewing.includes(index) ? REVIEWING : {}),
-    }),
+    aGame({ played_at: day(count - index) }),
   );
-  return {
-    handler: (call: Call) => {
-      const cursor = call.url.searchParams.get("cursor");
-      const index = cursor === null ? 0 : Number(cursor.slice(1));
-      return page([games[index]], index + 1 < count ? `c${index + 1}` : null);
-    },
+  return (call: Call) => {
+    const asked = Number(call.url.searchParams.get("page"));
+    return page([games[asked - 1]], {
+      limit: 1,
+      page: asked,
+      total: count,
+      reviewing: 1,
+    });
   };
 }
 
@@ -198,28 +197,47 @@ test("a queued review that then fails shows its message and stops polling", asyn
   expect(server.count("GET /games")).toBe(2);
 });
 
-test.each([
-  ["first", 0],
-  ["second", 1],
-])(
-  "a review on the %s page is polled by reading every page in order, and the wait grows with the pages",
-  async (_, reviewing) => {
-    const games = reviewingPages(2, [reviewing]);
-    const server = gamesBackend({ "GET /games": games.handler });
-    await openGames();
-    click("Show more");
-    await waitFor(() => expect(shownIds()).toHaveLength(2));
-    const asked = pagesAsked(server).length;
+test("a review anywhere in the account is polled by reading only the page shown, every 3 seconds, and the polling stops with the last review", async () => {
+  let reviewing = 1;
+  const handler = pagesWithReviewsOnTheFirst(3);
+  const server = gamesBackend({
+    "GET /games": (call) => {
+      const answer = handler(call);
+      return reviewing === 1
+        ? answer
+        : page([aGame()], { limit: 1, page: 2, total: 3, reviewing });
+    },
+  });
+  await openGames("/games?page=2");
+  expect(pagesAsked(server)).toEqual(["2"]);
 
-    await advance(3000);
-    expect(pagesAsked(server).slice(asked)).toEqual([]);
-    await advance(3000);
-    expect(pagesAsked(server).slice(asked)).toEqual([null, "c1"]);
-    await advance(6000);
+  await advance(3000);
+  await advance(3000);
+  expect(pagesAsked(server)).toEqual(["2", "2", "2"]);
+  reviewing = 0;
+  await advance(3000);
+  expect(pagesAsked(server)).toEqual(["2", "2", "2", "2"]);
+  await advance(30_000);
 
-    expect(pagesAsked(server).slice(asked)).toEqual([null, "c1", null, "c1"]);
-  },
-);
+  expect(pagesAsked(server)).toEqual(["2", "2", "2", "2"]);
+});
+
+test("a review started on page 2 marks its row as waiting and is polled on page 2", async () => {
+  const game = aGame();
+  const server = gamesBackend({
+    "GET /games": () => page([game], { page: 2, total: 21 }),
+    [`POST /games/${game.id}/analysis`]: () =>
+      reply({ id: game.id, analysis_status: "queued" }, 202),
+  });
+  await openGames("/games?page=2");
+  click("Review: Won as White, Rapid, 850 vs 872, Dec 7");
+  await screen.findByText("Waiting for review");
+  expect(pagesAsked(server)).toEqual(["2"]);
+
+  await advance(3000);
+
+  expect(pagesAsked(server)).toEqual(["2", "2"]);
+});
 
 test("a review in progress is polled when a Review is pressed, without reloading the page first", async () => {
   const game = aGame();
@@ -289,21 +307,20 @@ test("polling the reviews pauses in a hidden tab and the first page is fetched o
   expect(server.count("GET /games")).toBe(3);
 });
 
-test("showing the tab again reads every page opened, once", async () => {
-  const games = reviewingPages(3, []);
-  const server = gamesBackend({ "GET /games": games.handler });
-  await openGames();
-  click("Show more");
-  await waitFor(() => expect(shownIds()).toHaveLength(2));
-  click("Show more");
-  await waitFor(() => expect(shownIds()).toHaveLength(3));
+test("showing the tab again reads the page shown, once", async () => {
+  const db = gameDatabase(
+    [1, 2, 3].map((n) => aGame({ played_at: day(n) })),
+    2,
+  );
+  const server = gamesBackend({ "GET /games": db.handler });
+  await openGames("/games?page=2");
   const asked = pagesAsked(server).length;
 
   act(() => focusManager.setFocused(false));
   act(() => focusManager.setFocused(true));
   await advance(100);
 
-  expect(pagesAsked(server).slice(asked)).toEqual([null, "c1", "c2"]);
+  expect(pagesAsked(server).slice(asked)).toEqual(["2"]);
 });
 
 test("gives up on the reviews after three failed polls, keeps the rows and polls again after Try again", async () => {
@@ -358,35 +375,34 @@ test("a first page that keeps failing shows the failure after three tries and Tr
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("a next page that fails shows the failure under the rows already shown and Try again loads it", async () => {
-  const first = aGame({ played_at: day(3) });
-  const second = aGame({ played_at: day(2) });
+test("a page that fails to load shows the failure with Try again, which loads it", async () => {
+  const db = gameDatabase(
+    [1, 2, 3].map((n) => aGame({ played_at: day(n) })),
+    2,
+  );
   let up = false;
   gamesBackend({
     "GET /games": (call) =>
-      call.url.searchParams.get("cursor") === null
-        ? page([first], `${day(3)}_${first.id}`)
-        : up
-          ? page([second])
-          : failure(422, "invalid_cursor", "req-next"),
+      call.url.searchParams.get("page") === "1" || up
+        ? db.handler(call)
+        : failure(503, "service_unavailable", "req-next"),
   });
   await openGames();
-  click("Show more");
+  clickLink("Go to next page");
 
   await advance(6000);
 
   const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain("We couldn't load more games.");
   expect(alert.textContent).toContain("Request ID: req-next");
-  expect(shownIds()).toEqual([first.id]);
+  expect(screen.queryByRole("link", { name: /^Won as White/ })).toBeNull();
   up = true;
   click("Try again");
 
-  await waitFor(() => expect(shownIds()).toEqual([first.id, second.id]));
+  await waitFor(() => expect(shownIds()).toEqual(db.ids().slice(2)));
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("a sync that finishes brings in its games and goes back to the first page", async () => {
+test("a sync that finishes brings in its games and reads the page shown again, on the same page", async () => {
   const db = gameDatabase(
     [1, 2, 3, 4, 5].map((n) => aGame({ played_at: day(n) })),
     2,
@@ -400,9 +416,7 @@ test("a sync that finishes brings in its games and goes back to the first page",
       return reply(sync, 202);
     },
   });
-  await openGames();
-  click("Show more");
-  await waitFor(() => expect(shownIds()).toHaveLength(4));
+  const router = await openGames("/games?page=2");
   const imported = aGame({ played_at: day(9) });
   const late = aGame({ played_at: day(1).replace("12:00", "13:00") });
 
@@ -414,12 +428,11 @@ test("a sync that finishes brings in its games and goes back to the first page",
   sync = aSync({ status: "done", imported_count: 2 });
   await advance(3000);
 
-  await waitFor(() => expect(shownIds()).toEqual(db.ids().slice(0, 2)));
-  expect(shownIds()[0]).toBe(imported.id);
+  await waitFor(() => expect(shownIds()).toEqual(db.ids().slice(2, 4)));
+  expect(shownIds()).not.toContain(imported.id);
   expect(new Set(shownIds()).size).toBe(2);
-  expect(pagesAsked(server).slice(asked)).toEqual([null]);
-  click("Show more");
-  await waitFor(() => expect(shownIds()).toEqual(db.ids().slice(0, 4)));
+  expect(pagesAsked(server).slice(asked)).toEqual(["2"]);
+  expect(router.state.location.search).toEqual({ page: 2 });
 });
 
 test.each([
@@ -428,40 +441,35 @@ test.each([
     "fails before it stores a game",
     { status: "failed", error_code: "site_unavailable", imported_count: 0 },
   ],
-])(
-  "a sync that %s leaves the pages already shown as they are",
-  async (_, ended) => {
-    const db = gameDatabase(
-      [1, 2, 3, 4, 5].map((n) => aGame({ played_at: day(n) })),
-      2,
-    );
-    let sync = aSync({ status: "done", imported_count: 5 });
-    const server = gamesBackend({
-      "GET /syncs/latest": () => reply(sync),
-      "GET /games": db.handler,
-      "POST /syncs": () => {
-        sync = aSync({ status: "running" });
-        return reply(sync, 202);
-      },
-    });
-    await openGames();
-    click("Show more");
-    await waitFor(() => expect(shownIds()).toHaveLength(4));
-    const before = shownIds();
+])("a sync that %s leaves the page shown as it is", async (_, ended) => {
+  const db = gameDatabase(
+    [1, 2, 3, 4, 5].map((n) => aGame({ played_at: day(n) })),
+    2,
+  );
+  let sync = aSync({ status: "done", imported_count: 5 });
+  const server = gamesBackend({
+    "GET /syncs/latest": () => reply(sync),
+    "GET /games": db.handler,
+    "POST /syncs": () => {
+      sync = aSync({ status: "running" });
+      return reply(sync, 202);
+    },
+  });
+  await openGames("/games?page=2");
+  const before = shownIds();
 
-    const asked = pagesAsked(server).length;
-    click("Sync chess.com");
-    await screen.findByText("Importing... 0 games so far.");
-    sync = aSync(ended);
-    await advance(3000);
+  const asked = pagesAsked(server).length;
+  click("Sync chess.com");
+  await screen.findByText("Importing... 0 games so far.");
+  sync = aSync(ended);
+  await advance(3000);
 
-    await waitFor(() =>
-      expect(screen.queryByText("Importing... 0 games so far.")).toBeNull(),
-    );
-    expect(shownIds()).toEqual(before);
-    expect(pagesAsked(server).slice(asked)).toEqual([]);
-  },
-);
+  await waitFor(() =>
+    expect(screen.queryByText("Importing... 0 games so far.")).toBeNull(),
+  );
+  expect(shownIds()).toEqual(before);
+  expect(pagesAsked(server).slice(asked)).toEqual([]);
+});
 
 test("a sync that finishes updates when the account was last imported", async () => {
   let syncedAt: string | null = null;
@@ -483,7 +491,7 @@ test("a sync that finishes updates when the account was last imported", async ()
   expect(server.count("GET /chess-accounts")).toBe(asked + 1);
 });
 
-test("a sync that fails also goes back to the first page, because it may have brought in games", async () => {
+test("a sync that fails also reads the page shown again, because it may have brought in games", async () => {
   const db = gameDatabase(
     [1, 2, 3].map((n) => aGame({ played_at: day(n) })),
     2,
@@ -594,17 +602,12 @@ test("announces when reviews start and when they all end, not every poll", async
 const API_READS_PER_MINUTE = 120;
 const SYNC_AND_LIST_PER_MINUTE = 2 * (60_000 / POLL_MS);
 
-test("a tab with a sync running and a review on each of six pages reads no more than a sync and one page polled every 3 seconds, so two tabs stay well under the API limit", async () => {
-  const games = reviewingPages(6, [0, 1, 2, 3, 4, 5]);
+test("a tab with a sync running and a review reads no more than a sync and one page polled every 3 seconds, so two tabs stay well under the API limit", async () => {
   const server = gamesBackend({
     "GET /syncs/latest": () => reply(runningSync()),
-    "GET /games": games.handler,
+    "GET /games": pagesWithReviewsOnTheFirst(6),
   });
-  await openGames();
-  for (let shown = 2; shown <= 6; shown++) {
-    click("Show more");
-    await waitFor(() => expect(shownIds()).toHaveLength(shown));
-  }
+  await openGames("/games?page=6");
   const reads = () =>
     server.count("GET /syncs/latest") + server.count("GET /games");
   const before = reads();
@@ -618,7 +621,7 @@ test("a tab with a sync running and a review on each of six pages reads no more 
   );
 });
 
-test("games that arrive while this tab's own sync runs and a review is polled leave no row lost or shown twice", async () => {
+test("games that arrive while this tab's own sync runs and a review is polled shift the page shown, which stays the true page", async () => {
   const rows = [1, 2, 3, 4, 5].map((n) =>
     aGame({ played_at: day(n), ...(n === 5 ? REVIEWING : {}) }),
   );
@@ -627,17 +630,13 @@ test("games that arrive while this tab's own sync runs and a review is polled le
     "GET /syncs/latest": () => reply(runningSync({ imported_count: 1 })),
     "GET /games": db.handler,
   });
-  await openGames();
-  click("Show more");
-  await waitFor(() => expect(shownIds()).toHaveLength(4));
+  await openGames("/games?page=2");
   const arrived = aGame({ played_at: day(9) });
   db.add(arrived);
 
   await advance(6000);
 
-  await waitFor(() => expect(shownIds()).toEqual(db.ids().slice(0, 4)));
-  expect(shownIds()[0]).toBe(arrived.id);
-  click("Show more");
-  await waitFor(() => expect(shownIds()).toEqual(db.ids()));
-  expect(new Set(shownIds()).size).toBe(6);
+  await waitFor(() => expect(shownIds()).toEqual(db.ids().slice(2, 4)));
+  expect(shownIds()).not.toContain(arrived.id);
+  expect(new Set(shownIds()).size).toBe(2);
 });

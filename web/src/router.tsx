@@ -23,7 +23,7 @@ import { SignedInOnly } from "@/components/SignedInOnly";
 import { TopBar } from "@/components/TopBar";
 import { GamesPage } from "@/games/GamesPage";
 import { LandingPage } from "@/landing/LandingPage";
-import { gameFilterSchema, repertoireFilterSchema } from "@/lib/gameFilter";
+import { gamesSearchSchema, repertoireFilterSchema } from "@/lib/gameFilter";
 import { cn, frame } from "@/lib/utils";
 import { hasAccountAndGoal } from "@/onboarding/firstPage";
 import { WelcomePage } from "@/onboarding/WelcomePage";
@@ -136,7 +136,7 @@ const resetPasswordRoute = createRoute({
 const gamesRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/games",
-  validateSearch: gameFilterSchema,
+  validateSearch: gamesSearchSchema,
   component: GamesPage,
 });
 

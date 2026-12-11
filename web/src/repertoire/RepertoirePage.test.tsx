@@ -340,6 +340,7 @@ test("a row opens the game list for that opening, color, site and time control",
         color: "black",
         site: "chesscom",
         time_class: "rapid",
+        page: "1",
       },
     ]),
   );

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { colors, sites, timeClasses } from "./vocab";
 
 const MAX_OPENING_LENGTH = 120;
+const MAX_PAGE = 500;
 
 export const gameFilterSchema = z.object({
   opening: z
@@ -14,6 +15,10 @@ export const gameFilterSchema = z.object({
   color: z.enum(colors).optional().catch(undefined),
   site: z.enum(sites).optional().catch(undefined),
   time_class: z.enum(timeClasses).optional().catch(undefined),
+});
+
+export const gamesSearchSchema = gameFilterSchema.extend({
+  page: z.number().int().min(1).max(MAX_PAGE).optional().catch(undefined),
 });
 
 export const repertoireFilterSchema = gameFilterSchema.pick({

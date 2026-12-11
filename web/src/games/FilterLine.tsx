@@ -36,7 +36,7 @@ export function FilterLine({
     <p className={notice}>
       {empty
         ? "No games match this filter."
-        : `Filtered by: ${description(filter, openingName)}`}{" "}
+        : `Filtered by: ${description(filter, openingName) || "this opening"}`}{" "}
       <Link
         to="/games"
         className={textLink}

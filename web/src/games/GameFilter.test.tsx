@@ -2,7 +2,6 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { aGame, page } from "@/test/fakeServer";
 import { gamesBackend, openGames } from "@/test/gamesServer";
-import { click } from "@/test/helpers";
 
 const najdorf = {
   eco: "B90",
@@ -29,6 +28,7 @@ test("the filter in the address goes to the API, and the page names it from the 
       color: "white",
       site: "chesscom",
       time_class: "rapid",
+      page: "1",
     },
   ]);
   expect(
@@ -73,27 +73,32 @@ test.each([
     const server = gamesBackend({ "GET /games": () => page([aGame()]) });
     await openGames(address);
 
-    expect(asked(server)).toEqual([{}]);
+    expect(asked(server)).toEqual([{ page: "1" }]);
     expect(screen.queryByText(/^Filtered by/)).toBeNull();
   },
 );
 
-test("showing more keeps the filter", async () => {
+test("paging keeps the filter and Show all games drops the page with it", async () => {
   const server = gamesBackend({
-    "GET /games": (call) =>
-      call.url.searchParams.has("cursor")
-        ? page([aGame({ opening: najdorf })])
-        : page([aGame({ opening: najdorf })], "next"),
+    "GET /games": () =>
+      page([aGame({ opening: najdorf })], { page: 2, total: 30 }),
   });
-  await openGames("/games?color=white");
+  const router = await openGames("/games?color=white&page=2");
+  expect(asked(server)).toEqual([{ color: "white", page: "2" }]);
 
-  click("Show more");
-  await screen.findAllByText(najdorf.name);
+  fireEvent.click(screen.getByRole("link", { name: "Go to previous page" }));
+  await waitFor(() =>
+    expect(asked(server).at(-1)).toEqual({ color: "white", page: "1" }),
+  );
+  expect(router.state.location.search).toEqual({ color: "white" });
+  fireEvent.click(screen.getByRole("link", { name: "Go to next page" }));
+  await waitFor(() =>
+    expect(asked(server).at(-1)).toEqual({ color: "white", page: "2" }),
+  );
 
-  expect(asked(server)).toEqual([
-    { color: "white" },
-    { color: "white", cursor: "next" },
-  ]);
+  fireEvent.click(screen.getByRole("link", { name: "Show all games" }));
+  await waitFor(() => expect(asked(server).at(-1)).toEqual({ page: "1" }));
+  expect(router.state.location.search).toEqual({});
 });
 
 const queensGambit = { eco: "D20", name: "Queen's Gambit Accepted" };
@@ -152,6 +157,6 @@ test("Show all games clears the filter", async () => {
   fireEvent.click(screen.getByRole("link", { name: "Show all games" }));
 
   await screen.findByRole("heading", { level: 1, name: "Your games" });
-  await waitFor(() => expect(asked(server).at(-1)).toEqual({}));
+  await waitFor(() => expect(asked(server).at(-1)).toEqual({ page: "1" }));
   expect(router.state.location.search).toEqual({});
 });

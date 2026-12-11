@@ -28,7 +28,7 @@ function LinkPrompt({ begin }: { begin: BeginImport }) {
 }
 
 export function GamesPage() {
-  const filter = useSearch({ from: "/signed-in/games" });
+  const { page = 1, ...filter } = useSearch({ from: "/signed-in/games" });
   const changed = useShownOnce("passwordChanged");
   const accounts = useQuery(accountsQuery);
 
@@ -50,7 +50,12 @@ export function GamesPage() {
     content = <LinkPrompt begin={begin} />;
   } else {
     content = (
-      <LinkedGames accounts={accounts.data} begin={begin} filter={filter} />
+      <LinkedGames
+        accounts={accounts.data}
+        begin={begin}
+        filter={filter}
+        page={page}
+      />
     );
   }
 

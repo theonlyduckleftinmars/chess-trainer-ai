@@ -1,10 +1,26 @@
+import { Link } from "@tanstack/react-router";
 import { FailureNotice } from "@/components/FailureNotice";
-import { FormButton } from "@/components/FormButton";
+import { notice } from "@/components/printStyles";
 import type { GameFilter } from "@/lib/gameFilter";
+import { textLink } from "@/lib/utils";
 import { FilterLine, hasFilter } from "./FilterLine";
+import { GamePager, pageLink } from "./GamePager";
 import { GameRow } from "./GameRow";
 import { LimitLine } from "./LimitLine";
 import type { GameList as List } from "./useGameList";
+
+function PastTheEnd({ list }: { list: List }) {
+  const last = Math.max(1, Math.min(list.pages, list.page - 1));
+  return (
+    <p className={notice}>
+      There&apos;s no page {list.page}.{" "}
+      <Link {...pageLink(last, list.focusOnArrival)} className={textLink}>
+        Go to page {last}
+      </Link>
+      .
+    </p>
+  );
+}
 
 export function GameList({
   list,
@@ -29,6 +45,8 @@ export function GameList({
     return <FailureNotice error={failure.error} onRetry={failure.retry} />;
   }
 
+  const pastTheEnd = list.rows.length === 0 && list.page > 1 && list.total > 0;
+
   return (
     <section aria-label="Games" className="grid gap-4">
       <LimitLine reached={paused} />
@@ -36,10 +54,12 @@ export function GameList({
         <FilterLine
           filter={filter}
           openingName={list.rows[0]?.game.opening?.name}
-          empty={list.rows.length === 0}
+          empty={list.rows.length === 0 && !pastTheEnd}
         />
       )}
-      {list.rows.length === 0 ? (
+      {pastTheEnd ? (
+        <PastTheEnd list={list} />
+      ) : list.rows.length === 0 ? (
         !hasFilter(filter) && (
           <p className="border-t-2 border-foreground py-4">No games yet.</p>
         )
@@ -59,17 +79,10 @@ export function GameList({
       {failure && (
         <FailureNotice error={failure.error} onRetry={failure.retry} />
       )}
-      {(list.hasMore || list.loadingMore) && (
-        <FormButton
-          variant="outline"
-          className="mt-2 justify-self-start"
-          busy={list.loadingMore}
-          busyLabel="Loading..."
-          onClick={list.showMore}
-        >
-          Show more
-        </FormButton>
-      )}
+      {list.rows.length > 0 && list.lastPage > 1 && <GamePager list={list} />}
+      <p role="status" className="sr-only">
+        {list.changing ? `Loading page ${list.page}...` : ""}
+      </p>
     </section>
   );
 }
