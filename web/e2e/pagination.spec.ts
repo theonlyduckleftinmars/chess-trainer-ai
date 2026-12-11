@@ -101,7 +101,11 @@ const previous = (page: Page) =>
 const pager = (page: Page) =>
   page.getByRole("navigation", { name: "Pages of your games" });
 const rows = (page: Page) =>
-  page.getByRole("region", { name: "Games" }).getByRole("listitem");
+  page
+    .getByRole("region", { name: "Games" })
+    .getByRole("list")
+    .first()
+    .getByRole("listitem");
 const rowLinks = (page: Page) =>
   rows(page).getByRole("link", { name: /^Won as White/ });
 
@@ -112,6 +116,7 @@ async function expectPageOf(page: Page, pageNumber: number) {
     `/games/${gameId(pageNumber * 1000)}`,
   );
   await expect(rowLinks(page)).toHaveCount(PAGE_SIZE);
+  await expect(rows(page)).toHaveCount(PAGE_SIZE);
 }
 
 test("the pager works from the keyboard: Next and Previous move the focus to the first row and the address follows", async ({

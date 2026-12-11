@@ -132,6 +132,20 @@ test("the unfiltered list shows no filter line", async () => {
   expect(screen.queryByRole("link", { name: "Show all games" })).toBeNull();
 });
 
+test.each(["/games?color=white", "/games?color=white&page=2"])(
+  "Show all games is never marked as the current page, at %s",
+  async (address) => {
+    gamesBackend({
+      "GET /games": () => page([aGame({ opening: najdorf })]),
+    });
+    await openGames(address);
+
+    const link = screen.getByRole("link", { name: "Show all games" });
+    expect(link.hasAttribute("aria-current")).toBe(false);
+    expect(link.hasAttribute("data-status")).toBe(false);
+  },
+);
+
 test("Show all games by keyboard leaves the focus on the page heading", async () => {
   gamesBackend({ "GET /games": () => page([aGame({ opening: najdorf })]) });
   await openGames("/games?color=white");

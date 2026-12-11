@@ -39,6 +39,7 @@ export function FilterLine({
         : `Filtered by: ${description(filter, openingName) || "this opening"}`}{" "}
       <Link
         to="/games"
+        activeOptions={{ exact: true }}
         className={textLink}
         onClick={(event) =>
           event.currentTarget.closest("main")?.querySelector("h1")?.focus()

@@ -17,7 +17,11 @@ const LIMIT_LINE =
   "You've reached today's review limit. Reviews start again tomorrow (UTC).";
 
 const rows = (page: Page) =>
-  page.getByRole("region", { name: "Games" }).getByRole("listitem");
+  page
+    .getByRole("region", { name: "Games" })
+    .getByRole("list")
+    .first()
+    .getByRole("listitem");
 const board = (page: Page) => page.getByRole("img", { name: /^Chess board\./ });
 const unreviewed = (page: Page) =>
   page.getByRole("button", { name: /^Review: /, disabled: false });
@@ -62,15 +66,19 @@ const previousPage = (page: Page) =>
 
 async function pageThroughTheGames(page: Page) {
   await expect(page.getByText("Page 1 of 5")).toBeVisible();
+  const firstLink = rows(page).first().getByRole("link");
+  const onPageOne = await firstLink.getAttribute("href");
   await nextPage(page).click();
   await expect(page).toHaveURL(/\/games\?page=2$/);
   await expect(page.getByText("Page 2 of 5")).toBeVisible();
+  await expect(firstLink).not.toHaveAttribute("href", onPageOne ?? "");
   await expect(rows(page)).toHaveCount(20);
-  await expect(rows(page).first().getByRole("link")).toBeFocused();
+  await expect(firstLink).toBeFocused();
   await previousPage(page).click();
   await expect(page).toHaveURL(/\/games$/);
   await expect(page.getByText("Page 1 of 5")).toBeVisible();
-  await expect(rows(page).first().getByRole("link")).toBeFocused();
+  await expect(firstLink).toHaveAttribute("href", onPageOne ?? "");
+  await expect(firstLink).toBeFocused();
 }
 
 const limitLine = (page: Page) =>

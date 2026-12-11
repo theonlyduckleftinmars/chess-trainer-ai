@@ -14,7 +14,11 @@ function PastTheEnd({ list }: { list: List }) {
   return (
     <p className={notice}>
       There&apos;s no page {list.page}.{" "}
-      <Link {...pageLink(last, list.focusOnArrival)} className={textLink}>
+      <Link
+        {...pageLink(last, list.focusOnArrival)}
+        activeOptions={{ exact: true }}
+        className={textLink}
+      >
         Go to page {last}
       </Link>
       .

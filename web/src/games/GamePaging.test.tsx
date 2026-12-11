@@ -273,6 +273,60 @@ test("a page past the end says so and offers the last page, and the link takes t
   expect(asked(server)).toEqual(["30", "3"]);
 });
 
+test.each([
+  ["/games?page=30", 25, "Go to page 2"],
+  ["/games?page=2", 5, "Go to page 1"],
+  ["/games?color=white&page=9", 5, "Go to page 1"],
+  ["/games?color=white&page=9", 25, "Go to page 2"],
+])(
+  "the link past the end, at %s, is never marked as the current page",
+  async (address, total, name) => {
+    const page_ = Number(/page=(\d+)/.exec(address)?.[1]);
+    gamesBackend({
+      "GET /games": () => page([], { page: page_, total }),
+    });
+    await openGames(address);
+
+    const link = screen.getByRole("link", { name });
+    expect(link.hasAttribute("aria-current")).toBe(false);
+    expect(link.hasAttribute("data-status")).toBe(false);
+  },
+);
+
+test.each([
+  ["/games?page=30", "Go to page 3", "3", 5],
+  ["/games?page=9", "Go to page 1", "1", 2],
+])(
+  "while the page that the link past the end names loads, the region says loading and not what the old empty page said, from %s",
+  async (address, name, target, count) => {
+    const db = gameDatabase(
+      Array.from({ length: count }, (_, n) => played(n + 1)),
+      2,
+    );
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    gamesBackend({
+      "GET /games": async (call) => {
+        if (call.url.searchParams.get("page") === target) await held;
+        return db.handler(call);
+      },
+    });
+    await openGames(address);
+    expect(screen.getByText(/^There's no page/)).toBeDefined();
+
+    clickLink(name);
+
+    await screen.findByText("Loading your games...");
+    expect(screen.queryByText(/^There's no page/)).toBeNull();
+    expect(screen.queryByText("No games yet.")).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Go to page/ })).toBeNull();
+    release();
+    await waitFor(() => expect(shownIds().length).toBeGreaterThan(0));
+    expect(screen.queryByText(/^There's no page/)).toBeNull();
+    expect(document.activeElement).toBe(firstRow());
+  },
+);
+
 test("a page past the end with no games at all is the empty list, with no page to go to", async () => {
   gamesBackend({ "GET /games": () => page([], { page: 3, total: 0 }) });
   await openGames("/games?page=3");

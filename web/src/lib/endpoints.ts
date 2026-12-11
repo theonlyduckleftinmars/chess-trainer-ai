@@ -246,6 +246,7 @@ export const gamesQuery = (filter: GameFilter = {}, page = 1) =>
       return { games: data, ...meta };
     },
     placeholderData: (previous, previousQuery) =>
+      previous?.games.length &&
       previousQuery &&
       hashKey(previousQuery.queryKey.slice(0, 2)) ===
         hashKey([...gamesKey, filter])
