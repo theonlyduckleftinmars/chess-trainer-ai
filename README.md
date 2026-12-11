@@ -93,7 +93,7 @@ uv run --env-file ../.env python -m app.worker sync
 uv run --env-file ../.env python -m app.worker analysis
 ```
 
-The same commands work on macOS and Linux. Each checks the settings like the API does and stops with a message that names the setting, never its value. The analysis worker also starts Stockfish once and refuses to run unless it answers `Stockfish 19`. Each listens on its own queue and reads the Redis address from `REDIS_URL` in the environment, never from the command line. The jobs use RQ's JSON serializer, never pickle.
+The same commands work on macOS and Linux. Each checks the settings like the API does and stops with a message that names the setting, never its value. The analysis worker also starts Stockfish once and refuses to run unless it answers `Stockfish 19`. The sync worker listens to the `sync` queue first and the `sync-auto` queue second, so a user's own Sync press never waits behind a scheduled one, and the analysis worker listens to `analysis`. Each reads the Redis address from `REDIS_URL` in the environment, never from the command line. The jobs use RQ's JSON serializer, never pickle.
 
 Every imported game is labelled with its opening and with the half-move where it left the named lines, from the five files in `backend/app/openings_data/` (the Lichess `chess-openings` list, CC0, pinned at one commit, with a notice beside it). The sync worker builds the lookup when it starts and refuses to run if a file has the wrong header, an ECO code that is not `A00` to `E99`, a name that is not 1 to 120 printable characters, or a move that is not legal. A sync also labels any of that user's games that have no opening yet, before it asks the chess site, so games imported before the lookup existed are labelled by pressing Sync once.
 
@@ -104,6 +104,10 @@ A review searches every position with 250,000 nodes, one thread and a 64 MB hash
 - Run one analysis worker. It reviews one game at a time, with one single-threaded engine.
 - Redis needs a password and no public access, because a job names the function to run and anyone who can write to Redis can run code in the worker. In production it also needs TLS, except on Railway's private network.
 - `IMPORT_USER_AGENT` is the User-Agent sent to chess.com and Lichess (`.env.example`). It defaults to a generic value that is fine for local work. Lichess requires a value that names the app, its website or a contact email, so production refuses the default and stops at startup until you set it.
+
+### Scheduled sync
+
+`python -m app.scheduler` runs one tick and exits: it asks `sched.due_auto_syncs` (the one thing the `app_api` login may call with no role set) for at most 25 accounts that opted in, were not synced in the last 23 hours and have not expired, then starts a sync for each as its own user, on the `sync-auto` queue with `scheduled` set. A scheduled sync fetches only what is new (Lichess `since` the last sync minus 3 days, chess.com's months from that day on; an account never synced gets the normal newest 100) and switches the account's auto-sync off when the site says the username is unknown or the account is no longer linked. It reads the same settings as the sync worker and refuses the same unsafe values. It logs one line of counts and nothing that names a user, exits non-zero when it cannot reach Postgres or Redis or any start failed, and stops itself with a non-zero code after 120 seconds. Nothing in the API or the workers imports it. A user with two due accounts gets one now and the other at a later tick, because one sync may be active per user.
 
 Checks (the same ones CI runs):
 
