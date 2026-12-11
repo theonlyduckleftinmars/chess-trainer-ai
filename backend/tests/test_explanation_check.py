@@ -312,17 +312,30 @@ def test_a_sentence_that_only_sounds_like_a_move_is_not_refused(text: str) -> No
 @pytest.mark.parametrize(
     "text",
     [
-        "Your knight on g5 was loose.",
+        "Your knight on g5 was active.",
         "Your knight on f3 was fine.",
-        "White's knight on g5 was loose.",
-        "The knight on g5 was loose.",
-        "Your knight was loose.",
+        "White's knight on g5 was active.",
+        "The knight on g5 was active.",
+        "Your knight was active.",
         "Their pawn on d7 stays.",
         "Your opponent's pawn on d7 stays.",
         "Black's pawn on d7 stays.",
         "Your king on e1 is safe.",
         "Your pawn on d2 stays.",
         "Your pawns are fine.",
+        "Your knight is on g5.",
+        "Your knight is now on g5.",
+        "Your knight sat on f3.",
+        "Your knight stands on g5.",
+        "Your knight at g5 is active.",
+        "The g5 knight is active.",
+        "Your d2 pawn stays.",
+        "The black pawn on d7 stays.",
+        "The enemy pawn on d7 stays.",
+        "Your opponent's d7 pawn stays.",
+        "The white knight on g5 is active.",
+        "The white knight is active.",
+        "The opposing pawn on d7 stays.",
     ],
 )
 def test_a_piece_that_the_facts_name_and_that_is_where_it_says_passes(
@@ -335,24 +348,54 @@ def test_a_piece_that_the_facts_name_and_that_is_where_it_says_passes(
     ("text", "reason"),
     [
         ("Ng5 loses your queen.", Reason.PIECE),
-        ("Your rook is loose.", Reason.PIECE),
-        ("A bishop was loose.", Reason.PIECE),
-        ("Your bishop on g5 was loose.", Reason.PIECE),
-        ("Your knight on d3 was loose.", Reason.PIECE_SQUARE),
-        ("Your knight on d5 was loose.", Reason.PIECE_SQUARE),
-        ("Your pawn on g5 was loose.", Reason.PIECE_SQUARE),
-        ("Their knight on g5 was loose.", Reason.OWNER),
-        ("Your opponent's knight on f3 was loose.", Reason.OWNER),
-        ("Black's knight on g5 was loose.", Reason.OWNER),
+        ("Your rook is active.", Reason.PIECE),
+        ("A bishop was active.", Reason.PIECE),
+        ("Your bishop on g5 was active.", Reason.PIECE),
+        ("Your knight on d3 was active.", Reason.PIECE_SQUARE),
+        ("Your knight on d5 was active.", Reason.PIECE_SQUARE),
+        ("Your pawn on g5 was active.", Reason.PIECE_SQUARE),
+        ("Their knight on g5 was active.", Reason.OWNER),
+        ("Your opponent's knight on f3 was active.", Reason.OWNER),
+        ("Black's knight on g5 was active.", Reason.OWNER),
         ("White's pawn on d7 stays.", Reason.OWNER),
         ("Your pawn on d7 stays.", Reason.OWNER),
-        ("Their king was loose.", Reason.OWNER),
+        ("Their king was active.", Reason.OWNER),
+        ("Your knight is on d5.", Reason.PIECE_SQUARE),
+        ("Your knight is now on d3.", Reason.PIECE_SQUARE),
+        ("Your knight sits on d5.", Reason.PIECE_SQUARE),
+        ("Your knight at d3 is loose.", Reason.PIECE_SQUARE),
+        ("Your knight was standing on d3.", Reason.PIECE_SQUARE),
+        ("The d3 knight is loose.", Reason.PIECE_SQUARE),
+        ("Your d5 knight is active.", Reason.PIECE_SQUARE),
+        ("Their pawn is on d2.", Reason.OWNER),
+        ("Your king is on g1.", Reason.PIECE_SQUARE),
+        ("The black knight on g5 was loose.", Reason.OWNER),
+        ("The white pawn on d7 stays.", Reason.OWNER),
+        ("The enemy knight on g5 is loose.", Reason.OWNER),
+        ("The opposing knight on g5 is active.", Reason.OWNER),
+        ("Your opponent knight on g5 is active.", Reason.OWNER),
+        ("The black knight is active.", Reason.OWNER),
+        ("Their d2 pawn is active.", Reason.OWNER),
+        ("The black g5 knight is active.", Reason.OWNER),
     ],
 )
 def test_a_piece_that_is_not_named_not_there_or_not_whose_it_says_is_refused(
     text: str, reason: Reason
 ) -> None:
-    assert check(text, FACTS) is reason
+    assert check(text, FACTS) is reason, text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Your knight was moved to d5.",
+        "Your knight is going to d5.",
+        "The knight has been moved to g5.",
+        "The knight on f3 was moved to g5.",
+    ],
+)
+def test_a_move_in_words_is_refused_in_the_passive_too(text: str) -> None:
+    assert check(text, FACTS) is Reason.MOVE, text
 
 
 @pytest.mark.parametrize(

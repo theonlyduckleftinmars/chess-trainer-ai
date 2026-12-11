@@ -91,9 +91,21 @@ CAPTURE_WORDS = re.compile(
 )
 CAPTURE_SQUARE = re.compile(rf"x({SQUARE})")
 SQUARES_IN_TEXT = re.compile(rf"(?<![A-Za-z0-9]){SQUARE}(?![A-Za-z0-9])")
-PIECE_REFERENCE = re.compile(
-    rf"(?:\b(?P<owner>your|their|opponent's|white's|black's)\s+)?"
-    rf"\b(?P<kind>{PIECES})s?\b(?:\s+on\s+(?P<square>[a-h][1-8])\b)?",
+OWNERS = (
+    "your|their|opponent's|opponent|enemy's|enemy|opposing|white's|white|black's|black"
+)
+BETWEEN = (
+    "is|was|are|were|now|still|just|also|already|currently|then|sits|sat|sitting|"
+    "stands|stood|standing|stays|stayed|staying|remains|remained|placed|located"
+)
+PIECE_ON_SQUARE = re.compile(
+    rf"(?:\b(?P<owner>{OWNERS})\s+)?\b(?P<kind>{PIECES})s?\b"
+    rf"(?:(?:\s+(?:{BETWEEN}))*\s+(?:on|at)\s+(?P<square>{SQUARE})\b)?",
+    re.IGNORECASE,
+)
+SQUARE_THEN_PIECE = re.compile(
+    rf"(?:\b(?P<owner>{OWNERS})\s+)?(?:\bthe\s+)?\b(?P<square>{SQUARE})\s+"
+    rf"(?P<kind>{PIECES})s?\b",
     re.IGNORECASE,
 )
 
@@ -166,8 +178,8 @@ def _owner_color(owner: str | None, side: Color) -> Color | None:
     if owner is None:
         return None
     owner = owner.lower()
-    if owner in ("white's", "black's"):
-        return "white" if owner == "white's" else "black"
+    if owner.startswith(("white", "black")):
+        return "white" if owner.startswith("white") else "black"
     other: Color = "black" if side == "white" else "white"
     return side if owner == "your" else other
 
@@ -179,7 +191,10 @@ def _pieces(text: str, facts: ExplanationFacts) -> Reason | None:
         for piece in (square.before, square.after)
         if piece is not None
     }
-    for found in PIECE_REFERENCE.finditer(text):
+    for found in (
+        *PIECE_ON_SQUARE.finditer(text),
+        *SQUARE_THEN_PIECE.finditer(text),
+    ):
         kind, square = found["kind"].lower(), found["square"]
         here = {(c, k) for c, k, name in seen if square in (None, name)}
         if kind not in {k for _, k, _ in seen}:
