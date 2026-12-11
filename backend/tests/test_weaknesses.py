@@ -10,6 +10,7 @@ from sqlalchemy.dialects import postgresql
 
 from app import weakness_tags, weaknesses
 from tests.support import FakeCounter, FakeDatabase, user_of
+from tests.weakness_data import worst_game
 
 CANARY = "canary-7d3f9"
 DIALECT = postgresql.dialect()  # type: ignore[no-untyped-call]
@@ -329,3 +330,130 @@ def test_a_request_with_no_valid_token_is_a_401_and_reads_nothing(
         assert response.status_code == 401
 
     session.execute.assert_not_called()
+
+
+TWO_FLAGGED = [FOOLS_EVALS[0], {"cp": -60, "best": "e7e5"}, *FOOLS_EVALS[2:]]
+
+
+def line(*picks: tuple[str, int]) -> dict[str, Any]:
+    return {"ply": 3, "buckets": [[list(pick) for pick in picks]] * 11}
+
+
+def test_games_are_taken_newest_first_until_the_flagged_moves_reach_the_cap(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(weaknesses, "WEAKNESS_FLAGGED", 3)
+    games = [game() for _ in range(5)]
+
+    data = read(client, token, session, games)
+
+    assert data["games"] == 3
+    assert sum(p["your_moves"] for p in data["phases"]) == 6
+    [row] = data["types"]
+    assert row["flagged"] == {"inaccuracy": 0, "mistake": 0, "blunder": 3}
+    assert [e["game_id"] for e in row["examples"]] == [str(g.id) for g in games[:3]]
+
+
+def test_one_flagged_move_short_of_the_cap_the_next_game_is_taken_whole(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(weaknesses, "WEAKNESS_FLAGGED", 5)
+    games = [game(evals=TWO_FLAGGED) for _ in range(4)]
+
+    data = read(client, token, session, games, [goal(rating=1700)])
+
+    assert data["games"] == 3
+    assert sum(sum(p["flagged"].values()) for p in data["phases"]) == 6
+    assert {t["type"]: t["flagged"] for t in data["types"]} == {
+        "allowed_mate": {"inaccuracy": 0, "mistake": 0, "blunder": 3},
+        "other": {"inaccuracy": 3, "mistake": 0, "blunder": 0},
+    }
+    ids = {e["game_id"] for t in data["types"] for e in t["examples"]}
+    assert ids == {str(g.id) for g in games[:3]}
+
+
+def test_the_newest_game_counts_even_when_it_alone_is_over_the_cap(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(weaknesses, "WEAKNESS_FLAGGED", 1)
+
+    data = read(
+        client,
+        token,
+        session,
+        [game(evals=TWO_FLAGGED), game(evals=TWO_FLAGGED)],
+        [goal(rating=1700)],
+    )
+
+    assert data["games"] == 1
+    assert sum(sum(p["flagged"].values()) for p in data["phases"]) == 2
+
+
+def test_a_goal_that_only_games_past_the_cap_use_is_left_out(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(weaknesses, "WEAKNESS_FLAGGED", 1)
+    rows = [game(), game(site="lichess", time_class="blitz")]
+
+    data = read(client, token, session, rows, [goal(), goal("lichess", "blitz")])
+
+    assert [(g["site"], g["time_class"]) for g in data["goals"]] == [
+        ("chesscom", "rapid")
+    ]
+
+
+def test_below_the_cap_every_game_is_taken(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    data = read(client, token, session, [game() for _ in range(20)])
+
+    assert data["games"] == 20
+
+
+def test_for_every_type_the_goal_tags_add_up_to_its_severities(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    also = line(("g2g4", 12), ("d2d4", 30), ("e2e4", 40))
+    rare = line(("e2e4", 50), ("d2d4", 30), ("b1c3", 8))
+    rows = [
+        game(evals=TWO_FLAGGED, human_moves=[also]),
+        game(evals=TWO_FLAGGED, human_moves=[rare]),
+        game(evals=TWO_FLAGGED),
+        game(),
+    ]
+
+    data = read(client, token, session, rows, [goal(rating=1700)])
+
+    assert {t["type"] for t in data["types"]} == {"allowed_mate", "other"}
+    for row in data["types"]:
+        tags = row["also_at_goal"] + row["rare_at_goal"] + row["unknown_at_goal"]
+        assert tags == sum(row["flagged"].values())
+    by_type = {t["type"]: t for t in data["types"]}
+    assert [by_type["allowed_mate"][k] for k in ("also_at_goal", "rare_at_goal")] == [
+        1,
+        1,
+    ]
+
+
+def test_the_real_cap_stops_a_request_between_3000_and_3299_flagged_moves(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    rows = [game(**worst_game(seed=seed)) for seed in range(1, 14)]
+
+    data = read(client, token, session, rows, [goal()])
+
+    flagged = sum(sum(p["flagged"].values()) for p in data["phases"])
+    assert 3000 <= flagged <= 3299
+    assert data["games"] < len(rows)

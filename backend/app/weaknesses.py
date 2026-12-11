@@ -1,5 +1,5 @@
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, get_args
 from uuid import UUID
 
@@ -15,11 +15,11 @@ from app.explain import MistakeType
 from app.games import SeverityCounts
 from app.goals import COLUMNS as GOAL_COLUMNS
 from app.goals import Goal
-from app.limits import WEAKNESS_GAMES, WEAKNESSES_PER_MINUTE
+from app.limits import WEAKNESS_FLAGGED, WEAKNESS_GAMES, WEAKNESSES_PER_MINUTE
 from app.models import Analysis, Game, RatingGoal
 from app.ratelimit import RateLimiter
 from app.vocab import Site, TimeClass
-from app.weakness_tags import PHASES, Phase, Tagged, tag_game
+from app.weakness_tags import PHASES, GameTags, Phase, Tagged, tag_game
 
 router = APIRouter(prefix="/weaknesses")
 
@@ -88,23 +88,39 @@ def _type_row(kind: MistakeType, found: Sequence[tuple[UUID, Tagged]]) -> TypeRo
     )
 
 
+def _taken(
+    rows: Sequence[Any], ratings: Mapping[tuple[Site, TimeClass], int]
+) -> list[tuple[Any, GameTags]]:
+    """The newest games, each whole, up to the one whose flagged moves bring the total
+    to `WEAKNESS_FLAGGED`: every flagged move is replayed and explained, so this caps
+    the work of one request. The newest game is always taken.
+    """
+    taken: list[tuple[Any, GameTags]] = []
+    flagged = 0
+    for row in rows:
+        game = tag_game(row, ratings.get((row.site, row.time_class)))
+        taken.append((row, game))
+        flagged += len(game.flagged)
+        if flagged >= WEAKNESS_FLAGGED:
+            break
+    return taken
+
+
 def summarize(rows: Sequence[Any], goals: Sequence[Goal]) -> Weaknesses:
-    """What the newest reviewed games show, from rows that come newest first. Each
-    row is judged at the cutoffs of the goal for its site and time class, if any.
+    """What the newest reviewed games show, from rows that come newest first, and
+    only as many of them as `WEAKNESS_FLAGGED` allows. Each row is judged at the
+    cutoffs of the goal for its site and time class, if any.
     """
     ratings = {(goal.site, goal.time_class): goal.goal_rating for goal in goals}
-    games = [tag_game(row, ratings.get((row.site, row.time_class))) for row in rows]
-    found = [
-        (row.id, tag)
-        for row, game in zip(rows, games, strict=True)
-        for tag in game.flagged
-    ]
+    taken = _taken(rows, ratings)
+    games = [game for _, game in taken]
+    found = [(row.id, tag) for row, game in taken for tag in game.flagged]
     by_type = {
         kind: [pair for pair in found if pair[1].type == kind] for kind in MISTAKE_TYPES
     }
-    used = {(row.site, row.time_class) for row in rows}
+    used = {(row.site, row.time_class) for row, _ in taken}
     return Weaknesses(
-        games=len(rows),
+        games=len(taken),
         phases=[
             PhaseRow(
                 phase=phase,
