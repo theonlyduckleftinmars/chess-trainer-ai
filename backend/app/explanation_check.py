@@ -71,7 +71,7 @@ HELPERS = (
     "also|then|just|now|still|simply"
 )
 MOTION = (
-    "mov(?:e|es|ed|ing)|go|goes|went|gone|going|jump(?:s|ed|ing)?|slid(?:e|es|ing)|"
+    "mov(?:e|es|ed|ing)|go|goes|went|gone|going|jump(?:s|ed|ing)?|slid(?:e|es|ing)?|"
     "land(?:s|ed|ing)?|retreat(?:s|ed|ing)?|advanc(?:e|es|ed|ing)"
 )
 SEIZING = "tak(?:e|es|ing|en)|took|(?:re)?captur(?:e|es|ed|ing)"
