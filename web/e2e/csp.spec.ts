@@ -456,7 +456,7 @@ test("the game list shows every review state, the daily limit, a second page and
     ),
   ).toBeVisible();
   await expect(
-    page.getByRole("list", { name: "Goal" }).getByRole("listitem"),
+    page.getByRole("list", { name: "Goal", exact: true }).getByRole("listitem"),
   ).toHaveText(["chess.com Rapid 850 to 1000"]);
   for (const text of [
     "1 inaccuracy, 2 mistakes, 1 blunder",

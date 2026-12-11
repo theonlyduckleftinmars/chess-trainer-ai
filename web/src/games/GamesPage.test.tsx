@@ -583,6 +583,7 @@ test("the goal line gives each goal's site, time control and ratings with a way 
     "chess.com Rapid 850 to 1000",
     "Lichess Blitz 1200 to 1400",
   ]);
+  expect(screen.getByText("Goals").parentElement?.textContent).toBe("Goals:");
   expect(
     screen
       .getByRole("link", { name: "Change your goals" })
