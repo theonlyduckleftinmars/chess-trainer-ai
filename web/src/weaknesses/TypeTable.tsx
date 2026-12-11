@@ -96,7 +96,7 @@ export function TypeTable({
       <p className="max-w-[65ch] text-sm text-muted-foreground">
         Each move opens that game&apos;s review.
         {hasGoal &&
-          " Rare means players near your goal seldom play that move. Also played means they often do. Unknown means we have no moves from them to compare with."}
+          " Rare means players near your goal seldom play that move. Also played means they often do. Unknown means we can't tell from the moves we have."}
       </p>
     </section>
   );
