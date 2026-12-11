@@ -391,3 +391,15 @@ test("the position and the flip of one game do not carry over to another game", 
   );
   expect(firstSquare()).toBe("a8");
 });
+
+test("the back link in the page is not marked as the current page", async () => {
+  reviewBackend();
+  await openReview();
+
+  const link = within(screen.getByRole("main")).getByRole("link", {
+    name: "Games",
+  });
+  expect(link.getAttribute("href")).toBe("/games");
+  expect(link.hasAttribute("aria-current")).toBe(false);
+  expect(link.hasAttribute("data-status")).toBe(false);
+});

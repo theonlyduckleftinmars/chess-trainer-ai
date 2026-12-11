@@ -12,7 +12,11 @@ export function BackLink({
   children?: string;
 }) {
   return (
-    <Link to={to} className={cn(rowLink, "gap-2 no-underline hover:underline")}>
+    <Link
+      to={to}
+      activeOptions={{ exact: true }}
+      className={cn(rowLink, "gap-2 no-underline hover:underline")}
+    >
       <ArrowLeft
         aria-hidden="true"
         className="size-5"

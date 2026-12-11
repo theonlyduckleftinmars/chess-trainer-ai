@@ -156,6 +156,17 @@ test("the top bar marks the page you are on", async () => {
   ).toBeNull();
 });
 
+test("the top bar marks Games on the games page", async () => {
+  await renderAt("/games", session);
+
+  const nav = screen.getByRole("navigation", { name: "Main" });
+  expect(
+    within(nav)
+      .getByRole("link", { name: "Games" })
+      .getAttribute("aria-current"),
+  ).toBe("page");
+});
+
 test.each([
   ["/", undefined],
   ["/sign-in", undefined],
