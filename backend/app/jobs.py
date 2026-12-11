@@ -10,6 +10,7 @@ from app.sync_state import SYNC_DEAD_AFTER
 SYNC_JOB = "app.sync_job.sync_games"
 ANALYSIS_JOB = "app.analysis_job.analyze_game"
 SYNC_QUEUE = "sync"
+SYNC_AUTO_QUEUE = "sync-auto"
 ANALYSIS_QUEUE = "analysis"
 SERIALIZER = "json"
 SYNC_TIMEOUT_SECONDS = 600
@@ -40,19 +41,25 @@ def sync_queue(connection: Redis) -> Queue:
     return Queue(SYNC_QUEUE, connection=connection, serializer=SERIALIZER)
 
 
+def sync_auto_queue(connection: Redis) -> Queue:
+    return Queue(SYNC_AUTO_QUEUE, connection=connection, serializer=SERIALIZER)
+
+
 def analysis_queue(connection: Redis) -> Queue:
     return Queue(ANALYSIS_QUEUE, connection=connection, serializer=SERIALIZER)
 
 
 class RqSyncQueue:
-    def __init__(self, queue: Queue) -> None:
+    def __init__(self, queue: Queue, scheduled: bool = False) -> None:
         self._queue = queue
+        self._scheduled = scheduled
 
     def enqueue(self, sync_id: UUID, user_id: UUID) -> None:
         self._queue.enqueue(
             SYNC_JOB,
             str(sync_id),
             str(user_id),
+            **({"scheduled": True} if self._scheduled else {}),
             job_id=str(sync_id),
             job_timeout=SYNC_TIMEOUT_SECONDS,
             result_ttl=0,
