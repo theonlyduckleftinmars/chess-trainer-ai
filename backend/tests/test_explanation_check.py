@@ -1,8 +1,11 @@
 from dataclasses import replace
+from typing import get_args
 
 import pytest
 
+from app.explain import MistakeType
 from app.explanation_check import (
+    CAPTURE_TYPES,
     MAX_CHARS,
     REFUSED_CHARACTERS,
     Reason,
@@ -19,6 +22,12 @@ from tests.fake_provider import (
 FACTS = italian_facts()
 NO_CASTLING = replace(FACTS, goal_moves=FACTS.goal_moves[:1])
 CAPTURES = capture_facts()
+REPLY_TAKES = italian_facts(
+    "other",
+    "This move made your position worse. Your opponent's best reply is Nxe4. "
+    "Better was d3.",
+    "f6e4",
+)
 
 
 def passes(text: str) -> None:
@@ -266,6 +275,25 @@ VERBS = [
     "could not recapture",
     "took on",
     "can take on",
+    "came to",
+    "come to",
+    "comes to",
+    "coming to",
+    "could come to",
+    "reached",
+    "reaches",
+    "reaching",
+    "has reached",
+    "can reach",
+    "pushed to",
+    "pushes to",
+    "pushing to",
+    "had pushed to",
+    "arrived on",
+    "arrives at",
+    "retook",
+    "retakes",
+    "retaking",
 ]
 TARGETS = [
     "d5",
@@ -303,6 +331,11 @@ def test_a_move_in_words_is_refused_in_every_tense_with_any_subject_and_target(
         "Your knight and your pawn were fine.",
         "Black moved on.",
         "d5 was a quick reply to d3.",
+        "Your chance came to 31%.",
+        "Your knight came from f3.",
+        "Your knight reached its best square.",
+        "The pawn push was needed.",
+        "Your knight arrived late.",
     ],
 )
 def test_a_sentence_that_only_sounds_like_a_move_is_not_refused(text: str) -> None:
@@ -383,6 +416,20 @@ def test_a_piece_that_is_not_named_not_there_or_not_whose_it_says_is_refused(
     text: str, reason: Reason
 ) -> None:
     assert check(text, FACTS) is reason, text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Your knight came to d5.",
+        "Your knight reached d5.",
+        "The pawn pushed to d5.",
+        "It came to d5.",
+        "Your knight has come to g5.",
+    ],
+)
+def test_other_motion_verbs_are_refused_as_a_move_in_words(text: str) -> None:
+    assert check(text, FACTS) is Reason.MOVE, text
 
 
 @pytest.mark.parametrize(
@@ -575,6 +622,20 @@ NO_CAPTURE_CLAIMS = [
     "It recaptures on d5.",
     "Ng5 lost the exchange.",
     "d5 is winning material.",
+    "Ng5 drops a piece.",
+    "Ng5 dropped your knight.",
+    "Ng5 costs you a pawn.",
+    "Ng5 cost White a piece.",
+    "After d5 you are down a pawn.",
+    "d5 leaves your opponent up a piece.",
+    "You are down material.",
+    "Ng5 loses a full piece.",
+    "Ng5 loses an entire pawn.",
+    "Ng5 gives away a pawn.",
+    "Ng5 gave up the exchange.",
+    "d5 retakes the pawn.",
+    "Black retakes.",
+    "d5 retook the pawn.",
 ]
 
 
@@ -593,6 +654,13 @@ def test_a_capture_or_material_claim_is_refused_when_the_sheet_holds_no_capture(
         "You could lose the game.",
         "A mistake is easy to make.",
         "Ng5 lost ground.",
+        "Your chance drops to 31%.",
+        "A drop in your chance to 31%.",
+        "Ng5 costs you the game.",
+        "Your chance is down to 31%.",
+        "Your chance is up to 62%.",
+        "Ng5 gives you less time.",
+        "Ng5 loses its way.",
     ],
 )
 def test_a_word_that_only_looks_like_a_capture_word_is_not_refused(text: str) -> None:
@@ -620,11 +688,21 @@ def test_a_capture_claim_is_backed_by_any_one_capture_in_the_sheet() -> None:
         "stalemate": replace(FACTS, type="stalemate"),
     }
 
+    wordings = [
+        "It loses material.",
+        "Black takes a pawn.",
+        "It drops a piece.",
+        "It costs you a pawn.",
+        "You are down a pawn.",
+        "It loses a full piece.",
+        "Black retakes.",
+    ]
     for name, facts in backed.items():
-        assert check("It loses material.", facts) is None, name
-        assert check("Black takes a pawn.", facts) is None, name
+        for text in wordings:
+            assert check(text, facts) is None, (name, text)
     for name, facts in unbacked.items():
-        assert check("It loses material.", facts) is Reason.WORD, name
+        for text in wordings:
+            assert check(text, facts) is Reason.WORD, (name, text)
 
 
 @pytest.mark.parametrize(
@@ -638,6 +716,8 @@ def test_a_capture_claim_is_backed_by_any_one_capture_in_the_sheet() -> None:
         "A pawn on f7 would be taken.",
         "Taking on c4 was possible. Na5 was better.",
         "Your pawn on f7 is taken for free.",
+        "d5 retakes the pawn.",
+        "Your knight drops a piece on f7.",
     ],
 )
 def test_a_capture_on_a_square_a_capture_in_the_sheet_lands_on_passes(
@@ -659,6 +739,20 @@ def test_a_capture_on_a_square_no_capture_in_the_sheet_lands_on_is_refused(
     text: str,
 ) -> None:
     assert check(text, CAPTURES) is Reason.SQUARE, text
+
+
+def test_a_square_in_the_fact_is_a_landing_square_on_the_four_capture_types_only() -> (
+    None
+):
+    on_e4 = "After Ng5 your opponent takes on e4."
+    on_d3 = "After Ng5 your opponent takes on d3."
+
+    assert check(on_e4, REPLY_TAKES) is None
+    assert check(on_d3, REPLY_TAKES) is Reason.SQUARE
+    for kind in get_args(MistakeType):
+        result = check(on_d3, replace(REPLY_TAKES, type=kind))
+        assert result is (None if kind in CAPTURE_TYPES else Reason.SQUARE), kind
+        assert check(on_e4, replace(REPLY_TAKES, type=kind)) is None, kind
 
 
 def test_a_square_in_a_sentence_with_no_capture_word_is_not_held_to_one() -> None:
@@ -700,13 +794,65 @@ def test_a_hanging_or_loose_claim_needs_a_loose_piece_or_a_left_type(word: str) 
     assert check(text, replace(FACTS, type="left_pawn")) is None
 
 
-@pytest.mark.parametrize("word", ["draw", "Draws", "drew", "drawn", "drawing"])
+@pytest.mark.parametrize(
+    "word",
+    ["draw", "Draws", "drew", "drawn", "drawing", "tie", "ties", "tied", "tying"],
+)
 def test_a_draw_claim_needs_the_stalemate_type(word: str) -> None:
     text = f"It was {word}."
 
     assert check(text, FACTS) is Reason.WORD
     assert check(text, replace(FACTS, type="allowed_mate")) is Reason.WORD
     assert check(text, replace(FACTS, type="stalemate")) is None
+
+
+def test_a_tie_in_a_sentence_is_refused_unless_the_sheet_is_stalemate() -> None:
+    assert check("It ends in a tie.", FACTS) is Reason.WORD
+    assert check("It ends in a tie.", replace(FACTS, type="stalemate")) is None
+
+
+ATTACK_FORMS = (
+    "attack attacks attacked attacking defend defends defended defending protect "
+    "protects protected protecting guard guards guarded guarding threaten threatens "
+    "threatened threatening"
+).split()
+
+
+@pytest.mark.parametrize("word", ATTACK_FORMS)
+def test_an_attack_or_defence_word_needs_a_loose_piece_or_a_left_type(
+    word: str,
+) -> None:
+    text = f"d5 {word} your knight on g5."
+    your_loose = replace(
+        FACTS, board_facts=BoardFacts(None, (Loose("knight", "g5"),), ())
+    )
+    their_loose = replace(
+        FACTS, board_facts=BoardFacts(None, (), (Loose("pawn", "d7"),))
+    )
+
+    assert check(text, FACTS) is Reason.WORD
+    assert check(text, replace(FACTS, type="missed_piece")) is Reason.WORD
+    assert check(text, replace(FACTS, type="other")) is Reason.WORD
+    assert check(text, your_loose) is None
+    assert check(text, their_loose) is None
+    assert check(text, replace(FACTS, type="left_piece")) is None
+    assert check(text, replace(FACTS, type="left_pawn")) is None
+
+
+@pytest.mark.parametrize(
+    "text", ["d5 attacks your knight on g5.", "Your knight is not defended."]
+)
+def test_the_attack_wordings_are_refused_on_a_sheet_with_no_loose_piece(
+    text: str,
+) -> None:
+    assert check(text, FACTS) is Reason.WORD
+
+
+@pytest.mark.parametrize(
+    "text", ["An attacker came late.", "A guardian angel.", "Your defence was fine."]
+)
+def test_a_word_that_only_contains_an_attack_word_passes(text: str) -> None:
+    passes(text)
 
 
 @pytest.mark.parametrize(

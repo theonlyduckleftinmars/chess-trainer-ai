@@ -53,8 +53,13 @@ CLAIM_FORMS = {
     "inaccuracy": "inaccuracy inaccuracies",
     "mistake": "mistake mistakes",
     "blunder": "blunder blunders blundered blundering",
-    "loose": ("hang hangs hanging hung hanged undefended unprotected unguarded loose"),
-    "draw": "draw draws drew drawn drawing",
+    "loose": (
+        "hang hangs hanging hung hanged undefended unprotected unguarded loose "
+        "attack attacks attacked attacking defend defends defended defending "
+        "protect protects protected protecting guard guards guarded guarding "
+        "threaten threatens threatened threatening"
+    ),
+    "draw": "draw draws drew drawn drawing tie ties tied tying",
 }
 CLAIMS = {word: claim for claim, forms in CLAIM_FORMS.items() for word in forms.split()}
 
@@ -79,19 +84,24 @@ HELPERS = (
 )
 MOTION = (
     "mov(?:e|es|ed|ing)|go|goes|went|gone|going|jump(?:s|ed|ing)?|slid(?:e|es|ing)?|"
-    "land(?:s|ed|ing)?|retreat(?:s|ed|ing)?|advanc(?:e|es|ed|ing)"
+    "land(?:s|ed|ing)?|retreat(?:s|ed|ing)?|advanc(?:e|es|ed|ing)|came|com(?:e|es|ing)|"
+    "reach(?:es|ed|ing)?|push(?:es|ed|ing)?|arriv(?:e|es|ed|ing)"
 )
-SEIZING = "tak(?:e|es|ing|en)|took|(?:re)?captur(?:e|es|ed|ing)"
+SEIZING = "(?:re)?tak(?:e|es|ing|en)|(?:re)?took|(?:re)?captur(?:e|es|ed|ing)"
 MOVE_IN_WORDS = re.compile(
     rf"\b{PIECE}(?:\s+(?:on|at)\s+{SQUARE})?\s+(?:(?:{HELPERS})\s+)*"
-    rf"(?:{MOTION}|{SEIZING})\s+(?:(?:to|on|onto|into)\s+)?{TARGET}"
+    rf"(?:{MOTION}|{SEIZING})\s+(?:(?:to|on|onto|into|at)\s+)?{TARGET}"
     rf"|\b{PIECE}\s+to\s+{TARGET}"
     rf"|\b(?:{MOTION})\s+(?:to|onto|into)\s+{TARGET}",
     re.IGNORECASE,
 )
+GAINING_OR_LOSING = (
+    "win|wins|won|winning|lose|loses|lost|losing|drop|drops|dropped|dropping|"
+    r"cost|costs|costing|(?:give|gives|gave|giving|given)\s+(?:up|away)|up|down"
+)
 CAPTURE_WORDS = re.compile(
-    rf"\b(?:{SEIZING})\b|\b(?:win|wins|won|winning|lose|loses|lost|losing)\s+"
-    rf"(?:(?:{OWNED}|free|whole|entire|another)\s+)*"
+    rf"\b(?:{SEIZING})\b|\b(?:{GAINING_OR_LOSING})\s+"
+    rf"(?:(?:{OWNED}|you|him|them|us|me|it|free|full|whole|entire|another|extra)\s+)*"
     rf"(?:{PIECE}|pieces?|material|exchange)\b",
     re.IGNORECASE,
 )
@@ -282,7 +292,10 @@ def _landing_squares(facts: ExplanationFacts) -> set[str]:
         if (found := CAPTURE_SQUARE.search(move))
     }
     loose = {piece.square for piece in (*board.your_loose, *board.their_loose)}
-    return captured | loose | set(SQUARE_NAME.findall(facts.fact))
+    named = (
+        set(SQUARE_NAME.findall(facts.fact)) if facts.type in CAPTURE_TYPES else set()
+    )
+    return captured | loose | named
 
 
 def _captures(text: str, facts: ExplanationFacts) -> Reason | None:
