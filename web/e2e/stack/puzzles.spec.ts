@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoViolations, watchForViolations } from "../policy";
 import { storedUser } from "../signedIn";
+import { MOVE_LIST_KEY } from "../storage";
 import { heading } from "./account";
 import { addReviewedGame, bestMoveAtThePuzzle } from "./database";
 import { linkAndImport, signedUpAtWelcome } from "./welcome";
@@ -42,6 +43,7 @@ async function reviewedGameWithAFlaggedMove(page: Page) {
 }
 
 async function openThePuzzleFromWeakSpots(page: Page) {
+  await page.evaluate((key) => localStorage.setItem(key, "on"), MOVE_LIST_KEY);
   await page
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Weak spots" })

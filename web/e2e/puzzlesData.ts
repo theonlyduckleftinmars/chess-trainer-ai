@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { answerApi } from "./fakeApi";
 import { answerAuth, seed, signInAs } from "./signedIn";
+import { MOVE_LIST_KEY } from "./storage";
 
 export const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 export const ITALIAN =
@@ -125,6 +126,7 @@ export async function openPuzzles(
     width = 1280,
     height = 900,
     delayMs = 0,
+    list = true,
     extra = {},
   }: {
     batches?: unknown[];
@@ -132,10 +134,17 @@ export async function openPuzzles(
     width?: number;
     height?: number;
     delayMs?: number;
+    list?: boolean;
     extra?: Answers;
   } = {},
 ) {
   await page.setViewportSize({ width, height });
+  if (list) {
+    await page.addInitScript(
+      (key) => localStorage.setItem(key, "on"),
+      MOVE_LIST_KEY,
+    );
+  }
   let read = 0;
   const calls = await answerApi(
     page,
@@ -160,9 +169,11 @@ export async function showFirstPuzzle(page: Page) {
   await expect(
     page.getByRole("heading", { level: 2, name: /^Puzzle 1 of/ }),
   ).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Your move" })).toBeVisible();
+  const plate = page.getByRole("img", { name: /^Chess board\./ });
+  await expect(plate).toBeVisible();
+  await expect(page.locator("[data-tap]")).toHaveCount(64);
   await page.evaluate(() => document.fonts.ready);
-  return page.getByRole("img", { name: /^Chess board\./ });
+  return plate;
 }
 
 export const attemptBodies = (calls: { key: string; body: unknown }[]) =>

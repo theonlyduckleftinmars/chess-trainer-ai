@@ -3,6 +3,7 @@ import { Chessboard, defaultArrowOptions } from "react-chessboard";
 import { MARK_STYLES, type Marks } from "./marks";
 import type { BoardView, KeyKind, Squares } from "./position";
 import { SquareLayer } from "./SquareLayer";
+import type { Drag } from "./useDragGesture";
 import { useReducedMotion } from "./useReducedMotion";
 
 const ARROW_OPACITY = 1;
@@ -108,6 +109,8 @@ export function Board({
   orientation,
   keyRows = ALL_ROWS,
   onSquare,
+  drag,
+  animated = true,
   marks = NO_MARKS,
 }: {
   view: BoardView;
@@ -116,6 +119,8 @@ export function Board({
   orientation: "white" | "black";
   keyRows?: readonly KeyKind[];
   onSquare?: (square: string) => void;
+  drag?: Drag;
+  animated?: boolean;
   marks?: Marks;
 }) {
   const reducedMotion = useReducedMotion();
@@ -135,7 +140,7 @@ export function Board({
               position: view.fen,
               boardOrientation: orientation,
               allowDragging: false,
-              showAnimations: !reducedMotion,
+              showAnimations: animated && !reducedMotion,
               animationDurationInMs: PIECE_SLIDE_MS,
               arrowOptions: ARROW_OPTIONS,
               squareStyles: squareStyles(played, marks),
@@ -147,7 +152,11 @@ export function Board({
           />
         </div>
         {onSquare && (
-          <SquareLayer orientation={orientation} onSquare={onSquare} />
+          <SquareLayer
+            orientation={orientation}
+            onSquare={onSquare}
+            drag={drag}
+          />
         )}
       </div>
       <p

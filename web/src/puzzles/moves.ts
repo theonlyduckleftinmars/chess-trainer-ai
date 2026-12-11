@@ -1,4 +1,4 @@
-import { Chess, type Move, type PieceSymbol } from "chess.js";
+import { Chess, type Move, type PieceSymbol, type Square } from "chess.js";
 import type { Marks } from "@/review/marks";
 
 export type Candidate = {
@@ -64,15 +64,29 @@ export function analyse(fen: string) {
     .moves({ verbose: true })
     .map(toCandidate)
     .toSorted(order);
-  const own = new Set<string>(
+  const own = new Map<string, string>(
     chess
       .board()
       .flat()
       .flatMap((found) =>
-        found && found.color === chess.turn() ? [found.square] : [],
+        found && found.color === chess.turn()
+          ? [[found.square, found.color + found.type.toUpperCase()] as const]
+          : [],
       ),
   );
   return { candidates, own };
+}
+
+export function afterMove(fen: string, move: Candidate) {
+  const chess = new Chess(fen);
+  chess.move({ from: move.from, to: move.to, promotion: move.promotion });
+  return chess.fen();
+}
+
+export function withoutPiece(fen: string, square: string) {
+  const chess = new Chess(fen);
+  chess.remove(square as Square);
+  return chess.fen();
 }
 
 export function marksFor(

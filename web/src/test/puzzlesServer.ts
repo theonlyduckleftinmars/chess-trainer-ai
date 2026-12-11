@@ -1,4 +1,5 @@
 import { screen, waitFor } from "@testing-library/react";
+import { setMoveList } from "@/lib/useMoveList";
 import { aGoal, fakeServer, reply } from "./fakeServer";
 import { renderAt, session } from "./helpers";
 
@@ -125,7 +126,8 @@ export function puzzlesBackend(overrides: Handlers = {}) {
   });
 }
 
-export async function openPuzzles(path = "/puzzles") {
+export async function openPuzzles(path = "/puzzles", listed = true) {
+  setMoveList(listed);
   const router = await renderAt(path, session);
   await waitFor(() => {
     if (screen.queryByText(/^Loading/)) throw new Error("still loading");

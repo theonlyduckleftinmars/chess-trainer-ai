@@ -132,12 +132,17 @@ export async function expectFocusRing(
   target: Locator,
   edges: readonly Edge[] = ["left"],
   frame: Locator = target,
+  { revealedOnFocus = false } = {},
 ) {
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await frame.evaluate((element) =>
     element.scrollIntoView({ block: "center" }),
   );
+  if (revealedOnFocus) await target.focus();
   const box = await frame.boundingBox();
+  if (revealedOnFocus) {
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  }
   const view = page.viewportSize();
   if (!box || !view) throw new Error("the button has no size");
   const strips = edges.map((edge) => ({ edge, ...stripAt(edge, box, view) }));

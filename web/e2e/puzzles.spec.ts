@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectLittleShift } from "./layoutShift";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { expectReadable } from "./readable";
@@ -23,15 +23,31 @@ const SLOW_ANSWER_MS = 300;
 const FONT_DELAY_MS = 600;
 const WIDTHS = [320, 360, 375, 414, 639, 640, 768, 1024, 1280, 1920];
 const NEXT_DUE = "2026-12-12T12:00:00Z";
+const LIST_CONTROL = "Choose moves from a list";
 
 const yourMove = (page: Page) =>
   page.getByRole("combobox", { name: "Your move" });
+const listControl = (page: Page) =>
+  page.getByRole("button", { name: LIST_CONTROL });
+const squareWidth = async (page: Page) =>
+  (await page.locator('[data-square="a1"]').boundingBox())?.width ?? 0;
 const theAnswer = (page: Page) =>
   page.getByRole("heading", { level: 3, name: "The answer" });
 
 async function play(page: Page, move: string) {
   await yourMove(page).selectOption(move);
   await page.getByRole("button", { name: "Play" }).click();
+}
+
+async function clippedControl(
+  page: Page,
+  target: Locator,
+  box: { width: number; height: number } | null,
+) {
+  if ((await target.and(listControl(page)).count()) === 0) return false;
+  if (!box || box.width > 1 || box.height > 1) return false;
+  expect(await squareWidth(page)).toBeGreaterThanOrEqual(TARGET);
+  return true;
 }
 
 const states: [string, (page: Page, width: number) => Promise<void>][] = [
@@ -159,6 +175,13 @@ const states: [string, (page: Page, width: number) => Promise<void>][] = [
       await expect(page.getByRole("alert")).toContainText("unavailable");
     },
   ],
+  [
+    "a puzzle with the move list off",
+    async (page, width) => {
+      await openPuzzles(page, { width, list: false });
+      await showFirstPuzzle(page);
+    },
+  ],
 ];
 
 for (const [name, reach] of states) {
@@ -174,9 +197,9 @@ for (const [name, reach] of states) {
         .locator("header, main")
         .locator("a, button, select, summary");
       for (const target of await targets.all()) {
-        expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(
-          TARGET,
-        );
+        const box = await target.boundingBox();
+        if (await clippedControl(page, target, box)) continue;
+        expect(box?.height).toBeGreaterThanOrEqual(TARGET);
       }
     });
   }
@@ -245,7 +268,11 @@ for (const width of [320, 1280]) {
 }
 
 for (const width of WIDTHS) {
-  for (const [name, reach] of [states[0], states[3]] as const) {
+  for (const [name, reach] of [
+    states[0],
+    states[3],
+    states[states.length - 1],
+  ] as const) {
     test(`${name} never scrolls sideways at ${width} pixels, and its squares stay 32 pixels wide or more where they can`, async ({
       page,
     }) => {
@@ -546,6 +573,21 @@ test("the board's label and caption name neither the game's move nor the better 
   expect(label).toBe("Chess board. White to move after Bc5.");
   expect(caption).toBe("White to move after Bc5.");
 
+  const from = await page.locator('[data-square="d2"]').boundingBox();
+  const to = await page.locator('[data-square="d3"]').boundingBox();
+  if (!from || !to) throw new Error("no squares");
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+    steps: 6,
+  });
+  const layer = plate.locator("[data-tap]").first().locator("..");
+  expect(await layer.evaluate((node) => node.textContent)).toBe("");
+  expect(await plate.getAttribute("aria-label")).toBe(label);
+  expect(await plate.innerText()).not.toMatch(/Nxe5|better|answer/i);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+
   await play(page, "d2d3");
   await expect(theAnswer(page)).toBeVisible();
   await expect(plate).toHaveAttribute(
@@ -571,3 +613,155 @@ test("the Weak spots page links to the puzzles", async ({ page }) => {
     page.getByRole("heading", { level: 1, name: "Practice puzzles" }),
   ).toBeFocused();
 });
+
+for (const width of WIDTHS) {
+  test(`with the list off, a square is 44 pixels or more, or the control shows without focus and is 44 pixels tall, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openPuzzles(page, { width, list: false });
+    await showFirstPuzzle(page);
+    const control = listControl(page);
+
+    if ((await squareWidth(page)) < TARGET) {
+      await expect(control).toBeVisible();
+      const box = await control.boundingBox();
+      expect(box?.height).toBeGreaterThanOrEqual(TARGET);
+      expect(box?.width).toBeGreaterThanOrEqual(TARGET);
+    }
+    await control.focus();
+    const focused = await control.boundingBox();
+    expect(focused?.height).toBeGreaterThanOrEqual(TARGET);
+    expect(focused?.width).toBeGreaterThanOrEqual(TARGET);
+    const { scroll, view } = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      view: document.documentElement.clientWidth,
+    }));
+    expect(scroll).toBeLessThanOrEqual(view);
+  });
+}
+
+test("with the list off, pointer users on a wide board see no control, and focus shows it over the page without moving anything", async ({
+  page,
+}) => {
+  await openPuzzles(page, { list: false });
+  await showFirstPuzzle(page);
+  const control = listControl(page);
+  const everything = page.locator("main *");
+  const places = () =>
+    everything.evaluateAll((nodes) =>
+      nodes
+        .filter((node) => !node.closest("[data-tap]"))
+        .flatMap((node) => {
+          const box = node.getBoundingClientRect();
+          if (box.width <= 1 || box.height <= 1) return [];
+          return [
+            [
+              node.localName,
+              Math.round(box.x + scrollX),
+              Math.round(box.y + scrollY),
+              Math.round(box.width),
+              Math.round(box.height),
+            ],
+          ];
+        }),
+    );
+
+  expect(await squareWidth(page)).toBeGreaterThanOrEqual(TARGET);
+  const before = await places();
+  const hidden = await control.boundingBox();
+  expect(hidden?.width).toBeLessThanOrEqual(1);
+  expect(hidden?.height).toBeLessThanOrEqual(1);
+  await control.focus();
+
+  const shown = await control.boundingBox();
+  expect(shown?.height).toBeGreaterThanOrEqual(TARGET);
+  expect((await places()).filter(([name]) => name !== "button")).toEqual(
+    before.filter(([name]) => name !== "button"),
+  );
+  await expect(page.getByText("Drag your piece to its square.")).toBeVisible();
+});
+
+for (const [width, wide] of [
+  [320, false],
+  [1280, true],
+] as const) {
+  test(`the control shows a ring on all four sides when keyboard-focused, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openPuzzles(page, { width, list: false });
+    await showFirstPuzzle(page);
+    const control = listControl(page);
+    if (wide) {
+      await control.evaluate((node) => {
+        for (const element of document.querySelectorAll<HTMLElement>(
+          "main *",
+        )) {
+          if (element !== node && !element.contains(node)) {
+            element.style.visibility = "hidden";
+          }
+        }
+      });
+    }
+
+    await expectFocusRing(page, control, ALL_EDGES, undefined, {
+      revealedOnFocus: wide,
+    });
+  });
+}
+
+for (const width of [320, 1280]) {
+  test(`a puzzle is played with the keyboard alone from a fresh browser, through the control, at ${width} pixels`, async ({
+    page,
+  }) => {
+    const { calls } = await openPuzzles(page, {
+      width,
+      list: false,
+      batches: [aBatch([aPuzzle(), aBlackPuzzle()])],
+      attempt: { data: solved },
+    });
+    await showFirstPuzzle(page);
+    await expect(yourMove(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Play" })).toHaveCount(0);
+    await page.evaluate(() => {
+      const seen = { onBody: 0 };
+      Object.assign(window, { seenOnBody: seen });
+      setInterval(() => {
+        if (document.activeElement === document.body) seen.onBody += 1;
+      }, 2);
+    });
+
+    await page.getByLabel("Phase of the game").focus();
+    await page.keyboard.press("Tab");
+    await expect(listControl(page)).toBeFocused();
+    expect(
+      (await listControl(page).boundingBox())?.height,
+    ).toBeGreaterThanOrEqual(TARGET);
+    await page.keyboard.press("Enter");
+
+    await expect(yourMove(page)).toBeFocused();
+    await expect(listControl(page)).toHaveCount(0);
+    await page.keyboard.type("Pawn d2 to d3");
+    await expect(yourMove(page)).toHaveValue("d2d3");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Play" })).toBeFocused();
+    await page.keyboard.press("Enter");
+
+    await expect(theAnswer(page)).toBeFocused();
+    await expect(page.getByText(/^Solved\./)).toBeVisible();
+    expect(attemptBodies(calls).map((body) => body.move)).toEqual(["d2d3"]);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Puzzle 2 of 2" }),
+    ).toBeFocused();
+    await expect(yourMove(page)).toBeVisible();
+    await expect(listControl(page)).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { seenOnBody: { onBody: number } }).seenOnBody
+            .onBody,
+      ),
+    ).toBe(0);
+  });
+}

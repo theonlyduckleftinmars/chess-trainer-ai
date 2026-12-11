@@ -1,4 +1,5 @@
 import { PageHeading } from "@/components/PageHeading";
+import { AccessibilitySection } from "./AccessibilitySection";
 import { ChessAccountsSection } from "./ChessAccountsSection";
 import { DataSection } from "./DataSection";
 import { GoalsSection } from "./GoalsSection";
@@ -12,6 +13,7 @@ export function SettingsPage() {
         <ChessAccountsSection />
         <GoalsSection />
         <PasswordSection />
+        <AccessibilitySection />
         <DataSection />
       </div>
     </div>

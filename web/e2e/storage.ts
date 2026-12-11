@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 export const SESSION_KEY = "supabase.auth.token";
+export const MOVE_LIST_KEY = "puzzle-move-list";
 
 export async function padBeforeSessionWrites(page: Page) {
   await page.addInitScript((key) => {
