@@ -62,10 +62,6 @@ const byCode = new Map([
     "That move is no longer one of this game's mistakes. Reload the page.",
   ],
   [
-    "invalid_cursor",
-    "We couldn't load more games. Reload the page and try again.",
-  ],
-  [
     "different_username_linked",
     "A different username is already linked for this site. Unlink it first.",
   ],

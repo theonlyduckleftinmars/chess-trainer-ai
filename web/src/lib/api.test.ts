@@ -113,17 +113,6 @@ test("reads a page past the end, which has no rows and a total", async () => {
 test.each([
   ["no meta", () => reply([])],
   [
-    "the cursor meta of a read without a page",
-    () =>
-      new Response(
-        JSON.stringify({
-          success: true,
-          data: [],
-          meta: { limit: 20, next_cursor: null },
-        }),
-      ),
-  ],
-  [
     "a total that is not a count",
     () =>
       new Response(
