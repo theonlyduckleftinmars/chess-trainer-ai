@@ -47,9 +47,7 @@ async function openGame(
   await answerAuth(page, signInAs("a"));
   await seed(page, "a");
   const response = await page.goto(`/bot-games/${shown.id}`);
-  await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(
-    "Loading...",
-  );
+  await expect(page.getByRole("button", { name: "Delete game" })).toBeVisible();
   return { calls, response };
 }
 
@@ -120,7 +118,7 @@ for (const [state, options, text] of [
   ["no goal", { goals: [] }, "Set a rating goal first"],
   ["running", { list: [running] }, "Playing. This takes a few seconds"],
 ] as const) {
-  for (const width of [375, 1280]) {
+  for (const width of [320, 375, 1280]) {
     test(`the ${state} list is readable and every link, button and select is 44 pixels tall, top bar included, at ${width} pixels`, async ({
       page,
     }) => {
@@ -141,7 +139,7 @@ for (const [state, shown, text] of [
   ["playing", detailRunning, "Playing the game."],
   ["failed", detailFailed, "The game failed."],
 ] as const) {
-  for (const width of [375, 1280]) {
+  for (const width of [320, 375, 1280]) {
     test(`the ${state} game is readable and every link, button and select is 44 pixels tall, top bar included, at ${width} pixels`, async ({
       page,
     }) => {
@@ -155,7 +153,7 @@ for (const [state, shown, text] of [
   }
 }
 
-for (const width of [375, 1280]) {
+for (const width of [320, 375, 1280]) {
   test(`the delete dialog is readable with 44 pixel buttons, and Cancel deletes nothing, at ${width} pixels`, async ({
     page,
   }) => {
@@ -236,7 +234,7 @@ for (const [state, answer, text, noButton] of [
     false,
   ],
 ] as const) {
-  for (const width of [375, 1280]) {
+  for (const width of [320, 375, 1280]) {
     test(`starting a game and getting a ${state} shows its state, asks once, and is readable with 44 pixel targets at ${width} pixels`, async ({
       page,
     }) => {
