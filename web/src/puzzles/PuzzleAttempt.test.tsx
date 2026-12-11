@@ -259,7 +259,7 @@ test("Show the answer sends no move, with the counts so far, and ends the try on
 
 test.each([
   [false, "smooth"],
-  [true, "auto"],
+  [true, "instant"],
 ])(
   "a result is scrolled into view once, with reduced motion %s moving %s, and a hint is not",
   async (reduced, behavior) => {
@@ -284,6 +284,58 @@ test.each([
     );
     fireEvent.click(screen.getByRole("button", { name: /^Hint:/ }));
     expect(scroll).toHaveBeenCalledTimes(1);
+  },
+);
+
+const failedChecks = [
+  {
+    name: "the daily limit",
+    handler: () => failure(429, "daily_puzzle_check_limit"),
+    text: "You've reached today's limit of 100 move checks.",
+  },
+  {
+    name: "the write limit",
+    handler: () => failure(429, "rate_limited"),
+    text: "Too many requests.",
+  },
+  {
+    name: "a network error",
+    handler: (): Response => {
+      throw new TypeError("no network");
+    },
+    text: "We couldn't reach the server.",
+  },
+];
+const motions = [
+  { reduced: false, behavior: "smooth" },
+  { reduced: true, behavior: "instant" },
+] as const;
+
+test.each(
+  failedChecks.flatMap((check) =>
+    motions.map((motion) => ({ ...check, ...motion })),
+  ),
+)(
+  "the notice of $name is scrolled into view, with reduced motion $reduced moving $behavior",
+  async ({ handler, text, reduced, behavior }) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: reduced,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    puzzlesBackend({ [POST]: handler });
+    await openPuzzles();
+
+    play(BEST);
+
+    await screen.findByRole("alert");
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest", behavior });
+    expect((scroll.mock.contexts[0] as HTMLElement).textContent).toContain(
+      text,
+    );
   },
 );
 

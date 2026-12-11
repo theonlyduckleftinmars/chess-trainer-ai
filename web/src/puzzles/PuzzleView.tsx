@@ -1,5 +1,4 @@
 import { useReducer } from "react";
-import { FailureNotice } from "@/components/FailureNotice";
 import { FormButton } from "@/components/FormButton";
 import { sectionHead } from "@/components/printStyles";
 import { shapes } from "@/games/Counts";
@@ -9,6 +8,7 @@ import { Board } from "@/review/Board";
 import { severityName } from "@/review/labels";
 import { Answer } from "./Answer";
 import { answerKey, answerView } from "./answerView";
+import { CheckFailure } from "./CheckFailure";
 import { MoveEntry } from "./MoveEntry";
 import { PiecesList } from "./PiecesList";
 import { reduce, START } from "./session";
@@ -99,7 +99,7 @@ export function PuzzleView({
         </div>
         <div className="grid min-w-0 gap-4 md:col-start-2 md:row-span-2 md:row-start-1">
           <Status puzzle={puzzle} session={session} />
-          {ask.error && <FailureNotice error={ask.error} />}
+          {ask.error && <CheckFailure error={ask.error} />}
           {ended && session.last ? (
             <Answer
               gameId={puzzle.game_id}
