@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { useSearch } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { passwordChanged } from "@/auth/messages";
 import { FailureNotice } from "@/components/FailureNotice";
 import { LinkForm } from "@/components/LinkForm";
 import { PageHeading } from "@/components/PageHeading";
-import { notice } from "@/components/printStyles";
+import { notice, rowLink } from "@/components/printStyles";
 import { accountsQuery } from "@/lib/endpoints";
 import { useBeginImport, type BeginImport } from "@/lib/useBeginImport";
 import { useShownOnce } from "@/lib/useShownOnce";
@@ -57,6 +57,9 @@ export function GamesPage() {
   return (
     <div className="grid gap-4">
       <PageHeading>Your games</PageHeading>
+      <Link to="/bot-games" className={rowLink}>
+        Watch bot games
+      </Link>
       {changed && (
         <p role="status" className={notice}>
           {passwordChanged}
