@@ -132,6 +132,18 @@ test.each([
   });
 });
 
+test.each(["page", "total", "reviewing"])(
+  "a meta missing its page keys: %s missing is a bad response",
+  async (key) => {
+    fakeServer({ "GET /games": () => page([], { [key]: undefined }) });
+    await startSignedIn();
+
+    await expect(requestPage("/games", goals)).rejects.toMatchObject({
+      code: BAD_RESPONSE,
+    });
+  },
+);
+
 test("sends no content type when there is no body", async () => {
   const server = fakeServer({ "GET /goals": () => reply([]) });
   await startSignedIn();
