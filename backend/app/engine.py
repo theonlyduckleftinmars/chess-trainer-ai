@@ -139,6 +139,14 @@ def _ending(board: chess.Board, drawn: bool) -> Position | None:
     return Position(end="draw") if stuck or claimed else None
 
 
+def evaluate_position(board: chess.Board) -> Position:
+    """One position, searched with a fresh engine that ends before this returns. The
+    board's move stack goes to the engine, so it sees repetitions the way a review does.
+    """
+    with started() as simple:
+        return _search(simple, board, POSITION_SECONDS, PositionTooSlow)
+
+
 def evaluate_game(moves: Sequence[str], drawn: bool) -> list[Position]:
     """Every position of the game, from the start. Only the last one can be an ending.
     A repetition or the fifty-move rule is one only if the game was a draw, because a

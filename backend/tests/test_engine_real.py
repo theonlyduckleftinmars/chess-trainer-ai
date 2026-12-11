@@ -4,9 +4,10 @@ import sys
 import time
 from pathlib import Path
 
+import chess
 import pytest
 
-from app.engine import check, evaluate_game
+from app.engine import check, evaluate_game, evaluate_position
 from app.evals import Position
 from tests.benchmark import BenchmarkGame, games
 
@@ -39,6 +40,14 @@ def test_the_real_engine_sees_the_mate_fools_mate_allows_and_ends_on_it() -> Non
     assert positions[3] == Position(mate=-1, best="d8h4")
     assert positions[4] == Position(end="checkmate")
     assert positions[0].best is not None
+
+
+def test_the_real_engine_searches_one_position_given_with_its_game_and_exits() -> None:
+    board = chess.Board()
+    for move in FOOLS_MATE[:3]:
+        board.push_uci(move)
+
+    assert evaluate_position(board) == Position(mate=-1, best="d8h4")
 
 
 def test_the_real_engine_passes_the_startup_check() -> None:
