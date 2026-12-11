@@ -1,6 +1,6 @@
 import re
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -27,7 +27,7 @@ from app.human_moves import HUMAN_MOVES, HumanPly
 from app.human_view import HumanMove, group_for
 from app.human_view import human_moves as human_moves_at
 from app.jobs import AnalysisQueue
-from app.limits import MAX_OPENING_NAME, REVIEWS_PER_DAY
+from app.limits import MAX_GAMES_PER_USER, MAX_OPENING_NAME, REVIEWS_PER_DAY
 from app.logs import PROBLEMS, describe_error
 from app.models import Analysis, Explanation, Game, RatingGoal
 from app.ratelimit import RateLimited, RateLimiter
@@ -45,6 +45,8 @@ CURSOR = re.compile(
 )
 CURSOR_LENGTH = 64
 NO_CONTROL_CHARACTERS = r"^[^\x00-\x1f\x7f-\x9f]+$"
+SHOWN_STATUS = case((DEAD, "failed"), else_=Game.analysis_status)
+NEWEST_FIRST = (Game.played_at.desc(), Game.id.desc())
 COLUMNS = (
     Game.id,
     Game.site,
@@ -60,7 +62,7 @@ COLUMNS = (
     Game.opening_name,
     Game.book_exit_ply,
     Game.book_exit_by,
-    case((DEAD, "failed"), else_=Game.analysis_status).label("analysis_status"),
+    SHOWN_STATUS.label("analysis_status"),
     case((DEAD, TIMED_OUT), else_=Game.analysis_error).label("analysis_error"),
 )
 
@@ -257,11 +259,39 @@ def _filters(
     return [*equal, or_(Game.opening_name == opening, family == opening)]
 
 
+def _summaries(
+    session: Session, user_id: UUID, rows: Sequence[Any]
+) -> list[GameSummary]:
+    ratings = _goal_ratings(session, user_id)
+    return [
+        _summary(row, _review(row, ratings.get((row.site, row.time_class))))
+        for row in rows
+    ]
+
+
+def _counts(
+    session: Session, user_id: UUID, filters: list[ColumnElement[bool]]
+) -> tuple[int, int]:
+    total = (
+        select(func.count()).select_from(Game).where(Game.user_id == user_id, *filters)
+    )
+    reviewing = (
+        select(func.count())
+        .select_from(Game)
+        .where(Game.user_id == user_id, SHOWN_STATUS.in_(ACTIVE))
+    )
+    found, waiting = session.execute(
+        select(total.scalar_subquery(), reviewing.scalar_subquery())
+    ).one()
+    return found, waiting
+
+
 @router.get("")
 def list_games(
     user_id: UserId,
     session: UserSession,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = DEFAULT_PAGE,
+    page: Annotated[int | None, Query(ge=1, le=MAX_GAMES_PER_USER)] = None,
     cursor: Annotated[str | None, Query(max_length=CURSOR_LENGTH)] = None,
     opening: Annotated[
         str | None,
@@ -271,9 +301,22 @@ def list_games(
     site: Site | None = None,
     time_class: TimeClass | None = None,
 ) -> Envelope[list[GameSummary]]:
-    query = _games().where(
-        Game.user_id == user_id, *_filters(opening, color, site, time_class)
-    )
+    filters = _filters(opening, color, site, time_class)
+    query = _games().where(Game.user_id == user_id, *filters)
+    if page is not None:
+        if cursor is not None:
+            raise ApiError(
+                422, "page_and_cursor", "Use a page number or a page marker, not both."
+            )
+        rows = session.execute(
+            query.order_by(*NEWEST_FIRST).limit(limit).offset((page - 1) * limit)
+        ).all()
+        summaries = _summaries(session, user_id, rows)
+        total, reviewing = _counts(session, user_id, filters)
+        return ok(
+            summaries,
+            {"limit": limit, "page": page, "total": total, "reviewing": reviewing},
+        )
     if cursor is not None:
         played_at, last_id = decode_cursor(cursor)
         query = query.where(
@@ -282,17 +325,11 @@ def list_games(
                 and_(Game.played_at == played_at, Game.id < last_id),
             )
         )
-    rows = session.execute(
-        query.order_by(Game.played_at.desc(), Game.id.desc()).limit(limit + 1)
-    ).all()
-    page = rows[:limit]
-    ratings = _goal_ratings(session, user_id)
-    summaries = [
-        _summary(row, _review(row, ratings.get((row.site, row.time_class))))
-        for row in page
-    ]
+    rows = session.execute(query.order_by(*NEWEST_FIRST).limit(limit + 1)).all()
+    shown = rows[:limit]
+    summaries = _summaries(session, user_id, shown)
     more = len(rows) > limit
-    next_cursor = encode_cursor(page[-1].played_at, page[-1].id) if more else None
+    next_cursor = encode_cursor(shown[-1].played_at, shown[-1].id) if more else None
     return ok(summaries, {"limit": limit, "next_cursor": next_cursor})
 
 

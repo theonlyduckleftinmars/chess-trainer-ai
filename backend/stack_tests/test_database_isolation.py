@@ -4,6 +4,7 @@ from uuid import UUID
 
 import pytest
 from sqlalchemy import delete, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.exc import DBAPIError
 
 from app.db import Database
@@ -33,6 +34,7 @@ CHANGES: dict[str, dict[str, Any]] = {
         "analysis_error": "engine_error",
         "opening_name": "Changed by B",
     },
+    "puzzle_progress": {"step": 4, "last_result": "missed"},
     "sync_jobs": {"imported_count": 7},
     "bot_games": {"error_code": "changed_by_b"},
 }
@@ -42,6 +44,7 @@ NEW_ROW_FOR_A: dict[str, dict[str, Any]] = {
     "games": {},
     "analyses": {},
     "explanations": {},
+    "puzzle_progress": {},
     "sync_jobs": {},
     "bot_games": {},
 }
@@ -201,7 +204,7 @@ def test_nobody_can_delete_rows_of_a_table_with_no_delete_grant(
 
 
 @pytest.mark.parametrize("name", GAME_KEYED)
-def test_user_b_cannot_attach_a_review_or_an_explanation_to_user_a_game(
+def test_user_b_cannot_attach_a_row_to_user_a_game(
     database: Database, world: World, name: str
 ) -> None:
     before = rows_as(database, world.a.user_id, name)
@@ -242,3 +245,66 @@ def test_user_b_cannot_attach_a_game_to_user_a_chess_account(
     assert error["C"] == FOREIGN_KEY_VIOLATION
     assert error["n"] == "games_user_id_site_fkey"
     assert rows_as(database, world.a.user_id, "games") == before
+
+
+def upsert_puzzle(user_id: UUID, game_id: UUID, filtered: bool, **changes: Any) -> Any:
+    puzzles = table("puzzle_progress")
+    return (
+        upsert(puzzles)
+        .values(**valid_values("puzzle_progress", user_id, game_id=game_id))
+        .on_conflict_do_update(
+            index_elements=[puzzles.c.game_id, puzzles.c.half_move],
+            set_=changes,
+            where=puzzles.c.user_id == user_id if filtered else None,
+        )
+    )
+
+
+@pytest.mark.parametrize("filtered", [True, False])
+def test_a_user_can_upsert_onto_their_own_puzzle_key_and_it_changes_only_the_schedule(
+    database: Database, new_user: Callable[[], UUID], filtered: bool
+) -> None:
+    seeded = seed(database, new_user())
+    puzzles = table("puzzle_progress")
+    changes = {"step": 3, "due_at": SOME_DAY, "last_result": "missed"}
+
+    def row() -> dict[str, Any]:
+        with database.transaction(seeded.user_id) as session:
+            return dict(session.execute(select(puzzles)).mappings().one())
+
+    before = row()
+
+    with database.transaction(seeded.user_id) as session:
+        session.execute(
+            upsert_puzzle(seeded.user_id, seeded.game_id, filtered, **changes)
+        )
+
+    after = row()
+    assert after != before
+    assert after == {**before, **changes}
+
+
+@pytest.mark.parametrize("filtered", [True, False])
+def test_user_b_cannot_upsert_onto_user_a_puzzle_key(
+    database: Database, world: World, filtered: bool
+) -> None:
+    before = rows_as(database, world.a.user_id, "puzzle_progress")
+
+    with (
+        pytest.raises(DBAPIError) as caught,
+        database.transaction(world.b.user_id) as session,
+    ):
+        session.execute(
+            upsert_puzzle(
+                world.b.user_id,
+                world.a.game_id,
+                filtered,
+                step=4,
+                last_result="missed",
+            )
+        )
+
+    error = pg_error(caught.value)
+    assert error["C"] == INSUFFICIENT_PRIVILEGE
+    assert "row-level security" in error["M"]
+    assert rows_as(database, world.a.user_id, "puzzle_progress") == before

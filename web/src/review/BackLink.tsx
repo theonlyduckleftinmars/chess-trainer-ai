@@ -1,0 +1,24 @@
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
+import { rowLink } from "@/components/printStyles";
+import { cn } from "@/lib/utils";
+import { ICON_STROKE } from "./styles";
+
+export function BackLink({
+  to = "/games",
+  children = "Games",
+}: {
+  to?: "/games" | "/bot-games";
+  children?: string;
+}) {
+  return (
+    <Link to={to} className={cn(rowLink, "gap-2 no-underline hover:underline")}>
+      <ArrowLeft
+        aria-hidden="true"
+        className="size-5"
+        strokeWidth={ICON_STROKE}
+      />
+      {children}
+    </Link>
+  );
+}

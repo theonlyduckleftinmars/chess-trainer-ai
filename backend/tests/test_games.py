@@ -1,5 +1,6 @@
 import logging
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, NamedTuple, cast
 from unittest.mock import MagicMock
@@ -29,6 +30,7 @@ FOOLS_EVALS = [
     {"end": "checkmate"},
 ]
 DROP_OF_TWELVE = [{"cp": 0, "best": "e2e4"}, {"cp": -131, "best": "e7e5"}]
+BEFORE_PAGING = Path(__file__).parent / "fixtures" / "games_list_no_page.json"
 
 
 def auth(token: str) -> dict[str, str]:
@@ -100,6 +102,7 @@ def results(*pages: Any) -> list[MagicMock]:
         result = MagicMock()
         result.all.return_value = page
         result.one_or_none.return_value = page
+        result.one.return_value = page
         made.append(result)
     return made
 
@@ -443,6 +446,285 @@ def test_the_ends_of_the_limit_are_allowed(
 
     assert response.status_code == 200
     assert response.json()["meta"]["limit"] == limit
+
+
+def counted(total: int, reviewing: int = 0) -> tuple[int, int]:
+    return (total, reviewing)
+
+
+def numbered(count: int) -> list[GameRow]:
+    return [game_row(id=uuid4(), external_id=f"live-{n}") for n in range(count)]
+
+
+def test_without_page_the_answer_is_byte_for_byte_what_it_was_before_paging(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    rows = [
+        game_row(id=UUID(int=1), external_id="live-1"),
+        game_row(
+            id=UUID(int=2),
+            external_id="live-2",
+            played_at=PLAYED.replace(second=14),
+            opening_eco=None,
+            opening_name=None,
+            book_exit_ply=None,
+            evals=None,
+            analysis_status="queued",
+        ),
+        game_row(
+            id=UUID(int=3), external_id="live-3", played_at=PLAYED.replace(second=13)
+        ),
+    ]
+    session.execute.side_effect = results(rows, [])
+
+    response = client.get("/games?limit=2", headers=auth(token))
+
+    assert response.status_code == 200
+    assert response.content == BEFORE_PAGING.read_bytes()
+    assert session.execute.call_count == 2
+
+
+def test_a_page_has_that_many_games_from_that_offset_and_the_totals(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    rows = numbered(2)
+    session.execute.side_effect = results(rows, [], counted(5, 1))
+
+    response = client.get("/games?limit=2&page=2", headers=auth(token))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [g["id"] for g in body["data"]] == [str(r.id) for r in rows]
+    assert body["meta"] == {"limit": 2, "page": 2, "total": 5, "reviewing": 1}
+    statement = session.execute.call_args_list[0].args[0]
+    text = sql(statement)
+    assert "ORDER BY games.played_at DESC, games.id DESC" in text
+    assert " LIMIT " in text
+    assert " OFFSET " in text
+    assert {2, user_of(token)} <= set(params(statement))
+    assert 3 not in params(statement)
+    assert session.execute.call_count == 3
+
+
+@pytest.mark.parametrize(
+    ("query", "offset"),
+    [
+        ("page=1", 0),
+        ("page=1&limit=1", 0),
+        ("page=3", 40),
+        ("page=500&limit=1", 499),
+        ("page=500&limit=50", 24950),
+    ],
+)
+def test_the_offset_is_the_pages_before_this_one_times_the_limit(
+    client: TestClient, token: str, session: MagicMock, query: str, offset: int
+) -> None:
+    session.execute.side_effect = results([], [], counted(0))
+
+    response = client.get(f"/games?{query}", headers=auth(token))
+
+    assert response.status_code == 200
+    statement = session.execute.call_args_list[0].args[0]
+    assert statement._offset == offset
+
+
+def test_a_page_past_the_end_is_an_empty_list_with_the_real_total(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([], [], counted(25, 2))
+
+    response = client.get("/games?page=30", headers=auth(token))
+
+    assert response.status_code == 200
+    assert response.json()["data"] == []
+    assert response.json()["meta"] == {
+        "limit": 20,
+        "page": 30,
+        "total": 25,
+        "reviewing": 2,
+    }
+
+
+def test_an_account_with_no_games_answers_every_page_with_a_total_of_zero(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([], [], counted(0), [], [], counted(0))
+
+    first = client.get("/games?page=1", headers=auth(token))
+    later = client.get("/games?page=4", headers=auth(token))
+
+    for response, page in ((first, 1), (later, 4)):
+        assert response.status_code == 200
+        assert response.json()["data"] == []
+        assert response.json()["meta"] == {
+            "limit": 20,
+            "page": page,
+            "total": 0,
+            "reviewing": 0,
+        }
+
+
+def test_the_rows_are_shown_whatever_the_total_says(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results(numbered(3), [], counted(0))
+
+    response = client.get("/games?page=1", headers=auth(token))
+
+    assert len(response.json()["data"]) == 3
+    assert response.json()["meta"]["total"] == 0
+
+
+def test_a_page_has_no_cursor_and_the_cursor_answer_has_no_page_keys(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([], [], counted(0), [], [])
+
+    paged = client.get("/games?page=1", headers=auth(token)).json()["meta"]
+    cursor = client.get("/games", headers=auth(token)).json()["meta"]
+
+    assert "next_cursor" not in paged
+    assert set(cursor) == {"limit", "next_cursor"}
+
+
+def counting(session: MagicMock) -> Any:
+    return session.execute.call_args_list[-1].args[0]
+
+
+def test_the_total_and_the_reviewing_count_each_ask_for_this_users_games_only(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results(numbered(1), [], counted(1))
+
+    client.get("/games?page=1", headers=auth(token))
+
+    statement = counting(session)
+    text = sql(statement)
+    assert text.count("games.user_id = ") == 2
+    assert text.count("count(*)") == 2
+    assert params(statement).count(user_of(token)) == 2
+    assert "OFFSET" not in text
+
+
+def test_the_filters_narrow_the_rows_and_the_total_but_not_the_reviewing_count(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([], [], counted(0))
+
+    client.get(
+        "/games?page=2&color=black&site=lichess&time_class=bullet&opening=Italian",
+        headers=auth(token),
+    )
+
+    rows = session.execute.call_args_list[0].args[0]
+    for condition in ("games.user_color = ", "games.site = ", "games.time_class = "):
+        assert condition in where(rows)
+    statement = counting(session)
+    total, reviewing = sql(statement).split("count(*)")[1:]
+    for condition in ("games.user_color = ", "games.site = ", "games.time_class = "):
+        assert condition in total
+        assert condition not in reviewing
+    assert "games.user_id = " in reviewing
+    assert {"black", "lichess", "bullet", "Italian"} <= set(params(statement))
+
+
+def test_the_reviewing_count_is_queued_and_running_games_that_are_not_dead(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([], [], counted(0))
+
+    client.get("/games?page=1", headers=auth(token))
+
+    reviewing = sql(counting(session)).split("count(*)")[2]
+    assert "CASE WHEN" in reviewing
+    assert "games.analysis_started_at < now() - " in reviewing
+    assert "ELSE games.analysis_status END IN (" in reviewing
+    assert {"failed", "queued", "running"} <= set(params(counting(session)))
+
+
+def test_a_filter_value_is_never_part_of_the_totals_statement_text(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.side_effect = results([], [], counted(0))
+    hostile = "x' OR 1=1; drop table games; --"
+
+    client.get("/games", params={"page": 1, "opening": hostile}, headers=auth(token))
+
+    assert "drop table" not in sql(counting(session))
+    assert hostile in params(counting(session))
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "0",
+        "-1",
+        "501",
+        "1000",
+        "99999999999999999999999999",
+        "x",
+        "1.5",
+        "1e2",
+        "",
+        "%20",
+        "null",
+        CANARY,
+        "%27%20or%201=1",
+    ],
+)
+def test_a_page_outside_one_to_five_hundred_is_a_422_that_reaches_no_query(
+    client: TestClient, token: str, session: MagicMock, page: str
+) -> None:
+    response = client.get(f"/games?page={page}", headers=auth(token))
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_request"
+    assert CANARY not in response.text
+    assert "or 1=1" not in response.text
+    session.execute.assert_not_called()
+
+
+@pytest.mark.parametrize("page", [1, 500])
+def test_the_ends_of_the_page_are_allowed(
+    client: TestClient, token: str, session: MagicMock, page: int
+) -> None:
+    session.execute.side_effect = results([], [], counted(0))
+
+    response = client.get(f"/games?page={page}", headers=auth(token))
+
+    assert response.status_code == 200
+    assert response.json()["meta"]["page"] == page
+
+
+def test_a_page_and_a_cursor_together_are_a_422_with_its_own_code_and_no_query(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    cursor = encode_cursor(PLAYED, GAME)
+
+    response = client.get(f"/games?page=1&cursor={cursor}", headers=auth(token))
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "page_and_cursor"
+    session.execute.assert_not_called()
+
+
+def test_a_page_needs_a_token_and_a_failed_token_runs_no_query(
+    client: TestClient, session: MagicMock
+) -> None:
+    for headers in ({}, auth("not-a-token")):
+        response = client.get("/games?page=1", headers=headers)
+        assert response.status_code == 401
+    session.execute.assert_not_called()
+
+
+def test_a_page_counts_as_one_read(
+    client: TestClient, token: str, session: MagicMock, counter: FakeCounter
+) -> None:
+    session.execute.side_effect = results([], [], counted(0))
+
+    client.get("/games?page=1", headers=auth(token))
+
+    assert counter.cells[f"rl:user:{user_of(token)}:read"][0] == 1
 
 
 def test_a_game_with_no_review_has_no_counts_and_a_dead_one_comes_back_failed(

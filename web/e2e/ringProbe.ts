@@ -74,8 +74,8 @@ function stripAt(
 ) {
   const left = Math.floor(box.x);
   const top = Math.floor(box.y);
-  const right = Math.ceil(box.x + box.width);
-  const bottom = Math.ceil(box.y + box.height);
+  const right = Math.floor(box.x + box.width);
+  const bottom = Math.floor(box.y + box.height);
   const midX = Math.floor(box.x + box.width / 2);
   const midY = Math.floor(box.y + box.height / 2);
   const wanted = {

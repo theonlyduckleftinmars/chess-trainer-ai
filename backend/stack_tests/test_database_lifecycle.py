@@ -55,7 +55,7 @@ def test_unlinking_an_account_removes_that_sites_games_and_reviews_only(
     seed_both_sites(database, bystander)
     bystander_before = {name: count(admin_engine, name, bystander) for name in TABLES}
     games, analyses = table("games"), table("analyses")
-    explanations = table("explanations")
+    explanations, puzzles = table("explanations"), table("puzzle_progress")
 
     with database.transaction(user_id) as session:
         removed = session.execute(
@@ -81,11 +81,50 @@ def test_unlinking_an_account_removes_that_sites_games_and_reviews_only(
                 select(explanations.c.game_id).where(explanations.c.user_id == user_id)
             ).scalars()
         )
+        puzzle_ids = set(
+            connection.execute(
+                select(puzzles.c.game_id).where(puzzles.c.user_id == user_id)
+            ).scalars()
+        )
     assert game_ids == {second.game_id, second.spare_game_id}
-    assert analysis_ids == explanation_ids == {second.game_id}
-    assert first.game_id not in game_ids | analysis_ids | explanation_ids
+    assert analysis_ids == explanation_ids == puzzle_ids == {second.game_id}
+    assert first.game_id not in game_ids | analysis_ids | explanation_ids | puzzle_ids
     bystander_after = {name: count(admin_engine, name, bystander) for name in TABLES}
     assert bystander_after == bystander_before
+
+
+def test_deleting_a_game_removes_its_puzzle_rows_and_only_those(
+    database: Database, admin_engine: Engine, new_user: Callable[[], UUID]
+) -> None:
+    user_id, bystander = new_user(), new_user()
+    seeded = seed(database, user_id)
+    seed(database, bystander)
+    puzzles = table("puzzle_progress")
+    with database.transaction(user_id) as session:
+        session.execute(
+            insert(puzzles).values(
+                **valid_values("puzzle_progress", user_id, game_id=seeded.spare_game_id)
+            )
+        )
+    assert count(admin_engine, "puzzle_progress", user_id) == 2
+    bystander_before = count(admin_engine, "puzzle_progress", bystander)
+
+    with database.transaction(user_id) as session:
+        deleted = session.execute(
+            delete(table("games"))
+            .where(table("games").c.id == seeded.game_id)
+            .returning(table("games").c.id)
+        ).all()
+
+    assert len(deleted) == 1
+    with admin_engine.connect() as connection:
+        left = set(
+            connection.execute(
+                select(puzzles.c.game_id).where(puzzles.c.user_id == user_id)
+            ).scalars()
+        )
+    assert left == {seeded.spare_game_id}
+    assert count(admin_engine, "puzzle_progress", bystander) == bystander_before == 1
 
 
 def test_deleting_an_account_removes_all_of_its_rows_and_nobody_elses(

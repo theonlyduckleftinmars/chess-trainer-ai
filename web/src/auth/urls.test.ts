@@ -7,6 +7,8 @@ const routes = [
   "/games",
   "/games/$gameId",
   "/repertoire",
+  "/bot-games",
+  "/bot-games/$botGameId",
   "/auth/callback",
 ];
 const id = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
@@ -52,6 +54,27 @@ test.each([
   `/games/${id}/../../evil`,
   `/games/./../evil`,
   `/gamesx/${id}`,
+  "/bot-games/$botGameId",
+  "/bot-games/abc",
+  "/bot-games/not-an-id",
+  `/bot-games/${id.toUpperCase()}`,
+  `/bot-games/${id}/`,
+  `/bot-games/${id}/extra`,
+  `/bot-games/${id}x`,
+  `/bot-games/x${id}`,
+  `/bot-games/${id.slice(1)}`,
+  `/bot-games//${id}`,
+  `//bot-games/${id}`,
+  `/bot-games\\${id}`,
+  `/bot-games/${id}\\evil`,
+  `/bot-games/%30a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d`,
+  `/bot-games/${id}%2F..%2F..`,
+  `/bot-games/${id}/../../evil`,
+  `/bot-games/../evil`,
+  `/bot-gamesx/${id}`,
+  `/bot-games-/${id}`,
+  `https://evil.example/bot-games/${id}`,
+  `/\t/evil.example/bot-games/${id}`,
   `/auth/callback/${id}`,
   `/settings/${id}`,
   `https://evil.example/games/${id}`,
@@ -79,6 +102,20 @@ test("keeps a game address with a real ID, and what follows it like any other", 
   expect(safeReturnAddress(`/games/${id}?move=3#top`, routes)).toBe(
     `/games/${id}?move=3#top`,
   );
+});
+
+test("keeps a bot game address with a real ID, and what follows it like any other", () => {
+  expect(safeReturnAddress("/bot-games", routes)).toBe("/bot-games");
+  expect(safeReturnAddress(`/bot-games/${id}`, routes)).toBe(
+    `/bot-games/${id}`,
+  );
+  expect(safeReturnAddress(`/bot-games/${id}?move=3#top`, routes)).toBe(
+    `/bot-games/${id}?move=3#top`,
+  );
+});
+
+test("accepts a bot game address whatever the list of routes says", () => {
+  expect(safeReturnAddress(`/bot-games/${id}`, [])).toBe(`/bot-games/${id}`);
 });
 
 test("accepts a game address whatever the list of routes says", () => {

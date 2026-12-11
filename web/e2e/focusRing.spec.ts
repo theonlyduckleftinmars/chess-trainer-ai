@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import game from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi } from "./fakeApi";
+import { answerBotGames, detailWidest, typical } from "./botGamesData";
 import { answerRepertoire } from "./repertoireData";
 import { ALL_EDGES, expectFocusRing } from "./ringProbe";
 import { answerAuth, seed, signInAs } from "./signedIn";
@@ -331,6 +332,57 @@ for (const width of [320, 1280]) {
 }
 
 for (const width of [320, 1280]) {
+  test(`the keyboard-focused selects and button of the start form show a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await answerBotGames(page);
+    await answerAuth(page, signInAs("a"));
+    await seed(page, "a");
+    await page.goto("/bot-games");
+
+    const form = page.getByRole("main").locator("select, button:enabled");
+    await expect(form).toHaveCount(3);
+    for (const control of await form.all()) {
+      await expectFocusRing(page, control, ALL_EDGES);
+    }
+  });
+
+  test(`every keyboard-focused control of a bot game, and its delete dialog, shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await answerBotGames(page, { detail: detailWidest });
+    await answerAuth(page, signInAs("a"));
+    await seed(page, "a");
+    await page.goto(`/bot-games/${detailWidest.id}`);
+    await expect(page.getByRole("img", { name: /^Chess board/ })).toBeVisible();
+
+    await expectFocusRing(
+      page,
+      page.getByRole("main").getByRole("link", { name: "Bot games" }),
+      ALL_EDGES,
+    );
+    for (const name of ["Delete game", "Next move", "Go to the end", "Flip"]) {
+      await expectFocusRing(
+        page,
+        page.getByRole("button", { name }),
+        ALL_EDGES,
+      );
+    }
+    await page.getByRole("button", { name: "Next move" }).click();
+    await expectFocusRing(
+      page,
+      page.locator("button[aria-current='true']"),
+      ALL_EDGES,
+    );
+
+    await page.getByRole("button", { name: "Delete game" }).click();
+    await expectEveryRing(page, dialogControls(page), 2);
+  });
+}
+
+for (const width of [320, 1280]) {
   test(`the top bar's Sign in link shows a ring on all four sides when signed out, at ${width} pixels`, async ({
     page,
   }) => {
@@ -341,6 +393,24 @@ for (const width of [320, 1280]) {
     await expect(controls).toHaveCount(2);
     for (const control of await controls.all()) {
       await expectFocusRing(page, control, ALL_EDGES);
+    }
+  });
+}
+
+for (const width of [375, 1280]) {
+  test(`every keyboard-focused bot game row shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await answerBotGames(page);
+    await answerAuth(page, signInAs("a"));
+    await seed(page, "a");
+    await page.goto("/bot-games");
+
+    const rows = page.getByRole("list").getByRole("listitem");
+    await expect(rows).toHaveCount(typical.length);
+    for (const row of await rows.all()) {
+      await expectFocusRing(page, row.getByRole("link"), ALL_EDGES, row);
     }
   });
 }
@@ -416,6 +486,20 @@ for (const width of [375, 1280]) {
     await expectFocusRing(
       page,
       page.getByRole("link", { name: "Change your goals" }),
+      ALL_EDGES,
+    );
+  });
+}
+
+for (const width of [320, 1280]) {
+  test(`the keyboard-focused Watch bot games link on the games page shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openGames(page, width);
+
+    await expectFocusRing(
+      page,
+      page.getByRole("link", { name: "Watch bot games" }),
       ALL_EDGES,
     );
   });
