@@ -650,23 +650,26 @@ test("with the list off, pointer users on a wide board see no control, and focus
   await showFirstPuzzle(page);
   const control = listControl(page);
   const everything = page.locator("main *");
+  const own = await control.elementHandle();
   const places = () =>
-    everything.evaluateAll((nodes) =>
-      nodes
-        .filter((node) => !node.closest("[data-tap]"))
-        .flatMap((node) => {
-          const box = node.getBoundingClientRect();
-          if (box.width <= 1 || box.height <= 1) return [];
-          return [
-            [
-              node.localName,
-              Math.round(box.x + scrollX),
-              Math.round(box.y + scrollY),
-              Math.round(box.width),
-              Math.round(box.height),
-            ],
-          ];
-        }),
+    everything.evaluateAll(
+      (nodes, skip) =>
+        nodes
+          .filter((node) => node !== skip && !node.closest("[data-tap]"))
+          .flatMap((node) => {
+            const box = node.getBoundingClientRect();
+            if (box.width <= 1 || box.height <= 1) return [];
+            return [
+              [
+                node.localName,
+                Math.round(box.x + scrollX),
+                Math.round(box.y + scrollY),
+                Math.round(box.width),
+                Math.round(box.height),
+              ],
+            ];
+          }),
+      own,
     );
 
   expect(await squareWidth(page)).toBeGreaterThanOrEqual(TARGET);
@@ -678,9 +681,7 @@ test("with the list off, pointer users on a wide board see no control, and focus
 
   const shown = await control.boundingBox();
   expect(shown?.height).toBeGreaterThanOrEqual(TARGET);
-  expect((await places()).filter(([name]) => name !== "button")).toEqual(
-    before.filter(([name]) => name !== "button"),
-  );
+  expect(await places()).toEqual(before);
   await expect(page.getByText("Drag your piece to its square.")).toBeVisible();
 });
 
