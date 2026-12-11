@@ -5,7 +5,8 @@ import { FailureNotice } from "@/components/FailureNotice";
 import { PageHeading } from "@/components/PageHeading";
 import { rowLink } from "@/components/printStyles";
 import { gameQuery } from "@/lib/endpoints";
-import { BackLink, GameReview } from "./GameReview";
+import { BackLink } from "./BackLink";
+import { GameReview } from "./GameReview";
 
 function GameNotFound() {
   return (

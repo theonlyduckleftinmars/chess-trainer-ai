@@ -7,6 +7,7 @@ type Answer = {
   data: unknown;
   meta?: unknown;
   error?: string;
+  headers?: Record<string, string>;
 };
 type Answerer =
   Answer | ((body: unknown, token: string | undefined, url: URL) => Answer);
@@ -39,13 +40,14 @@ export async function answerApi(
       data,
       meta,
       error,
+      headers,
     } = typeof answer === "function"
       ? answer(body, token, url)
       : (answer ?? { status: 500, data: null });
     if (delayMs > 0) await new Promise((done) => setTimeout(done, delayMs));
     await route.fulfill({
       status: error && status === 200 ? 500 : status,
-      headers: { ...cors, "content-type": "application/json" },
+      headers: { ...cors, ...headers, "content-type": "application/json" },
       body: JSON.stringify(
         error
           ? {
