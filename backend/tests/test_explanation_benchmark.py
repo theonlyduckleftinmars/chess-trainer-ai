@@ -1,6 +1,7 @@
 from typing import get_args
 
 import chess
+import pytest
 
 from app.explain import MistakeType, explain
 from app.explanation_check import Reason, check
@@ -71,7 +72,20 @@ def test_no_allowed_move_passes_with_a_check_mark_the_sheet_does_not_give_it() -
     assert marked > 20
 
 
-def test_a_material_claim_is_refused_on_the_sheets_with_no_capture_in_them() -> None:
+MATERIAL_CLAIMS = [
+    "It loses material.",
+    "It drops a piece.",
+    "It costs you a piece.",
+    "You are down a piece.",
+    "It loses a full piece.",
+    "Black retakes.",
+]
+
+
+@pytest.mark.parametrize("claim", MATERIAL_CLAIMS)
+def test_a_material_claim_is_refused_on_the_sheets_with_no_capture_in_them(
+    claim: str,
+) -> None:
     refused = passed = 0
     for facts in SHEETS:
         board = facts.board_facts
@@ -81,7 +95,7 @@ def test_a_material_claim_is_refused_on_the_sheets_with_no_capture_in_them() -> 
             or bool(board.your_loose or board.their_loose)
             or facts.type in ("left_piece", "left_pawn", "missed_piece", "missed_pawn")
         )
-        result = check(f"{facts.fact} It loses material.", facts)
+        result = check(f"{facts.fact} {claim}", facts)
         if holds:
             passed += 1
             assert result is None, facts.fact
@@ -93,17 +107,26 @@ def test_a_material_claim_is_refused_on_the_sheets_with_no_capture_in_them() -> 
     assert passed > 0
 
 
-def test_a_draw_claim_is_refused_on_every_sheet_but_the_stalemate_one() -> None:
+@pytest.mark.parametrize("claim", ["It was a draw.", "It ends in a tie."])
+def test_a_draw_claim_is_refused_on_every_sheet_but_the_stalemate_one(
+    claim: str,
+) -> None:
     results = {
-        facts.type: check(f"{facts.fact} It was a draw.", facts)
+        facts.type: check(f"{facts.fact} {claim}", facts)
         for facts in SHEETS
-        if check(f"{facts.fact} It was a draw.", facts) is not Reason.WORD
+        if check(f"{facts.fact} {claim}", facts) is not Reason.WORD
     }
 
     assert results == {"stalemate": None}
 
 
-def test_a_hanging_claim_needs_a_loose_piece_or_a_left_type_on_every_sheet() -> None:
+@pytest.mark.parametrize(
+    "claim",
+    ["It leaves a piece hanging.", "It attacks a piece.", "A piece is not defended."],
+)
+def test_a_hanging_claim_needs_a_loose_piece_or_a_left_type_on_every_sheet(
+    claim: str,
+) -> None:
     refused = passed = 0
     for facts in SHEETS:
         board = facts.board_facts
@@ -111,7 +134,7 @@ def test_a_hanging_claim_needs_a_loose_piece_or_a_left_type_on_every_sheet() -> 
             "left_piece",
             "left_pawn",
         )
-        result = check(f"{facts.fact} It leaves a piece hanging.", facts)
+        result = check(f"{facts.fact} {claim}", facts)
         if backed:
             passed += 1
             assert result is None, facts.fact
