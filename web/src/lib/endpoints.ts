@@ -85,6 +85,7 @@ const flaggedMoveSchema = z.object({
   chance_before: z.number(),
   chance_after: z.number(),
   explanation: z.string(),
+  llm_explanation: z.string().nullable(),
   human_moves: z.array(humanMoveSchema).nullable(),
 });
 
@@ -101,6 +102,14 @@ const gameDetailSchema = gameSchema.extend({
   flagged: z.array(flaggedMoveSchema),
   review_outdated: z.boolean(),
   human_rating: z.number().int().nullable(),
+  llm_available: z.boolean(),
+});
+
+export const explanationSchema = z.object({
+  half_move: z.number().int().positive(),
+  text: z.string(),
+  source: z.enum(["llm", "template"]),
+  reason: z.string().nullable(),
 });
 
 const queuedReviewSchema = z.object({
@@ -174,6 +183,7 @@ export type Sync = z.infer<typeof syncSchema>;
 export type Game = z.infer<typeof gameSchema>;
 export type GameDetail = z.infer<typeof gameDetailSchema>;
 export type FlaggedMove = z.infer<typeof flaggedMoveSchema>;
+export type Explanation = z.infer<typeof explanationSchema>;
 export type Repertoire = z.infer<typeof repertoireSchema>;
 export type RepertoireRow = z.infer<typeof repertoireRowSchema>;
 export type Weaknesses = z.infer<typeof weaknessesSchema>;
@@ -273,6 +283,15 @@ export const startReview = (gameId: string, owner: string) =>
     `/games/${gameId}/analysis`,
     queuedReviewSchema,
     undefined,
+    owner,
+  );
+
+export const explainMove = (gameId: string, halfMove: number, owner: string) =>
+  request(
+    "POST",
+    `/games/${gameId}/explanations`,
+    explanationSchema,
+    { half_move: halfMove },
     owner,
   );
 

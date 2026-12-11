@@ -260,6 +260,18 @@ for (const width of REVIEW_WIDTHS) {
     }
   });
 
+  test(`Explain shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await openReview(page, width, { ...game, llm_available: true });
+
+    await expectFocusRing(
+      page,
+      page.getByRole("button", { name: "Explain in plain words" }),
+      ALL_EDGES,
+    );
+  });
+
   test(`Review again shows a ring on all four sides, at ${width} pixels`, async ({
     page,
   }) => {

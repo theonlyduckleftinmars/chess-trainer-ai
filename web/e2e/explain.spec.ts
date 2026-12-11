@@ -1,0 +1,216 @@
+import { expect, test, type Page } from "@playwright/test";
+import game from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
+import { answerApi, API_ORIGIN } from "./fakeApi";
+import { expectLittleShift } from "./layoutShift";
+import { expectNoViolations, watchForViolations } from "./policy";
+import { expectReadable } from "./readable";
+import { answerAuth, seed, signInAs } from "./signedIn";
+
+const PATH = `/games/${game.id}`;
+const POST = `POST ${PATH}/explanations`;
+const BUTTON = "Explain in plain words";
+const SENDS =
+  "Explaining sends this move's facts (moves, squares and percentages, with no name or account) to an outside AI service.";
+const LABEL =
+  "Written by an AI model. Its moves, squares and numbers were checked. Its wording was not.";
+const FIRST = game.flagged[0];
+const TEXT =
+  'Nd5 let the knight be taken. <b>Nxd5</b> <img src="x" onerror="window.pwned = 1"> was free.';
+const MIN_TARGET = 44;
+const SLOW_ANSWER_MS = 800;
+const available = { ...game, llm_available: true };
+const answer = (
+  text: string,
+  source = "llm",
+  reason: string | null = null,
+) => ({
+  data: { half_move: FIRST.half_move, text, source, reason },
+});
+
+async function openReview(page: Page, width: number, data: unknown = game) {
+  await page.setViewportSize({ width, height: 900 });
+  await answerAuth(page, signInAs("a"));
+  await seed(page, "a");
+  await answerApi(page, { [`GET ${PATH}`]: { data } });
+  await page.goto(PATH);
+  await expect(page.locator("svg.recharts-surface")).toBeVisible();
+}
+
+const button = (page: Page) => page.getByRole("button", { name: BUTTON });
+
+async function expectNoSidewaysScroll(page: Page) {
+  const widths = await page.evaluate(() => ({
+    page: document.documentElement.scrollWidth,
+    window: window.innerWidth,
+  }));
+  expect(widths.page).toBeLessThanOrEqual(widths.window);
+}
+
+for (const width of [375, 1280]) {
+  test(`Explain asks for the move, waits, and shows the answer as plain text under the content security policy, with little shift, at ${width} pixels`, async ({
+    page,
+  }) => {
+    const violations = await watchForViolations(page);
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.setViewportSize({ width, height: 900 });
+    await answerAuth(page, signInAs("a"));
+    await seed(page, "a");
+    const calls = await answerApi(
+      page,
+      { [`GET ${PATH}`]: { data: available }, [POST]: answer(TEXT) },
+      { delayMs: SLOW_ANSWER_MS },
+    );
+    await page.goto(PATH);
+    await expect(button(page)).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.getByText(SENDS)).toBeVisible();
+    await expectReadable(page.locator("body"));
+    const box = await button(page).boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(MIN_TARGET);
+    expect(box?.width).toBeGreaterThanOrEqual(MIN_TARGET);
+
+    const asked = await page.evaluate(() => performance.now());
+    await button(page).click();
+    await expect(button(page)).toHaveAttribute("aria-busy", "true");
+    await expect(button(page)).toBeDisabled();
+    await expect(page.locator("[aria-busy]")).toHaveCount(1);
+    const mistakes = page.getByRole("region", { name: /^Your mistakes/ });
+    await expect(mistakes.getByText(LABEL)).toBeVisible();
+
+    await expect(
+      mistakes.locator("p", { hasText: "Nd5 let the knight" }),
+    ).toHaveText(TEXT);
+    await expect(mistakes.locator("b, img")).toHaveCount(0);
+    expect(await page.evaluate(() => "pwned" in window)).toBe(false);
+    await expect(button(page)).toHaveCount(0);
+    await expect(page.getByText(SENDS)).toHaveCount(0);
+    await expect(mistakes.locator("[aria-live='polite']")).toContainText(TEXT);
+    await expectLittleShift(page, asked);
+    await expectReadable(page.locator("body"));
+    expect(calls.filter((call) => call.key === POST)).toEqual([
+      expect.objectContaining({ body: { half_move: FIRST.half_move } }),
+    ]);
+    expect(errors).toEqual([]);
+    await expectNoViolations(page, violations);
+  });
+}
+
+test("a game with no provider set up shows no Explain button and no line about sending", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await openReview(page, 375);
+
+  await expect(
+    page.getByRole("region", { name: /^Your mistakes/ }),
+  ).toContainText("Move 5: you played Nd5");
+  await expect(button(page)).toHaveCount(0);
+  await expect(page.getByText(SENDS)).toHaveCount(0);
+  await expect(page.locator("[aria-live='polite']")).toHaveCount(0);
+  await expectNoViolations(page, violations);
+});
+
+test("a stored answer is there with its label and no button, and does not scroll a phone sideways", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  const stored = "a".repeat(300);
+  await openReview(page, 320, {
+    ...available,
+    flagged: available.flagged.map((move, at) =>
+      at === 0 ? { ...move, llm_explanation: stored } : move,
+    ),
+  });
+
+  await expect(page.getByText(stored)).toBeVisible();
+  await expect(page.getByText(LABEL)).toBeVisible();
+  await expect(button(page)).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
+  await expectReadable(page.locator("body"));
+  await expectNoViolations(page, violations);
+});
+
+test("when the answer is the template, the standard explanation stays and the note says why", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await openReview(page, 375, available);
+  await answerApi(page, {
+    [`GET ${PATH}`]: { data: available },
+    [POST]: answer(FIRST.explanation, "template", "timeout"),
+  });
+
+  await button(page).click();
+
+  await expect(
+    page.getByText(
+      "The AI service isn't available right now, so the explanation above is the standard one. Try again later.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText(FIRST.explanation)).toHaveCount(1);
+  await expect(page.getByText(LABEL)).toHaveCount(0);
+  await expect(button(page)).toBeEnabled();
+  await expectReadable(page.locator("body"));
+  await expectNoViolations(page, violations);
+});
+
+for (const [name, reply, message] of [
+  [
+    "the daily limit",
+    { status: 429, data: null, error: "daily_explanation_limit_reached" },
+    "You've reached today's limit for AI explanations. They start again tomorrow (UTC).",
+  ],
+  [
+    "a move that is gone",
+    { status: 404, data: null, error: "not_found" },
+    "That was already removed. Reload the page.",
+  ],
+  [
+    "a move that is no longer flagged",
+    { status: 422, data: null, error: "not_flagged" },
+    "That move is no longer one of this game's mistakes. Reload the page.",
+  ],
+  [
+    "a server error",
+    { status: 500, data: null, error: "internal_error" },
+    "Something went wrong on our side. Try again later.",
+  ],
+] as const) {
+  test(`${name} is said in words, with the button kept`, async ({ page }) => {
+    const violations = await watchForViolations(page);
+    await openReview(page, 375, available);
+    await answerApi(page, {
+      [`GET ${PATH}`]: { data: available },
+      [POST]: reply,
+    });
+
+    await button(page).click();
+
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText(message);
+    await expect(alert).toContainText("Request ID: req-e2e");
+    await expect(button(page)).toBeEnabled();
+    await expectReadable(page.locator("body"));
+    await expectNoViolations(page, violations);
+  });
+}
+
+test("a lost connection is said in words, with the button kept", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await openReview(page, 375, available);
+  await page.route(`${API_ORIGIN}${PATH}/explanations`, (route) =>
+    route.abort(),
+  );
+
+  await button(page).click();
+
+  await expect(page.getByRole("alert")).toContainText(
+    "We couldn't reach the server. Check your connection and try again.",
+  );
+  await expect(button(page)).toBeEnabled();
+  await expectReadable(page.locator("body"));
+  await expectNoViolations(page, violations);
+});
