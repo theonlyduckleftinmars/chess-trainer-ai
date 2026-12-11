@@ -8,9 +8,11 @@ from starlette.responses import StreamingResponse
 
 from app.deps import UserId, UserSession
 from app.envelope import Envelope, ok
+from app.explanations import ProviderGate
 from app.main import app_from_env
 from app.models import ChessAccount, Game
 from stack_tests.data import valid_values
+from stack_tests.stack_explainer import StackExplainer, decode
 
 LEAKY_EMAIL = "someone@example.com"
 
@@ -102,6 +104,32 @@ def app_for_tests() -> FastAPI:
     def db_timeout(session: UserSession) -> Envelope[None]:
         session.execute(text("set local statement_timeout = 100"))
         session.execute(text("select pg_sleep(2)"))
+        return ok(None)
+
+    @app.post("/test/explainer")
+    def attach_explainer(request: Request, body: dict[str, Any]) -> Envelope[None]:
+        answers = [decode(answer) for answer in body["answers"]]
+        request.app.state.explainer = StackExplainer(answers, body["hold"])
+        request.app.state.llm_gate = ProviderGate()
+        return ok(None)
+
+    @app.delete("/test/explainer")
+    def detach_explainer(request: Request) -> Envelope[None]:
+        held = request.app.state.explainer
+        request.app.state.explainer = None
+        request.app.state.llm_gate = ProviderGate()
+        if held is not None:
+            held.released.set()
+        return ok(None)
+
+    @app.get("/test/explainer")
+    def explainer_state(request: Request) -> Envelope[dict[str, int]]:
+        held = request.app.state.explainer
+        return ok({"calls": len(held.calls), "waiting": held.waiting})
+
+    @app.post("/test/explainer/release")
+    def release_explainer(request: Request) -> Envelope[None]:
+        request.app.state.explainer.released.set()
         return ok(None)
 
     @app.get("/test/boom")

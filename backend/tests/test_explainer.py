@@ -128,6 +128,7 @@ def test_the_reasons_are_a_closed_set_that_holds_every_rule_of_the_check() -> No
     assert set(get_args(ProviderReason)) == {TIMEOUT, RATE_LIMITED, UNAVAILABLE}
     assert set(get_args(FallbackReason)) == {
         "no_provider",
+        "busy",
         "timeout",
         "rate_limited",
         "unavailable",

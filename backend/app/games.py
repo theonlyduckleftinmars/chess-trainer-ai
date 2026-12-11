@@ -20,6 +20,7 @@ from app.deps import UserId, UserSession
 from app.envelope import ApiError, Envelope, ok
 from app.evals import EVALS, Position
 from app.explain import explain
+from app.explanation_cache import Answers, facts_at
 from app.goals import COLUMNS as GOAL_COLUMNS
 from app.goals import Goal
 from app.human_moves import HUMAN_MOVES, HumanPly
@@ -28,7 +29,7 @@ from app.human_view import human_moves as human_moves_at
 from app.jobs import AnalysisQueue
 from app.limits import MAX_OPENING_NAME, REVIEWS_PER_DAY
 from app.logs import PROBLEMS, describe_error
-from app.models import Analysis, Game, RatingGoal
+from app.models import Analysis, Explanation, Game, RatingGoal
 from app.ratelimit import RateLimited, RateLimiter
 from app.reviews import day_key, enqueue_reserved, seconds_left
 from app.vocab import AnalysisStatus, Color, ExitBy, GameResult, Site, TimeClass
@@ -104,6 +105,7 @@ class FlaggedMove(BaseModel):
     chance_before: float
     chance_after: float
     explanation: str
+    llm_explanation: str | None
     human_moves: list[HumanMove] | None
 
 
@@ -115,6 +117,7 @@ class GameDetail(GameSummary):
     flagged: list[FlaggedMove]
     review_outdated: bool
     human_rating: int | None
+    llm_available: bool
 
 
 class Queued(BaseModel):
@@ -185,6 +188,7 @@ def _flagged(
     review: _Review,
     human: Mapping[int, HumanPly],
     group: int | None,
+    answers: Answers,
 ) -> list[FlaggedMove]:
     wanted = {flag.half_move: flag for flag in review.flags}
     board = chess.Board()
@@ -204,6 +208,18 @@ def _flagged(
                     chance_before=round(flag.chance_before, 1),
                     chance_after=round(flag.chance_after, 1),
                     explanation=explain(board, move, before, after).text,
+                    llm_explanation=answers.text(
+                        flag.half_move,
+                        lambda: facts_at(
+                            board,
+                            move,
+                            before,
+                            after,
+                            flag,
+                            human.get(flag.half_move),
+                            group,
+                        ),
+                    ),
                     human_moves=human_moves_at(board, human.get(flag.half_move), group),
                 )
             )
@@ -282,7 +298,7 @@ def list_games(
 
 @router.get("/{game_id}")
 def get_game(
-    game_id: UUID, user_id: UserId, session: UserSession
+    game_id: UUID, request: Request, user_id: UserId, session: UserSession
 ) -> Envelope[GameDetail]:
     row = session.execute(
         _games()
@@ -313,6 +329,17 @@ def get_game(
     group = None
     if goal is not None and human is not None:
         group = group_for(row.site, goal.goal_rating)
+    explainer = request.app.state.explainer
+    stored = {}
+    if explainer is not None and review is not None:
+        stored = {
+            found.half_move: (found.facts_sha256, found.text)
+            for found in session.execute(
+                select(
+                    Explanation.half_move, Explanation.facts_sha256, Explanation.text
+                ).where(Explanation.game_id == game_id)
+            )
+        }
     return ok(
         GameDetail(
             **summary.model_dump(),
@@ -324,9 +351,12 @@ def get_game(
             else [round(chance, 1) for chance in review.chances],
             flagged=[]
             if review is None
-            else _flagged(moves, review, human or {}, group),
+            else _flagged(
+                moves, review, human or {}, group, Answers(explainer, stored)
+            ),
             review_outdated=review is not None and not row.current_review,
             human_rating=None if group is None or goal is None else goal.goal_rating,
+            llm_available=explainer is not None,
         )
     )
 

@@ -20,6 +20,7 @@ from sqlalchemy import text
 
 from app.deps import UserId, UserSession
 from app.envelope import Envelope, ok
+from app.explainer import Explainer
 from app.jobs import AnalysisQueue, PlayQueue, SyncQueue
 from app.main import create_app
 from app.ratelimit import Counter
@@ -207,6 +208,7 @@ def build_app(
     queue: SyncQueue | None = None,
     analysis: AnalysisQueue | None = None,
     play: PlayQueue | None = None,
+    explainer: Explainer | None = None,
 ) -> FastAPI:
     app = create_app(
         settings,
@@ -214,6 +216,7 @@ def build_app(
         queue or FakeQueue(),
         analysis or FakeQueue(),
         play or FakeQueue(),
+        explainer,
     )
 
     @app.get("/test/whoami")

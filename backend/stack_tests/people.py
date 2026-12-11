@@ -9,6 +9,7 @@ from stack_tests.api import ApiProcess
 from stack_tests.data import TABLES, table
 
 WIPE_ORDER = (
+    "explanations",
     "analyses",
     "games",
     "sync_jobs",

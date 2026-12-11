@@ -11,6 +11,7 @@ from app.db import Database
 from stack_tests.data import (
     CHECK_VIOLATION,
     FIRST_SITE,
+    GAME_KEYED,
     SECOND_SITE,
     UNIQUE_VIOLATION,
     pg_error,
@@ -60,7 +61,7 @@ def bare_user(new_user: Callable[[], UUID]) -> Context:
 
 
 def row(name: str, context: Context, **overrides: Any) -> dict[str, Any]:
-    if name == "analyses":
+    if name in GAME_KEYED:
         overrides = {"game_id": context.game_id, **overrides}
     if name == "bot_games" and overrides.get("status", "done") != "done":
         overrides = {**NOT_PLAYED, **overrides}
@@ -120,6 +121,7 @@ def ranged(name: str, column: str) -> list[Any]:
 
 
 MANY_EVALS = [{"cp": 1}] * 601
+SHA = "0123456789abcdef" * 4
 CASES = [
     *listed("chess_accounts", "site", SITES),
     *listed("rating_goals", "site", SITES),
@@ -224,6 +226,17 @@ CASES = [
         ([{"cp": 1}], MANY_EVALS),
         ([], {}, {"cp": 1}, "text", 5, None, [{"cp": 1}] * 602),
     ),
+    *cases("explanations", "half_move", (1, 300, 600), (0, -1, 601)),
+    *cases(
+        "explanations",
+        "facts_sha256",
+        ("a" * 64, SHA),
+        ("", "a" * 63, "a" * 65, "A" * 64, "g" * 64, SHA + "\n", " " + SHA[1:]),
+    ),
+    *cases("explanations", "text", ("x", "x" * 400), ("", "x" * 401)),
+    *cases("explanations", "provider", ("x", "x" * 40), ("", "x" * 41)),
+    *cases("explanations", "model", ("x", "x" * 100), ("", "x" * 101)),
+    *cases("explanations", "prompt_version", (1, 2), (0, -1)),
     *cases(
         "games",
         "moves",
@@ -270,7 +283,7 @@ def test_the_check_constraints(
     value: Any,
     accepted: bool,
 ) -> None:
-    needs_games = name in ("games", "analyses")
+    needs_games = name in ("games", *GAME_KEYED)
     context: Context = request.getfixturevalue(
         "context" if needs_games else "bare_user"
     )
@@ -538,3 +551,24 @@ def test_a_game_that_is_not_done_may_have_no_moves_and_a_done_one_has_them(
             "bot_games",
             row("bot_games", bare_user, **values),
         )
+
+
+def test_a_move_has_at_most_one_explanation_and_a_game_may_have_one_per_move(
+    database: Database, context: Context
+) -> None:
+    insert_row(database, context.user_id, "explanations", row("explanations", context))
+
+    assert_rejected(
+        database,
+        context.user_id,
+        "explanations",
+        row("explanations", context, facts_sha256="b" * 64),
+        UNIQUE_VIOLATION,
+        "explanations_pkey",
+    )
+    insert_row(
+        database,
+        context.user_id,
+        "explanations",
+        row("explanations", context, half_move=5),
+    )

@@ -105,6 +105,7 @@ A review searches every position with 250,000 nodes, one thread and a 64 MB hash
 - A bot game is played by the analysis worker too, from a job on the `play` queue (120 seconds at most, one at a time). The job opens only the Maia-2 model for the game's time control, plays both sides at their rating groups from the legal moves with temperature 1 and the likeliest 95% of the chance, from a seed the API makes, replays the game before it stores it, and ends with the model gone. Each user can start 5 a day (UTC) and has one at a time; a game still waiting or running 15 minutes after its last change is shown failed and no longer blocks the next one. The page is `/bot-games`, built in the next pull request.
 - Redis needs a password and no public access, because a job names the function to run and anyone who can write to Redis can run code in the worker. In production it also needs TLS, except on Railway's private network.
 - `IMPORT_USER_AGENT` is the User-Agent sent to chess.com and Lichess (`.env.example`). It defaults to a generic value that is fine for local work. Lichess requires a value that names the app, its website or a contact email, so production refuses the default and stops at startup until you set it.
+- `LLM_PROVIDER` is `none`, the default, until a provider is chosen. With `none` no explanation is ever sent to a provider, and every answer is the template sentence. The API refuses any other value, and no setting ever holds a host or a URL for a provider.
 
 ### Scheduled sync
 

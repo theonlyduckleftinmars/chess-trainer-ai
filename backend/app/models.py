@@ -92,6 +92,27 @@ class Analysis(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class Explanation(Base):
+    __tablename__ = "explanations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["game_id", "user_id"],
+            ["games.id", "games.user_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    game_id: Mapped[UUID] = mapped_column(primary_key=True)
+    half_move: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    user_id: Mapped[UUID]
+    facts_sha256: Mapped[str]
+    text: Mapped[str]
+    provider: Mapped[str]
+    model: Mapped[str]
+    prompt_version: Mapped[int] = mapped_column(SmallInteger)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class SyncJob(Base):
     __tablename__ = "sync_jobs"
 

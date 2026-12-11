@@ -33,6 +33,7 @@ TABLES = {
     "rating_goals",
     "games",
     "analyses",
+    "explanations",
     "sync_jobs",
     "bot_games",
 }

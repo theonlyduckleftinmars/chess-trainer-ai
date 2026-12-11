@@ -270,6 +270,7 @@ def test_only_known_names_are_read() -> None:
         "redis_url",
         "trusted_proxies",
         "import_user_agent",
+        "llm_provider",
     }
 
 
@@ -450,3 +451,20 @@ def test_a_host_that_the_redis_client_decodes_into_another_name_is_refused(
     url: str,
 ) -> None:
     assert "REDIS_URL: " in refusal({**PRODUCTION, "REDIS_URL": url})
+
+
+@pytest.mark.parametrize("env", [PRODUCTION, DEVELOPMENT])
+def test_the_llm_provider_is_none_unless_set_and_none_is_accepted(
+    env: dict[str, str],
+) -> None:
+    assert load_settings(env).llm_provider == "none"
+    assert load_settings({**env, "LLM_PROVIDER": "none"}).llm_provider == "none"
+    assert load_settings({**env, "LLM_PROVIDER": " "}).llm_provider == "none"
+
+
+@pytest.mark.parametrize("env", [PRODUCTION, DEVELOPMENT])
+@pytest.mark.parametrize("name", ["fake", "Fake", "FAKE", "groq", "cloudflare", "None"])
+def test_no_other_value_is_accepted_for_the_llm_provider_in_any_environment(
+    env: dict[str, str], name: str
+) -> None:
+    assert "LLM_PROVIDER: " in refusal({**env, "LLM_PROVIDER": name})
