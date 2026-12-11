@@ -42,8 +42,8 @@ async function expectImportingList(page: Page) {
   ).toBeDisabled();
   await expect(page.getByText("No games yet.")).toBeVisible();
   await expect(
-    page.getByText("Goal: chess.com Blitz 950 to 1700"),
-  ).toBeVisible();
+    page.getByRole("list", { name: "Goal", exact: true }).getByRole("listitem"),
+  ).toHaveText(["chess.com Blitz 950 to 1700"]);
 }
 
 async function expectReviewingList(page: Page) {
