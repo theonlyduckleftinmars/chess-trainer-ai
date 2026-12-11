@@ -18,10 +18,13 @@ QUERY = (
 
 
 def pages_from(
-    server: SiteServer, monkeypatch: pytest.MonkeyPatch, username: str = "alice"
+    server: SiteServer,
+    monkeypatch: pytest.MonkeyPatch,
+    username: str = "alice",
+    since: datetime | None = None,
 ) -> list[list[object]]:
     monkeypatch.setattr(lichess, "API_PREFIX", f"{server.url}/api/")
-    return list(Lichess(AGENT).pages(username))
+    return list(Lichess(AGENT).pages(username, since))
 
 
 def game_of(entry: object, username: str = "alice") -> ImportedGame | None:
@@ -42,6 +45,37 @@ def test_the_games_come_in_one_request_in_the_order_the_site_sends_them(
         assert seen["path"] == f"/api/games/user/alice?{QUERY}"
         assert seen["headers"]["User-Agent"] == AGENT
         assert seen["headers"]["Accept"] == "application/x-ndjson"
+
+
+@pytest.mark.parametrize(
+    ("since", "milliseconds"),
+    [
+        (datetime(2026, 12, 7, 12, 30, 15, 250_000, tzinfo=UTC), 1_796_646_615_250),
+        (datetime(2026, 12, 7, 0, 0, 0, tzinfo=UTC), 1_796_601_600_000),
+    ],
+)
+def test_a_since_time_is_sent_in_milliseconds_after_the_fixed_query(
+    monkeypatch: pytest.MonkeyPatch, since: datetime, milliseconds: int
+) -> None:
+    with site_server() as server:
+        server.routes["/api/games/user/alice"] = lines_reply([])
+
+        pages_from(server, monkeypatch, since=since)
+
+        [seen] = server.requests
+        assert seen["path"] == f"/api/games/user/alice?{QUERY}&since={milliseconds}"
+        assert milliseconds > 10**12
+
+
+def test_the_since_value_has_thirteen_digits_for_a_2026_date(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with site_server() as server:
+        server.routes["/api/games/user/alice"] = lines_reply([])
+
+        pages_from(server, monkeypatch, since=datetime(2026, 12, 7, tzinfo=UTC))
+
+        assert len(server.requests[0]["path"].rsplit("since=", 1)[1]) == 13
 
 
 def test_blank_lines_are_ignored_and_no_games_is_one_empty_page(

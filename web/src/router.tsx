@@ -28,6 +28,7 @@ import { hasAccountAndGoal } from "@/onboarding/firstPage";
 import { WelcomePage } from "@/onboarding/WelcomePage";
 import { RepertoirePage } from "@/repertoire/RepertoirePage";
 import { SettingsPage } from "@/settings/SettingsPage";
+import { WeaknessesPage } from "@/weaknesses/WeaknessesPage";
 
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
@@ -156,6 +157,13 @@ const repertoireRoute = createRoute({
   component: RepertoirePage,
 });
 
+const weaknessesRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/weaknesses",
+  validateSearch: repertoireFilterSchema,
+  component: WeaknessesPage,
+});
+
 const welcomeRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/welcome",
@@ -184,6 +192,7 @@ const routeTree = rootRoute.addChildren([
     gamesRoute,
     reviewRoute,
     repertoireRoute,
+    weaknessesRoute,
     welcomeRoute,
     settingsRoute,
   ]),

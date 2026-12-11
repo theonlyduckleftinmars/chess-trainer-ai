@@ -20,7 +20,8 @@ from app.db import DRIVER, Database, connect_args
 from stack_tests.api import ApiProcess, WorkerProcess
 from stack_tests.data import FIRST_SITE, SECOND_SITE, World, seed
 from stack_tests.journey import Journey, walk
-from stack_tests.people import Person
+from stack_tests.people import Person, wipe
+from stack_tests.sched_helpers import Users
 from stack_tests.stack import (
     Reply,
     SignUp,
@@ -132,6 +133,19 @@ def new_user(admin_engine: Engine) -> Iterator[Callable[[], UUID]]:
             connection.execute(
                 text("delete from auth.users where id = :id"), {"id": user_id}
             )
+
+
+@pytest.fixture
+def users(admin_engine: Engine, new_user: Callable[[], UUID]) -> Iterator[Users]:
+    made: list[UUID] = []
+
+    def make(count: int) -> list[UUID]:
+        fresh = [new_user() for _ in range(count)]
+        made.extend(fresh)
+        return fresh
+
+    yield make
+    wipe(admin_engine, *made)
 
 
 @pytest.fixture(scope="session")

@@ -141,7 +141,12 @@ def test_access_token_has_the_expected_issuer_and_audience(
 
 @pytest.mark.parametrize(
     ("method", "path", "body"),
-    [("GET", "/rest/v1/", None), ("POST", "/graphql/v1", GRAPHQL_PING)],
+    [
+        ("GET", "/rest/v1/", None),
+        ("GET", "/rest/v1/chess_accounts?select=auto_sync_until", None),
+        ("POST", "/rest/v1/rpc/due_auto_syncs", {"max_rows": 5}),
+        ("POST", "/graphql/v1", GRAPHQL_PING),
+    ],
 )
 def test_the_data_api_returns_no_data_to_a_signed_in_user(
     stack: Stack, session: Reply, method: str, path: str, body: dict[str, Any] | None

@@ -15,7 +15,7 @@ const bandButton = cn(
 );
 const navLink = cn(
   onBand,
-  "inline-flex min-h-11 items-center border-y-3 border-transparent px-3 font-medium text-on-spot-2 transition-colors hover:text-primary-foreground",
+  "inline-flex min-h-11 items-center border-y-3 border-transparent px-1.5 font-medium whitespace-nowrap text-on-spot-2 transition-colors hover:text-primary-foreground max-sm:text-sm",
   "aria-[current=page]:border-b-primary-foreground aria-[current=page]:text-primary-foreground",
 );
 
@@ -95,12 +95,15 @@ function Actions({ userId }: { userId: string | null | undefined }) {
   }
   return (
     <>
-      <div className="flex gap-1 max-sm:order-3 max-sm:-mx-6 max-sm:grow max-sm:basis-full max-sm:border-t max-sm:border-primary-foreground/18 max-sm:px-3">
+      <div className="flex gap-1 max-sm:order-3 max-sm:-mx-6 max-sm:grow max-sm:basis-full max-sm:flex-wrap max-sm:justify-between max-sm:gap-0 max-sm:border-t max-sm:border-primary-foreground/18 max-sm:px-4">
         <Link to="/games" className={navLink}>
           Games
         </Link>
         <Link to="/repertoire" className={navLink}>
           Repertoire
+        </Link>
+        <Link to="/weaknesses" className={navLink}>
+          Weak spots
         </Link>
         <Link to="/settings" className={navLink}>
           Settings
@@ -119,7 +122,7 @@ export function TopBar({ wide = false }: { wide?: boolean }) {
       <nav
         aria-label="Main"
         className={cn(
-          "flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:gap-x-6",
+          "flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:gap-x-4",
           frame(wide),
         )}
       >

@@ -1,5 +1,3 @@
-from collections.abc import Callable, Iterator
-from datetime import timedelta
 from typing import Any, cast
 from uuid import UUID
 
@@ -15,77 +13,12 @@ from stack_tests.data import (
     World,
     pg_error,
     table,
-    valid_values,
 )
-from stack_tests.people import wipe
+from stack_tests.sched_helpers import Users, link, sync
 
 DUE = text("select user_id, site from sched.due_auto_syncs(cast(:max_rows as integer))")
 MAX_ROWS = 50
 OTHER_ROLES = ("authenticated", "anon", "service_role")
-Users = Callable[[int], list[UUID]]
-
-
-@pytest.fixture
-def users(admin_engine: Engine, new_user: Callable[[], UUID]) -> Iterator[Users]:
-    made: list[UUID] = []
-
-    def make(count: int) -> list[UUID]:
-        fresh = [new_user() for _ in range(count)]
-        made.extend(fresh)
-        return fresh
-
-    yield make
-    wipe(admin_engine, *made)
-
-
-def link(
-    admin_engine: Engine,
-    user_id: UUID,
-    site: str = FIRST_SITE,
-    *,
-    days_left: float | None = 10,
-    synced_days_ago: float | None = None,
-) -> None:
-    ahead = None if days_left is None else func.now() + timedelta(days=days_left)
-    behind = (
-        None
-        if synced_days_ago is None
-        else func.now() - timedelta(days=synced_days_ago)
-    )
-    with admin_engine.begin() as connection:
-        connection.execute(
-            insert(table("chess_accounts")).values(
-                **valid_values(
-                    "chess_accounts",
-                    user_id,
-                    site=site,
-                    auto_sync_until=ahead,
-                    last_synced_at=behind,
-                )
-            )
-        )
-
-
-def sync(
-    admin_engine: Engine,
-    user_id: UUID,
-    site: str = FIRST_SITE,
-    *,
-    created_hours_ago: float,
-    updated_hours_ago: float | None = None,
-    status: str = "done",
-) -> None:
-    updated = created_hours_ago if updated_hours_ago is None else updated_hours_ago
-    with admin_engine.begin() as connection:
-        connection.execute(
-            insert(table("sync_jobs")).values(
-                user_id=user_id,
-                site=site,
-                status=status,
-                created_at=func.now() - timedelta(hours=created_hours_ago),
-                updated_at=func.now() - timedelta(hours=updated),
-            )
-        )
 
 
 def due(database: Database, max_rows: int | None = MAX_ROWS) -> list[tuple[UUID, str]]:

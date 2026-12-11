@@ -11,6 +11,7 @@ import {
   goalsQuery,
   latestSyncQuery,
   repertoireQuery,
+  weaknessesQuery,
 } from "./endpoints";
 
 const gameId = "00000000-0000-4000-8000-000000000001";
@@ -26,6 +27,7 @@ const reads: [string, string, (client: QueryClient) => Promise<unknown>][] = [
     (c) => c.fetchInfiniteQuery(gamesQuery({ color: "white" })),
   ],
   ["the repertoire", "/repertoire", (c) => c.fetchQuery(repertoireQuery({}))],
+  ["the weak spots", "/weaknesses", (c) => c.fetchQuery(weaknessesQuery({}))],
   ["a game", `/games/${gameId}`, (c) => c.fetchQuery(gameQuery(gameId))],
 ];
 

@@ -11,7 +11,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 
-from app.syncs import SYNCS_KEPT
+from app.envelope import ApiError
+from app.syncs import SYNCS_KEPT, begin_sync
 from tests.support import FakeCounter, FakeDatabase, FakeQueue, user_of
 
 CANARY = "canary-8c14d"
@@ -515,3 +516,50 @@ def test_a_sync_answer_carries_no_user_or_internal_field(
         "updated_at",
     }
     assert UUID(data["id"]) == SYNC_ID
+
+
+CONSENT = "chess_accounts.auto_sync_until > now()"
+
+
+def begin(session: MagicMock, scheduled: bool) -> FakeQueue:
+    queue = FakeQueue()
+    begin_sync(FakeDatabase(session), queue, uuid4(), "lichess", scheduled)  # type: ignore[arg-type]
+    return queue
+
+
+def test_a_scheduled_begin_checks_consent_both_before_and_after_the_row_is_inserted(
+    session: MagicMock,
+) -> None:
+    starts_cleanly(session)
+
+    queue = begin(session, scheduled=True)
+
+    reads = [sql(call.args[0]) for call in session.scalar.call_args_list]
+    assert len(reads) == 2
+    assert all(CONSENT in read for read in reads)
+    assert reads[1].endswith("FOR KEY SHARE")
+    assert len(queue.queued) == 1
+
+
+def test_a_manual_begin_does_not_look_at_auto_sync(session: MagicMock) -> None:
+    starts_cleanly(session)
+
+    begin(session, scheduled=False)
+
+    reads = [sql(call.args[0]) for call in session.scalar.call_args_list]
+    assert len(reads) == 2
+    assert not any("auto_sync_until" in read for read in reads)
+
+
+def test_a_scheduled_begin_for_a_switched_off_account_inserts_and_queues_nothing(
+    session: MagicMock,
+) -> None:
+    starts_cleanly(session, linked=None)
+    queue = FakeQueue()
+
+    with pytest.raises(ApiError) as refused:
+        begin_sync(FakeDatabase(session), queue, uuid4(), "lichess", True)  # type: ignore[arg-type]
+
+    assert refused.value.code == "account_not_linked"
+    assert session.execute.call_count == 1
+    assert queue.queued == []

@@ -31,6 +31,34 @@ def test_a_sync_is_queued_with_ids_only_and_every_timeout_and_ttl_set() -> None:
     )
 
 
+def test_a_scheduled_sync_carries_the_flag_and_every_other_limit_of_a_manual_one() -> (
+    None
+):
+    queue = MagicMock()
+    sync_id, user_id = uuid4(), uuid4()
+
+    jobs.RqSyncQueue(queue, scheduled=True).enqueue(sync_id, user_id)
+
+    queue.enqueue.assert_called_once_with(
+        "app.sync_job.sync_games",
+        str(sync_id),
+        str(user_id),
+        scheduled=True,
+        job_id=str(sync_id),
+        job_timeout=600,
+        result_ttl=0,
+        failure_ttl=86_400,
+        ttl=900,
+    )
+
+
+def test_the_sync_auto_queue_uses_the_json_serializer_and_its_own_name() -> None:
+    queue = jobs.sync_auto_queue(Redis.from_url("redis://127.0.0.1:1/0"))
+
+    assert queue.name == "sync-auto"
+    assert queue.serializer is JSONSerializer
+
+
 def test_a_job_and_the_kill_after_it_end_before_its_row_could_be_called_dead() -> None:
     longest = timedelta(seconds=jobs.SYNC_TIMEOUT_SECONDS) + RQ_KILL_AFTER
 

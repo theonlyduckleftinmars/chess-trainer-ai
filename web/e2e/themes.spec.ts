@@ -8,6 +8,7 @@ import { answerAuth, seed, signInAs } from "./signedIn";
 const MAX_LAYOUT_SHIFT = 0.1;
 const FONT_DELAY_MS = 600;
 const SLOW_ANSWER_MS = 300;
+const NOW = new Date("2026-12-10T10:00:30Z");
 
 async function openLanding(page: Page) {
   await page.goto("/");
@@ -129,6 +130,7 @@ test("swapping Archivo in moves the page by 0.1 at most, on the review page", as
 
 for (const [width, height] of [
   [320, 568],
+  [350, 667],
   [375, 667],
 ] as const) {
   for (const goals of [0, 1, 3]) {
@@ -230,6 +232,7 @@ async function openGames(
   delayMs: number,
   { imported = false, goals = 1 }: { imported?: boolean; goals?: number } = {},
 ) {
+  await page.clock.setFixedTime(NOW);
   await answerApi(
     page,
     {

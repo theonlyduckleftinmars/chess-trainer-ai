@@ -25,9 +25,11 @@ GOOD_ANSWERS = (
 
 
 def italian_facts(
-    kind: MistakeType = "other", fact: str = ITALIAN_FACT
+    kind: MistakeType = "other", fact: str = ITALIAN_FACT, reply: str = "d7d5"
 ) -> ExplanationFacts:
-    """After 1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6, White plays 4. Ng5 where d3 was better."""
+    """After 1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6, White plays 4. Ng5 where d3 was better,
+    and `reply` (UCI) is Black's best answer.
+    """
     board = chess.Board()
     for san in "e4 e5 Nf3 Nc6 Bc4 Nf6".split():
         board.push_san(san)
@@ -35,7 +37,7 @@ def italian_facts(
         board,
         board.parse_san("Ng5"),
         Position(cp=40, best="d2d3"),
-        Position(cp=-60, best="d7d5"),
+        Position(cp=-60, best=reply),
         Flag(7, "mistake", 61.8, 31.2),
         kind,
         fact,

@@ -1,6 +1,6 @@
 import json
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
 import pytest
@@ -34,8 +34,10 @@ def months(*names: str) -> dict[str, object]:
     return {f"{BASE}archives": {"archives": [f"{BASE}{name}" for name in names]}}
 
 
-def pages_of(client: ChessCom, username: str = "alice") -> list[list[object]]:
-    return list(client.pages(username))
+def pages_of(
+    client: ChessCom, username: str = "alice", since: datetime | None = None
+) -> list[list[object]]:
+    return list(client.pages(username, since))
 
 
 def game_of(entry: object, username: str = "alice") -> ImportedGame | None:
@@ -59,6 +61,88 @@ def test_the_newest_month_comes_first_and_so_does_the_newest_game() -> None:
         f"{BASE}2026/10",
         f"{BASE}2026/09",
     ]
+
+
+def stocked(*names: str) -> Canned:
+    return Canned(
+        {**months(*names), **{f"{BASE}{name}": {"games": [name]} for name in names}}
+    )
+
+
+def test_a_since_time_skips_the_months_before_the_month_of_that_time() -> None:
+    client = stocked("2026/08", "2026/09", "2026/10", "2026/11", "2026/12")
+
+    pages = pages_of(client, since=datetime(2026, 10, 31, 23, 59, tzinfo=UTC))
+
+    assert pages == [[name] for name in ("2026/12", "2026/11", "2026/10")]
+    assert client.requested == [
+        f"{BASE}archives",
+        f"{BASE}2026/12",
+        f"{BASE}2026/11",
+        f"{BASE}2026/10",
+    ]
+
+
+def test_a_since_time_in_the_newest_month_reads_that_month_only() -> None:
+    client = stocked("2026/11", "2026/12")
+
+    pages = pages_of(client, since=datetime(2026, 12, 7, 8, 0, tzinfo=UTC))
+
+    assert pages == [["2026/12"]]
+    assert client.requested == [f"{BASE}archives", f"{BASE}2026/12"]
+
+
+def test_a_month_that_turns_inside_the_three_days_reads_two_months() -> None:
+    last_sync = datetime(2026, 12, 1, 6, 0, tzinfo=UTC)
+    client = stocked("2026/10", "2026/11", "2026/12")
+
+    pages_of(client, since=last_sync - timedelta(days=3))
+
+    assert client.requested[1:] == [f"{BASE}2026/12", f"{BASE}2026/11"]
+
+
+def test_the_month_of_a_since_time_is_taken_in_utc() -> None:
+    client = stocked("2026/11", "2026/12")
+    late_in_november_in_new_york = datetime(
+        2026, 11, 30, 20, 0, tzinfo=timezone(timedelta(hours=-5))
+    )
+
+    pages_of(client, since=late_in_november_in_new_york)
+
+    assert client.requested[1:] == [f"{BASE}2026/12"]
+
+
+def test_a_since_time_after_every_archive_reads_no_month() -> None:
+    client = stocked("2026/10", "2026/11")
+
+    assert pages_of(client, since=datetime(2026, 12, 7, tzinfo=UTC)) == []
+    assert client.requested == [f"{BASE}archives"]
+
+
+def test_a_since_time_does_not_stop_at_a_month_that_adds_nothing() -> None:
+    client = Canned(
+        {
+            **months("2026/11", "2026/12"),
+            f"{BASE}2026/12": {"games": []},
+            f"{BASE}2026/11": {"games": ["older"]},
+        }
+    )
+
+    pages = pages_of(client, since=datetime(2026, 11, 20, tzinfo=UTC))
+
+    assert pages == [[], ["older"]]
+
+
+def test_a_malformed_archive_is_refused_even_when_a_since_time_would_skip_it() -> None:
+    client = Canned(
+        {
+            f"{BASE}archives": {"archives": [f"{BASE}2026-11", f"{BASE}2026/12"]},
+            f"{BASE}2026/12": {"games": []},
+        }
+    )
+
+    with pytest.raises(BadResponse):
+        pages_of(client, since=datetime(2026, 12, 1, tzinfo=UTC))
 
 
 def test_a_month_is_only_requested_when_the_page_before_it_was_used() -> None:
