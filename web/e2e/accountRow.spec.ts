@@ -79,9 +79,9 @@ function drift(spots: Box[], width: number) {
   );
 }
 
-async function boxOf(button: Locator) {
-  const box = await button.boundingBox();
-  if (!box) throw new Error("the Sync button has no box");
+async function boxOf(target: Locator) {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("nothing to measure");
   return box;
 }
 
@@ -136,3 +136,26 @@ for (const [site, name] of sites) {
     });
   }
 }
+
+test(`the top bar is as tall with the fallback font as with Archivo, at every width from ${FIRST_WIDTH} to ${LAST_WIDTH} pixels`, async ({
+  page,
+  context,
+}) => {
+  const archivoPage = await context.newPage();
+  await Promise.all([
+    openGames(page, "chesscom", "chess.com", null, "blocked"),
+    openGames(archivoPage, "chesscom", "chess.com", null, "loaded"),
+  ]);
+  const bars = [page, archivoPage].map((p) => p.getByRole("banner"));
+
+  const drifts: string[] = [];
+  for (const width of widths) {
+    await Promise.all(
+      [page, archivoPage].map((p) =>
+        p.setViewportSize({ width, height: HEIGHT }),
+      ),
+    );
+    drifts.push(...drift(await Promise.all(bars.map(boxOf)), width));
+  }
+  expect(drifts).toEqual([]);
+});
