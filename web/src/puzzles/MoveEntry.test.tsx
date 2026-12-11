@@ -1,0 +1,256 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { Chessboard } from "react-chessboard";
+import { expect, test, vi } from "vitest";
+import { MoveEntry } from "./MoveEntry";
+
+vi.mock("react-chessboard", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-chessboard")>();
+  return { ...actual, Chessboard: vi.fn(actual.Chessboard) };
+});
+
+const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const BLACK_TO_MOVE =
+  "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+const TWO_TAKERS = "4k3/8/8/8/2p5/1P6/8/4KB2 w - - 0 1";
+const PROMOTING = "8/P6k/8/8/8/8/8/K7 w - - 0 1";
+
+function show(
+  fen: string,
+  extra: { orientation?: "white" | "black"; hint?: string } = {},
+) {
+  const onMove = vi.fn();
+  const view = render(
+    <MoveEntry
+      fen={fen}
+      orientation="white"
+      label="Chess board."
+      caption="A position."
+      onMove={onMove}
+      {...extra}
+    />,
+  );
+  return { onMove, ...view };
+}
+
+const tap = (square: string) =>
+  fireEvent.click(document.querySelector(`[data-tap="${square}"]`)!);
+
+const choose = (value: string) =>
+  fireEvent.change(screen.getByRole("combobox", { name: "Your move" }), {
+    target: { value },
+  });
+
+const play = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Play" }));
+
+function marks() {
+  const calls = vi.mocked(Chessboard).mock.calls;
+  return Object.fromEntries(
+    Object.entries(calls[calls.length - 1][0].options?.squareStyles ?? {}).map(
+      ([square, style]) => [square, Object.keys(style).length],
+    ),
+  );
+}
+
+test("offers only the legal moves, after a first option that is not one", () => {
+  show(START);
+
+  const options = within(
+    screen.getByRole("combobox", { name: "Your move" }),
+  ).getAllByRole("option");
+
+  expect(options[0].textContent).toBe("Choose a move");
+  expect(options).toHaveLength(21);
+  expect(options.map((option) => option.textContent)).toContain(
+    "Knight g1 to f3 (Nf3)",
+  );
+  expect(options.map((option) => option.getAttribute("value"))).not.toContain(
+    "e2e5",
+  );
+});
+
+test("tells a bishop's capture from a pawn's, whatever the case", () => {
+  show(TWO_TAKERS);
+
+  const options = screen
+    .getAllByRole("option")
+    .map((option) => option.textContent?.toLowerCase() ?? "")
+    .filter((text) => text.includes("takes c4"));
+
+  expect(options).toEqual([
+    "bishop f1 takes c4 (bxc4)",
+    "pawn b3 takes c4 (bxc4)",
+  ]);
+});
+
+test("reports the chosen move in UCI when Play is pressed, then starts over", () => {
+  const { onMove } = show(START);
+
+  choose("g1f3");
+  play();
+
+  expect(onMove).toHaveBeenCalledExactlyOnceWith("g1f3");
+  expect(
+    (screen.getByRole("combobox", { name: "Your move" }) as HTMLSelectElement)
+      .value,
+  ).toBe("");
+});
+
+test("gives a message, not a move, when Play is pressed with nothing chosen", () => {
+  const { onMove } = show(START);
+
+  play();
+
+  expect(screen.getByRole("alert").textContent).toBe("Choose a move first.");
+  expect(onMove).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(
+    screen.getByRole("combobox", { name: "Your move" }),
+  );
+
+  choose("e2e4");
+
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("keeps focus on the select after a move", () => {
+  show(START);
+
+  choose("e2e4");
+  play();
+
+  expect(document.activeElement).toBe(
+    screen.getByRole("combobox", { name: "Your move" }),
+  );
+});
+
+test("lists every promotion for the keyboard", () => {
+  const { onMove } = show(PROMOTING);
+
+  const promotions = screen
+    .getAllByRole("option")
+    .filter((option) => option.textContent?.startsWith("Pawn a7"));
+  expect(promotions.map((option) => option.getAttribute("value"))).toEqual([
+    "a7a8q",
+    "a7a8r",
+    "a7a8b",
+    "a7a8n",
+  ]);
+
+  choose("a7a8n");
+  play();
+
+  expect(onMove).toHaveBeenCalledWith("a7a8n");
+});
+
+test("sends a move after one tap on a piece and one on a target", () => {
+  const { onMove } = show(START);
+
+  tap("e2");
+  expect(onMove).not.toHaveBeenCalled();
+  tap("e4");
+
+  expect(onMove).toHaveBeenCalledExactlyOnceWith("e2e4");
+  expect(marks()).toEqual({});
+});
+
+test("promotes to a queen when a pawn is tapped onto the last rank", () => {
+  const { onMove } = show(PROMOTING);
+
+  tap("a7");
+  tap("a8");
+
+  expect(onMove).toHaveBeenCalledExactlyOnceWith("a7a8q");
+});
+
+test("never sends a move from two taps on one square, the way a screen reader's activate clicks", () => {
+  const { onMove } = show(START);
+
+  tap("e2");
+  tap("e2");
+  tap("e2");
+  tap("e2");
+
+  expect(onMove).not.toHaveBeenCalled();
+  expect(marks()).toEqual({});
+});
+
+test("marks the picked piece and its targets, and clears them on any other tap", () => {
+  show(START);
+
+  tap("g1");
+  expect(Object.keys(marks()).sort()).toEqual(["f3", "g1", "h3"]);
+
+  tap("d4");
+  expect(marks()).toEqual({});
+});
+
+test("moves the pick to another of the player's pieces, and ignores the opponent's", () => {
+  show(START);
+
+  tap("g1");
+  tap("b1");
+  expect(Object.keys(marks()).sort()).toEqual(["a3", "b1", "c3"]);
+
+  tap("e7");
+  expect(marks()).toEqual({});
+});
+
+test("picks a piece that cannot move, with no target", () => {
+  show(START);
+
+  tap("a1");
+
+  expect(Object.keys(marks())).toEqual(["a1"]);
+});
+
+test("plays the side whose turn it is", () => {
+  const { onMove } = show(BLACK_TO_MOVE, { orientation: "black" });
+
+  tap("e2");
+  expect(marks()).toEqual({});
+  tap("e7");
+  tap("e5");
+
+  expect(onMove).toHaveBeenCalledExactlyOnceWith("e7e5");
+});
+
+test("shows the hint square without picking anything", () => {
+  show(START, { hint: "d2" });
+
+  expect(Object.keys(marks())).toEqual(["d2"]);
+});
+
+test("starts over when the position changes", () => {
+  const { rerender } = show(START);
+  tap("e2");
+  choose("d2d4");
+
+  rerender(
+    <MoveEntry
+      fen={BLACK_TO_MOVE}
+      orientation="white"
+      label="Chess board."
+      caption="A position."
+      onMove={vi.fn()}
+    />,
+  );
+
+  expect(marks()).toEqual({});
+  expect(
+    (screen.getByRole("combobox", { name: "Your move" }) as HTMLSelectElement)
+      .value,
+  ).toBe("");
+});
+
+test("leaves the board without a tab stop of its own, so the select and Play are the only two", () => {
+  show(START);
+
+  const stops = [...document.querySelectorAll<HTMLElement>("*")].filter(
+    (element) => element.tabIndex >= 0 && !element.closest("[inert]"),
+  );
+
+  expect(stops.map((element) => element.localName)).toEqual([
+    "select",
+    "button",
+  ]);
+});

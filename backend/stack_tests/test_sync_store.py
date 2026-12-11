@@ -12,7 +12,7 @@ from app.game_check import ImportedGame
 from app.openings import tag_game
 from app.sync_store import AccountGone, SyncGone, SyncStore
 from app.vocab import Site
-from stack_tests.data import table
+from stack_tests.data import table, valid_values
 from stack_tests.sync_helpers import (
     add_sync,
     games_of,
@@ -205,6 +205,30 @@ def test_only_500_games_are_kept_and_the_oldest_go_first(
     assert {"seed-0", "seed-1", "seed-2"}.isdisjoint(ids)
     assert "seed-3" in ids
     assert sync_row(admin_engine, sync_id)["imported_count"] == 5
+
+
+def test_a_dropped_game_takes_its_puzzle_rows_and_a_kept_game_keeps_them(
+    store: SyncStore, user: UUID, admin_engine: Engine
+) -> None:
+    seed_games(admin_engine, user, SITE, 498, START - timedelta(days=30))
+    by_name = {g["external_id"]: g["id"] for g in games_of(admin_engine, user)}
+    puzzles = table("puzzle_progress")
+    with admin_engine.begin() as connection:
+        connection.execute(
+            insert(puzzles),
+            [
+                valid_values("puzzle_progress", user, game_id=by_name[name])
+                for name in ("seed-0", "seed-3")
+            ],
+        )
+    sync_id = add_sync(admin_engine, user, SITE, "running")
+
+    store.save(user, sync_id, SITE, new_games(5), 0)
+
+    with admin_engine.connect() as connection:
+        kept = set(connection.execute(select(puzzles.c.game_id)).scalars())
+    assert by_name["seed-3"] in kept
+    assert by_name["seed-0"] not in kept
 
 
 def test_games_older_than_the_500_kept_are_dropped_and_not_counted(

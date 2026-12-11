@@ -29,6 +29,7 @@ COLUMNS = (
     Game.id,
     Game.site,
     Game.time_class,
+    Game.played_at,
     Game.user_color,
     Game.moves,
     Analysis.evals,
@@ -88,7 +89,7 @@ def _type_row(kind: MistakeType, found: Sequence[tuple[UUID, Tagged]]) -> TypeRo
     )
 
 
-def _taken(
+def take_games(
     rows: Sequence[Any], ratings: Mapping[tuple[Site, TimeClass], int]
 ) -> list[tuple[Any, GameTags]]:
     """The newest games, each whole, up to the one whose flagged moves bring the total
@@ -112,7 +113,7 @@ def summarize(rows: Sequence[Any], goals: Sequence[Goal]) -> Weaknesses:
     cutoffs of the goal for its site and time class, if any.
     """
     ratings = {(goal.site, goal.time_class): goal.goal_rating for goal in goals}
-    taken = _taken(rows, ratings)
+    taken = take_games(rows, ratings)
     games = [game for _, game in taken]
     found = [(row.id, tag) for row, game in taken for tag in game.flagged]
     by_type = {
@@ -138,7 +139,7 @@ def summarize(rows: Sequence[Any], goals: Sequence[Goal]) -> Weaknesses:
     )
 
 
-def _read(
+def read_games(
     database: Database, user_id: UUID, site: Site | None, time_class: TimeClass | None
 ) -> tuple[list[Any], list[Goal]]:
     equal = [
@@ -174,6 +175,6 @@ async def get_weaknesses(
         f"rl:user:{user_id}:weaknesses", WEAKNESSES_PER_MINUTE, read=False
     )
     rows, goals = await run_in_threadpool(
-        _read, request.app.state.database, user_id, site, time_class
+        read_games, request.app.state.database, user_id, site, time_class
     )
     return ok(await run_in_threadpool(summarize, rows, goals))

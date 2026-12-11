@@ -199,3 +199,26 @@ def test_the_worst_game_the_database_allows_is_counted_move_by_move() -> None:
     assert {t.half_move % 2 for t in tags.flagged} == {1}
     assert {t.goal for t in tags.flagged if t.half_move > 10} <= {"also", "rare"}
     assert {t.goal for t in tags.flagged if t.half_move <= 10} == {"unknown"}
+
+
+def test_a_flagged_move_carries_the_position_before_it_and_the_best_move_there() -> (
+    None
+):
+    [found] = tag_game(game(), None).flagged
+
+    assert found.spot is not None
+    assert found.spot.best == chess.Move.from_uci("e2e4")
+    assert found.spot.board.fen().split(" ")[:2] == [
+        "rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR",
+        "w",
+    ]
+    assert [move.uci() for move in found.spot.board.move_stack] == ["e7e5"]
+
+
+def test_a_best_move_that_does_not_fit_the_board_leaves_the_spot_out() -> None:
+    evals = [*FOOLS_EVALS[:2], {"cp": -90, "best": "a3a4"}, *FOOLS_EVALS[3:]]
+
+    [found] = tag_game(game(evals=evals), None).flagged
+
+    assert found.half_move == 3
+    assert found.spot is None

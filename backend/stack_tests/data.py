@@ -15,6 +15,7 @@ from app.models import (
     ChessAccount,
     Explanation,
     Game,
+    PuzzleProgress,
     RatingGoal,
     SyncJob,
 )
@@ -25,11 +26,12 @@ TABLES = (
     "games",
     "analyses",
     "explanations",
+    "puzzle_progress",
     "sync_jobs",
     "bot_games",
 )
-DELETABLE = frozenset(TABLES)
-GAME_KEYED = ("analyses", "explanations")
+DELETABLE = frozenset(TABLES) - {"puzzle_progress"}
+GAME_KEYED = ("analyses", "explanations", "puzzle_progress")
 UPDATABLE_COLUMNS = {
     "chess_accounts": frozenset({"last_synced_at", "auto_sync_until"}),
     "rating_goals": frozenset({"current_rating", "goal_rating"}),
@@ -46,6 +48,7 @@ UPDATABLE_COLUMNS = {
     ),
     "analyses": frozenset[str](),
     "explanations": frozenset[str](),
+    "puzzle_progress": frozenset({"step", "due_at", "last_result", "updated_at"}),
     "sync_jobs": frozenset(
         {"status", "imported_count", "skipped_count", "error_code", "updated_at"}
     ),
@@ -114,6 +117,12 @@ def valid_values(table: str, user_id: UUID, **overrides: Any) -> dict[str, Any]:
             "model": "fake-1",
             "prompt_version": 1,
         },
+        "puzzle_progress": {
+            "half_move": 3,
+            "step": 1,
+            "due_at": SOME_DAY,
+            "last_result": "clean",
+        },
         "sync_jobs": {"site": FIRST_SITE, "status": "done"},
         "bot_games": {
             "site": FIRST_SITE,
@@ -151,6 +160,7 @@ class Seeded:
             "games": self.game_id,
             "analyses": self.game_id,
             "explanations": self.game_id,
+            "puzzle_progress": self.game_id,
             "sync_jobs": self.sync_id,
             "bot_games": self.bot_game_id,
         }
@@ -176,7 +186,10 @@ def seed(database: Database, user_id: UUID, site: str = FIRST_SITE) -> Seeded:
         explanation = Explanation(
             **valid_values("explanations", user_id, game_id=game.id)
         )
-        session.add_all([analysis, explanation])
+        puzzle = PuzzleProgress(
+            **valid_values("puzzle_progress", user_id, game_id=game.id)
+        )
+        session.add_all([analysis, explanation, puzzle])
         session.flush()
         return Seeded(
             user_id,

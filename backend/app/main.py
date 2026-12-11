@@ -18,6 +18,7 @@ from app import (
     explanations,
     games,
     goals,
+    puzzles,
     repertoire,
     syncs,
     weaknesses,
@@ -149,6 +150,7 @@ def create_app(
     app.include_router(explanations.router)
     app.include_router(games.router)
     app.include_router(goals.router)
+    app.include_router(puzzles.router)
     app.include_router(repertoire.router)
     app.include_router(syncs.router)
     app.include_router(weaknesses.router)

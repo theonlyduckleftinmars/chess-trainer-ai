@@ -113,6 +113,25 @@ class Explanation(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class PuzzleProgress(Base):
+    __tablename__ = "puzzle_progress"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["game_id", "user_id"],
+            ["games.id", "games.user_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    game_id: Mapped[UUID] = mapped_column(primary_key=True)
+    half_move: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    user_id: Mapped[UUID]
+    step: Mapped[int] = mapped_column(SmallInteger)
+    due_at: Mapped[datetime]
+    last_result: Mapped[str]
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class SyncJob(Base):
     __tablename__ = "sync_jobs"
 
