@@ -90,7 +90,8 @@ def test_only_the_app_and_the_certificate_are_copied_into_the_final_image() -> N
     assert sorted(copied) == ["app/", "certs/"]
     assert not any(src in (".", "./", "*") for src in copied)
     assert not any(
-        src.startswith(("tests", "stack_tests", "scripts", ".env")) for src in copied
+        src.startswith(("tests", "stack_tests", "scripts", ".env", "shadow"))
+        for src in copied
     )
 
 
@@ -108,10 +109,11 @@ def test_the_build_context_is_an_allow_list_that_leaves_out_everything_else() ->
         "maia_export/",
         FIXTURE_PATH,
     }
-    for name in ("tests", "stack_tests", "scripts", ".env"):
+    for name in ("tests", "stack_tests", "scripts", ".env", "shadow"):
         assert not any(
             name in allowed_path for allowed_path in allowed - {FIXTURE_PATH}
         )
+    assert "shadow" not in dockerfile()
 
 
 def test_the_certificate_has_a_named_place_the_build_requires() -> None:
@@ -223,6 +225,7 @@ def test_ci_checks_the_models_and_that_the_export_tools_are_not_in_the_image() -
         "/app/models/rapid.onnx",
         "/app/models/LICENSE-maia2",
         "! -e /app/maia_export",
+        "! -e /app/shadow",
         "[ -e /tmp/maia-checked ]",
         '-name "maia2_reference*"',
         "-name torch -o -name maia2 -o -name onnx -o -name safetensors",
