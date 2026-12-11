@@ -11,17 +11,29 @@ from redis.asyncio import Redis
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 
-from app import account, chess_accounts, games, goals, repertoire, syncs, weaknesses
+from app import (
+    account,
+    bot_games,
+    chess_accounts,
+    games,
+    goals,
+    repertoire,
+    syncs,
+    weaknesses,
+)
 from app.auth import TokenVerifier
 from app.db import Database, DatabaseConfigError
 from app.envelope import Envelope, install_error_handlers, ok
 from app.jobs import (
     AnalysisQueue,
+    PlayQueue,
     RqAnalysisQueue,
+    RqPlayQueue,
     RqSyncQueue,
     SyncQueue,
     analysis_queue,
     api_connection,
+    play_queue,
     sync_queue,
 )
 from app.live_session import SessionCheck
@@ -59,6 +71,7 @@ def create_app(
     counter: Counter | None = None,
     queue: SyncQueue | None = None,
     analysis: AnalysisQueue | None = None,
+    play: PlayQueue | None = None,
 ) -> FastAPI:
     configure_logging()
     database = Database(
@@ -70,10 +83,11 @@ def create_app(
         counter = RedisCounter(redis_client)
     limiter = RateLimiter(counter)
     queue_redis: SyncRedis | None = None
-    if queue is None or analysis is None:
+    if queue is None or analysis is None or play is None:
         queue_redis = api_connection(settings.redis_url.get_secret_value())
         queue = queue or RqSyncQueue(sync_queue(queue_redis))
         analysis = analysis or RqAnalysisQueue(analysis_queue(queue_redis))
+        play = play or RqPlayQueue(play_queue(queue_redis))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -121,9 +135,11 @@ def create_app(
     app.state.limiter = limiter
     app.state.sync_queue = queue
     app.state.analysis_queue = analysis
+    app.state.play_queue = play
     install_error_handlers(app)
     app.add_api_route("/health", health, response_model=Envelope[Health])
     app.include_router(account.router)
+    app.include_router(bot_games.router)
     app.include_router(chess_accounts.router)
     app.include_router(games.router)
     app.include_router(goals.router)

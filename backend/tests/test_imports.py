@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 BACKEND = Path(__file__).resolve().parents[1]
-HEAVY = ("numpy", "onnxruntime", "app.maia", "app.maia_encoding")
+HEAVY = ("numpy", "onnxruntime", "app.maia", "app.maia_encoding", "app.bot_play")
 
 
 def without_the_switch() -> dict[str, str]:
@@ -30,6 +30,7 @@ def test_the_api_and_the_workers_never_import_numpy_or_onnx_runtime() -> None:
     code = f"""
 import json, sys
 import app.main, app.worker, app.analysis_job, app.analysis_store, app.games
+import app.bot_games, app.bot_job, app.bot_store, app.bot_rules
 print(json.dumps([name for name in {HEAVY!r} if name in sys.modules]))
 """
     assert fresh(code) == []
@@ -73,6 +74,64 @@ print(json.dumps(seen))
     assert seen["saved"] == []
     assert "failed" not in seen
     assert "app.maia" in seen["afterwards"]
+
+
+def test_a_bot_game_loads_the_models_only_when_it_is_played() -> None:
+    code = f"""
+import json, sys
+from uuid import uuid4
+from app import bot_job
+from app.bot_store import Claimed
+
+seen = {{}}
+heavy = {HEAVY!r}
+
+
+class Store:
+    def claim(self, user_id, game_id):
+        return Claimed("blitz", "lichess", "white", 1500, 1900, 7)
+
+    def save(self, user_id, game_id, moves, result, ending):
+        seen["saved"] = [moves, result, ending]
+
+    def fail(self, user_id, game_id, code):
+        seen["failed"] = code
+
+
+def play(claimed):
+    seen["while_it_plays"] = [n for n in heavy if n in sys.modules]
+    return ["f2f3", "e7e5", "g2g4", "d8h4"]
+
+
+seen["before"] = [n for n in heavy if n in sys.modules]
+bot_job.run(uuid4(), uuid4(), Store(), play)
+print(json.dumps(seen))
+"""
+    seen = fresh(code)
+
+    assert seen["before"] == seen["while_it_plays"] == []
+    assert seen["saved"] == ["f2f3 e7e5 g2g4 d8h4", "black", "checkmate"]
+    assert "failed" not in seen
+
+
+def test_the_play_job_is_where_the_models_are_first_imported() -> None:
+    code = f"""
+import json, sys
+from pathlib import Path
+from app import bot_job, maia_files
+from app.bot_store import Claimed
+
+maia_files.MODELS_DIR = Path("/nonexistent")
+try:
+    bot_job.play_game_moves(Claimed("blitz", "lichess", "white", 1500, 1900, 7))
+except Exception:
+    pass
+print(json.dumps([n for n in {HEAVY!r} if n in sys.modules]))
+"""
+    seen = fresh(code, {**os.environ, "ORT_DISABLE_TELEMETRY": "1"})
+
+    assert "app.bot_play" in seen
+    assert "app.maia" in seen
 
 
 def test_only_one_module_touches_onnx_runtime() -> None:

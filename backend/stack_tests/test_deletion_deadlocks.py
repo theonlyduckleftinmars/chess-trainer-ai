@@ -14,13 +14,17 @@ from uuid import UUID
 import pytest
 from sqlalchemy import Engine, select, text
 
+from app.bot_games import StartBotGame
+from app.bot_games import _begin as begin_bot_game
 from app.db import DEADLOCK, Database
 from app.envelope import ApiError
+from app.goals import Goal
 from app.logs import sqlstate
 from app.sync_store import SyncStore
 from app.syncs import _begin
 from app.vocab import Site
 from stack_tests.api import ApiProcess
+from stack_tests.bot_helpers import add_game
 from stack_tests.data import TABLES, seed, table
 from stack_tests.pausing import (
     WAIT_SECONDS,
@@ -35,6 +39,7 @@ from tests.support import FakeQueue
 pytestmark = pytest.mark.usefixtures("clean_limits")
 SITE: Site = "chesscom"
 UPDATES_SYNC = re.compile(r"^UPDATE sync_jobs")
+UPDATES_BOT_GAMES = re.compile(r"^UPDATE bot_games")
 DEADLOCKS = text(
     "select deadlocks from pg_stat_database where datname = current_database()"
 )
@@ -155,6 +160,48 @@ def test_deleting_the_account_while_a_sync_starts_over_a_dead_one_still_succeeds
 
     assert response.status_code == 200
     assert started in (None, DEADLOCK, "account_not_linked")
+    assert users_in_auth(admin_engine, person.user_id) == 0
+    assert counts(admin_engine, person.user_id) == NOTHING
+    assert counts(admin_engine, bystander) == staying
+    assert_a_deadlock_was_counted(admin_engine, before)
+
+
+def test_deleting_the_account_while_a_bot_game_starts_over_a_dead_one_still_succeeds(
+    api: ApiProcess,
+    database: Database,
+    admin_engine: Engine,
+    new_person: Callable[[], Person],
+    bystander: UUID,
+) -> None:
+    person = new_person()
+    seed(database, person.user_id, SITE)
+    add_game(admin_engine, person.user_id, "running", 20)
+    staying = counts(admin_engine, bystander)
+    before = deadlocks(admin_engine)
+    pause = Pause(UPDATES_BOT_GAMES)
+    body = StartBotGame(site=SITE, time_class="blitz", your_color="white")
+    goal = Goal(site=SITE, time_class="blitz", current_rating=1000, goal_rating=1500)
+    try:
+        with ThreadPoolExecutor(2) as pool:
+            starting = pool.submit(
+                begin_bot_game,
+                paused(database, pause),
+                FakeQueue(),
+                person.user_id,
+                body,
+                goal,
+            )
+            assert pause.reached.wait(WAIT_SECONDS), "The game never reached its update"
+            deleting = pool.submit(call, api, "DELETE", "/account", person.token)
+            wait_until_waiting(admin_engine, "delete_my_account")
+            pause.resume.set()
+            response = deleting.result(WAIT_SECONDS * 2)
+            started = outcome(starting)
+    finally:
+        pause.resume.set()
+
+    assert response.status_code == 200
+    assert started in (None, DEADLOCK, "unauthorized")
     assert users_in_auth(admin_engine, person.user_id) == 0
     assert counts(admin_engine, person.user_id) == NOTHING
     assert counts(admin_engine, bystander) == staying

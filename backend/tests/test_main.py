@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from redis import Redis
 
 import app.main
-from app.jobs import RqSyncQueue
+from app.jobs import RqPlayQueue, RqSyncQueue
 from app.main import app_from_env, create_app
 from tests.support import DATABASE_URL, FakeCounter, settings_for
 
@@ -152,6 +152,7 @@ def test_the_sync_queue_is_built_from_the_redis_setting_and_closed_at_shutdown(
     with TestClient(create_app(settings_for("http://127.0.0.1:1"), FakeCounter())) as c:
         queue = cast(FastAPI, c.app).state.sync_queue
         assert isinstance(queue, RqSyncQueue)
+        assert isinstance(cast(FastAPI, c.app).state.play_queue, RqPlayQueue)
         assert closed == []
 
     assert urls == ["redis://127.0.0.1:1/0"]
