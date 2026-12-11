@@ -1,4 +1,5 @@
 import re
+from collections import Counter
 from collections.abc import Iterable, Iterator
 from functools import cache
 from pathlib import Path
@@ -16,6 +17,7 @@ COLUMNS = 3
 ECO = re.compile(r"[A-E][0-9]{2}")
 MOVE_NUMBER = re.compile(r"[0-9]+\.")
 OPENING_PLIES = 40
+LONG_LINE_HALF_MOVES = 10
 
 
 class BookError(Exception):
@@ -73,6 +75,7 @@ class Book:
         positions: set[str] = {position_key(chess.Board())}
         continuing: set[str] = set()
         named: dict[str, tuple[str, str]] = {}
+        through: Counter[str] = Counter()
         for line in lines:
             if line.keys[-1] in named:
                 raise BookError(
@@ -81,9 +84,22 @@ class Book:
             named[line.keys[-1]] = (line.eco, line.name)
             positions.update(line.keys)
             continuing.update(line.keys[:-1])
+            if len(line.keys) > LONG_LINE_HALF_MOVES:
+                through.update(set(line.keys))
         self._positions = frozenset(positions)
         self._continuing = frozenset(continuing)
         self._named = named
+        self._through = through
+
+    def book_moves(self, board: chess.Board) -> list[tuple[str, int]]:
+        probe = board.copy(stack=False)
+        found: list[tuple[str, int]] = []
+        for move in board.legal_moves:
+            probe.push(move)
+            if weight := self._through[position_key(probe)]:
+                found.append((move.uci(), weight))
+            probe.pop()
+        return sorted(found, key=lambda item: (-item[1], item[0]))
 
     def tag(self, moves: str, user_color: Color) -> Tag:
         board = chess.Board()
