@@ -20,6 +20,7 @@ import { BotGamesPage } from "@/botGames/BotGamesPage";
 import { Footer } from "@/components/Footer";
 import { ErrorPage, NotFoundPage } from "@/components/StatusPages";
 import { SignedInOnly } from "@/components/SignedInOnly";
+import { useTabBarShown } from "@/components/TabBar";
 import { TopBar } from "@/components/TopBar";
 import { GamesPage } from "@/games/GamesPage";
 import { LandingPage } from "@/landing/LandingPage";
@@ -56,6 +57,7 @@ function RootLayout() {
   const bleed = useMatches({
     select: (matches) => matches.some((match) => match.staticData.bleed),
   });
+  const tabBar = useTabBarShown();
   return (
     <>
       <TopBar wide={wide} />
@@ -64,7 +66,7 @@ function RootLayout() {
       >
         <Outlet />
       </main>
-      <Footer wide={wide} />
+      <Footer wide={wide} clearTabBar={tabBar} />
     </>
   );
 }

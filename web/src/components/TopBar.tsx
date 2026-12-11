@@ -5,6 +5,8 @@ import { signOutHere, useUserId } from "@/auth/session";
 import { Button } from "@/components/ui/button";
 import { APP_NAME } from "@/lib/appName";
 import { cn, frame } from "@/lib/utils";
+import { destinations } from "./destinations";
+import { TabBar, useTabBarShown } from "./TabBar";
 
 const onBand =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground";
@@ -15,7 +17,7 @@ const bandButton = cn(
 );
 const navLink = cn(
   onBand,
-  "inline-flex min-h-11 items-center border-y-3 border-transparent px-1.5 font-medium whitespace-nowrap text-on-spot-2 transition-colors hover:text-primary-foreground max-sm:text-sm",
+  "inline-flex min-h-11 items-center border-y-3 border-transparent px-1.5 font-medium whitespace-nowrap text-on-spot-2 transition-colors hover:text-primary-foreground",
   "aria-[current=page]:border-b-primary-foreground aria-[current=page]:text-primary-foreground",
 );
 
@@ -77,58 +79,54 @@ function SignOutButton() {
   );
 }
 
-function Actions({ userId }: { userId: string | null | undefined }) {
-  if (userId === undefined) {
-    return <span className="ml-auto text-sm">Loading...</span>;
-  }
-  if (userId === null) {
-    return (
-      <Button
-        asChild
-        variant="outline"
-        size="sm"
-        className={cn(bandButton, "ml-auto")}
-      >
-        <Link to="/sign-in">Sign in</Link>
-      </Button>
-    );
-  }
+function SignedOutActions({ loading }: { loading: boolean }) {
+  if (loading) return <span className="ml-auto text-sm">Loading...</span>;
   return (
-    <>
-      <div className="flex gap-1 max-sm:order-3 max-sm:-mx-6 max-sm:grow max-sm:basis-full max-sm:flex-wrap max-sm:justify-between max-sm:gap-0 max-sm:border-t max-sm:border-primary-foreground/18 max-sm:px-4">
-        <Link to="/games" className={navLink}>
-          Games
-        </Link>
-        <Link to="/repertoire" className={navLink}>
-          Repertoire
-        </Link>
-        <Link to="/weaknesses" className={navLink}>
-          Weak spots
-        </Link>
-        <Link to="/settings" className={navLink}>
-          Settings
-        </Link>
-      </div>
-      <SignOutButton />
-    </>
+    <Button
+      asChild
+      variant="outline"
+      size="sm"
+      className={cn(bandButton, "ml-auto")}
+    >
+      <Link to="/sign-in">Sign in</Link>
+    </Button>
   );
 }
 
+const band = (wide: boolean) =>
+  cn(
+    "flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:gap-x-4",
+    frame(wide),
+    "lg:max-w-5xl",
+  );
+
 export function TopBar({ wide = false }: { wide?: boolean }) {
-  const userId = useUserId();
+  const loading = useUserId() === undefined;
+  const tabBar = useTabBarShown();
 
   return (
-    <header className="bg-primary text-primary-foreground">
-      <nav
-        aria-label="Main"
-        className={cn(
-          "flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:gap-x-4",
-          frame(wide),
+    <>
+      <header className="bg-primary text-primary-foreground">
+        {tabBar ? (
+          <div className={band(wide)}>
+            <Wordmark />
+            <nav aria-label="Main" className="hidden gap-1 lg:flex">
+              {destinations.map(({ to, label }) => (
+                <Link key={to} to={to} className={navLink}>
+                  {label}
+                </Link>
+              ))}
+            </nav>
+            <SignOutButton />
+          </div>
+        ) : (
+          <nav aria-label="Main" className={band(wide)}>
+            <Wordmark />
+            <SignedOutActions loading={loading} />
+          </nav>
         )}
-      >
-        <Wordmark />
-        <Actions userId={userId} />
-      </nav>
-    </header>
+      </header>
+      {tabBar && <TabBar />}
+    </>
   );
 }
