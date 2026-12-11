@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { answerBotGames } from "./botGamesData";
+import { gamesMeta } from "./fakeApi";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
 const TARGET = 44;
@@ -20,7 +21,7 @@ async function openGames(page: Page, width: number) {
         ],
       },
       "GET /syncs/latest": { data: null },
-      "GET /games": { data: [], meta: { next_cursor: null } },
+      "GET /games": { data: [], meta: gamesMeta({ total: 0 }) },
     },
   });
   await answerAuth(page, signInAs("a"));

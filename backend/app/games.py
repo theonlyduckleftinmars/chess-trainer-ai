@@ -1,4 +1,3 @@
-import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -10,7 +9,7 @@ import chess
 from fastapi import APIRouter, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, Select, and_, case, func, or_, select
+from sqlalchemy import ColumnElement, Select, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import judging
@@ -38,12 +37,6 @@ router = APIRouter(prefix="/games")
 
 DEFAULT_PAGE = 20
 MAX_PAGE = 50
-CURSOR_TIME = "%Y-%m-%dT%H:%M:%S.%fZ"
-CURSOR = re.compile(
-    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z"
-    r"_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-)
-CURSOR_LENGTH = 64
 NO_CONTROL_CHARACTERS = r"^[^\x00-\x1f\x7f-\x9f]+$"
 SHOWN_STATUS = case((DEAD, "failed"), else_=Game.analysis_status)
 NEWEST_FIRST = (Game.played_at.desc(), Game.id.desc())
@@ -132,22 +125,6 @@ class _Review:
     positions: list[Position]
     chances: list[float]
     flags: list[judging.Flag]
-
-
-def encode_cursor(played_at: datetime, game_id: UUID) -> str:
-    return f"{played_at.astimezone(UTC).strftime(CURSOR_TIME)}_{game_id}"
-
-
-def decode_cursor(cursor: str) -> tuple[datetime, UUID]:
-    try:
-        if not CURSOR.fullmatch(cursor):
-            raise ValueError
-        stamp, _, game_id = cursor.partition("_")
-        return datetime.strptime(stamp, CURSOR_TIME).replace(tzinfo=UTC), UUID(game_id)
-    except ValueError:
-        raise ApiError(
-            422, "invalid_cursor", "That page marker is not valid."
-        ) from None
 
 
 def _games() -> Select[Any]:
@@ -291,8 +268,7 @@ def list_games(
     user_id: UserId,
     session: UserSession,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = DEFAULT_PAGE,
-    page: Annotated[int | None, Query(ge=1, le=MAX_GAMES_PER_USER)] = None,
-    cursor: Annotated[str | None, Query(max_length=CURSOR_LENGTH)] = None,
+    page: Annotated[int, Query(ge=1, le=MAX_GAMES_PER_USER)] = 1,
     opening: Annotated[
         str | None,
         Query(min_length=1, max_length=MAX_OPENING_NAME, pattern=NO_CONTROL_CHARACTERS),
@@ -303,34 +279,15 @@ def list_games(
 ) -> Envelope[list[GameSummary]]:
     filters = _filters(opening, color, site, time_class)
     query = _games().where(Game.user_id == user_id, *filters)
-    if page is not None:
-        if cursor is not None:
-            raise ApiError(
-                422, "page_and_cursor", "Use a page number or a page marker, not both."
-            )
-        rows = session.execute(
-            query.order_by(*NEWEST_FIRST).limit(limit).offset((page - 1) * limit)
-        ).all()
-        summaries = _summaries(session, user_id, rows)
-        total, reviewing = _counts(session, user_id, filters)
-        return ok(
-            summaries,
-            {"limit": limit, "page": page, "total": total, "reviewing": reviewing},
-        )
-    if cursor is not None:
-        played_at, last_id = decode_cursor(cursor)
-        query = query.where(
-            or_(
-                Game.played_at < played_at,
-                and_(Game.played_at == played_at, Game.id < last_id),
-            )
-        )
-    rows = session.execute(query.order_by(*NEWEST_FIRST).limit(limit + 1)).all()
-    shown = rows[:limit]
-    summaries = _summaries(session, user_id, shown)
-    more = len(rows) > limit
-    next_cursor = encode_cursor(shown[-1].played_at, shown[-1].id) if more else None
-    return ok(summaries, {"limit": limit, "next_cursor": next_cursor})
+    rows = session.execute(
+        query.order_by(*NEWEST_FIRST).limit(limit).offset((page - 1) * limit)
+    ).all()
+    summaries = _summaries(session, user_id, rows)
+    total, reviewing = _counts(session, user_id, filters)
+    return ok(
+        summaries,
+        {"limit": limit, "page": page, "total": total, "reviewing": reviewing},
+    )
 
 
 @router.get("/{game_id}")

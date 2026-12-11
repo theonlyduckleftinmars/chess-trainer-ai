@@ -25,7 +25,6 @@ test.each([
     "You've reached today's limit for AI explanations. They start again tomorrow (UTC).",
   ],
   ["not_flagged", "That move is no longer one of this game's mistakes."],
-  ["invalid_cursor", "We couldn't load more games. Reload the page"],
   ["not_found", "That was already removed. Reload the page."],
   ["rate_limited", "Too many requests. Wait a moment and try again."],
   ["service_unavailable", "The service is unavailable. Try again in a minute."],
