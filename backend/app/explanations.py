@@ -12,12 +12,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
 
 from app import judging
 from app.db import Database
 from app.deps import UserId
 from app.envelope import ApiError, Envelope, ok
-from app.evals import EVALS
+from app.evals import EVALS, Position
 from app.explainer import (
     BUSY,
     NO_PROVIDER,
@@ -49,6 +50,7 @@ from app.reviews import seconds_left
 router = APIRouter(prefix="/games")
 
 MINUTE_SECONDS = 60
+NOT_FLAGGED = "That move is not one of this game's flagged moves."
 
 
 class ExplainRequest(BaseModel):
@@ -90,31 +92,39 @@ class ProviderGate:
         return explained
 
 
+def review_of(session: Session, user_id: UUID, game_id: UUID) -> tuple[Any, int | None]:
+    """The user's reviewed game, with the rating of the goal for its site and time
+    class, or a 404 when the game is not theirs or has no review.
+    """
+    row = session.execute(
+        select(
+            Game.site,
+            Game.time_class,
+            Game.user_color,
+            Game.moves,
+            Analysis.evals,
+            Analysis.human_moves,
+        )
+        .join(Analysis, Analysis.game_id == Game.id)
+        .where(Game.id == game_id, Game.user_id == user_id)
+    ).one_or_none()
+    if row is None:
+        raise ApiError(404)
+    goal = session.execute(
+        select(RatingGoal.goal_rating).where(
+            RatingGoal.user_id == user_id,
+            RatingGoal.site == row.site,
+            RatingGoal.time_class == row.time_class,
+        )
+    ).scalar_one_or_none()
+    return row, goal
+
+
 def _facts(
     database: Database, user_id: UUID, game_id: UUID, half_move: int
 ) -> tuple[ExplanationFacts, tuple[str, str] | None]:
     with database.transaction(user_id) as session:
-        row = session.execute(
-            select(
-                Game.site,
-                Game.time_class,
-                Game.user_color,
-                Game.moves,
-                Analysis.evals,
-                Analysis.human_moves,
-            )
-            .join(Analysis, Analysis.game_id == Game.id)
-            .where(Game.id == game_id, Game.user_id == user_id)
-        ).one_or_none()
-        if row is None:
-            raise ApiError(404)
-        goal = session.execute(
-            select(RatingGoal.goal_rating).where(
-                RatingGoal.user_id == user_id,
-                RatingGoal.site == row.site,
-                RatingGoal.time_class == row.time_class,
-            )
-        ).scalar_one_or_none()
+        row, goal = review_of(session, user_id, game_id)
         stored = session.execute(
             select(Explanation.facts_sha256, Explanation.text).where(
                 Explanation.game_id == game_id, Explanation.half_move == half_move
@@ -124,7 +134,9 @@ def _facts(
     return _sheet(row, goal, half_move), found
 
 
-def _sheet(row: Any, goal: int | None, half_move: int) -> ExplanationFacts:
+def flagged_move(
+    row: Any, goal: int | None, half_move: int
+) -> tuple[list[Position], list[str], judging.Flag]:
     positions = EVALS.validate_python(row.evals)
     moves = row.moves.split(" ")
     cutoffs = judging.cutoffs_for(row.site, goal)
@@ -137,9 +149,12 @@ def _sheet(row: Any, goal: int | None, half_move: int) -> ExplanationFacts:
         None,
     )
     if flag is None:
-        raise ApiError(
-            422, "not_flagged", "That move is not one of this game's flagged moves."
-        )
+        raise ApiError(422, "not_flagged", NOT_FLAGGED)
+    return positions, moves, flag
+
+
+def _sheet(row: Any, goal: int | None, half_move: int) -> ExplanationFacts:
+    positions, moves, flag = flagged_move(row, goal, half_move)
     group = None if goal is None else group_for(row.site, goal)
     plies = (
         {}

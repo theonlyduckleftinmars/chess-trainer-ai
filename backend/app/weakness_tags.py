@@ -1,6 +1,6 @@
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 import chess
@@ -23,12 +23,23 @@ COMMON_PERCENT = 10
 
 
 @dataclass(frozen=True)
+class Spot:
+    """Where a flagged move can be made a puzzle: the position before it, with the
+    move before it on the board's stack, and the engine's best move there.
+    """
+
+    board: chess.Board
+    best: chess.Move
+
+
+@dataclass(frozen=True)
 class Tagged:
     half_move: int
     severity: judging.Severity
     type: MistakeType
     phase: Phase
     goal: GoalTag
+    spot: Spot | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -100,6 +111,7 @@ def tag_game(row: Any, goal_rating: int | None) -> GameTags:
                 explained = explain(
                     board, move, positions[half_move - 1], positions[half_move]
                 )
+                best = positions[half_move - 1].best_move(board)
                 line = lines.get(half_move)
                 shown = human_moves_at(
                     board,
@@ -113,6 +125,7 @@ def tag_game(row: Any, goal_rating: int | None) -> GameTags:
                         explained.type,
                         phase,
                         goal_tag(shown, uci),
+                        None if best is None else Spot(board.copy(stack=1), best),
                     )
                 )
         board.push(move)
