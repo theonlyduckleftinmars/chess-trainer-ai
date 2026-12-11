@@ -24,10 +24,21 @@ SITES = ("chesscom", "lichess")
 TIME_CLASSES = ("bullet", "blitz", "rapid", "classical", "correspondence")
 ANALYSIS_STATUSES = ("none", "queued", "running", "done", "failed")
 SYNC_STATUSES = ("queued", "running", "done", "failed")
+BOT_ENDINGS = (
+    "checkmate",
+    "stalemate",
+    "repetition",
+    "fifty_moves",
+    "insufficient_material",
+    "move_cap",
+)
+BOT_GAME_HALF_MOVES = 300
 ONE_MOVE = "e2e4"
 MAX_HALF_MOVES = 600
 RATING_LIMITS = ((100, 1500, 3500), (-5, 0, 99, 3501))
 ONE_ACTIVE_SYNC = "sync_jobs_one_active_per_user_idx"
+ONE_ACTIVE_BOT_GAME = "bot_games_one_active_per_user_idx"
+NOT_PLAYED = {"moves": None, "result": None, "ending": None}
 
 
 @dataclass(frozen=True)
@@ -52,6 +63,8 @@ def bare_user(new_user: Callable[[], UUID]) -> Context:
 def row(name: str, context: Context, **overrides: Any) -> dict[str, Any]:
     if name in GAME_KEYED:
         overrides = {"game_id": context.game_id, **overrides}
+    if name == "bot_games" and overrides.get("status", "done") != "done":
+        overrides = {**NOT_PLAYED, **overrides}
     return valid_values(name, context.user_id, **overrides)
 
 
@@ -62,10 +75,16 @@ def insert_row(
         session.execute(insert(table(name)).values(**values))
 
 
-def set_sync_status(database: Database, user_id: UUID, current: str, new: str) -> None:
-    sync = table("sync_jobs")
+def set_status(
+    database: Database,
+    user_id: UUID,
+    current: str,
+    new: str,
+    name: str = "sync_jobs",
+) -> None:
+    jobs = table(name)
     with database.transaction(user_id) as session:
-        session.execute(update(sync).where(sync.c.status == current).values(status=new))
+        session.execute(update(jobs).where(jobs.c.status == current).values(status=new))
 
 
 def assert_rejected(
@@ -114,6 +133,42 @@ CASES = [
     *listed("games", "analysis_status", ANALYSIS_STATUSES),
     *listed("sync_jobs", "site", SITES),
     *listed("sync_jobs", "status", SYNC_STATUSES),
+    *listed("bot_games", "site", SITES),
+    *listed("bot_games", "time_class", TIME_CLASSES),
+    *listed("bot_games", "model", ("blitz", "rapid")),
+    *listed("bot_games", "your_color", ("white", "black")),
+    *listed("bot_games", "your_source", ("rating", "shadow")),
+    *listed("bot_games", "status", SYNC_STATUSES),
+    *listed("bot_games", "result", ("white", "black", "draw")),
+    *listed("bot_games", "ending", BOT_ENDINGS),
+    *ranged("bot_games", "your_rating"),
+    *ranged("bot_games", "goal_rating"),
+    *cases("bot_games", "seed", (0, 1, 2**63 - 1), (-1,)),
+    *cases(
+        "bot_games",
+        "error_code",
+        (None, "bot_game_timed_out"),
+        ("", "Timed out", "x" * 65),
+    ),
+    *cases(
+        "bot_games",
+        "moves",
+        (
+            ONE_MOVE,
+            "e7e8q a7a8n",
+            " ".join([ONE_MOVE] * BOT_GAME_HALF_MOVES),
+        ),
+        (
+            "",
+            " ",
+            "e2e4 ",
+            "E2E4",
+            "e2e9",
+            "e7e8k",
+            "0000",
+            " ".join([ONE_MOVE] * (BOT_GAME_HALF_MOVES + 1)),
+        ),
+    ),
     *ranged("rating_goals", "current_rating"),
     *ranged("rating_goals", "goal_rating"),
     *ranged("games", "user_rating"),
@@ -213,8 +268,9 @@ CASES = [
 
 def violated_constraint(name: str, column: str, value: Any) -> str:
     if column == "moves":
-        too_long = value.count(" ") >= MAX_HALF_MOVES
-        return "games_moves_count" if too_long else "games_moves_format"
+        longest = BOT_GAME_HALF_MOVES if name == "bot_games" else MAX_HALF_MOVES
+        too_long = value.count(" ") >= longest
+        return f"{name}_moves_{'count' if too_long else 'format'}"
     return f"{name}_{column}_check"
 
 
@@ -302,7 +358,7 @@ def test_only_one_sync_may_be_queued_or_running_per_user(
             UNIQUE_VIOLATION,
             ONE_ACTIVE_SYNC,
         )
-    set_sync_status(database, context.user_id, "queued", "running")
+    set_status(database, context.user_id, "queued", "running")
     assert_rejected(
         database,
         context.user_id,
@@ -317,14 +373,14 @@ def test_only_one_sync_may_be_queued_or_running_per_user(
         database, other, "sync_jobs", valid_values("sync_jobs", other, status="queued")
     )
 
-    set_sync_status(database, context.user_id, "running", "done")
+    set_status(database, context.user_id, "running", "done")
     insert_row(
         database,
         context.user_id,
         "sync_jobs",
         row("sync_jobs", context, status="queued"),
     )
-    set_sync_status(database, context.user_id, "queued", "failed")
+    set_status(database, context.user_id, "queued", "failed")
     for status in ("done", "failed", "done"):
         insert_row(
             database,
@@ -387,6 +443,114 @@ def test_a_game_has_at_most_one_analysis(database: Database, context: Context) -
         UNIQUE_VIOLATION,
         "analyses_pkey",
     )
+
+
+def test_only_one_bot_game_may_be_queued_or_running_per_user(
+    database: Database, bare_user: Context, new_user: Callable[[], UUID]
+) -> None:
+    user_id = bare_user.user_id
+    waiting = row("bot_games", bare_user, status="queued", **NOT_PLAYED)
+    insert_row(database, user_id, "bot_games", waiting)
+
+    for status in ("queued", "running"):
+        assert_rejected(
+            database,
+            user_id,
+            "bot_games",
+            {**waiting, "status": status},
+            UNIQUE_VIOLATION,
+            ONE_ACTIVE_BOT_GAME,
+        )
+    set_status(database, user_id, "queued", "running", "bot_games")
+    assert_rejected(
+        database, user_id, "bot_games", waiting, UNIQUE_VIOLATION, ONE_ACTIVE_BOT_GAME
+    )
+
+    other = new_user()
+    insert_row(
+        database,
+        other,
+        "bot_games",
+        valid_values("bot_games", other, status="queued", **NOT_PLAYED),
+    )
+    set_status(database, user_id, "running", "failed", "bot_games")
+    insert_row(database, user_id, "bot_games", waiting)
+    set_status(database, user_id, "queued", "failed", "bot_games")
+    for status in ("done", "failed", "done"):
+        insert_row(
+            database,
+            user_id,
+            "bot_games",
+            row("bot_games", bare_user, status=status),
+        )
+
+
+@pytest.mark.parametrize(
+    "partial",
+    [
+        {"result": None},
+        {"ending": None},
+        {"result": None, "ending": None},
+        {"status": "failed", "result": "draw", "ending": "move_cap"},
+        {"status": "failed", "result": "draw"},
+        {"status": "failed", "ending": "move_cap"},
+    ],
+)
+def test_a_bot_game_has_its_moves_result_and_ending_together_or_none_of_them(
+    database: Database, bare_user: Context, partial: dict[str, Any]
+) -> None:
+    assert_rejected(
+        database,
+        bare_user.user_id,
+        "bot_games",
+        row("bot_games", bare_user, **partial),
+        CHECK_VIOLATION,
+        "bot_games_played_together",
+    )
+    insert_row(
+        database,
+        bare_user.user_id,
+        "bot_games",
+        row("bot_games", bare_user, status="failed"),
+    )
+
+
+PLAYED = {"moves": ONE_MOVE, "result": "draw", "ending": "move_cap"}
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        NOT_PLAYED,
+        {"status": "queued", **PLAYED},
+        {"status": "running", **PLAYED},
+        {"status": "failed", **PLAYED},
+    ],
+)
+def test_a_bot_game_is_done_when_it_has_moves_and_only_then(
+    database: Database, bare_user: Context, values: dict[str, Any]
+) -> None:
+    assert_rejected(
+        database,
+        bare_user.user_id,
+        "bot_games",
+        row("bot_games", bare_user, **values),
+        CHECK_VIOLATION,
+        "bot_games_done_has_moves",
+    )
+
+
+@pytest.mark.parametrize("status", ["queued", "running", "failed"])
+def test_a_game_that_is_not_done_may_have_no_moves_and_a_done_one_has_them(
+    database: Database, bare_user: Context, status: str
+) -> None:
+    for values in ({"status": status}, {}):
+        insert_row(
+            database,
+            bare_user.user_id,
+            "bot_games",
+            row("bot_games", bare_user, **values),
+        )
 
 
 def test_a_move_has_at_most_one_explanation_and_a_game_may_have_one_per_move(

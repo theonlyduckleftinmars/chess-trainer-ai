@@ -22,8 +22,8 @@ class Reviews(Protocol):
     def queue(self, user_id: UUID, game_ids: Sequence[UUID]) -> None: ...
 
 
-def day_key(user_id: UUID, now: datetime) -> str:
-    return f"rl:user:{user_id}:reviews:{now:%Y-%m-%d}"
+def day_key(user_id: UUID, now: datetime, kind: str = "reviews") -> str:
+    return f"rl:user:{user_id}:{kind}:{now:%Y-%m-%d}"
 
 
 def seconds_left(now: datetime) -> int:
