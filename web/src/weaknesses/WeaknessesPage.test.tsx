@@ -1,5 +1,12 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { focusManager } from "@tanstack/react-query";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
 import { auth } from "@/auth/client";
 import { APP_NAME } from "@/lib/appName";
 import { failure, reply } from "@/test/fakeServer";
@@ -23,6 +30,16 @@ function cells(table: HTMLElement) {
 }
 
 const settle = () => new Promise((done) => setTimeout(done, 50));
+
+afterEach(() => {
+  focusManager.setFocused(undefined);
+});
+
+async function leaveAndReturn() {
+  act(() => focusManager.setFocused(false));
+  act(() => focusManager.setFocused(true));
+  await settle();
+}
 
 test("the phase table gives each phase's moves, its mistakes by severity in words, and its rate per 100 moves", async () => {
   weaknessesBackend();
@@ -255,9 +272,7 @@ test("a 503 shows the failed state with the request ID, and the read is not repe
   });
   await openWeaknesses();
   await settle();
-  fireEvent(document, new Event("visibilitychange"));
-  fireEvent(window, new Event("focus"));
-  await settle();
+  await leaveAndReturn();
 
   const alert = screen.getByRole("alert");
   expect(alert.textContent).toContain("The service is unavailable.");
@@ -291,8 +306,7 @@ test("a 429 says to try again in a minute, shows the request ID and offers no bu
   });
   await openWeaknesses();
   await settle();
-  fireEvent(document, new Event("visibilitychange"));
-  await settle();
+  await leaveAndReturn();
 
   const alert = screen.getByRole("alert");
   expect(alert.textContent).toContain("Try again in a minute.");
