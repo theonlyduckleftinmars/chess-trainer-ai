@@ -254,3 +254,30 @@ test("leaves the board without a tab stop of its own, so the select and Play are
     "button",
   ]);
 });
+
+test("while a check is pending, Play is busy and neither the list nor a tap sends a second move", () => {
+  const onMove = vi.fn();
+  render(
+    <MoveEntry
+      fen={START}
+      orientation="white"
+      label="Chess board."
+      caption="A position."
+      pending
+      onMove={onMove}
+    />,
+  );
+
+  const button = screen.getByRole("button", { name: "Play" });
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  expect(button.getAttribute("aria-busy")).toBe("true");
+  choose("e2e4");
+  fireEvent.submit(button.closest("form")!);
+  tap("e2");
+  tap("e4");
+
+  expect(onMove).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(
+    screen.getByRole("combobox", { name: "Your move" }),
+  );
+});
