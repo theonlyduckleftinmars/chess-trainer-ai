@@ -29,7 +29,7 @@ export function keyRowsFor(mistakes: readonly FlaggedMove[]): KeyKind[] {
 
 const UCI = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/;
 
-function tryMove(chess: Chess, uci: string | null) {
+export function tryMove(chess: Chess, uci: string | null) {
   const found = uci === null ? null : UCI.exec(uci);
   if (!found) return null;
   try {
@@ -121,7 +121,7 @@ const lastLegOfKnightArrow = (better: Squares | null, goal: Squares) =>
   goal.to === better.to &&
   goal.from === knightCorner(better);
 
-function humanArrow(
+export function humanArrow(
   fen: string,
   top: NonNullable<FlaggedMove["human_moves"]>[number] | undefined,
   shown: (Squares | null)[],

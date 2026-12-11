@@ -7,6 +7,7 @@ const routes = [
   "/games",
   "/games/$gameId",
   "/repertoire",
+  "/puzzles",
   "/bot-games",
   "/bot-games/$botGameId",
   "/auth/callback",
@@ -95,6 +96,28 @@ test("keeps a filtered game list and a filtered repertoire, filters and all", ()
   const repertoire = "/repertoire?site=lichess&time_class=blitz";
   expect(safeReturnAddress(games, routes)).toBe(games);
   expect(safeReturnAddress(repertoire, routes)).toBe(repertoire);
+});
+
+test("keeps the puzzle page and its filters, and a numbered page of games", () => {
+  const puzzles = "/puzzles?type=left_piece&phase=endgame";
+  expect(safeReturnAddress("/puzzles", routes)).toBe("/puzzles");
+  expect(safeReturnAddress(puzzles, routes)).toBe(puzzles);
+  expect(safeReturnAddress("/games?page=3", routes)).toBe("/games?page=3");
+  expect(safeReturnAddress("/games?page=3&site=lichess", routes)).toBe(
+    "/games?page=3&site=lichess",
+  );
+});
+
+test.each([
+  "/puzzles/",
+  "/puzzles/extra",
+  "//puzzles?type=other",
+  "/puzzles\\evil",
+  "/puzzlesx",
+  "/%2Fpuzzles",
+  "https://evil.example/puzzles",
+])("drops the puzzle return address %j", (value) => {
+  expect(safeReturnAddress(value, routes)).toBeUndefined();
 });
 
 test("keeps a game address with a real ID, and what follows it like any other", () => {

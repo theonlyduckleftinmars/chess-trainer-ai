@@ -179,6 +179,8 @@ test.each([
   ["/weaknesses", "Your weak spots"],
   ["/weaknesses?site=lichess&time_class=blitz", "Your weak spots"],
   ["/bot-games", "Bot games"],
+  ["/puzzles", "Practice puzzles"],
+  ["/puzzles?type=left_piece&phase=endgame", "Practice puzzles"],
   [
     "/games?opening=Sicilian+Defense&color=white&site=chesscom&time_class=rapid",
     "Your games",
@@ -200,6 +202,8 @@ test.each([
       "GET /chess-accounts": () => reply([]),
       "GET /goals": () => reply([]),
       "GET /bot-games": () => reply([]),
+      "GET /puzzles": () =>
+        reply({ puzzles: [], due: 0, new: 0, next_due_at: null, games: 0 }),
     });
     const router = await renderAt(address);
     expect(router.state.location.pathname).toBe("/sign-in");

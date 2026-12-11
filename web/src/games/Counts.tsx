@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 import type { Game } from "@/lib/endpoints";
 import { countParts } from "./describe";
 
-const shapes = {
+export const shapes = {
   inaccuracy: "rounded-full",
   mistake: "rounded-full bg-current",
   blunder: "rotate-45 scale-90 rounded-[1px] bg-current",

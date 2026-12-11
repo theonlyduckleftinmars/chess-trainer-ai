@@ -11,7 +11,7 @@ export type Candidate = {
   text: string;
 };
 
-const PIECE_NAMES: Record<PieceSymbol, string> = {
+export const PIECE_NAMES: Record<PieceSymbol, string> = {
   k: "King",
   q: "Queen",
   r: "Rook",
