@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { defineConfig } from "@playwright/test";
 
 const SITE_URL = "http://localhost:5173";
-const API_PORT = 54398;
+const API_PORT = 18398;
 const API_URL = `http://127.0.0.1:${API_PORT}`;
 const UV_RUN = "uv run --env-file ../.env";
 
