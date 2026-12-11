@@ -12,7 +12,7 @@ import chess.engine
 import pytest
 from fastapi.testclient import TestClient
 
-from app import engine
+from app import engine, puzzle_engine
 from app.engine import EngineUnavailable, PositionTooSlow
 from app.envelope import ApiError
 from app.evals import Position
@@ -251,9 +251,65 @@ def test_a_request_cancelled_while_counting_frees_the_slot() -> None:
             await asyncio.wait_for(
                 slot.check(RateLimiter(Stuck()), uuid4(), chess.Board()), 0.05
             )
-        assert await slot.check(RateLimiter(FakeCounter()), uuid4(), chess.Board())
+        found = await slot.check(RateLimiter(FakeCounter()), uuid4(), chess.Board())
+        assert found == FOUND
 
     asyncio.run(run())
+
+
+def cancel_before_the_thread_starts(
+    slot: EngineSlot, monkeypatch: pytest.MonkeyPatch
+) -> Callable[[], object]:
+    """Cancels a check right after its day count, and returns the thread's work, which
+    the pool may still run later.
+    """
+    queued: list[Callable[[], object]] = []
+
+    async def cancelled(func: Callable[..., object], *args: object) -> object:
+        queued.append(lambda: func(*args))
+        raise asyncio.CancelledError
+
+    async def run() -> None:
+        with monkeypatch.context() as patched:
+            patched.setattr(puzzle_engine, "run_in_threadpool", cancelled)
+            with pytest.raises(asyncio.CancelledError):
+                await slot.check(RateLimiter(FakeCounter()), uuid4(), chess.Board())
+
+    asyncio.run(run())
+    [late] = queued
+    return late
+
+
+def test_a_request_cancelled_before_its_thread_starts_frees_the_slot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    slot = EngineSlot(lambda board: FOUND)
+
+    cancel_before_the_thread_starts(slot, monkeypatch)
+
+    assert check(slot, FakeCounter()) == FOUND
+
+
+def test_a_thread_that_starts_after_its_request_left_searches_and_frees_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    held, counter = Held(), FakeCounter()
+    slot = EngineSlot(held)
+    late = cancel_before_the_thread_starts(slot, monkeypatch)
+    running: list[Position | str] = []
+    thread = threading.Thread(target=lambda: running.append(check(slot, counter)))
+    thread.start()
+    assert held.started.wait(WAIT_SECONDS)
+    held.started.clear()
+
+    late()
+
+    assert not held.started.is_set()
+    assert check(slot, counter) == "busy"
+    held.release.set()
+    thread.join(WAIT_SECONDS)
+    assert running == [FOUND]
+    assert check(slot, counter) == FOUND
 
 
 def test_a_request_cancelled_while_searching_keeps_the_slot_until_the_search_ends() -> (

@@ -39,9 +39,9 @@ async def _count(limiter: RateLimiter, user_id: UUID) -> None:
 
 class EngineSlot:
     """Lets at most `PUZZLE_ENGINE_SLOTS` engines run at once in this process. A check
-    takes the slot, counts against the user's day, then searches in a thread that
-    gives the slot back only when its engine has exited, whatever happens to the
-    request meanwhile.
+    takes the slot, counts against the user's day, then searches in a thread. The
+    request owns the slot until the thread starts, and the thread owns it from then
+    until its engine has exited, whatever happens to the request meanwhile.
     """
 
     def __init__(
@@ -55,14 +55,19 @@ class EngineSlot:
     ) -> Position | NotChecked:
         if not self._free.acquire(blocking=False):
             return "busy"
+        handoff = threading.Lock()
         try:
             await _count(limiter, user_id)
-        except BaseException:
-            self._free.release()
-            raise
-        return await run_in_threadpool(self._run, board)
+            return await run_in_threadpool(self._run, board, handoff)
+        finally:
+            if handoff.acquire(blocking=False):
+                self._free.release()
 
-    def _run(self, board: chess.Board) -> Position | NotChecked:
+    def _run(
+        self, board: chess.Board, handoff: threading.Lock
+    ) -> Position | NotChecked:
+        if not handoff.acquire(blocking=False):
+            return "busy"  # the request already left and freed the slot; unread
         try:
             return self._search(board)
         except EngineError as error:
