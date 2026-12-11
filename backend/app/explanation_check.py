@@ -59,10 +59,27 @@ BARE_SQUARE = re.compile(r"[a-h][1-8]")
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 WORDS = re.compile(r"[a-z]+")
 NUMBER = re.compile(r"(\d+)(%?)")
-TARGET = rf"(?:(?:the|a|an|your|their)\s+)?(?:[a-h][1-8]|{PIECES})\b"
+SQUARE = "[a-h][1-8]"
+PIECE = rf"(?:{PIECES})s?"
+OWNED = (
+    "your|their|his|her|its|the|a|an|enemy|opposing|opponent|opponent's|"
+    "white|white's|black|black's"
+)
+TARGET = rf"(?:(?:{OWNED})\s+)*(?:(?:square\s+)?{SQUARE}|{PIECE})\b"
+HELPERS = (
+    "can|could|would|should|will|shall|may|might|must|cannot|have|has|had|not|never|"
+    "also|then|just|now|still|simply"
+)
+MOTION = (
+    "mov(?:e|es|ed|ing)|go|goes|went|gone|going|jump(?:s|ed|ing)?|slid(?:e|es|ing)|"
+    "land(?:s|ed|ing)?|retreat(?:s|ed|ing)?|advanc(?:e|es|ed|ing)"
+)
+SEIZING = "tak(?:e|es|ing|en)|took|(?:re)?captur(?:e|es|ed|ing)"
 MOVE_IN_WORDS = re.compile(
-    rf"\b(?:{PIECES})s?\s+(?:takes?|captures?|to|moves?|goes|jumps?)\s+(?:to\s+)?"
-    rf"{TARGET}|\b(?:takes?|captures?)\s+on\s+[a-h][1-8]\b",
+    rf"\b{PIECE}(?:\s+(?:on|at)\s+{SQUARE})?\s+(?:(?:{HELPERS})\s+)*"
+    rf"(?:{MOTION}|{SEIZING})\s+(?:(?:to|on|onto|into)\s+)?{TARGET}"
+    rf"|\b{PIECE}\s+to\s+{TARGET}"
+    rf"|\b(?:{MOTION})\s+(?:to|onto|into)\s+{TARGET}",
     re.IGNORECASE,
 )
 PIECE_REFERENCE = re.compile(

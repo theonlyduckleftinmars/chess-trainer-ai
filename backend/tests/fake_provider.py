@@ -64,7 +64,7 @@ def bad_answers(facts: ExplanationFacts) -> dict[str, BadAnswer]:
             "long_move": ("The knight went from f3 as Ng1-f3 earlier.", Reason.MOVE),
             "uci_move": ("d2d3 was better.", Reason.MOVE),
             "lowercase_move": ("ng5 was a mistake.", Reason.MOVE),
-            "move_in_words": ("A knight to g5 was a mistake.", Reason.MOVE),
+            "move_in_words": ("Your knight moved to d5.", Reason.MOVE),
             "unlisted_square": ("Ng5 left h4 open.", Reason.SQUARE),
             "unnamed_piece": ("Ng5 loses your queen.", Reason.PIECE),
             "wrong_piece_on_square": (

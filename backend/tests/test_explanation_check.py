@@ -203,21 +203,99 @@ def test_a_square_the_sheet_does_not_name_is_refused(text: str) -> None:
         "The knight goes g5.",
         "The pawn takes the knight.",
         "The knights takes your pawn.",
-        "Black takes on g5.",
-        "White captures on f3.",
+        "You moved your knight to g5.",
+        "It moved to d5.",
+        "It went to d3.",
+        "A move to d5 was needed.",
+        "Your knight moved to d5.",
+        "Your knight went to d5.",
+        "Your knight jumped to d3.",
+        "Your knight could move to d5.",
+        "Your knight took the pawn on d7.",
+        "Your knight captured the pawn on d7.",
+        "Your knight took on d5.",
+        "The pawn takes his knight.",
     ],
 )
 def test_a_move_written_in_words_is_refused(text: str) -> None:
     assert check(text, FACTS) is Reason.MOVE
 
 
+SUBJECTS = [
+    "Your knight",
+    "The knight",
+    "Their pawn",
+    "Your opponent's pawn",
+    "The black pawn",
+    "The white knights",
+    "The knight on f3",
+    "The pawn at d7",
+]
+VERBS = [
+    "takes",
+    "took",
+    "taking",
+    "captures",
+    "captured",
+    "recaptures",
+    "moves to",
+    "moved to",
+    "moving to",
+    "goes to",
+    "went to",
+    "gone to",
+    "jumps to",
+    "jumped to",
+    "slid to",
+    "advanced to",
+    "retreated to",
+    "can take",
+    "could capture",
+    "would move to",
+    "should have gone to",
+    "might have taken",
+    "has just moved to",
+    "will not go to",
+    "could not recapture",
+    "took on",
+    "can take on",
+]
+TARGETS = [
+    "d5",
+    "g5",
+    "square d3",
+    "the pawn",
+    "his knight",
+    "her pawn",
+    "your pawn",
+    "their bishop",
+    "the opponent's knight",
+    "your opponent's pawn",
+    "the white pawn",
+    "an enemy knight",
+    "the opposing pawn",
+]
+
+
+@pytest.mark.parametrize("verb", VERBS)
+def test_a_move_in_words_is_refused_in_every_tense_with_any_subject_and_target(
+    verb: str,
+) -> None:
+    for subject in SUBJECTS:
+        for target in TARGETS:
+            text = f"{subject} {verb} {target}."
+            assert check(text, FACTS) is Reason.MOVE, text
+
+
 @pytest.mark.parametrize(
     "text",
     [
-        "Your knight to be taken on g5 would hurt.",
-        "Your knight could be taken.",
-        "It takes time to see d5.",
-        "Taking on g5 was bad.",
+        "Your knight to be placed on g5 would hurt.",
+        "Your knight stays put.",
+        "The knight was a good piece to keep.",
+        "Your knight and your pawn were fine.",
+        "Black moved on.",
+        "d5 was a quick reply to d3.",
     ],
 )
 def test_a_sentence_that_only_sounds_like_a_move_is_not_refused(text: str) -> None:
