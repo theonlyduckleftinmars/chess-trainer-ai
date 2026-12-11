@@ -1,8 +1,8 @@
 import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import { useUserId } from "@/auth/session";
 import { PageHeading } from "@/components/PageHeading";
+import { rowLink } from "@/components/printStyles";
 import { UserChanging } from "@/components/UserChanging";
-import { textLink } from "@/lib/utils";
 
 export function SignedInOnly() {
   const userId = useUserId();
@@ -13,9 +13,11 @@ export function SignedInOnly() {
     return (
       <>
         <PageHeading>You are signed out</PageHeading>
-        <Link to="/sign-in" search={{ redirect: href }} className={textLink}>
-          Sign in again to continue
-        </Link>
+        <p>
+          <Link to="/sign-in" search={{ redirect: href }} className={rowLink}>
+            Sign in again to continue
+          </Link>
+        </p>
       </>
     );
   }

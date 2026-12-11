@@ -294,3 +294,70 @@ for (const [width, height] of [
     });
   }
 }
+
+const savedAccount = {
+  site: "chesscom",
+  username: "rook_roller",
+  last_synced_at: "2026-12-08T10:00:00Z",
+};
+const savedGoal = {
+  site: "chesscom",
+  time_class: "rapid",
+  current_rating: 850,
+  goal_rating: 1000,
+};
+
+const bothAccounts = [
+  savedAccount,
+  { ...savedAccount, site: "lichess", username: "rook_roller_li" },
+];
+const fiveGoals = [
+  "bullet",
+  "blitz",
+  "rapid",
+  "classical",
+  "correspondence",
+].map((timeClass) => ({ ...savedGoal, time_class: timeClass }));
+
+for (const [width, height] of [
+  [320, 568],
+  [375, 667],
+  [768, 1024],
+  [1280, 720],
+] as const) {
+  for (const [state, accounts, goals, loaded] of [
+    [
+      "a linked account and a goal",
+      [savedAccount],
+      [savedGoal],
+      "chess.com Rapid: 850 to 1000",
+    ],
+    ["no account and no goal", [], [], "No goals yet. Add one below."],
+    [
+      "both accounts and five goals",
+      bothAccounts,
+      fiveGoals,
+      "chess.com Rapid: 850 to 1000",
+    ],
+  ] as const) {
+    test(`the settings page with ${state} moves by 0.1 at most when its answers arrive after the first paint, at ${width} pixels`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await answerApi(
+        page,
+        {
+          "GET /chess-accounts": { data: accounts },
+          "GET /goals": { data: goals },
+        },
+        { delayMs: SLOW_ANSWER_MS },
+      );
+      await answerAuth(page, signInAs("a"));
+      await seed(page, "a");
+      await page.goto("/settings");
+      await expect(page.getByText(loaded)).toBeVisible();
+
+      await expectLittleShift(page);
+    });
+  }
+}

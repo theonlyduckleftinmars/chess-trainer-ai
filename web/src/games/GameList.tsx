@@ -1,11 +1,9 @@
-import { Button } from "@/components/ui/button";
+import { FailureNotice } from "@/components/FailureNotice";
+import { FormButton } from "@/components/FormButton";
 import type { GameFilter } from "@/lib/gameFilter";
-import { cn } from "@/lib/utils";
-import { Failure } from "./Failure";
 import { FilterLine, hasFilter } from "./FilterLine";
 import { GameRow } from "./GameRow";
 import { LimitLine } from "./LimitLine";
-import { phoneTarget, quietButton } from "./styles";
 import type { GameList as List } from "./useGameList";
 
 export function GameList({
@@ -28,7 +26,7 @@ export function GameList({
   }
   const { failure } = list;
   if (failure && !list.loaded) {
-    return <Failure error={failure.error} onRetry={failure.retry} />;
+    return <FailureNotice error={failure.error} onRetry={failure.retry} />;
   }
 
   return (
@@ -58,20 +56,19 @@ export function GameList({
           ))}
         </ul>
       )}
-      {failure && <Failure error={failure.error} onRetry={failure.retry} />}
+      {failure && (
+        <FailureNotice error={failure.error} onRetry={failure.retry} />
+      )}
       {(list.hasMore || list.loadingMore) && (
-        <Button
+        <FormButton
           variant="outline"
-          className={cn(
-            "mt-2 justify-self-start px-4",
-            quietButton,
-            phoneTarget,
-          )}
-          disabled={list.loadingMore}
+          className="mt-2 justify-self-start"
+          busy={list.loadingMore}
+          busyLabel="Loading..."
           onClick={list.showMore}
         >
-          {list.loadingMore ? "Loading..." : "Show more"}
-        </Button>
+          Show more
+        </FormButton>
       )}
     </section>
   );

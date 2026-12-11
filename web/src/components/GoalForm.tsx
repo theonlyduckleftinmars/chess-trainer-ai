@@ -3,9 +3,9 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { FailureNotice } from "@/components/FailureNotice";
+import { FormButton } from "@/components/FormButton";
 import { SelectField } from "@/components/SelectField";
 import { TextField } from "@/auth/TextField";
-import { Button } from "@/components/ui/button";
 import type { ApiError } from "@/lib/api";
 import type { Game, Goal } from "@/lib/endpoints";
 import { mostPlayedTimeClass, newestRating } from "@/lib/startingGoal";
@@ -120,9 +120,14 @@ export function GoalForm({
         />
       </div>
       {error && <FailureNotice error={error} />}
-      <Button type="submit" disabled={pending} className="justify-self-start">
-        {pending ? pendingLabel : submitLabel}
-      </Button>
+      <FormButton
+        type="submit"
+        busy={pending}
+        busyLabel={pendingLabel}
+        className="justify-self-start"
+      >
+        {submitLabel}
+      </FormButton>
     </form>
   );
 }

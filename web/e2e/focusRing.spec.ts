@@ -272,6 +272,127 @@ for (const width of REVIEW_WIDTHS) {
   });
 }
 
+const PAGE_WIDTHS = [375, 1280];
+
+const mainControls = (page: Page) =>
+  page.getByRole("main").locator("a, button:enabled, input, select");
+
+const dialogControls = (page: Page) =>
+  page.getByRole("dialog").locator("button:enabled, input");
+
+async function expectEveryRing(page: Page, controls: Locator, count: number) {
+  await expect(controls).toHaveCount(count);
+  for (const control of await controls.all()) {
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await control.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expectFocusRing(page, control, ALL_EDGES);
+  }
+}
+
+const savedAccount = {
+  site: "chesscom",
+  username: "rook_roller",
+  last_synced_at: "2026-12-08T10:00:00Z",
+};
+const savedGoal = {
+  site: "chesscom",
+  time_class: "rapid",
+  current_rating: 850,
+  goal_rating: 1000,
+};
+const unknownUsernameSync = {
+  id: "00000000-0000-4000-8000-0000000000ab",
+  site: "chesscom",
+  status: "failed",
+  imported_count: 0,
+  skipped_count: 0,
+  error_code: "unknown_username",
+};
+
+async function signInWith(
+  page: Page,
+  answers: Parameters<typeof answerApi>[1],
+) {
+  await answerApi(page, answers);
+  await answerAuth(page, signInAs("a"));
+  await seed(page, "a");
+}
+
+for (const width of PAGE_WIDTHS) {
+  for (const [name, path, count] of [
+    ["sign-in", "/sign-in", 5],
+    ["sign-up", "/sign-up", 4],
+    ["forgot-password", "/forgot-password", 3],
+    ["not-found", "/nowhere", 1],
+    ["email confirmation", "/auth/callback#type=signup&token_hash=x", 1],
+    ["password reset link", "/auth/callback#type=recovery&token_hash=x", 1],
+    ["used link", "/auth/callback", 1],
+  ] as const) {
+    test(`every keyboard-focused control on the ${name} page shows a ring on all four sides, at ${width} pixels`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(path);
+
+      await expectEveryRing(page, mainControls(page), count);
+    });
+  }
+
+  test(`every keyboard-focused control on the reset-password page shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await signInWith(page, {});
+    await page.goto("/reset-password");
+
+    await expectEveryRing(page, mainControls(page), 3);
+  });
+
+  test(`every keyboard-focused control on the welcome page shows a ring on all four sides, in both steps, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    let linked: unknown[] = [];
+    await signInWith(page, {
+      "GET /chess-accounts": () => ({ data: linked }),
+      "GET /goals": { data: [] },
+      "GET /syncs/latest": { data: unknownUsernameSync },
+      "GET /games": { data: [], meta: { limit: 20, next_cursor: null } },
+    });
+    await page.goto("/welcome");
+    await expectEveryRing(page, mainControls(page), 5);
+
+    linked = [savedAccount];
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+    ).toBeVisible();
+    await expectEveryRing(page, mainControls(page), 6);
+  });
+
+  test(`every keyboard-focused control and dialog button on the settings page shows a ring on all four sides, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await signInWith(page, {
+      "GET /chess-accounts": { data: [savedAccount] },
+      "GET /goals": { data: [savedGoal] },
+    });
+    await page.goto("/settings");
+    await expect(page.getByText("chess.com Rapid: 850 to 1000")).toBeVisible();
+    await expectEveryRing(page, mainControls(page), 13);
+
+    await page.getByRole("button", { name: "Unlink chess.com" }).click();
+    await expectEveryRing(page, dialogControls(page), 2);
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: "Delete my account" }).click();
+    await page.getByLabel("Type DELETE to confirm").fill("DELETE");
+    await expectEveryRing(page, dialogControls(page), 3);
+  });
+}
+
 function shellControls(page: Page) {
   return page
     .getByRole("banner")

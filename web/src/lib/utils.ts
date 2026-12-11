@@ -5,7 +5,8 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export const textLink = "underline underline-offset-4";
+export const textLink =
+  "font-semibold text-spot underline decoration-spot/45 underline-offset-4 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2";
 
 export const frame = (wide: boolean) =>
   cn("mx-auto px-6", wide ? "max-w-5xl" : "max-w-2xl");

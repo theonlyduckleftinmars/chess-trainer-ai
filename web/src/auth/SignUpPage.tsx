@@ -3,8 +3,10 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { ErrorLine } from "@/components/ErrorLine";
+import { FormButton } from "@/components/FormButton";
 import { PageHeading } from "@/components/PageHeading";
-import { Button } from "@/components/ui/button";
+import { linkRow, rowLink } from "@/components/printStyles";
 import { textLink } from "@/lib/utils";
 import { auth } from "./client";
 import { emailSent, errorCodeOf } from "./errorCode";
@@ -50,12 +52,12 @@ export function SignUpPage() {
 
   if (sentTo !== undefined) {
     return (
-      <>
+      <div className="max-w-md">
         <PageHeading>Check your email</PageHeading>
         <div className="grid gap-4">
           <p>{signUpSent}</p>
           <ResendButton email={sentTo} lockedAtStart />
-          <p>
+          <p className="border-t pt-4">
             Already have an account?{" "}
             <Link to="/sign-in" className={textLink}>
               Sign in
@@ -66,12 +68,12 @@ export function SignUpPage() {
             </Link>
           </p>
         </div>
-      </>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className="max-w-md">
       <PageHeading>Create your account</PageHeading>
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-4">
         <TextField
@@ -89,21 +91,23 @@ export function SignUpPage() {
           error={errors.password?.message}
           {...register("password")}
         />
-        {formError && (
-          <p role="alert" className="text-sm text-destructive">
-            {formError}
-          </p>
-        )}
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Creating account..." : "Create account"}
-        </Button>
+        {formError && <ErrorLine>{formError}</ErrorLine>}
+        <FormButton
+          type="submit"
+          busy={isSubmitting}
+          busyLabel="Creating account..."
+        >
+          Create account
+        </FormButton>
       </form>
-      <p className="mt-4">
-        Already have an account?{" "}
-        <Link to="/sign-in" className={textLink}>
-          Sign in
-        </Link>
-      </p>
-    </>
+      <div className="mt-6 border-t pt-2">
+        <p className={linkRow}>
+          Already have an account?{" "}
+          <Link to="/sign-in" className={rowLink}>
+            Sign in
+          </Link>
+        </p>
+      </div>
+    </div>
   );
 }

@@ -2,7 +2,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { Button } from "@/components/ui/button";
+import { ErrorLine } from "@/components/ErrorLine";
+import { FormButton } from "@/components/FormButton";
 import { auth } from "./client";
 import { emailSent, errorCodeOf } from "./errorCode";
 import { confirmationLinkSent, linkMessageFor } from "./messages";
@@ -41,14 +42,10 @@ export function NewLinkForm() {
         error={errors.email?.message}
         {...register("email")}
       />
-      {formError && (
-        <p role="alert" className="text-sm text-destructive">
-          {formError}
-        </p>
-      )}
-      <Button type="submit" disabled={isSubmitting}>
-        {isSubmitting ? "Sending..." : "Send a new link"}
-      </Button>
+      {formError && <ErrorLine>{formError}</ErrorLine>}
+      <FormButton type="submit" busy={isSubmitting} busyLabel="Sending...">
+        Send a new link
+      </FormButton>
       <p role="status">{sent ? confirmationLinkSent : ""}</p>
     </form>
   );

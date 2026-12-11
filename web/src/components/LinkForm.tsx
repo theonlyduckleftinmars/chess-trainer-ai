@@ -3,9 +3,11 @@ import type { ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { FailureNotice } from "@/components/FailureNotice";
+import { FormButton } from "@/components/FormButton";
+import { fieldLabel } from "@/components/printStyles";
 import { TextField } from "@/auth/TextField";
-import { Button } from "@/components/ui/button";
 import type { ApiError } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { siteNames, sites, type Site } from "@/lib/vocab";
 
 const schema = z.object({
@@ -51,10 +53,15 @@ export function LinkForm({
     <form onSubmit={handleSubmit(onLink)} noValidate className="grid gap-4">
       {!fixedSite && (
         <fieldset className="grid gap-2">
-          <legend className="mb-2 text-sm font-medium">Site</legend>
+          <legend className={cn(fieldLabel, "mb-1 text-sm")}>Site</legend>
           {sites.map((site) => (
-            <label key={site} className="flex items-center gap-2 text-sm">
-              <input type="radio" value={site} {...register("site")} />
+            <label key={site} className="flex min-h-11 items-center gap-3">
+              <input
+                type="radio"
+                value={site}
+                className="size-5 accent-spot focus-visible:outline-2 focus-visible:outline-offset-2"
+                {...register("site")}
+              />
               {siteNames[site]}
             </label>
           ))}
@@ -69,10 +76,15 @@ export function LinkForm({
         {...register("username")}
       />
       {error && <FailureNotice error={error} />}
-      <div className="flex items-center gap-4">
-        <Button type="submit" disabled={pending}>
-          {pending ? pendingLabel : submitLabel}
-        </Button>
+      <div className="flex flex-wrap items-center gap-4">
+        <FormButton
+          type="submit"
+          disabled={pending}
+          busy={pending && pendingLabel !== submitLabel}
+          busyLabel={pendingLabel}
+        >
+          {submitLabel}
+        </FormButton>
         {children}
       </div>
     </form>

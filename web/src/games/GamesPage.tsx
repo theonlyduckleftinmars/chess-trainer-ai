@@ -1,15 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { passwordChanged } from "@/auth/messages";
+import { FailureNotice } from "@/components/FailureNotice";
 import { LinkForm } from "@/components/LinkForm";
 import { PageHeading } from "@/components/PageHeading";
+import { notice } from "@/components/printStyles";
 import { accountsQuery } from "@/lib/endpoints";
 import { useBeginImport, type BeginImport } from "@/lib/useBeginImport";
 import { useShownOnce } from "@/lib/useShownOnce";
-import { Failure } from "./Failure";
 import { GoalLine } from "./GoalLine";
 import { LinkedGames } from "./LinkedGames";
-import { notice } from "./styles";
 
 function LinkPrompt({ begin }: { begin: BeginImport }) {
   return (
@@ -37,7 +37,10 @@ export function GamesPage() {
   let content;
   if (accounts.data === undefined) {
     content = accounts.isError ? (
-      <Failure error={accounts.error} onRetry={() => void accounts.refetch()} />
+      <FailureNotice
+        error={accounts.error}
+        onRetry={() => void accounts.refetch()}
+      />
     ) : (
       <p role="status" className="py-3 text-muted-foreground">
         Loading...
@@ -60,7 +63,7 @@ export function GamesPage() {
         </p>
       )}
       {accounts.data !== undefined && accounts.isError && (
-        <Failure
+        <FailureNotice
           error={accounts.error}
           onRetry={() => void accounts.refetch()}
         />

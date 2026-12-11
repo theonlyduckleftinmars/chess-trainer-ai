@@ -1,14 +1,14 @@
 import { RefreshCw } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
-import { Button } from "@/components/ui/button";
+import { FormButton } from "@/components/FormButton";
+import { notice } from "@/components/printStyles";
 import { ApiError } from "@/lib/api";
 import type { Account, Sync } from "@/lib/endpoints";
 import type { BeginImport } from "@/lib/useBeginImport";
 import { cn } from "@/lib/utils";
 import { siteNames } from "@/lib/vocab";
 import { ago } from "./describe";
-import { notice, phoneTarget, quietButton } from "./styles";
 import { syncText } from "./syncText";
 
 function statusLine(
@@ -18,7 +18,9 @@ function statusLine(
   reviewing: number,
 ) {
   const asked = begin.variables?.site === account.site;
-  if (asked && begin.isPending) return <p>Waiting to start.</p>;
+  if (asked && begin.isPending) {
+    return <p className={notice}>Waiting to start.</p>;
+  }
   if (asked && begin.error) return <FailureNotice error={begin.error} />;
   if (sync?.site !== account.site) return null;
   if (sync.status === "failed") {
@@ -29,7 +31,7 @@ function statusLine(
       />
     );
   }
-  return <p>{syncText(sync, reviewing)}</p>;
+  return <p className={notice}>{syncText(sync, reviewing)}</p>;
 }
 
 function Status({ focus, children }: { focus: boolean; children: ReactNode }) {
@@ -40,7 +42,7 @@ function Status({ focus, children }: { focus: boolean; children: ReactNode }) {
   }, [focus]);
 
   return (
-    <div ref={ref} tabIndex={-1} className={cn(notice, "outline-none")}>
+    <div ref={ref} tabIndex={-1} className="outline-none">
       {children}
     </div>
   );
@@ -95,17 +97,15 @@ export function AccountLines({
                 ? `imported ${ago(account.last_synced_at)}`
                 : "not imported yet"}
             </p>
-            <Button
+            <FormButton
               variant="outline"
-              size="sm"
-              className={cn("px-4 has-[>svg]:px-4", quietButton, phoneTarget)}
               aria-label={`Sync ${siteNames[account.site]}`}
               disabled={busy}
               onClick={() => begin.mutate({ site: account.site })}
             >
               <RefreshCw aria-hidden="true" />
               Sync
-            </Button>
+            </FormButton>
           </div>
           <Detail
             account={account}

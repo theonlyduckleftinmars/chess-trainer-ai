@@ -3,7 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { LinkForm } from "@/components/LinkForm";
-import { Button } from "@/components/ui/button";
+import { FormButton } from "@/components/FormButton";
+import { sectionHead, sectionTitle } from "@/components/printStyles";
 import { UnlinkDialog } from "@/components/UnlinkDialog";
 import {
   accountsQuery,
@@ -12,7 +13,7 @@ import {
   type Account,
 } from "@/lib/endpoints";
 import { useUserMutation } from "@/lib/userMutation";
-import { textLink } from "@/lib/utils";
+import { cn, textLink } from "@/lib/utils";
 import { siteNames, sites, type Site } from "@/lib/vocab";
 
 export function ChessAccountsSection() {
@@ -50,7 +51,11 @@ export function ChessAccountsSection() {
 
   let content;
   if (accounts.isPending) {
-    content = <p role="status">Loading...</p>;
+    content = (
+      <p role="status" className="min-h-58 text-muted-foreground">
+        Loading...
+      </p>
+    );
   } else if (accounts.isError) {
     content = (
       <FailureNotice
@@ -66,16 +71,18 @@ export function ChessAccountsSection() {
           const asked = link.variables?.site === site;
           const linkError = asked ? link.error : null;
           return (
-            <li key={site}>
+            <li
+              key={site}
+              className="border-t pt-6 first:border-t-0 first:pt-0"
+            >
               {account ? (
                 <>
-                  <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                     <p>
                       {siteNames[site]}: <strong>{account.username}</strong>
                     </p>
-                    <Button
+                    <FormButton
                       variant="outline"
-                      size="sm"
                       aria-label={`Unlink ${siteNames[site]}`}
                       onClick={() => {
                         unlink.reset();
@@ -83,7 +90,7 @@ export function ChessAccountsSection() {
                       }}
                     >
                       Unlink
-                    </Button>
+                    </FormButton>
                   </div>
                   {linkError && <FailureNotice error={linkError} />}
                 </>
@@ -108,12 +115,12 @@ export function ChessAccountsSection() {
   }
 
   return (
-    <section aria-labelledby="accounts-heading">
+    <section aria-labelledby="accounts-heading" className={sectionHead}>
       <h2
         id="accounts-heading"
         ref={heading}
         tabIndex={-1}
-        className="mb-4 text-lg font-semibold outline-none"
+        className={cn(sectionTitle, "mb-4 outline-none")}
       >
         Chess accounts
       </h2>

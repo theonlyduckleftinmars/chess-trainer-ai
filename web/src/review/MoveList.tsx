@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef } from "react";
+import { sectionTitle } from "@/components/printStyles";
 import { Button } from "@/components/ui/button";
 import type { FlaggedMove } from "@/lib/endpoints";
 import { cn } from "@/lib/utils";
 import { severityMark, severityName } from "./labels";
 import type { Replay } from "./position";
-import { insetRing, sectionTitle } from "./styles";
+import { insetRing } from "./styles";
 
 function Move({
   replayed,
@@ -28,7 +29,7 @@ function Move({
       variant={current ? "default" : "ghost"}
       size="sm"
       className={cn(
-        "h-11 min-w-11 justify-start gap-0.5 rounded-[3px] px-3 font-[550] md:rounded-none",
+        "h-11 min-w-11 justify-start gap-0.5 rounded-md px-3 font-[550] md:rounded-none",
         insetRing,
       )}
       aria-current={current ? "true" : undefined}

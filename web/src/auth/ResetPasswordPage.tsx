@@ -3,10 +3,11 @@ import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { ErrorLine } from "@/components/ErrorLine";
+import { FormButton } from "@/components/FormButton";
 import { PageHeading } from "@/components/PageHeading";
-import { Button } from "@/components/ui/button";
+import { rowLink } from "@/components/printStyles";
 import { UserChanging } from "@/components/UserChanging";
-import { textLink } from "@/lib/utils";
 import { auth } from "./client";
 import { errorCodeOf, sessionExpired } from "./errorCode";
 import { linkMessageFor, messageFor } from "./messages";
@@ -74,20 +75,20 @@ function NewPasswordForm({ user }: { user: Account }) {
 
   if (expiredCode !== undefined) {
     return (
-      <>
+      <div className="max-w-md">
         <PageHeading>Link expired</PageHeading>
         <p>{messageFor(expiredCode)}</p>
         <p className="mt-4">
-          <Link to="/forgot-password" className={textLink}>
+          <Link to="/forgot-password" className={rowLink}>
             Send a new link
           </Link>
         </p>
-      </>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className="max-w-md">
       <PageHeading>Choose a new password</PageHeading>
       <p className="mb-4">
         Changing the password for <strong>{user.email}</strong>. If that isn't
@@ -102,25 +103,20 @@ function NewPasswordForm({ user }: { user: Account }) {
           error={errors.password?.message}
           {...register("password")}
         />
-        <Button
+        <FormButton
           type="button"
           variant="outline"
-          size="sm"
           aria-pressed={shown}
           className="justify-self-start"
           onClick={() => setShown(!shown)}
         >
           Show password
-        </Button>
-        {formError && (
-          <p role="alert" className="text-sm text-destructive">
-            {formError}
-          </p>
-        )}
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Saving..." : "Save new password"}
-        </Button>
+        </FormButton>
+        {formError && <ErrorLine>{formError}</ErrorLine>}
+        <FormButton type="submit" busy={isSubmitting} busyLabel="Saving...">
+          Save new password
+        </FormButton>
       </form>
-    </>
+    </div>
   );
 }

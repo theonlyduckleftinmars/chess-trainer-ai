@@ -1,5 +1,8 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { FormButton } from "@/components/FormButton";
+import { sectionTitle } from "@/components/printStyles";
+
+const onPaper = "focus-visible:ring-offset-paper";
 
 export function ConfirmDialog({
   open,
@@ -46,25 +49,33 @@ export function ConfirmDialog({
         if (pending) ref.current?.showModal();
         else onClose();
       }}
-      className="m-auto w-full max-w-[min(28rem,calc(100%_-_3rem))] rounded-lg border bg-background p-6 text-foreground outline-none backdrop:bg-scrim"
+      className="m-auto w-full max-w-[min(28rem,calc(100%_-_3rem))] border border-t-3 border-input border-t-foreground bg-paper p-6 text-foreground outline-none backdrop:bg-scrim"
     >
       {open && (
         <div className="grid gap-4">
-          <h2 id={titleId} className="text-lg font-semibold">
+          <h2 id={titleId} className={sectionTitle}>
             {title}
           </h2>
           {children}
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" disabled={pending} onClick={onClose}>
+          <div className="flex flex-wrap justify-end gap-3">
+            <FormButton
+              variant="outline"
+              disabled={pending}
+              className={onPaper}
+              onClick={onClose}
+            >
               Cancel
-            </Button>
-            <Button
+            </FormButton>
+            <FormButton
               variant="destructive"
-              disabled={confirmDisabled || pending}
+              disabled={confirmDisabled}
+              busy={pending}
+              busyLabel={pendingLabel}
+              className={onPaper}
               onClick={onConfirm}
             >
-              {pending ? pendingLabel : confirmLabel}
-            </Button>
+              {confirmLabel}
+            </FormButton>
           </div>
         </div>
       )}

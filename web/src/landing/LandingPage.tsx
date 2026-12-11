@@ -38,7 +38,7 @@ export function LandingPage() {
           {deleted && (
             <p
               role="status"
-              className="w-fit rounded-[3px] border border-primary-foreground/60 px-4 py-3 lg:col-span-full"
+              className="w-fit rounded-md border border-primary-foreground/60 px-4 py-3 lg:col-span-full"
             >
               {accountDeleted}
             </p>
