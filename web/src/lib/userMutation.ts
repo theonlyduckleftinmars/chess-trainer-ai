@@ -4,16 +4,19 @@ import { currentUserId } from "@/auth/session";
 import { ApiError, UNAUTHORIZED } from "./api";
 
 export function useUserMutation<Variables, Data>({
+  mutationKey,
   mutationFn,
   onSuccess,
   onSettled,
 }: {
+  mutationKey?: readonly unknown[];
   mutationFn: (variables: Variables, owner: string) => Promise<Data>;
   onSuccess?: (data: Data, variables: Variables) => unknown;
   onSettled?: () => unknown;
 }) {
   const running = useRef(false);
   const { mutate, ...mutation } = useMutation<Data, ApiError, Variables>({
+    mutationKey,
     // a mutation paused offline would start later, maybe with someone else shown
     networkMode: "always",
     mutationFn: async (variables) => {
