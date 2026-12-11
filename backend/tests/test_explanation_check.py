@@ -437,7 +437,29 @@ def test_a_number_without_a_percent_sign_may_be_a_number_from_the_template() -> 
 
 
 @pytest.mark.parametrize(
-    "word", ["two", "Three", "TEN", "twelve", "twenty", "fifty", "hundred"]
+    "word",
+    [
+        "two",
+        "Three",
+        "TEN",
+        "twelve",
+        "twenty",
+        "fifty",
+        "hundred",
+        "half",
+        "halved",
+        "halves",
+        "double",
+        "doubled",
+        "twice",
+        "triple",
+        "tripled",
+        "thrice",
+        "third",
+        "quarter",
+        "dozen",
+        "zero",
+    ],
 )
 def test_the_number_words_two_to_twenty_and_the_larger_ones_are_refused(
     word: str,
@@ -450,27 +472,25 @@ def test_other_words_that_are_not_number_words_pass(text: str) -> None:
     passes(text)
 
 
-@pytest.mark.parametrize(
-    "word",
-    [
-        "fork",
-        "Forks",
-        "pinned",
-        "skewer",
-        "discovered",
-        "sacrifice",
-        "trapped",
-        "zugzwang",
-        "windmill",
-    ],
-)
-def test_a_tactic_word_no_fact_backs_is_refused(word: str) -> None:
+TACTIC_FORMS = (
+    "fork forks forked forking pin pins pinned pinning skewer skewers skewered "
+    "skewering discovery discoveries discovered discovers discovering sacrifice "
+    "sacrifices sacrificed sacrificing sac sacs trap traps trapped trapping "
+    "deflect deflects deflected deflecting deflection deflections decoy decoys "
+    "decoyed overload overloads overloaded overloading overworked interfere "
+    "interferes interfered interfering interference battery batteries windmill "
+    "windmills smother smothered smothering desperado desperados zwischenzug "
+    "zugzwang xray Xray"
+).split()
+
+
+@pytest.mark.parametrize("word", TACTIC_FORMS)
+def test_every_form_of_a_tactic_word_no_fact_backs_is_refused(word: str) -> None:
     assert check(f"d5 was a {word}.", FACTS) is Reason.WORD
+    assert check(f"d5 was {word.upper()}.", FACTS) is Reason.WORD
 
 
-@pytest.mark.parametrize(
-    "phrase", ["en passant", "x-ray", "back rank", "double attack"]
-)
+@pytest.mark.parametrize("phrase", ["en passant", "x-ray", "X-ray", "back rank"])
 def test_a_tactic_phrase_no_fact_backs_is_refused(phrase: str) -> None:
     assert check(f"d5 was an {phrase} idea.", FACTS) is Reason.WORD
 
@@ -646,3 +666,51 @@ def test_a_square_in_a_sentence_with_no_capture_word_is_not_held_to_one() -> Non
     assert (
         check("Black takes on d5. Na5 was better, and g5 is empty.", CAPTURES) is None
     )
+
+
+LOOSE_FORMS = [
+    "hanging",
+    "hangs",
+    "hang",
+    "hung",
+    "undefended",
+    "unprotected",
+    "unguarded",
+    "loose",
+    "en prise",
+]
+
+
+@pytest.mark.parametrize("word", LOOSE_FORMS)
+def test_a_hanging_or_loose_claim_needs_a_loose_piece_or_a_left_type(word: str) -> None:
+    text = f"It leaves a piece {word}."
+    your_loose = replace(
+        FACTS, board_facts=BoardFacts(None, (Loose("knight", "g5"),), ())
+    )
+    their_loose = replace(
+        FACTS, board_facts=BoardFacts(None, (), (Loose("pawn", "d7"),))
+    )
+
+    assert check(text, FACTS) is Reason.WORD
+    assert check(text, replace(FACTS, type="missed_piece")) is Reason.WORD
+    assert check(text, replace(FACTS, type="other")) is Reason.WORD
+    assert check(text, your_loose) is None
+    assert check(text, their_loose) is None
+    assert check(text, replace(FACTS, type="left_piece")) is None
+    assert check(text, replace(FACTS, type="left_pawn")) is None
+
+
+@pytest.mark.parametrize("word", ["draw", "Draws", "drew", "drawn", "drawing"])
+def test_a_draw_claim_needs_the_stalemate_type(word: str) -> None:
+    text = f"It was {word}."
+
+    assert check(text, FACTS) is Reason.WORD
+    assert check(text, replace(FACTS, type="allowed_mate")) is Reason.WORD
+    assert check(text, replace(FACTS, type="stalemate")) is None
+
+
+@pytest.mark.parametrize(
+    "text", ["It was a withdrawal.", "A hungry reply.", "Handle it."]
+)
+def test_a_word_that_only_contains_a_claim_word_passes(text: str) -> None:
+    passes(text)

@@ -31,15 +31,19 @@ PIECES = "pawn|knight|bishop|rook|queen|king"
 NUMBER_WORDS = (
     "two three four five six seven eight nine ten eleven twelve thirteen fourteen "
     "fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty "
-    "seventy eighty ninety hundred thousand"
+    "seventy eighty ninety hundred thousand zero half halves halved double doubled "
+    "doubles twice triple tripled triples thrice third thirds quarter quarters "
+    "dozen dozens"
 ).split()
-REFUSED_WORDS = (
-    "fork forks forked forking pin pins pinned pinning skewer skewers skewered "
-    "discovered sacrifice sacrifices sacrificed sacrificing sac trapped trap traps "
-    "deflection decoy overloaded zwischenzug zugzwang interference battery "
-    "windmill smothered desperado xray"
-).split()
-REFUSED_PHRASES = ("en passant", "x ray", "back rank", "double attack")
+REFUSED_WORD = re.compile(
+    "fork(?:s|ed|ing)?|pin(?:s|ned|ning)?|skewer(?:s|ed|ing)?|"
+    "discover(?:y|ies|s|ed|ing)?|sacrific(?:e|es|ed|ing)|sacs?|trap(?:s|ped|ping)?|"
+    "deflect(?:s|ed|ing|ion|ions)?|decoy(?:s|ed|ing)?|overload(?:s|ed|ing)?|"
+    "overwork(?:s|ed|ing)?|interfer(?:e|es|ed|ing|ence)|batter(?:y|ies)|windmills?|"
+    "smother(?:s|ed|ing)?|desperados?|zwischenzugs?|zugzwangs?|xrays?"
+)
+REFUSED_PHRASES = ("en passant", "x ray", "back rank")
+CLAIM_PHRASES = {"en prise": "loose"}
 CLAIM_FORMS = {
     "mate": "checkmate checkmates checkmated checkmating mate mates mated mating",
     "check": "check checks checked checking",
@@ -49,6 +53,8 @@ CLAIM_FORMS = {
     "inaccuracy": "inaccuracy inaccuracies",
     "mistake": "mistake mistakes",
     "blunder": "blunder blunders blundered blundering",
+    "loose": ("hang hangs hanging hung hanged undefended unprotected unguarded loose"),
+    "draw": "draw draws drew drawn drawing",
 }
 CLAIMS = {word: claim for claim, forms in CLAIM_FORMS.items() for word in forms.split()}
 
@@ -230,7 +236,11 @@ def _backed(facts: ExplanationFacts) -> set[str]:
     if any(move.endswith("+") for move in moves):
         backed.add("check")
     if facts.type == "stalemate":
-        backed.add("stalemate")
+        backed |= {"stalemate", "draw"}
+    if facts.type in ("left_piece", "left_pawn") or (
+        facts.board_facts.your_loose or facts.board_facts.their_loose
+    ):
+        backed.add("loose")
     if any(move.startswith("O-O") for move in moves):
         backed.add("castling")
     if any("=" in move for move in moves):
@@ -239,18 +249,18 @@ def _backed(facts: ExplanationFacts) -> set[str]:
 
 
 def _words(text: str, facts: ExplanationFacts) -> Reason | None:
-    lowered = _plain(text).lower()
-    words = WORDS.findall(lowered)
+    words = WORDS.findall(_plain(text).lower())
     if any(word in NUMBER_WORDS for word in words):
         return Reason.NUMBER
-    if any(word in REFUSED_WORDS for word in words):
+    if any(REFUSED_WORD.fullmatch(word) for word in words):
         return Reason.WORD
     spaced = f" {' '.join(words)} "
     if any(f" {phrase} " in spaced for phrase in REFUSED_PHRASES):
         return Reason.WORD
-    backed = _backed(facts)
-    claimed = {CLAIMS[word] for word in words if word in CLAIMS}
-    return Reason.WORD if claimed - backed else None
+    claimed = {CLAIMS[word] for word in words if word in CLAIMS} | {
+        claim for phrase, claim in CLAIM_PHRASES.items() if f" {phrase} " in spaced
+    }
+    return Reason.WORD if claimed - _backed(facts) else None
 
 
 def _holds_capture(facts: ExplanationFacts) -> bool:

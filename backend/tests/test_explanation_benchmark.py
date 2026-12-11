@@ -107,3 +107,33 @@ def test_a_material_claim_is_refused_on_the_sheets_with_no_capture_in_them() -> 
 
     assert refused > 0
     assert passed > 0
+
+
+def test_a_draw_claim_is_refused_on_every_sheet_but_the_stalemate_one() -> None:
+    results = {
+        facts.type: check(f"{facts.fact} It was a draw.", facts)
+        for facts in SHEETS
+        if check(f"{facts.fact} It was a draw.", facts) is not Reason.WORD
+    }
+
+    assert results == {"stalemate": None}
+
+
+def test_a_hanging_claim_needs_a_loose_piece_or_a_left_type_on_every_sheet() -> None:
+    refused = passed = 0
+    for facts in SHEETS:
+        board = facts.board_facts
+        backed = bool(board.your_loose or board.their_loose) or facts.type in (
+            "left_piece",
+            "left_pawn",
+        )
+        result = check(f"{facts.fact} It leaves a piece hanging.", facts)
+        if backed:
+            passed += 1
+            assert result is None, facts.fact
+        else:
+            refused += 1
+            assert result is Reason.WORD, facts.fact
+
+    assert refused > 100
+    assert passed > 0
