@@ -40,6 +40,11 @@ class ApiProcess:
     def url(self) -> str:
         return f"http://{LOCALHOST}:{self.port}"
 
+    @property
+    def pid(self) -> int:
+        assert self._process is not None
+        return self._process.pid
+
     def __enter__(self) -> "ApiProcess":
         self._log = tempfile.TemporaryFile()  # noqa: SIM115
         command = [

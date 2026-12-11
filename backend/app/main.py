@@ -18,6 +18,7 @@ from app import (
     explanations,
     games,
     goals,
+    puzzle_engine,
     puzzles,
     repertoire,
     syncs,
@@ -142,6 +143,7 @@ def create_app(
     app.state.play_queue = play
     app.state.explainer = explainer
     app.state.llm_gate = explanations.ProviderGate()
+    app.state.puzzle_engine = puzzle_engine.EngineSlot()
     install_error_handlers(app)
     app.add_api_route("/health", health, response_model=Envelope[Health])
     app.include_router(account.router)

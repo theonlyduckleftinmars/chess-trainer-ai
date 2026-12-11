@@ -3,7 +3,7 @@ import pytest
 
 from app import judging
 from app.evals import Position
-from app.puzzle_check import Decision, Setup, decide
+from app.puzzle_check import Decision, Setup, after_guess, decide, judged
 from app.vocab import Color
 
 MATE = round(judging.win_chance(judging.SCORE_CAP), 4)
@@ -36,8 +36,14 @@ def setup(
     )
 
 
-def verdict(found: Setup, guess: str) -> Decision:
+def maybe(found: Setup, guess: str) -> Decision | None:
     return decide(found, chess.Move.from_uci(guess))
+
+
+def verdict(found: Setup, guess: str) -> Decision:
+    decision = maybe(found, guess)
+    assert decision is not None
+    return decision
 
 
 def test_the_engine_s_move_solves_it_with_the_chance_the_position_had() -> None:
@@ -127,9 +133,76 @@ def test_the_cutoff_is_the_judge_s_own_strictest_one() -> None:
 @pytest.mark.parametrize(
     ("fen", "guess"), [(SCHOLARS, "a2a3"), (FOOLS, "a7a6")], ids=["white", "black"]
 )
-def test_a_guess_that_needs_a_search_is_not_checked_and_never_scored(
+def test_a_guess_that_needs_a_search_is_not_decided_from_stored_data(
     fen: str, guess: str
 ) -> None:
     found = setup(fen, "a1a2", "b1b2")
 
-    assert verdict(found, guess) == Decision("not_checked", None, None, "no_engine")
+    assert maybe(found, guess) is None
+
+
+def searched(found: Setup, guess: str, said: Position) -> Decision:
+    return judged(found, after_guess(found, chess.Move.from_uci(guess)), said)
+
+
+@pytest.mark.parametrize(
+    ("fen", "guess", "reply", "san"),
+    [(SCHOLARS, "a2a3", "d7d6", "d6"), (FOOLS, "a7a6", "e2e4", "e4")],
+    ids=["white", "black"],
+)
+@pytest.mark.parametrize(
+    ("before", "wanted"),
+    [(54.9, "solved"), (55.0, "not_good"), (49.0, "solved"), (65.0, "not_good")],
+)
+def test_a_searched_guess_is_solved_by_the_judge_s_own_test_for_either_colour(
+    fen: str, guess: str, reply: str, san: str, before: float, wanted: str
+) -> None:
+    found = setup(fen, "a1a2", "b1b2", before=before)
+
+    decision = searched(found, guess, Position(cp=0, best=reply))
+
+    assert (decision.verdict, decision.chance_after, decision.reply) == (
+        wanted,
+        50.0,
+        san,
+    )
+
+
+@pytest.mark.parametrize(
+    ("fen", "guess", "reply", "kept", "lost"),
+    [(SCHOLARS, "a2a3", "d7d6", 3, -2), (FOOLS, "a7a6", "e2e4", -3, 2)],
+    ids=["white", "black"],
+)
+def test_a_forced_mate_kept_is_solved_and_a_forced_mate_against_is_not(
+    fen: str, guess: str, reply: str, kept: int, lost: int
+) -> None:
+    found = setup(fen, "a1a2", "b1b2", before=97.5)
+
+    keeps = searched(found, guess, Position(mate=kept, best=reply))
+    loses = searched(found, guess, Position(mate=lost, best=reply))
+
+    assert keeps.verdict == "solved"
+    assert keeps.chance_after == pytest.approx(MATE, abs=1e-3)
+    assert loses.verdict == "not_good"
+    assert loses.chance_after == pytest.approx(100 - MATE, abs=1e-3)
+
+
+def test_a_searched_guess_names_the_reply_the_search_found_or_none_that_fits() -> None:
+    found = setup(SCHOLARS, "a1a2", "b1b2")
+
+    assert searched(found, "a2a3", Position(cp=0, best="h7h6")).reply == "h6"
+    assert searched(found, "a2a3", Position(cp=0, best="a1a2")).reply is None
+
+
+def test_the_engine_gets_the_whole_game_before_the_guess_never_a_fen() -> None:
+    board = chess.Board()
+    for move in ("f2f3", "e7e5"):
+        board.push_uci(move)
+    found = setup(board.fen(), "e2e4", "g2g4")
+    found = Setup(**{**found.__dict__, "board": board})
+
+    ahead = after_guess(found, chess.Move.from_uci("a2a3"))
+
+    assert [m.uci() for m in ahead.move_stack] == ["f2f3", "e7e5", "a2a3"]
+    assert ahead.root() == chess.Board()
+    assert [m.uci() for m in board.move_stack] == ["f2f3", "e7e5"]
