@@ -1,0 +1,110 @@
+{
+  "cells": [
+    {
+      "cutoffs": {
+        "blunder": 20,
+        "inaccuracy": null,
+        "mistake": 10
+      },
+      "games": 6,
+      "group": 1400,
+      "rows": {
+        "defence": {
+          "flagged": {
+            "blunder": 0,
+            "inaccuracy": 0,
+            "mistake": 0
+          },
+          "high": 0.0,
+          "low": 0.0,
+          "moves": 240,
+          "rate": 0.0,
+          "within": true
+        },
+        "endgame": {
+          "flagged": {
+            "blunder": 0,
+            "inaccuracy": 0,
+            "mistake": 0
+          },
+          "high": 0.0,
+          "low": 0.0,
+          "moves": 240,
+          "rate": 0.0,
+          "within": true
+        },
+        "middlegame": {
+          "flagged": {
+            "blunder": 0,
+            "inaccuracy": 0,
+            "mistake": 0
+          },
+          "high": 0.0,
+          "low": 0.0,
+          "moves": 240,
+          "rate": 0.0,
+          "within": true
+        },
+        "opening": {
+          "flagged": {
+            "blunder": 0,
+            "inaccuracy": 0,
+            "mistake": 0
+          },
+          "high": 0.0,
+          "low": 0.0,
+          "moves": 240,
+          "rate": 0.0,
+          "within": true
+        },
+        "tactics": {
+          "flagged": {
+            "blunder": 0,
+            "inaccuracy": 0,
+            "mistake": 3
+          },
+          "high": 4.166666666666667,
+          "low": 0.8333333333333334,
+          "moves": 240,
+          "rate": 2.5,
+          "within": false
+        }
+      },
+      "time_class": "blitz"
+    }
+  ],
+  "confidence": 0.9,
+  "format": 1,
+  "group_edges": [
+    1000,
+    1200,
+    1400,
+    1600,
+    1800,
+    2000,
+    2200,
+    2400
+  ],
+  "node_limit": 250000,
+  "phase_version": 1,
+  "rows": [
+    "tactics",
+    "defence",
+    "opening",
+    "middlegame",
+    "endgame"
+  ],
+  "site": "lichess",
+  "time_classes": [
+    "bullet",
+    "blitz",
+    "rapid",
+    "classical"
+  ],
+  "tolerance": 0.2,
+  "weights": {
+    "blunder": 3,
+    "inaccuracy": 1,
+    "mistake": 2
+  }
+}
