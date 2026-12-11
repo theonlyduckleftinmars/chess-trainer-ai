@@ -3,8 +3,9 @@ from typing import NamedTuple, cast
 import chess
 
 from app.evals import Position
+from app.explain import MistakeType
 from app.explanation_check import Reason
-from app.explanation_facts import ExplanationFacts, MistakeType, build_facts
+from app.explanation_facts import ExplanationFacts, build_facts
 from app.explanation_prompt import Prompt, render
 from app.human_view import HumanMove
 from app.judging import Flag
