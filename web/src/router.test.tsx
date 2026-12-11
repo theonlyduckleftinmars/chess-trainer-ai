@@ -96,7 +96,7 @@ test.each(["/", "/sign-up", "/sign-in"])(
   },
 );
 
-test("the top bar links Games, Repertoire, Settings and Sign out, in that order", async () => {
+test("the top bar links Games, Repertoire, Weak spots, Settings and Sign out, in that order", async () => {
   await renderAt("/games", session);
 
   const nav = screen.getByRole("navigation", { name: "Main" });
@@ -104,10 +104,40 @@ test("the top bar links Games, Repertoire, Settings and Sign out, in that order"
     Array.from(nav.querySelectorAll("a, button")).map(
       (item) => item.textContent,
     ),
-  ).toEqual([APP_NAME, "Games", "Repertoire", "Settings", "Sign out"]);
+  ).toEqual([
+    APP_NAME,
+    "Games",
+    "Repertoire",
+    "Weak spots",
+    "Settings",
+    "Sign out",
+  ]);
   expect(
     within(nav).getByRole("link", { name: "Repertoire" }).getAttribute("href"),
   ).toBe("/repertoire");
+  expect(
+    within(nav).getByRole("link", { name: "Weak spots" }).getAttribute("href"),
+  ).toBe("/weaknesses");
+});
+
+test("the top bar marks Weak spots on its page", async () => {
+  fakeServer({
+    "GET /weaknesses": () =>
+      reply({ games: 0, phases: [], types: [], goals: [] }),
+  });
+  await renderAt("/weaknesses", session);
+
+  const nav = screen.getByRole("navigation", { name: "Main" });
+  expect(
+    within(nav)
+      .getByRole("link", { name: "Weak spots" })
+      .getAttribute("aria-current"),
+  ).toBe("page");
+  expect(
+    within(nav)
+      .getByRole("link", { name: "Repertoire" })
+      .getAttribute("aria-current"),
+  ).toBeNull();
 });
 
 test("the top bar marks the page you are on", async () => {
@@ -144,6 +174,8 @@ test.each([
 test.each([
   ["/repertoire", "Your repertoire"],
   ["/repertoire?site=lichess&time_class=blitz", "Your repertoire"],
+  ["/weaknesses", "Your weak spots"],
+  ["/weaknesses?site=lichess&time_class=blitz", "Your weak spots"],
   [
     "/games?opening=Sicilian+Defense&color=white&site=chesscom&time_class=rapid",
     "Your games",
@@ -160,6 +192,8 @@ test.each([
           white: [],
           black: [],
         }),
+      "GET /weaknesses": () =>
+        reply({ games: 0, phases: [], types: [], goals: [] }),
       "GET /chess-accounts": () => reply([]),
       "GET /goals": () => reply([]),
     });
