@@ -85,3 +85,25 @@ def test_no_allowed_move_passes_with_a_check_mark_the_sheet_does_not_give_it() -
 
     assert unmarked > 500
     assert marked > 20
+
+
+def test_a_material_claim_is_refused_on_the_sheets_with_no_capture_in_them() -> None:
+    refused = passed = 0
+    for facts in SHEETS:
+        board = facts.board_facts
+        holds = (
+            board.took is not None
+            or any("x" in move for move in facts.allowed_moves)
+            or bool(board.your_loose or board.their_loose)
+            or facts.type in ("left_piece", "left_pawn", "missed_piece", "missed_pawn")
+        )
+        result = check(f"{facts.fact} It loses material.", facts)
+        if holds:
+            passed += 1
+            assert result is None, facts.fact
+        else:
+            refused += 1
+            assert result is Reason.WORD, facts.fact
+
+    assert refused > 0
+    assert passed > 0

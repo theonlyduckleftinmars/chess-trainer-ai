@@ -2,10 +2,11 @@ import re
 from collections.abc import Callable
 from enum import StrEnum
 
-from app.explanation_facts import ExplanationFacts
+from app.explanation_facts import SQUARE_NAME, ExplanationFacts
 from app.vocab import Color
 
 CHECK_VERSION = 1
+CAPTURE_TYPES = ("left_piece", "left_pawn", "missed_piece", "missed_pawn")
 MAX_CHARS = 400
 MAX_SENTENCES = 4
 
@@ -82,6 +83,14 @@ MOVE_IN_WORDS = re.compile(
     rf"|\b(?:{MOTION})\s+(?:to|onto|into)\s+{TARGET}",
     re.IGNORECASE,
 )
+CAPTURE_WORDS = re.compile(
+    rf"\b(?:{SEIZING})\b|\b(?:win|wins|won|winning|lose|loses|lost|losing)\s+"
+    rf"(?:(?:{OWNED}|free|whole|entire|another)\s+)*"
+    rf"(?:{PIECE}|pieces?|material|exchange)\b",
+    re.IGNORECASE,
+)
+CAPTURE_SQUARE = re.compile(rf"x({SQUARE})")
+SQUARES_IN_TEXT = re.compile(rf"(?<![A-Za-z0-9]){SQUARE}(?![A-Za-z0-9])")
 PIECE_REFERENCE = re.compile(
     rf"(?:\b(?P<owner>your|their|opponent's|white's|black's)\s+)?"
     rf"\b(?P<kind>{PIECES})s?\b(?:\s+on\s+(?P<square>[a-h][1-8])\b)?",
@@ -229,6 +238,43 @@ def _words(text: str, facts: ExplanationFacts) -> Reason | None:
     return Reason.WORD if claimed - backed else None
 
 
+def _holds_capture(facts: ExplanationFacts) -> bool:
+    board = facts.board_facts
+    return bool(
+        board.took is not None
+        or board.your_loose
+        or board.their_loose
+        or any("x" in move for move in facts.allowed_moves)
+        or facts.type in CAPTURE_TYPES
+    )
+
+
+def _landing_squares(facts: ExplanationFacts) -> set[str]:
+    board = facts.board_facts
+    captured = {
+        found[1]
+        for move in facts.allowed_moves
+        if (found := CAPTURE_SQUARE.search(move))
+    }
+    loose = {piece.square for piece in (*board.your_loose, *board.their_loose)}
+    return captured | loose | set(SQUARE_NAME.findall(facts.fact))
+
+
+def _captures(text: str, facts: ExplanationFacts) -> Reason | None:
+    claims = [
+        sentence
+        for sentence in SENTENCE_END.split(text.strip())
+        if CAPTURE_WORDS.search(sentence)
+    ]
+    if not claims:
+        return None
+    if not _holds_capture(facts):
+        return Reason.WORD
+    landing = _landing_squares(facts)
+    named = (name for sentence in claims for name in SQUARES_IN_TEXT.findall(sentence))
+    return Reason.SQUARE if any(name not in landing for name in named) else None
+
+
 RULES: tuple[Rule, ...] = (
     _size,
     _characters,
@@ -236,6 +282,7 @@ RULES: tuple[Rule, ...] = (
     _pieces,
     _numbers_rule,
     _words,
+    _captures,
 )
 
 

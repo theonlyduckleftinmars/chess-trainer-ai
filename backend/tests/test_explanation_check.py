@@ -8,10 +8,17 @@ from app.explanation_check import (
     Reason,
     check,
 )
-from tests.fake_provider import GOOD_ANSWERS, bad_answers, italian_facts
+from app.explanation_facts import BoardFacts, Loose
+from tests.fake_provider import (
+    GOOD_ANSWERS,
+    bad_answers,
+    capture_facts,
+    italian_facts,
+)
 
 FACTS = italian_facts()
 NO_CASTLING = replace(FACTS, goal_moves=FACTS.goal_moves[:1])
+CAPTURES = capture_facts()
 
 
 def passes(text: str) -> None:
@@ -488,3 +495,111 @@ def test_the_rules_run_in_a_fixed_order_so_the_reason_is_the_first_that_fails() 
     assert check("<b>Qa5</b> forks two pieces on h4.", FACTS) is Reason.CHARACTERS
     assert check("Qa5 forks two pieces on h4.", FACTS) is Reason.MOVE
     assert check("Ng5 forks two pieces on h4.", FACTS) is Reason.SQUARE
+
+
+NO_CAPTURE_CLAIMS = [
+    "Black takes your knight on g5.",
+    "Your opponent can capture your knight on g5.",
+    "Taking on g5 was bad.",
+    "d5 wins your knight.",
+    "Ng5 loses a piece.",
+    "Ng5 loses material.",
+    "d5 wins the exchange.",
+    "Ng5 wins a free pawn.",
+    "Your knight could be taken.",
+    "It takes time to see d5.",
+    "Black took the pawn.",
+    "It recaptures on d5.",
+    "Ng5 lost the exchange.",
+    "d5 is winning material.",
+]
+
+
+@pytest.mark.parametrize("text", NO_CAPTURE_CLAIMS)
+def test_a_capture_or_material_claim_is_refused_when_the_sheet_holds_no_capture(
+    text: str,
+) -> None:
+    assert check(text, FACTS) is Reason.WORD, text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Your chance of winning fell to 31%.",
+        "That was a winning chance.",
+        "You could lose the game.",
+        "A mistake is easy to make.",
+        "Ng5 lost ground.",
+    ],
+)
+def test_a_word_that_only_looks_like_a_capture_word_is_not_refused(text: str) -> None:
+    passes(text)
+
+
+def test_a_capture_claim_is_backed_by_any_one_capture_in_the_sheet() -> None:
+    backed = {
+        "took": replace(FACTS, board_facts=BoardFacts("pawn", (), ())),
+        "an x move": replace(FACTS, reply="Bxf3"),
+        "your loose": replace(
+            FACTS, board_facts=BoardFacts(None, (Loose("knight", "g5"),), ())
+        ),
+        "their loose": replace(
+            FACTS, board_facts=BoardFacts(None, (), (Loose("pawn", "d7"),))
+        ),
+        "left piece": replace(FACTS, type="left_piece"),
+        "left pawn": replace(FACTS, type="left_pawn"),
+        "missed piece": replace(FACTS, type="missed_piece"),
+        "missed pawn": replace(FACTS, type="missed_pawn"),
+    }
+    unbacked = {
+        "other": replace(FACTS, type="other"),
+        "mate": replace(FACTS, type="missed_mate"),
+        "stalemate": replace(FACTS, type="stalemate"),
+    }
+
+    for name, facts in backed.items():
+        assert check("It loses material.", facts) is None, name
+        assert check("Black takes a pawn.", facts) is None, name
+    for name, facts in unbacked.items():
+        assert check("It loses material.", facts) is Reason.WORD, name
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Black takes on d5.",
+        "Your opponent can capture on f7.",
+        "Nxd5 takes a pawn.",
+        "It loses material.",
+        "d5 wins the exchange.",
+        "A pawn on f7 would be taken.",
+        "Taking on c4 was possible. Na5 was better.",
+        "Your pawn on f7 is taken for free.",
+    ],
+)
+def test_a_capture_on_a_square_a_capture_in_the_sheet_lands_on_passes(
+    text: str,
+) -> None:
+    assert check(text, CAPTURES) is None, text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Black takes on g5.",
+        "Your opponent can capture on a5.",
+        "It loses material on c6.",
+        "Na5 was better. Black takes on f6.",
+    ],
+)
+def test_a_capture_on_a_square_no_capture_in_the_sheet_lands_on_is_refused(
+    text: str,
+) -> None:
+    assert check(text, CAPTURES) is Reason.SQUARE, text
+
+
+def test_a_square_in_a_sentence_with_no_capture_word_is_not_held_to_one() -> None:
+    assert check("Na5 was better. Black takes on d5.", CAPTURES) is None
+    assert (
+        check("Black takes on d5. Na5 was better, and g5 is empty.", CAPTURES) is None
+    )

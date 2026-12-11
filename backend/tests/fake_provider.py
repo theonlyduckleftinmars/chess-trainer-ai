@@ -46,6 +46,29 @@ def italian_facts(
     )
 
 
+CAPTURE_FACT = (
+    "This move takes a pawn, but leaves your pawn on f7 to be taken by a knight. "
+    "Better was Na5."
+)
+
+
+def capture_facts() -> ExplanationFacts:
+    """After 1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5, Black plays Nxd5."""
+    board = chess.Board()
+    for san in "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5".split():
+        board.push_san(san)
+    return build_facts(
+        board,
+        board.parse_san("Nxd5"),
+        Position(cp=-30, best="c6a5"),
+        Position(cp=250, best="g5f7"),
+        Flag(8, "mistake", 45.0, 20.0),
+        "left_pawn",
+        CAPTURE_FACT,
+        None,
+    )
+
+
 class BadAnswer(NamedTuple):
     text: str
     reason: Reason
