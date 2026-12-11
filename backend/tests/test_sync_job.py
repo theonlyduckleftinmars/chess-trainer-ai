@@ -10,6 +10,7 @@ from rq.timeouts import JobTimeoutException
 
 from app import sync_job
 from app.game_check import ImportedGame
+from app.ratings import SiteRating
 from app.site_http import (
     BadResponse,
     SiteBusy,
@@ -53,6 +54,7 @@ class FakeStore:
         tag_error: Exception | None = None,
         last_synced: datetime | None = None,
         unverified: bool = False,
+        ratings_error: Exception | None = None,
     ) -> None:
         self.unverified = unverified
         self.tag_error = tag_error
@@ -63,6 +65,9 @@ class FakeStore:
         self.known = known or set()
         self.events: list[str] = []
         self.calls: list[tuple[Any, ...]] = []
+        self.saved_ratings: list[tuple[UUID, Site, list[SiteRating]]] = []
+        self.ratings_error = ratings_error
+        self.finished_before_ratings: list[bool] = []
 
     def claim(self, user_id: UUID, sync_id: UUID) -> Site | None:
         self.calls.append(("claim", user_id, sync_id))
@@ -102,6 +107,14 @@ class FakeStore:
     def finish(self, user_id: UUID, sync_id: UUID, site: Site) -> None:
         self.calls.append(("finish", site))
         self.events.append("finish")
+
+    def save_ratings(
+        self, user_id: UUID, site: Site, ratings: Sequence[SiteRating]
+    ) -> None:
+        self.finished_before_ratings.append("finish" in self.events)
+        if self.ratings_error is not None:
+            raise self.ratings_error
+        self.saved_ratings.append((user_id, site, list(ratings)))
 
     def fail(
         self,
@@ -144,10 +157,15 @@ class FakeClient:
         pages: Sequence[Sequence[object]] = (),
         valid: bool = True,
         error: BaseException | None = None,
+        rated: Sequence[SiteRating] = (),
+        ratings_error: BaseException | None = None,
     ) -> None:
         self._pages = pages
         self._valid = valid
         self._error = error
+        self._rated = rated
+        self._ratings_error = ratings_error
+        self.rated_for: list[str] = []
         self.pages_read = 0
         self.asked: list[str] = []
         self.since: list[datetime | None] = []
@@ -166,6 +184,12 @@ class FakeClient:
 
     def to_game(self, entry: object, username: str) -> ImportedGame | None:
         return game(entry) if isinstance(entry, int) else None
+
+    def ratings(self, username: str) -> list[SiteRating]:
+        self.rated_for.append(username)
+        if self._ratings_error is not None:
+            raise self._ratings_error
+        return list(self._rated)
 
 
 class FakeBackoff:
@@ -702,3 +726,239 @@ def test_the_queue_entry_passes_the_scheduled_flag_to_the_run(
     sync_job.sync_games(str(SYNC), str(USER), True)
 
     assert flags == [False, True, True]
+
+
+RATED = [SiteRating("blitz", 1604, False), SiteRating("rapid", 1688, True)]
+FAILED_REFRESH = "ratings refresh failed site=%s error=%s"
+
+
+class FlippingBackoff(FakeBackoff):
+    def __init__(self, first: bool, then: bool) -> None:
+        super().__init__()
+        self.answers = [first, then]
+
+    def active(self, site: Site) -> bool:
+        return self.answers.pop(0)
+
+
+def refresh_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [m for m in caplog.messages if m.startswith("ratings refresh failed")]
+
+
+@pytest.mark.parametrize("site", ["chesscom", "lichess"])
+@pytest.mark.parametrize("scheduled", [False, True])
+def test_a_finished_sync_reads_the_ratings_of_the_synced_name_and_saves_them(
+    site: Site, scheduled: bool
+) -> None:
+    client = FakeClient([[1]], rated=RATED)
+
+    store, _ = do(client, FakeStore(site=site), scheduled=scheduled)
+
+    assert client.rated_for == ["alice"]
+    assert store.saved_ratings == [(USER, site, RATED)]
+    assert store.finished_before_ratings == [True]
+
+
+def test_a_sync_that_imported_nothing_still_refreshes_the_ratings() -> None:
+    client = FakeClient([], rated=RATED)
+
+    store, _ = do(client)
+
+    assert store.saved_ratings == [(USER, "lichess", RATED)]
+
+
+def test_the_ratings_are_read_once_a_sync_not_once_a_page() -> None:
+    client = FakeClient([[1], [2], [3]], rated=RATED)
+
+    do(client)
+
+    assert client.rated_for == ["alice"]
+
+
+def test_a_failure_to_queue_reviews_does_not_stop_the_ratings(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    store = FakeStore()
+    reviews = FakeReviews(store, RuntimeError("down"))
+
+    do(FakeClient([[1]], rated=RATED), store, reviews=reviews)
+
+    assert store.saved_ratings == [(USER, "lichess", RATED)]
+
+
+@pytest.mark.parametrize(
+    "client",
+    [
+        FakeClient([[1]], valid=False, rated=RATED),
+        FakeClient(error=SiteBusy(), rated=RATED),
+        FakeClient(error=UserNotFound(), rated=RATED),
+        FakeClient(error=SiteUnavailable(), rated=RATED),
+        FakeClient(error=JobTimeoutException("slow"), rated=RATED),
+        FakeClient(error=RuntimeError("boom"), rated=RATED),
+    ],
+)
+def test_a_sync_that_fails_reads_no_ratings(client: FakeClient) -> None:
+    store, _ = do(client)
+
+    assert client.rated_for == []
+    assert store.saved_ratings == []
+
+
+@pytest.mark.parametrize(
+    "store",
+    [
+        FakeStore(site=None),
+        FakeStore(username=None),
+        FakeStore(unverified=True),
+        FakeStore(tag_error=RuntimeError("down")),
+    ],
+)
+def test_a_sync_that_is_not_run_reads_no_ratings(store: FakeStore) -> None:
+    client = FakeClient([[1]], rated=RATED)
+
+    do(client, store)
+
+    assert client.rated_for == []
+    assert store.saved_ratings == []
+
+
+def test_a_sync_that_goes_away_before_it_finishes_reads_no_ratings() -> None:
+    class Gone(FakeStore):
+        def finish(self, user_id: UUID, sync_id: UUID, site: Site) -> None:
+            raise SyncGone
+
+    client = FakeClient([[1]], rated=RATED)
+
+    store, _ = do(client, Gone())
+
+    assert client.rated_for == []
+    assert store.saved_ratings == []
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (UserNotFound(), "unknown_username"),
+        (SiteUnavailable(), "site_unavailable"),
+        (BadResponse(), "site_bad_response"),
+        (SiteBusy(), "site_busy"),
+    ],
+)
+def test_a_site_error_on_the_ratings_is_one_log_line_and_the_sync_stays_done(
+    error: SiteError, code: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    client = FakeClient([[1]], ratings_error=error)
+
+    with caplog.at_level(logging.DEBUG):
+        store, _ = do(client)
+
+    assert store.kinds() == ["claim", "tag", "username", "save", "finish"]
+    assert store.saved_ratings == []
+    assert refresh_lines(caplog) == [
+        f"ratings refresh failed site=lichess error={code}"
+    ]
+
+
+@pytest.mark.parametrize("site", ["chesscom", "lichess"])
+def test_an_unexpected_error_on_the_ratings_is_a_general_code_and_never_fails_the_sync(
+    site: Site, caplog: pytest.LogCaptureFixture
+) -> None:
+    client = FakeClient([[1]], ratings_error=RuntimeError(f"failed for {CANARY}"))
+
+    with caplog.at_level(logging.DEBUG):
+        store, _ = do(client, FakeStore(site=site))
+
+    assert store.calls[-1] == ("finish", site)
+    assert refresh_lines(caplog) == [
+        f"ratings refresh failed site={site} error=internal_error"
+    ]
+    assert CANARY not in caplog.text
+
+
+def test_a_database_error_on_saving_the_ratings_never_fails_the_sync(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    store = FakeStore(ratings_error=RuntimeError(f"failed for {CANARY}"))
+
+    with caplog.at_level(logging.DEBUG):
+        do(FakeClient([[1]], rated=RATED), store)
+
+    assert store.calls[-1] == ("finish", "lichess")
+    assert refresh_lines(caplog) == [
+        "ratings refresh failed site=lichess error=internal_error"
+    ]
+    assert CANARY not in caplog.text
+
+
+def test_a_429_on_the_ratings_starts_the_rest_period_but_other_errors_do_not() -> None:
+    _, busy = do(FakeClient([[1]], ratings_error=SiteBusy()))
+    _, other = do(FakeClient([[1]], ratings_error=SiteUnavailable()))
+    _, fine = do(FakeClient([[1]], rated=RATED))
+
+    assert busy.started == ["lichess"]
+    assert other.started == []
+    assert fine.started == []
+
+
+def test_a_site_that_started_resting_during_the_sync_is_not_asked_or_extended(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client = FakeClient([[1]], rated=RATED)
+    backoff = FlippingBackoff(first=False, then=True)
+
+    with caplog.at_level(logging.DEBUG):
+        store, _ = do(client, backoff=backoff)
+
+    assert client.rated_for == []
+    assert backoff.started == []
+    assert store.saved_ratings == []
+    assert store.calls[-1] == ("finish", "lichess")
+    assert refresh_lines(caplog) == [
+        "ratings refresh failed site=lichess error=site_busy"
+    ]
+
+
+class RedisDown(FakeBackoff):
+    def __init__(self, in_active: bool, in_start: bool) -> None:
+        super().__init__()
+        self.calls = 0
+        self.in_active = in_active
+        self.in_start = in_start
+
+    def active(self, site: Site) -> bool:
+        self.calls += 1
+        if self.calls > 1 and self.in_active:
+            raise ConnectionError("redis is down")
+        return False
+
+    def start(self, site: Site) -> None:
+        if self.in_start:
+            raise ConnectionError("redis is down")
+
+
+@pytest.mark.parametrize(
+    ("backoff", "error"),
+    [
+        (RedisDown(in_active=True, in_start=False), None),
+        (RedisDown(in_active=False, in_start=True), SiteBusy()),
+    ],
+)
+def test_a_failure_to_reach_redis_for_the_ratings_never_fails_the_sync(
+    backoff: RedisDown, error: SiteError | None, caplog: pytest.LogCaptureFixture
+) -> None:
+    client = FakeClient([[1]], rated=RATED, ratings_error=error)
+
+    with caplog.at_level(logging.DEBUG):
+        store, _ = do(client, backoff=backoff)
+
+    assert store.calls[-1] == ("finish", "lichess")
+    assert refresh_lines(caplog) == [
+        "ratings refresh failed site=lichess error=internal_error"
+    ]
+
+
+def test_the_ratings_never_touch_the_sync_row_after_it_is_finished() -> None:
+    store, _ = do(FakeClient([[1]], ratings_error=RuntimeError("boom")))
+
+    assert "fail" not in store.kinds()
+    assert store.kinds()[-1] == "finish"

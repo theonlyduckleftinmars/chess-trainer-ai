@@ -15,6 +15,7 @@ from app.jobs import RqAnalysisQueue, analysis_queue
 from app.lichess import Lichess
 from app.limits import MAX_GAMES_PER_SYNC, REVIEWS_PER_SYNC
 from app.logs import PROBLEMS, configure_logging, describe_error
+from app.ratings import SiteRating
 from app.reviews import RedisReviews, Reviews
 from app.settings import load_settings
 from app.site_http import SiteBusy, SiteError, UserNotFound
@@ -39,6 +40,8 @@ class SiteClient(Protocol):
 
     def to_game(self, entry: object, username: str) -> ImportedGame | None: ...
 
+    def ratings(self, username: str) -> list[SiteRating]: ...
+
 
 class Store(Protocol):
     def claim(self, user_id: UUID, sync_id: UUID) -> Site | None: ...
@@ -59,6 +62,10 @@ class Store(Protocol):
     ) -> list[NewGame]: ...
 
     def finish(self, user_id: UUID, sync_id: UUID, site: Site) -> None: ...
+
+    def save_ratings(
+        self, user_id: UUID, site: Site, ratings: Sequence[SiteRating]
+    ) -> None: ...
 
     def fail(
         self,
@@ -105,7 +112,7 @@ def _import(
     sync_id: UUID,
     site: Site,
     scheduled: bool,
-) -> list[NewGame]:
+) -> tuple[str, list[NewGame]]:
     username = store.username(user_id, site)
     if username is None:
         raise AccountGone
@@ -129,7 +136,7 @@ def _import(
         if seen == MAX_GAMES_PER_SYNC:
             break
     store.finish(user_id, sync_id, site)
-    return imported
+    return username, imported
 
 
 def _review_newest(reviews: Reviews, user_id: UUID, imported: list[NewGame]) -> None:
@@ -138,6 +145,39 @@ def _review_newest(reviews: Reviews, user_id: UUID, imported: list[NewGame]) -> 
         reviews.queue(user_id, [game.id for game in newest[:REVIEWS_PER_SYNC]])
     except Exception as error:
         PROBLEMS.error("reviews not queued %s", describe_error(error))
+
+
+def _fetch_ratings(
+    store: Store,
+    client: SiteClient,
+    backoff: Backoff,
+    user_id: UUID,
+    site: Site,
+    username: str,
+) -> None:
+    if backoff.active(site):
+        raise SiteBusy
+    try:
+        found = client.ratings(username)
+    except SiteBusy:
+        backoff.start(site)
+        raise
+    store.save_ratings(user_id, site, found)
+
+
+def _refresh_ratings(
+    store: Store,
+    client: SiteClient,
+    backoff: Backoff,
+    user_id: UUID,
+    site: Site,
+    username: str,
+) -> None:
+    try:
+        _fetch_ratings(store, client, backoff, user_id, site, username)
+    except Exception as error:
+        code = error.code if isinstance(error, SiteError) else INTERNAL_ERROR
+        PROBLEMS.warning("ratings refresh failed site=%s error=%s", site, code)
 
 
 def run(
@@ -158,7 +198,9 @@ def run(
             store.fail(user_id, sync_id, SiteBusy.code)
             return
         store.tag_untagged(user_id)
-        imported = _import(store, clients[site], user_id, sync_id, site, scheduled)
+        username, imported = _import(
+            store, clients[site], user_id, sync_id, site, scheduled
+        )
     except SyncGone:
         return
     except AccountGone:
@@ -178,6 +220,7 @@ def run(
     else:
         if imported:
             _review_newest(reviews, user_id, imported)
+        _refresh_ratings(store, clients[site], backoff, user_id, site, username)
 
 
 def sync_games(sync_id: str, user_id: str, scheduled: bool = False) -> None:
