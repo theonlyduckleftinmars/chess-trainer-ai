@@ -9,15 +9,16 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 from redis import Redis
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, insert, select, text
 
 from app.jobs import RqSyncQueue, sync_queue
 from app.sync_job import sync_games
 from stack_tests.api import ApiProcess, WorkerProcess
-from stack_tests.data import table
+from stack_tests.data import table, valid_values
 from stack_tests.people import Person, call, count, wipe
 from stack_tests.review_helpers import add_game
 from stack_tests.saved_answers import BUSY_USER
@@ -31,6 +32,7 @@ from stack_tests.sync_helpers import (
     seed_games,
     sync_row,
     sync_through,
+    wait_for_rq,
     wait_for_status,
 )
 
@@ -541,3 +543,120 @@ def test_user_b_sees_nothing_of_user_as_import(
     assert own_ids.isdisjoint(
         {g["id"] for g in games_of(admin_engine, person_b.user_id)}
     )
+
+
+def ratings_of(
+    admin_engine: Engine, user_id: UUID
+) -> dict[tuple[str, str], tuple[int, bool]]:
+    ratings = table("account_ratings")
+    with admin_engine.connect() as connection:
+        return {
+            (row.site, row.time_class): (row.rating, row.provisional)
+            for row in connection.execute(
+                select(ratings).where(ratings.c.user_id == user_id)
+            )
+        }
+
+
+def goal_rating(api: ApiProcess, person: Person, time_class: str) -> dict[str, object]:
+    goals = call(api, "GET", "/goals", person.token).json()["data"]
+    [goal] = [g for g in goals if g["time_class"] == time_class]
+    found: dict[str, object] = goal
+    return found
+
+
+def test_a_chess_com_sync_stores_the_ratings_and_updates_the_matching_goal_only(
+    api: ApiProcess, admin_engine: Engine, person_a: Person
+) -> None:
+    link(api, person_a, "chesscom", CHESSCOM_USER)
+    for time_class in ("rapid", "classical"):
+        goal = {"current_rating": 700, "goal_rating": 2000}
+        path = f"/goals/chesscom/{time_class}"
+        assert call(api, "PUT", path, person_a.token, json=goal).status_code == 200
+
+    done = sync_through(api, person_a, "chesscom")
+
+    assert done["status"] == "done"
+    wait_until(lambda: len(ratings_of(admin_engine, person_a.user_id)) == 4)
+    assert ratings_of(admin_engine, person_a.user_id) == {
+        ("chesscom", "bullet"): (1511, False),
+        ("chesscom", "blitz"): (1604, False),
+        ("chesscom", "rapid"): (1688, False),
+        ("chesscom", "correspondence"): (1456, False),
+    }
+    rapid = goal_rating(api, person_a, "rapid")
+    assert (rapid["current_rating"], rapid["goal_rating"]) == (1688, 2000)
+    assert rapid["rating_synced_at"] is not None
+    classical = goal_rating(api, person_a, "classical")
+    assert (classical["current_rating"], classical["rating_synced_at"]) == (700, None)
+
+
+def test_a_lichess_sync_stores_the_ratings_with_the_provisional_flag(
+    api: ApiProcess, admin_engine: Engine, person_a: Person
+) -> None:
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
+
+    done = sync_through(api, person_a, "lichess")
+
+    assert done["status"] == "done"
+    wait_until(lambda: len(ratings_of(admin_engine, person_a.user_id)) == 4)
+    assert ratings_of(admin_engine, person_a.user_id) == {
+        ("lichess", "bullet"): (2431, False),
+        ("lichess", "blitz"): (2287, False),
+        ("lichess", "rapid"): (1802, True),
+        ("lichess", "correspondence"): (1650, True),
+    }
+
+
+def test_each_users_ratings_are_their_own_even_for_the_same_site(
+    api: ApiProcess,
+    admin_engine: Engine,
+    redis_client: Redis,
+    person_a: Person,
+    person_b: Person,
+) -> None:
+    link(api, person_a, "lichess", LICHESS_USER, admin_engine)
+    link(api, person_b, "lichess", SECOND_LICHESS_USER, admin_engine)
+
+    sync_through(api, person_a, "lichess")
+    wait_until(lambda: len(ratings_of(admin_engine, person_a.user_id)) == 4)
+    second = sync_through(api, person_b, "lichess")
+
+    assert second["status"] == "done"
+    wait_for_rq(redis_client, second["id"])
+    assert ratings_of(admin_engine, person_b.user_id) == {}
+    assert len(ratings_of(admin_engine, person_a.user_id)) == 4
+
+
+def test_a_refresh_that_fails_leaves_the_old_ratings_the_sync_done_and_the_log_clean(
+    api: ApiProcess,
+    admin_engine: Engine,
+    redis_client: Redis,
+    saved_worker: WorkerProcess,
+    person_b: Person,
+) -> None:
+    link(api, person_b, "lichess", SECOND_LICHESS_USER, admin_engine)
+    with admin_engine.begin() as connection:
+        connection.execute(
+            insert(table("account_ratings")).values(
+                **valid_values(
+                    "account_ratings",
+                    person_b.user_id,
+                    site="lichess",
+                    time_class="blitz",
+                    rating=1111,
+                )
+            )
+        )
+
+    done = sync_through(api, person_b, "lichess")
+
+    assert (done["status"], done["error_code"]) == ("done", None)
+    wait_for_rq(redis_client, done["id"])
+    assert ratings_of(admin_engine, person_b.user_id) == {
+        ("lichess", "blitz"): (1111, False)
+    }
+    output = saved_worker.output()
+    assert "ratings refresh failed site=lichess error=site_bad_response" in output
+    assert SECOND_LICHESS_USER not in output
+    assert str(person_b.user_id) not in output

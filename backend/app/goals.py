@@ -1,13 +1,14 @@
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, select
+from sqlalchemy import ScalarSelect, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.deps import UserId, UserSession, user_must_exist
 from app.envelope import ApiError, Envelope, ok
-from app.models import RatingGoal
+from app.models import AccountRating, RatingGoal
 from app.vocab import Site, TimeClass
 
 router = APIRouter(prefix="/goals")
@@ -38,14 +39,36 @@ class Goal(BaseModel):
     goal_rating: int
 
 
+class SyncedGoal(Goal):
+    rating_synced_at: datetime | None
+
+
+def _synced(column: Any, user_id: Any, site: Any, time_class: Any) -> ScalarSelect[Any]:
+    return (
+        select(column)
+        .where(
+            AccountRating.user_id == user_id,
+            AccountRating.site == site,
+            AccountRating.time_class == time_class,
+        )
+        .scalar_subquery()
+    )
+
+
 @router.get("")
-def list_goals(user_id: UserId, session: UserSession) -> Envelope[list[Goal]]:
+def list_goals(user_id: UserId, session: UserSession) -> Envelope[list[SyncedGoal]]:
+    synced_at = _synced(
+        AccountRating.updated_at,
+        RatingGoal.user_id,
+        RatingGoal.site,
+        RatingGoal.time_class,
+    )
     rows = session.execute(
-        select(*COLUMNS)
+        select(*COLUMNS, synced_at.label("rating_synced_at"))
         .where(RatingGoal.user_id == user_id)
         .order_by(RatingGoal.site, RatingGoal.time_class)
     ).all()
-    return ok([Goal.model_validate(row) for row in rows])
+    return ok([SyncedGoal.model_validate(row) for row in rows])
 
 
 @router.put("/{site}/{time_class}")
@@ -55,12 +78,13 @@ def set_goal(
     body: SetGoal,
     user_id: UserId,
     session: UserSession,
-) -> Envelope[Goal]:
+) -> Envelope[SyncedGoal]:
+    synced = _synced(AccountRating.rating, user_id, site, time_class)
     new = insert(RatingGoal).values(
         user_id=user_id,
         site=site,
         time_class=time_class,
-        current_rating=body.current_rating,
+        current_rating=func.coalesce(synced, body.current_rating),
         goal_rating=body.goal_rating,
     )
     upsert = new.on_conflict_do_update(
@@ -69,10 +93,15 @@ def set_goal(
             "current_rating": new.excluded.current_rating,
             "goal_rating": new.excluded.goal_rating,
         },
-    ).returning(*COLUMNS)
+    ).returning(
+        *COLUMNS,
+        _synced(AccountRating.updated_at, user_id, site, time_class).label(
+            "rating_synced_at"
+        ),
+    )
     with user_must_exist():
         row = session.execute(upsert).one()
-    return ok(Goal.model_validate(row))
+    return ok(SyncedGoal.model_validate(row))
 
 
 @router.delete("/{site}/{time_class}")
