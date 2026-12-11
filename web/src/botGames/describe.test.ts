@@ -7,6 +7,7 @@ import {
   positionText,
   resultText,
   yourBotText,
+  yourResult,
 } from "./describe";
 
 const game = aBotGame() as BotGame;
@@ -49,9 +50,32 @@ test("your bot is named by its rating until a shadow takes over", () => {
   );
 });
 
+test.each([
+  ["white", "white", "Your bot won"],
+  ["white", "black", "Your bot lost"],
+  ["black", "black", "Your bot won"],
+  ["black", "white", "Your bot lost"],
+  ["white", "draw", "Draw"],
+  ["black", "draw", "Draw"],
+] as const)(
+  "your bot playing %s when %s came out ahead is %s",
+  (your_color, result, text) => {
+    expect(yourResult({ ...game, your_color, result })).toBe(text);
+    expect(
+      describeBotGame({ ...game, your_color, result }, NOW).startsWith(
+        `${text} as ${your_color === "white" ? "White" : "Black"}, `,
+      ),
+    ).toBe(true);
+  },
+);
+
+test("a game with no result has none for your bot either", () => {
+  expect(yourResult({ ...game, result: null })).toBeNull();
+});
+
 test("a game is described by outcome, side, time control, ratings and day", () => {
   expect(describeBotGame({ ...game, result: "black" }, NOW)).toBe(
-    "The goal bot won as White, Rapid, 850 vs 1000, Dec 10",
+    "Your bot lost as White, Rapid, 850 vs 1000, Dec 10",
   );
   expect(
     describeBotGame(

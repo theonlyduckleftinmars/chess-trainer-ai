@@ -19,6 +19,12 @@ export function outcome(game: BotGame) {
   return game.result === game.your_color ? "Your bot won" : "The goal bot won";
 }
 
+export function yourResult(game: BotGame) {
+  if (game.result === null) return null;
+  if (game.result === "draw") return "Draw";
+  return game.result === game.your_color ? "Your bot won" : "Your bot lost";
+}
+
 export function resultText(game: BotGame) {
   const won = outcome(game);
   return won && game.ending && `${won} ${endings[game.ending]}.`;
@@ -31,10 +37,10 @@ export function yourBotText(game: BotGame) {
 }
 
 export function describeBotGame(game: BotGame, now = new Date()) {
-  const won = outcome(game);
+  const yours = yourResult(game);
   const side = `as ${colorNames[game.your_color]}`;
   return [
-    won ? `${won} ${side}` : `Bot game ${side}`,
+    yours ? `${yours} ${side}` : `Bot game ${side}`,
     timeClassLabel(game.site, game.time_class),
     `${game.your_rating} vs ${game.goal_rating}`,
     dayOf(game.created_at, now),

@@ -119,6 +119,11 @@ test("lists the games with their outcome from your bot's side, in words", async 
     expect(found[index]?.startsWith(badge)).toBe(true);
     expect(found[index]?.endsWith(`Dec 10${text}`)).toBe(true);
   });
+  expect(
+    screen.getByRole("link", {
+      name: "Your bot lost as White, Rapid, 850 vs 1000, Dec 10",
+    }),
+  ).toBeDefined();
   const [first] = screen.getAllByRole("link", { name: /bot won as White/ });
   expect(first.getAttribute("href")).toMatch(/^\/bot-games\/0{8}-/);
   expect(first.textContent).toContain(
@@ -324,7 +329,7 @@ test("a game that failed says so and what to do, and one that timed out says it 
   );
 });
 
-test("the daily limit holds the start button until tomorrow, even after a reload of the page", async () => {
+test("the daily limit holds the start button, says so, and a second press sends nothing", async () => {
   const server = botGamesBackend([], {
     "POST /bot-games": () =>
       failure(429, "daily_bot_game_limit_reached", "req-limit"),
