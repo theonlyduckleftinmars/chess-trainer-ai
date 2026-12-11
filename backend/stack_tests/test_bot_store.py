@@ -6,9 +6,13 @@ import pytest
 from sqlalchemy import Engine, delete
 
 from app import bot_job
+from app.bot_games import StartBotGame
+from app.bot_games import _begin as begin_bot_game
 from app.bot_store import BotGameGone, BotStore, Claimed
 from app.db import Database
-from stack_tests.bot_helpers import add_game, game_row
+from app.envelope import ApiError
+from app.goals import Goal
+from stack_tests.bot_helpers import add_game, game_ids, game_row, set_status
 from stack_tests.data import table
 
 FOOLS_MATE = ["f2f3", "e7e5", "g2g4", "d8h4"]
@@ -205,3 +209,35 @@ def test_a_job_for_a_game_that_does_not_exist_does_nothing(store: BotStore) -> N
         raise AssertionError("played")
 
     bot_job.run(uuid4(), uuid4(), store, never)
+
+
+class PlayedBeforeItFails:
+    """A queue that takes the job too late: a worker has already played the game."""
+
+    def __init__(self, admin_engine: Engine) -> None:
+        self.admin_engine = admin_engine
+
+    def enqueue(self, bot_game_id: UUID, user_id: UUID) -> None:
+        set_status(self.admin_engine, bot_game_id, "done")
+        raise ConnectionError
+
+
+def test_a_game_a_worker_finished_is_not_marked_failed_when_the_queue_says_it_failed(
+    database: Database, admin_engine: Engine, user: UUID
+) -> None:
+    body = StartBotGame(site="chesscom", time_class="blitz", your_color="white")
+    goal = Goal(
+        site="chesscom", time_class="blitz", current_rating=1450, goal_rating=1600
+    )
+
+    with pytest.raises(ApiError) as refused:
+        begin_bot_game(database, PlayedBeforeItFails(admin_engine), user, body, goal)
+
+    assert refused.value.status_code == 503
+    [game_id] = game_ids(admin_engine, user)
+    row = game_row(admin_engine, game_id)
+    assert (row["status"], row["error_code"], row["ending"]) == (
+        "done",
+        None,
+        "move_cap",
+    )

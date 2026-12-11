@@ -30,7 +30,8 @@ create table public.bot_games (
   updated_at timestamptz not null default now(),
   constraint bot_games_played_together check (
     (moves is null) = (result is null) and (moves is null) = (ending is null)
-  )
+  ),
+  constraint bot_games_done_has_moves check ((status = 'done') = (moves is not null))
 );
 
 create unique index bot_games_one_active_per_user_idx

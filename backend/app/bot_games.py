@@ -180,7 +180,11 @@ def _begin(
         with database.transaction(user_id) as session:
             session.execute(
                 update(BotGame)
-                .where(BotGame.id == game.id, BotGame.user_id == user_id)
+                .where(
+                    BotGame.id == game.id,
+                    BotGame.user_id == user_id,
+                    BotGame.status == "queued",
+                )
                 .values(
                     status="failed", error_code=QUEUE_UNAVAILABLE, updated_at=func.now()
                 )

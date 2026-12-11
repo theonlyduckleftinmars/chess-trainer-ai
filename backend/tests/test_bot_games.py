@@ -365,6 +365,8 @@ def test_when_the_queue_takes_no_job_the_row_is_failed_and_the_answer_is_a_503(
     bound = params(failed)
     assert (bound["status"], bound["error_code"]) == ("failed", "queue_unavailable")
     assert {GAME_ID, user_of(token)} <= set(bound.values())
+    assert "bot_games.status = %(status_1)s" in sql(failed)
+    assert bound["status_1"] == "queued"
 
 
 @pytest.mark.parametrize("body", BAD_BODIES)

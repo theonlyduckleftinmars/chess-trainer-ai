@@ -62,6 +62,8 @@ def bare_user(new_user: Callable[[], UUID]) -> Context:
 def row(name: str, context: Context, **overrides: Any) -> dict[str, Any]:
     if name == "analyses":
         overrides = {"game_id": context.game_id, **overrides}
+    if name == "bot_games" and overrides.get("status", "done") != "done":
+        overrides = {**NOT_PLAYED, **overrides}
     return valid_values(name, context.user_id, **overrides)
 
 
@@ -458,7 +460,7 @@ def test_only_one_bot_game_may_be_queued_or_running_per_user(
         "bot_games",
         valid_values("bot_games", other, status="queued", **NOT_PLAYED),
     )
-    set_status(database, user_id, "running", "done", "bot_games")
+    set_status(database, user_id, "running", "failed", "bot_games")
     insert_row(database, user_id, "bot_games", waiting)
     set_status(database, user_id, "queued", "failed", "bot_games")
     for status in ("done", "failed", "done"):
@@ -473,11 +475,12 @@ def test_only_one_bot_game_may_be_queued_or_running_per_user(
 @pytest.mark.parametrize(
     "partial",
     [
-        {"moves": None},
         {"result": None},
         {"ending": None},
         {"result": None, "ending": None},
-        {"moves": None, "result": None},
+        {"status": "failed", "result": "draw", "ending": "move_cap"},
+        {"status": "failed", "result": "draw"},
+        {"status": "failed", "ending": "move_cap"},
     ],
 )
 def test_a_bot_game_has_its_moves_result_and_ending_together_or_none_of_them(
@@ -495,5 +498,43 @@ def test_a_bot_game_has_its_moves_result_and_ending_together_or_none_of_them(
         database,
         bare_user.user_id,
         "bot_games",
-        row("bot_games", bare_user, status="failed", **NOT_PLAYED),
+        row("bot_games", bare_user, status="failed"),
     )
+
+
+PLAYED = {"moves": ONE_MOVE, "result": "draw", "ending": "move_cap"}
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        NOT_PLAYED,
+        {"status": "queued", **PLAYED},
+        {"status": "running", **PLAYED},
+        {"status": "failed", **PLAYED},
+    ],
+)
+def test_a_bot_game_is_done_when_it_has_moves_and_only_then(
+    database: Database, bare_user: Context, values: dict[str, Any]
+) -> None:
+    assert_rejected(
+        database,
+        bare_user.user_id,
+        "bot_games",
+        row("bot_games", bare_user, **values),
+        CHECK_VIOLATION,
+        "bot_games_done_has_moves",
+    )
+
+
+@pytest.mark.parametrize("status", ["queued", "running", "failed"])
+def test_a_game_that_is_not_done_may_have_no_moves_and_a_done_one_has_them(
+    database: Database, bare_user: Context, status: str
+) -> None:
+    for values in ({"status": status}, {}):
+        insert_row(
+            database,
+            bare_user.user_id,
+            "bot_games",
+            row("bot_games", bare_user, **values),
+        )

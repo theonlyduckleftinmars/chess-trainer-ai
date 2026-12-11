@@ -75,9 +75,14 @@ def add_game(
 
 def set_status(admin_engine: Engine, game_id: UUID | str, status: str) -> None:
     games = table("bot_games")
+    played = (
+        {"moves": SOME_MOVES, "result": "draw", "ending": "move_cap"}
+        if status == "done"
+        else {}
+    )
     with admin_engine.begin() as connection:
         connection.execute(
-            update(games).where(games.c.id == game_id).values(status=status)
+            update(games).where(games.c.id == game_id).values(status=status, **played)
         )
 
 
