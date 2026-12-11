@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
@@ -11,8 +11,11 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 from tests.support import FakeCounter, user_of
 
 CANARY = "canary-7a41c"
-LINKED = SimpleNamespace(site="lichess", username="bob", last_synced_at=None)
+LINKED = SimpleNamespace(
+    site="lichess", username="bob", last_synced_at=None, auto_sync_until=None
+)
 JSON = {"content-type": "application/json"}
+AUTO_SYNC = "/chess-accounts/lichess/auto-sync"
 BAD_BODIES: list[Any] = [
     {},
     {"username": None},
@@ -41,6 +44,24 @@ BAD_BODIES: list[Any] = [
     CANARY,
     None,
     5,
+]
+BAD_SWITCHES: list[Any] = [
+    {},
+    {"on": None},
+    {"on": "true"},
+    {"on": "false"},
+    {"on": 1},
+    {"on": 0},
+    {"on": [True]},
+    {"on": {CANARY: 1}},
+    {"on": True, "user_id": str(uuid4())},
+    {"on": True, "site": "chesscom"},
+    {"on": True, "auto_sync_until": "2099-01-01T00:00:00Z"},
+    {"on": True, CANARY: 1},
+    [True],
+    True,
+    None,
+    CANARY,
 ]
 BAD_SITES = ["chess.com", "CHESSCOM", "Lichess", "chesscom ", "%20", CANARY]
 
@@ -82,6 +103,7 @@ def test_linking_gives_back_the_account_and_nothing_internal(
         "site": "lichess",
         "username": "bob",
         "last_synced_at": None,
+        "auto_sync_until": None,
     }
 
 
@@ -178,6 +200,7 @@ def test_a_missing_token_is_a_401_before_the_body_is_looked_at(
     assert client.put("/chess-accounts/lichess", json={}).status_code == 401
     assert client.put("/chess-accounts/nope", json={}).status_code == 401
     assert client.delete("/chess-accounts/nope").status_code == 401
+    assert client.put(AUTO_SYNC, json={"on": True}).status_code == 401
     assert client.get("/chess-accounts").status_code == 401
     assert_untouched(session)
 
@@ -199,16 +222,56 @@ def test_a_deleted_users_token_cannot_link_an_account(
 def test_listing_gives_the_users_accounts_filtered_by_the_user(
     client: TestClient, token: str, session: MagicMock
 ) -> None:
-    other = SimpleNamespace(site="chesscom", username="rob", last_synced_at=None)
+    other = SimpleNamespace(
+        site="chesscom", username="rob", last_synced_at=None, auto_sync_until=None
+    )
     session.execute.return_value.all.return_value = [other, LINKED]
 
     response = client.get("/chess-accounts", headers=auth(token))
 
     assert response.status_code == 200
     assert [a["site"] for a in response.json()["data"]] == ["chesscom", "lichess"]
-    [statement] = statements(session, "execute")
+    [_, statement] = statements(session, "execute")
     assert "chess_accounts.user_id =" in str(statement)
     assert user_of(token) in bound(statement)
+
+
+def test_listing_renews_only_this_users_accounts_that_are_on_with_under_23_days_left(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.return_value.all.return_value = []
+
+    client.get("/chess-accounts", headers=auth(token))
+
+    [renewal, listing] = statements(session, "execute")
+    text = str(renewal)
+    assert text.startswith("UPDATE chess_accounts SET auto_sync_until=(now() + ")
+    assert "chess_accounts.user_id =" in text
+    assert "chess_accounts.auto_sync_until > now()" in text
+    assert "chess_accounts.auto_sync_until < now() + " in text
+    assert user_of(token) in bound(renewal)
+    assert sorted(b for b in bound(renewal) if isinstance(b, timedelta)) == [
+        timedelta(days=23),
+        timedelta(days=30),
+    ]
+    assert str(listing).startswith("SELECT")
+
+
+def test_the_listing_shows_when_auto_sync_ends(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    on = SimpleNamespace(
+        site="lichess",
+        username="bob",
+        last_synced_at=None,
+        auto_sync_until=datetime(2026, 1, 9, tzinfo=UTC),
+    )
+    session.execute.return_value.all.return_value = [on]
+
+    response = client.get("/chess-accounts", headers=auth(token))
+
+    [account] = response.json()["data"]
+    assert account["auto_sync_until"] == "2026-01-09T00:00:00Z"
 
 
 def test_listing_with_nothing_linked_is_an_empty_list(
@@ -302,3 +365,103 @@ def test_reads_count_as_reads_and_writes_as_writes(
 
     assert counter.cells[f"rl:user:{user}:write"][0] == 2
     assert counter.cells[f"rl:user:{user}:read"][0] == 1
+
+
+def test_switching_auto_sync_on_sets_30_days_from_now_for_that_users_site_only(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    until = datetime(2026, 1, 9, tzinfo=UTC)
+    session.execute.return_value.one_or_none.return_value = SimpleNamespace(
+        site="lichess", username="bob", last_synced_at=None, auto_sync_until=until
+    )
+
+    response = client.put(AUTO_SYNC, json={"on": True}, headers=auth(token))
+
+    assert response.status_code == 200
+    assert response.json()["data"] == {
+        "site": "lichess",
+        "username": "bob",
+        "last_synced_at": None,
+        "auto_sync_until": "2026-01-09T00:00:00Z",
+    }
+    [statement] = statements(session, "execute")
+    assert str(statement).startswith(
+        "UPDATE chess_accounts SET auto_sync_until=(now() + "
+    )
+    assert "chess_accounts.user_id =" in str(statement)
+    assert "chess_accounts.site =" in str(statement)
+    assert sorted(map(str, bound(statement))) == sorted(
+        map(str, [user_of(token), "lichess", timedelta(days=30)])
+    )
+
+
+def test_switching_auto_sync_off_clears_it(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.return_value.one_or_none.return_value = LINKED
+
+    response = client.put(AUTO_SYNC, json={"on": False}, headers=auth(token))
+
+    assert response.status_code == 200
+    assert response.json()["data"]["auto_sync_until"] is None
+    [statement] = statements(session, "execute")
+    assert str(statement).startswith("UPDATE chess_accounts SET auto_sync_until=")
+    assert "now()" not in str(statement).split(" WHERE ")[0]
+    assert timedelta(days=30) not in bound(statement)
+    assert None in bound(statement)
+
+
+def test_switching_auto_sync_for_a_site_that_is_not_linked_is_a_404(
+    client: TestClient, token: str, session: MagicMock
+) -> None:
+    session.execute.return_value.one_or_none.return_value = None
+
+    response = client.put(AUTO_SYNC, json={"on": True}, headers=auth(token))
+
+    assert_error(response, 404, "not_found")
+
+
+@pytest.mark.parametrize("body", BAD_SWITCHES)
+def test_a_bad_auto_sync_body_is_a_422_that_never_reaches_the_database(
+    client: TestClient, token: str, session: MagicMock, body: Any
+) -> None:
+    response = client.put(AUTO_SYNC, json=body, headers=auth(token))
+
+    assert_error(response, 422, "invalid_request")
+    assert_untouched(session)
+
+
+@pytest.mark.parametrize("site", BAD_SITES)
+def test_auto_sync_for_an_unknown_site_is_a_422(
+    client: TestClient, token: str, session: MagicMock, site: str
+) -> None:
+    response = client.put(
+        f"/chess-accounts/{site}/auto-sync", json={"on": True}, headers=auth(token)
+    )
+
+    assert_error(response, 422, "invalid_request")
+    assert_untouched(session)
+
+
+def test_switching_auto_sync_counts_as_a_write(
+    client: TestClient, token: str, session: MagicMock, counter: FakeCounter
+) -> None:
+    session.execute.return_value.one_or_none.return_value = LINKED
+
+    client.put(AUTO_SYNC, json={"on": True}, headers=auth(token))
+
+    user = user_of(token)
+    assert counter.cells[f"rl:user:{user}:write"][0] == 1
+    assert f"rl:user:{user}:read" not in counter.cells
+
+
+def test_the_listing_counts_as_a_read_even_though_it_may_renew(
+    client: TestClient, token: str, session: MagicMock, counter: FakeCounter
+) -> None:
+    session.execute.return_value.all.return_value = []
+
+    client.get("/chess-accounts", headers=auth(token))
+
+    user = user_of(token)
+    assert counter.cells[f"rl:user:{user}:read"][0] == 1
+    assert f"rl:user:{user}:write" not in counter.cells
