@@ -27,7 +27,10 @@ export function PhaseTable({ rows }: { rows: Weaknesses["phases"] }) {
       <h2 id={headingId} className={sectionTitle}>
         By phase
       </h2>
-      <Table aria-labelledby={headingId} className="tabular-nums">
+      <Table
+        aria-labelledby={headingId}
+        className="tabular-nums max-sm:text-[0.8125rem]"
+      >
         <TableHeader>
           <TableRow>
             <TableHead className={wrapped}>Phase</TableHead>
