@@ -9,6 +9,7 @@ import {
 import { afterEach, expect, test, vi } from "vitest";
 import { auth } from "@/auth/client";
 import { APP_NAME } from "@/lib/appName";
+import { mistakeTypes, phases } from "@/lib/vocab";
 import { failure, reply } from "@/test/fakeServer";
 import { goalItems } from "@/test/goalItems";
 import { skeletonAfter } from "@/test/skeleton";
@@ -20,6 +21,7 @@ import {
   openWeaknesses,
   weaknessesBackend,
 } from "@/test/weaknessesServer";
+import { phaseNames, typeNames } from "./labels";
 
 function cells(table: HTMLElement) {
   return within(table)
@@ -53,8 +55,13 @@ test("the phase table gives each phase's moves, its mistakes by severity in word
   expect(document.title).toBe(`Your weak spots | ${APP_NAME}`);
   expect(cells(screen.getByRole("table", { name: "By phase" }))).toEqual([
     ["Phase", "Your moves", "Mistakes found", "Per 100 moves"],
-    ["Opening", "360", "2 inaccuracies, 1 mistake", "0.8"],
-    ["Middlegame", "744", "9 inaccuracies, 12 mistakes, 5 blunders", "3.5"],
+    ["Opening", "360", "2 inaccuracies, 1 mistakePractice these", "0.8"],
+    [
+      "Middlegame",
+      "744",
+      "9 inaccuracies, 12 mistakes, 5 blundersPractice these",
+      "3.5",
+    ],
     ["Endgame", "0", "None", "n/a"],
   ]);
 });
@@ -81,8 +88,8 @@ test("the type table names each type in words, counts it by severity and tags it
   const rows = within(table).getAllByRole("row");
   expect(rows.map((row) => row.textContent)).toEqual([
     "TypeMistakes foundAt your goal",
-    "Left a piece to be takenMove 14Move 7Move 314 inaccuracies, 6 mistakes, 3 blunders8 rare2 also played3 unknown",
-    "Missed a checkmateMove 201 mistake, 2 blunders3 rare",
+    "Left a piece to be takenMove 14Move 7Move 314 inaccuracies, 6 mistakes, 3 blundersPractice these8 rare2 also played3 unknown",
+    "Missed a checkmateMove 201 mistake, 2 blundersPractice these3 rare",
   ]);
 });
 
@@ -470,4 +477,99 @@ test.each([
   expect(
     screen.getByRole("link", { name: "Practice puzzles" }).getAttribute("href"),
   ).toBe("/puzzles");
+});
+
+function practiceLinks(table: string) {
+  return within(screen.getByRole("table", { name: table }))
+    .getAllByRole("link", { name: /^Practice these/ })
+    .map((link) => ({
+      name: link.getAttribute("aria-label"),
+      text: link.textContent,
+      href: link.getAttribute("href") ?? "",
+      cell: link.closest("td, th")?.localName,
+    }));
+}
+
+const allTypes = mistakeTypes.map((type) => ({
+  type,
+  flagged: { inaccuracy: 1, mistake: 0, blunder: 0 },
+  also_at_goal: 0,
+  rare_at_goal: 0,
+  unknown_at_goal: 1,
+  examples: [{ game_id: gameIds[0], half_move: 27 }],
+}));
+const allPhases = phases.map((phase) => ({
+  phase,
+  your_moves: 100,
+  flagged: { inaccuracy: 1, mistake: 0, blunder: 0 },
+}));
+
+test("each phase row and each type row with flagged moves links to its own puzzles, from a data cell and not the row header", async () => {
+  weaknessesBackend({
+    "GET /weaknesses": () =>
+      reply(aWeaknesses({ phases: allPhases, types: allTypes })),
+  });
+  await openWeaknesses();
+
+  expect(practiceLinks("By phase")).toEqual(
+    phases.map((phase) => ({
+      name: `Practice these: ${phaseNames[phase]}`,
+      text: "Practice these",
+      href: `/puzzles?phase=${phase}`,
+      cell: "td",
+    })),
+  );
+  expect(practiceLinks("By type")).toEqual(
+    mistakeTypes.map((type) => ({
+      name: `Practice these: ${typeNames[type]}`,
+      text: "Practice these",
+      href: `/puzzles?type=${type}`,
+      cell: "td",
+    })),
+  );
+});
+
+test("a practice link carries only its own row's filter", async () => {
+  weaknessesBackend({
+    "GET /weaknesses": () =>
+      reply(aWeaknesses({ phases: allPhases, types: allTypes })),
+  });
+  await openWeaknesses();
+
+  const filters = [...practiceLinks("By phase"), ...practiceLinks("By type")]
+    .map((link) => new URL(link.href, "http://x"))
+    .map((url) => [...url.searchParams.entries()]);
+  expect(filters).toEqual([
+    ...phases.map((phase) => [["phase", phase]]),
+    ...mistakeTypes.map((type) => [["type", type]]),
+  ]);
+});
+
+test("a row with no flagged moves has no practice link, and the top link stays", async () => {
+  weaknessesBackend();
+  await openWeaknesses();
+
+  expect(practiceLinks("By phase").map((link) => link.name)).toEqual([
+    "Practice these: Opening",
+    "Practice these: Middlegame",
+  ]);
+  expect(practiceLinks("By type").map((link) => link.name)).toEqual([
+    "Practice these: Left a piece to be taken",
+    "Practice these: Missed a checkmate",
+  ]);
+  expect(
+    screen.getByRole("link", { name: "Practice puzzles" }).getAttribute("href"),
+  ).toBe("/puzzles");
+});
+
+test("a practice link opens the puzzles filtered to its row", async () => {
+  weaknessesBackend();
+  const router = await openWeaknesses();
+
+  fireEvent.click(
+    screen.getByRole("link", { name: "Practice these: Middlegame" }),
+  );
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/puzzles"));
+  expect(router.state.location.search).toEqual({ phase: "middlegame" });
 });

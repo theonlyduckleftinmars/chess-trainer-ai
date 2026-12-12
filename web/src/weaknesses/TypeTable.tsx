@@ -13,7 +13,8 @@ import { Counts } from "@/games/Counts";
 import type { Weaknesses } from "@/lib/endpoints";
 import { cn } from "@/lib/utils";
 import { moveNumber } from "@/review/labels";
-import { goalParts, typeNames } from "./labels";
+import { goalParts, totalOf, typeNames } from "./labels";
+import { PracticeLink } from "./PracticeLink";
 
 const wrapped = "whitespace-normal";
 const topCell = cn(wrapped, "py-1 align-top");
@@ -69,6 +70,12 @@ export function TypeTable({
                 <div className={firstLine}>
                   <Counts counts={row.flagged} />
                 </div>
+                {totalOf(row.flagged) > 0 && (
+                  <PracticeLink
+                    filter={{ type: row.type }}
+                    row={typeNames[row.type]}
+                  />
+                )}
               </TableCell>
               {hasGoal && (
                 <TableCell className={topCell}>

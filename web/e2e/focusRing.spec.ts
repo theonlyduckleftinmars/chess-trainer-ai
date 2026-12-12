@@ -314,7 +314,7 @@ for (const width of [320, 1280]) {
 }
 
 for (const width of [320, 1280]) {
-  test(`every keyboard-focused filter, goal link, table scroll box and example link on the weak spots page shows a ring on all four sides, at ${width} pixels`, async ({
+  test(`every keyboard-focused filter, goal link, table scroll box, practice link and example link on the weak spots page shows a ring on all four sides, at ${width} pixels`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -326,7 +326,7 @@ for (const width of [320, 1280]) {
     const controls = page
       .getByRole("main")
       .locator("select, a, [role='region']");
-    await expect(controls).toHaveCount(13);
+    await expect(controls).toHaveCount(18);
     for (const control of await controls.all()) {
       await page.evaluate(() => (document.activeElement as HTMLElement).blur());
       await expectFocusRing(page, control, ALL_EDGES);
