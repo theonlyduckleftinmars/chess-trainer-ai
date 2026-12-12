@@ -13,6 +13,7 @@ import { useEnded } from "@/lib/useEnded";
 import { AccountLines } from "./AccountLines";
 import { GameList } from "./GameList";
 import { GoalLine } from "./GoalLine";
+import { NextStep } from "./NextStep";
 import { syncAnnouncement } from "./syncText";
 import { useArrivals } from "./useArrivals";
 import { useGameList } from "./useGameList";
@@ -58,6 +59,13 @@ export function LinkedGames({
         />
       )}
       <GoalLine />
+      <NextStep
+        list={list}
+        filter={filter}
+        page={page}
+        paused={limit.reached}
+        reviewsEnded={reviewsEnded}
+      />
       <GameList
         list={list}
         filter={filter}

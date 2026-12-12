@@ -80,6 +80,14 @@ export function apiMessage(code: string) {
   return byCode.get(code) ?? generalMessage;
 }
 
+export const nextStepMessages = {
+  review: "Press Review on a game to see its mistakes.",
+  limit:
+    "You've used today's reviews. Open a reviewed game, or come back tomorrow.",
+  finished:
+    "A review just finished. Open the game to see the moves that cost you.",
+} as const;
+
 const reviewFailures = new Map([
   [
     "engine_unavailable",
