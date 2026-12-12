@@ -54,7 +54,7 @@ test("a filter with no games says so without repeating the address", async () =>
   await openGames("/games?opening=Made%20Up%20Gambit&color=black");
 
   expect(screen.getByText("No games match this filter.")).toBeDefined();
-  expect(screen.queryByText("No games yet.")).toBeNull();
+  expect(screen.queryByText("No games yet")).toBeNull();
   expect(document.body.textContent).not.toContain("Made Up Gambit");
   expect(screen.getByRole("link", { name: "Show all games" })).toBeDefined();
 });

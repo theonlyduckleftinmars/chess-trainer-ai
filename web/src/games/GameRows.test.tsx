@@ -372,7 +372,7 @@ test("with no games it says so", async () => {
   gamesBackend();
   await openGames();
 
-  expect(screen.getByText("No games yet.")).toBeDefined();
+  expect(screen.getByText("No games yet")).toBeDefined();
   expect(
     screen.queryByRole("navigation", { name: "Pages of your games" }),
   ).toBeNull();

@@ -729,7 +729,7 @@ test("a list with no games keeps saying so when it fails to load again, with a n
       up ? page([]) : failure(503, "service_unavailable", "req-games"),
   });
   await openGames();
-  expect(screen.getByText("No games yet.")).toBeDefined();
+  expect(screen.getByText("No games yet")).toBeDefined();
 
   up = false;
   showAgain();
@@ -737,5 +737,5 @@ test("a list with no games keeps saying so when it fails to load again, with a n
 
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("Request ID: req-games");
-  expect(screen.getByText("No games yet.")).toBeDefined();
+  expect(screen.getByText("No games yet")).toBeDefined();
 });

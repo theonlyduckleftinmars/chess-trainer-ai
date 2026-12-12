@@ -540,7 +540,7 @@ test("the game list with no account and with an import in progress loads under t
   await expect(
     page.getByRole("button", { name: "Sync chess.com" }),
   ).toBeDisabled();
-  await expect(page.getByText("No games yet.")).toBeVisible();
+  await expect(page.getByText("No games yet")).toBeVisible();
   await expectReadable(page.locator("body"));
   await expectNoViolations(page, violations);
 });

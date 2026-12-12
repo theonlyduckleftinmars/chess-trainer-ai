@@ -48,7 +48,7 @@ test("the repertoire page filters and opens a filtered game list under the conte
   await expect(page.getByText("No games as Black.")).toBeVisible();
 
   await page.getByLabel("Site").selectOption("lichess");
-  await expect(page.getByText("No games match these filters.")).toBeVisible();
+  await expect(page.getByText("No openings match these filters")).toBeVisible();
   expect(new URL(page.url()).searchParams.get("site")).toBe("lichess");
   await page.getByLabel("Site").selectOption("");
   await page.getByRole("link", { name: "Sicilian Defense" }).click();

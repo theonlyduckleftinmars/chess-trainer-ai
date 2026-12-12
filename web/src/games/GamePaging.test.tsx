@@ -261,7 +261,7 @@ test("a page past the end says so and offers the last page, and the link takes t
   expect(
     screen.queryByRole("navigation", { name: "Pages of your games" }),
   ).toBeNull();
-  expect(screen.queryByText("No games yet.")).toBeNull();
+  expect(screen.queryByText("No games yet")).toBeNull();
   expect(
     screen.getByRole("link", { name: "Go to page 3" }).getAttribute("href"),
   ).toBe("/games?page=3");
@@ -318,7 +318,7 @@ test.each([
 
     await screen.findByText("Loading your games...");
     expect(screen.queryByText(/^There's no page/)).toBeNull();
-    expect(screen.queryByText("No games yet.")).toBeNull();
+    expect(screen.queryByText("No games yet")).toBeNull();
     expect(screen.queryByRole("link", { name: /^Go to page/ })).toBeNull();
     release();
     await waitFor(() => expect(shownIds().length).toBeGreaterThan(0));
@@ -331,7 +331,7 @@ test("a page past the end with no games at all is the empty list, with no page t
   gamesBackend({ "GET /games": () => page([], { page: 3, total: 0 }) });
   await openGames("/games?page=3");
 
-  expect(screen.getByText("No games yet.")).toBeDefined();
+  expect(screen.getByText("No games yet")).toBeDefined();
   expect(screen.queryByRole("link", { name: /^Go to page/ })).toBeNull();
   expect(document.body.textContent).not.toContain("page 0");
   expect(screen.queryByText(/^There's no page/)).toBeNull();

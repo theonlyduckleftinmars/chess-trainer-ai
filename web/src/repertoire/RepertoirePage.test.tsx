@@ -185,9 +185,44 @@ test("with filters on and nothing matching it says so", async () => {
   });
   await openRepertoire("/repertoire?site=lichess");
 
-  expect(screen.getByText("No games match these filters.")).toBeDefined();
+  expect(screen.getByText("No openings match these filters")).toBeDefined();
   expect(screen.queryByText("There are no games to show yet.")).toBeNull();
   expect(screen.queryByRole("table")).toBeNull();
+});
+
+test("Show all openings clears both filters, asks for every opening and puts the focus on the Site filter", async () => {
+  const server = repertoireBackend({
+    "GET /repertoire": (call) =>
+      reply(
+        call.url.searchParams.size > 0
+          ? aRepertoire({ white: [], black: [] })
+          : aRepertoire(),
+      ),
+  });
+  const router = await openRepertoire(
+    "/repertoire?site=lichess&time_class=blitz",
+  );
+  const title = screen.getByRole("heading", {
+    level: 2,
+    name: "No openings match these filters",
+  });
+  expect(title.parentElement?.className).toContain("border-foreground");
+  expect(title.parentElement?.className).not.toMatch(/rounded|bg-paper/);
+  expect(title.closest("[role=status],[role=alert]")).toBeNull();
+
+  click("Show all openings");
+
+  expect(document.activeElement).toBe(screen.getByLabelText("Site"));
+  await screen.findByRole("table", { name: "As White" });
+  expect(router.state.location.search).toEqual({});
+  expect((screen.getByLabelText("Site") as HTMLSelectElement).value).toBe("");
+  expect(
+    (screen.getByLabelText("Time control") as HTMLSelectElement).value,
+  ).toBe("");
+  expect(askedFor(server)).toEqual([
+    { site: "lichess", time_class: "blitz" },
+    {},
+  ]);
 });
 
 test.each([

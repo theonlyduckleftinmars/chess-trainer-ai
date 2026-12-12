@@ -40,7 +40,7 @@ async function expectImportingList(page: Page) {
   await expect(
     page.getByRole("button", { name: "Sync chess.com" }),
   ).toBeDisabled();
-  await expect(page.getByText("No games yet.")).toBeVisible();
+  await expect(page.getByText("No games yet")).toBeVisible();
   await expect(
     page.getByRole("list", { name: "Goal", exact: true }).getByRole("listitem"),
   ).toHaveText(["chess.com Blitz 950 to 1700"]);

@@ -368,7 +368,7 @@ test("a first page that keeps failing shows the failure after three tries and Tr
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("Request ID: req-first");
   expect(server.count("GET /games")).toBe(3);
-  expect(screen.queryByText("No games yet.")).toBeNull();
+  expect(screen.queryByText("No games yet")).toBeNull();
   up = true;
   click("Try again");
 
