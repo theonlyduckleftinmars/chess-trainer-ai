@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { claimStrike } from "@/components/strike/clock";
 import { reply } from "@/test/fakeServer";
 import {
@@ -161,4 +161,105 @@ test("pressing Next takes the band away at once", async () => {
   await screen.findByRole("heading", { level: 2, name: "Puzzle 2 of 2" });
   expect(band()).toBeNull();
   expect(sticker()).toBeNull();
+});
+
+const scrolledTo = (scroll: { mock: { contexts: unknown[] } }) =>
+  scroll.mock.contexts.map((element) => (element as Element).id);
+
+afterEach(() => vi.restoreAllMocks());
+
+test("with a band the heading takes focus without scrolling and the result line waits for the band to end", async () => {
+  puzzlesBackend();
+  await openPuzzles();
+  const focus = vi.spyOn(HTMLElement.prototype, "focus");
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+
+  play();
+  const heading = await answer();
+
+  expect(document.activeElement).toBe(heading);
+  expect(focus.mock.contexts).toContain(heading);
+  expect(focus.mock.calls[focus.mock.contexts.indexOf(heading)]).toEqual([
+    { preventScroll: true },
+  ]);
+  expect(scroll).not.toHaveBeenCalled();
+
+  await waitFor(() => expect(band()).toBeNull(), { timeout: 3000 });
+  expect(scrolledTo(scroll)).toEqual(["puzzle-result", "puzzle-answer"]);
+  expect(scroll.mock.calls).toEqual([
+    [{ block: "nearest", behavior: "smooth" }],
+    [{ block: "nearest", behavior: "smooth" }],
+  ]);
+  expect(focus.mock.contexts.filter((el) => el === heading)).toHaveLength(1);
+});
+
+test("with no band, focus and the result line scroll as they always did", async () => {
+  puzzlesBackend();
+  claimStrike();
+  await openPuzzles();
+  const focus = vi.spyOn(HTMLElement.prototype, "focus");
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+
+  play();
+  const heading = await answer();
+
+  expect(focus.mock.calls[focus.mock.contexts.indexOf(heading)]).toEqual([]);
+  expect(scrolledTo(scroll)).toEqual(["puzzle-result"]);
+  expect(scroll.mock.calls[0]).toEqual([
+    { block: "nearest", behavior: "smooth" },
+  ]);
+});
+
+test("under reduced motion focus and the result line scroll as they always did", async () => {
+  reduceMotion();
+  puzzlesBackend();
+  await openPuzzles();
+  const focus = vi.spyOn(HTMLElement.prototype, "focus");
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+
+  play();
+  const heading = await answer();
+
+  expect(focus.mock.calls[focus.mock.contexts.indexOf(heading)]).toEqual([]);
+  expect(scroll.mock.calls).toEqual([
+    [{ block: "nearest", behavior: "instant" }],
+  ]);
+});
+
+test("showing the answer and a wrong move scroll as they always did", async () => {
+  puzzlesBackend({ [POST]: () => reply(wrongGuess) });
+  await openPuzzles();
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+
+  play();
+
+  await waitFor(() => expect(scrolledTo(scroll)).toEqual(["puzzle-result"]));
+  expect(band()).toBeNull();
+});
+
+test("the scroll after the band is skipped when focus has left the heading", async () => {
+  puzzlesBackend();
+  await openPuzzles();
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+
+  play();
+  await answer();
+  screen.getByRole("button", { name: "Next puzzle" }).focus();
+  await waitFor(() => expect(band()).toBeNull(), { timeout: 3000 });
+
+  expect(scroll).not.toHaveBeenCalled();
+});
+
+test("pressing Next before the band ends leaves no scroll behind", async () => {
+  puzzlesBackend();
+  await openPuzzles();
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+
+  play();
+  await answer();
+  fireEvent.click(screen.getByRole("button", { name: "Next puzzle" }));
+  await screen.findByRole("heading", { level: 2, name: "Puzzle 2 of 2" });
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+
+  expect(scroll).not.toHaveBeenCalled();
 });
