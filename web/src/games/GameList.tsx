@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { EmptyState } from "@/components/EmptyState";
 import { FailureNotice } from "@/components/FailureNotice";
 import { notice } from "@/components/printStyles";
 import { RowsSkeleton } from "@/components/Skeletons";
@@ -78,7 +79,11 @@ export function GameList({
         <PastTheEnd list={list} />
       ) : list.rows.length === 0 ? (
         !hasFilter(filter) && (
-          <p className="border-t-2 border-foreground py-4">No games yet.</p>
+          <EmptyState title="No games yet">
+            <p className="text-muted-foreground">
+              Your rated games show up here after your first sync finishes.
+            </p>
+          </EmptyState>
         )
       ) : (
         <ul className="border-t-2 border-foreground">

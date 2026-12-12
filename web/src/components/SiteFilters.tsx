@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { SelectField } from "@/components/SelectField";
 import {
   repertoireFilterSchema,
@@ -8,9 +9,11 @@ import { sites, siteNames, timeClasses, timeClassLabel } from "@/lib/vocab";
 export function SiteFilters({
   filter,
   onChange,
+  ref,
 }: {
   filter: RepertoireFilter;
   onChange: (next: RepertoireFilter) => void;
+  ref?: Ref<HTMLDivElement>;
 }) {
   function change(key: keyof RepertoireFilter, value: string) {
     onChange(
@@ -19,7 +22,10 @@ export function SiteFilters({
   }
 
   return (
-    <div className="grid gap-4 sm:grid-cols-[repeat(2,minmax(0,14rem))]">
+    <div
+      ref={ref}
+      className="grid gap-4 sm:grid-cols-[repeat(2,minmax(0,14rem))]"
+    >
       <SelectField
         label="Site"
         value={filter.site ?? ""}

@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useRef } from "react";
+import { EmptyState } from "@/components/EmptyState";
 import { FailureNotice } from "@/components/FailureNotice";
+import { FormButton } from "@/components/FormButton";
 import { PageHeading } from "@/components/PageHeading";
 import { notice, rowLink } from "@/components/printStyles";
 import { SiteFilters } from "@/components/SiteFilters";
@@ -37,9 +40,11 @@ function Untagged({ count }: { count: number }) {
 function Results({
   data,
   filter,
+  onShowAll,
 }: {
   data: Repertoire;
   filter: RepertoireFilter;
+  onShowAll: () => void;
 }) {
   const empty = data.white.length + data.black.length === 0;
   const filtered = filter.site !== undefined || filter.time_class !== undefined;
@@ -49,7 +54,11 @@ function Results({
       {empty ? (
         data.untagged_games === 0 &&
         (filtered ? (
-          <p className={noticeWithLink}>No games match these filters.</p>
+          <EmptyState title="No openings match these filters">
+            <FormButton variant="outline" onClick={onShowAll}>
+              Show all openings
+            </FormButton>
+          </EmptyState>
         ) : (
           <p className={noticeWithLink}>
             There are no games to show yet.{" "}
@@ -80,6 +89,12 @@ export function RepertoirePage() {
   const filter = useSearch({ from: "/signed-in/repertoire" });
   const navigate = useNavigate({ from: "/repertoire" });
   const repertoire = useQuery(repertoireQuery(filter));
+  const filters = useRef<HTMLDivElement>(null);
+
+  function showAll() {
+    void navigate({ search: {}, replace: true });
+    filters.current?.querySelector("select")?.focus();
+  }
 
   return (
     <div>
@@ -89,6 +104,7 @@ export function RepertoirePage() {
         played the first move that left them.
       </p>
       <SiteFilters
+        ref={filters}
         filter={filter}
         onChange={(search) => void navigate({ search, replace: true })}
       />
@@ -100,7 +116,7 @@ export function RepertoirePage() {
           />
         )}
         {repertoire.data ? (
-          <Results data={repertoire.data} filter={filter} />
+          <Results data={repertoire.data} filter={filter} onShowAll={showAll} />
         ) : (
           !repertoire.isError && (
             <>
