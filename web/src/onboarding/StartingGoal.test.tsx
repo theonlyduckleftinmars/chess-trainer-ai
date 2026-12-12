@@ -58,7 +58,7 @@ function backend(
 
 async function openStepTwo() {
   await renderAt("/welcome", session);
-  await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
+  await screen.findByRole("heading", { name: "Step 2 of 3: Set a goal" });
 }
 
 function timeControl() {
@@ -280,9 +280,9 @@ test("skipping step 1 asks for no games and starts as Rapid with no rating", asy
     "GET /goals": () => reply([]),
   });
   await renderAt("/welcome", session);
-  await screen.findByRole("heading", { name: "Step 1 of 2: Link your games" });
+  await screen.findByRole("heading", { name: "Step 1 of 3: Link your games" });
   fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
-  await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
+  await screen.findByRole("heading", { name: "Step 2 of 3: Set a goal" });
 
   await advance(100);
 

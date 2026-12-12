@@ -228,7 +228,7 @@ for (const width of PAGE_WIDTHS) {
     linked = [savedAccount];
     await page.reload();
     await expect(
-      page.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+      page.getByRole("heading", { name: "Step 2 of 3: Set a goal" }),
     ).toBeVisible();
     await expectEveryRing(page, mainControls(page), 6);
   });

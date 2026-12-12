@@ -22,6 +22,7 @@ import { useBeginImport } from "@/lib/useBeginImport";
 import { useUserMutation } from "@/lib/userMutation";
 import { cn } from "@/lib/utils";
 import { ImportLine } from "./ImportLine";
+import { stepHeading, Steps } from "./Steps";
 
 function StepHeading({ children }: { children: string }) {
   const ref = useRef<HTMLHeadingElement>(null);
@@ -125,7 +126,8 @@ function Welcome() {
       <>
         <PageHeading>Welcome</PageHeading>
         {failed}
-        <StepHeading>Step 1 of 2: Link your games</StepHeading>
+        <Steps states={["current", "later", "later"]} />
+        <StepHeading>{stepHeading(1)}</StepHeading>
         <LinkForm
           submitLabel="Link and import"
           pendingLabel="Linking..."
@@ -149,7 +151,8 @@ function Welcome() {
     <>
       <PageHeading>Welcome</PageHeading>
       {failed}
-      <StepHeading>Step 2 of 2: Set a goal</StepHeading>
+      <Steps states={[account ? "done" : "skipped", "current", "later"]} />
+      <StepHeading>{stepHeading(2)}</StepHeading>
       {account && (
         <div className="mb-4">
           <ImportLine
