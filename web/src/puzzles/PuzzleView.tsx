@@ -63,7 +63,7 @@ export function PuzzleView({
       wrongTries: session.wrongTries,
       hints: session.hints,
     });
-  const view = ended && answerView(puzzle.fen, ended);
+  const view = ended && answerView(puzzle.fen, ended, puzzle.severity);
   const label = ended ? answerLabel(ended) : boardLabel(puzzle);
 
   return (
