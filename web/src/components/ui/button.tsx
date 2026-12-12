@@ -18,7 +18,7 @@ const secondary =
 
 const buttonVariants = cva(
   cn(
-    "group/btn inline-flex shrink-0 items-center justify-center gap-2 font-medium whitespace-nowrap select-none",
+    "group/btn inline-flex shrink-0 items-center justify-center gap-2 font-semibold whitespace-nowrap select-none",
     focusRing,
     motion,
     "disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[15px]",
