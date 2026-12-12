@@ -375,6 +375,32 @@ test("another account's game or a game that is not there says game not found", a
   await expectNoViolations(page, violations);
 });
 
+for (const width of [320, 1280]) {
+  test(`the severity key sits under the graph, outside its image and hidden from readers, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openReview(page);
+
+    const graph = page.getByRole("img", { name: /^Your winning chances/ });
+    const key = page.locator("ul[aria-hidden='true']");
+    await expect(key).toHaveCount(1);
+    await expect(key.locator("li")).toHaveText([
+      "?!Inaccuracy",
+      "?Mistake",
+      "??Blunder",
+    ]);
+    await expect(graph.locator("ul")).toHaveCount(0);
+    const graphBox = await graph.boundingBox();
+    const keyBox = await key.boundingBox();
+    if (!graphBox || !keyBox) throw new Error("the page has no size");
+    expect(keyBox.y).toBeGreaterThanOrEqual(graphBox.y + graphBox.height);
+    expect(keyBox.x + keyBox.width).toBeLessThanOrEqual(width);
+    await expectReadable(key);
+    await expectNoSidewaysScroll(page);
+  });
+}
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 375, height: 800 }, hasTouch: true });
 

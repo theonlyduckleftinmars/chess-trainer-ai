@@ -1,5 +1,6 @@
 import { screen } from "@testing-library/react";
 import { expect, test } from "vitest";
+import { shapes } from "@/games/Counts";
 import { click } from "@/test/helpers";
 import {
   aGameWithoutReview,
@@ -16,6 +17,16 @@ const ROWS = [
 ] as const;
 
 const shown = () => ROWS.filter((row) => screen.queryByText(row) !== null);
+
+const severityKey = () =>
+  screen
+    .queryByRole("heading", { name: "Winning chances" })
+    ?.parentElement?.querySelector("ul[aria-hidden='true']") ?? null;
+
+const severityItems = () =>
+  [...(severityKey()?.querySelectorAll("li") ?? [])].map(
+    (item) => item.textContent,
+  );
 
 const withLine = aReviewedGame({
   flagged: reviewedGame.flagged.map((mistake, index) =>
@@ -57,4 +68,55 @@ test.each([
   await openReview();
 
   expect(shown()).toEqual([]);
+  expect(severityKey()).toBeNull();
+});
+
+test("the graph's block prints the three severities once, as a shape, a mark and a word, outside the graph's image and hidden from screen readers", async () => {
+  reviewBackend();
+  await openReview();
+
+  expect(severityItems()).toEqual(["?!Inaccuracy", "?Mistake", "??Blunder"]);
+  const key = severityKey();
+  expect(document.querySelectorAll("ul[aria-hidden='true']")).toHaveLength(1);
+  expect(key?.closest("[role=img]")).toBeNull();
+  expect(
+    screen.getByRole("img", { name: /^Your winning chances/ }).contains(key),
+  ).toBe(false);
+  const drawn = [...(key?.querySelectorAll("li > span:first-child") ?? [])];
+  expect(drawn.map((shape) => shape.className)).toEqual([
+    expect.stringContaining(shapes.inaccuracy),
+    expect.stringContaining(shapes.mistake),
+    expect.stringContaining(shapes.blunder),
+  ]);
+});
+
+test("a game lists only the severities it has, and stepping through its positions changes nothing", async () => {
+  reviewBackend(
+    aReviewedGame({
+      flagged: reviewedGame.flagged.filter((m) => m.severity !== "mistake"),
+    }),
+  );
+  await openReview();
+  const items = ["?!Inaccuracy", "??Blunder"];
+
+  expect(severityItems()).toEqual(items);
+  click("Next move");
+  expect(severityItems()).toEqual(items);
+  click("Next mistake");
+  expect(severityItems()).toEqual(items);
+  click("Go to the end");
+  expect(severityItems()).toEqual(items);
+  click("Go to the start");
+  expect(severityItems()).toEqual(items);
+});
+
+test("a game with one severity prints only that one", async () => {
+  reviewBackend(
+    aReviewedGame({
+      flagged: reviewedGame.flagged.filter((m) => m.severity === "blunder"),
+    }),
+  );
+  await openReview();
+
+  expect(severityItems()).toEqual(["??Blunder"]);
 });

@@ -13,6 +13,7 @@ import {
   playableMistakes,
   previousMistake,
   replay,
+  severitiesIn,
 } from "./position";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -453,5 +454,21 @@ describe("the rows of the board key", () => {
       "goal",
       "played",
     ]);
+  });
+});
+
+describe("the severities in a game", () => {
+  test("are none when there are no mistakes", () => {
+    expect(severitiesIn([])).toEqual([]);
+  });
+
+  test("are listed once each, mildest first, whatever order the mistakes come in", () => {
+    expect(
+      severitiesIn([
+        aMistake(3, { severity: "blunder" }),
+        aMistake(5, { severity: "inaccuracy" }),
+        aMistake(7, { severity: "blunder" }),
+      ]),
+    ).toEqual(["inaccuracy", "blunder"]);
   });
 });
