@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { namedLinesMeaning } from "@/lib/vocab";
 import { failure, reply } from "@/test/fakeServer";
 import { click, renderAt, session } from "@/test/helpers";
+import { skeletonAfter } from "@/test/skeleton";
 import {
   aRepertoire,
   askedFor,
@@ -72,6 +73,25 @@ test("while it loads the page says so, and the filters are already there", async
     "Loading your repertoire...",
   );
   expect(screen.getByLabelText("Site")).toBeDefined();
+});
+
+test("while it loads the words keep their place and one static table stands in until the answer comes", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  repertoireBackend({
+    "GET /repertoire": async () => {
+      await held;
+      return reply(aRepertoire());
+    },
+  });
+  await renderAt("/repertoire", session);
+
+  const skeleton = skeletonAfter(screen.getByRole("status"));
+  expect(skeleton.children).toHaveLength(1);
+
+  release();
+  await screen.findByRole("table", { name: "As White" });
+  expect(skeleton.isConnected).toBe(false);
 });
 
 test("a failed read says what to do, shows the request ID, and Try again reads it again", async () => {

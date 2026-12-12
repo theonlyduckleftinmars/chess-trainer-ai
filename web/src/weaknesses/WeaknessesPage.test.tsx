@@ -11,6 +11,7 @@ import { auth } from "@/auth/client";
 import { APP_NAME } from "@/lib/appName";
 import { failure, reply } from "@/test/fakeServer";
 import { goalItems } from "@/test/goalItems";
+import { skeletonAfter } from "@/test/skeleton";
 import { click, renderAt, session, withSession } from "@/test/helpers";
 import {
   aWeaknesses,
@@ -221,6 +222,25 @@ test("while it loads the page says so and the filters are already there", async 
   );
   expect(screen.getByLabelText("Site")).toBeDefined();
   expect(screen.queryByRole("table")).toBeNull();
+});
+
+test("while it loads the words keep their place and two static tables stand in until the answer comes", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  weaknessesBackend({
+    "GET /weaknesses": async () => {
+      await held;
+      return reply(aWeaknesses());
+    },
+  });
+  await renderAt("/weaknesses", session);
+
+  const skeleton = skeletonAfter(screen.getByRole("status"));
+  expect(skeleton.children).toHaveLength(2);
+
+  release();
+  await screen.findByRole("table", { name: "By type" });
+  expect(skeleton.isConnected).toBe(false);
 });
 
 test("with no reviewed games it says so and points to the game list", async () => {
