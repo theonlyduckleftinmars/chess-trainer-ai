@@ -19,9 +19,9 @@
   font-family: "Onest Fallback";
   font-weight: 400;
   src: local("Arial"), local("Liberation Sans");
-  size-adjust: 106.2%;
-  ascent-override: 91.34%;
-  descent-override: 28.72%;
+  size-adjust: 105%;
+  ascent-override: 92.38%;
+  descent-override: 29.05%;
   line-gap-override: 0%;
 }
 
@@ -29,9 +29,9 @@
   font-family: "Onest Fallback";
   font-weight: 500;
   src: local("Arial"), local("Liberation Sans");
-  size-adjust: 107.19%;
-  ascent-override: 90.49%;
-  descent-override: 28.45%;
+  size-adjust: 105.6%;
+  ascent-override: 91.86%;
+  descent-override: 28.88%;
   line-gap-override: 0%;
 }
 
@@ -39,9 +39,9 @@
   font-family: "Onest Fallback";
   font-weight: 600 900;
   src: local("Arial Bold"), local("Liberation Sans Bold");
-  size-adjust: 99.82%;
-  ascent-override: 97.17%;
-  descent-override: 30.55%;
+  size-adjust: 100.8%;
+  ascent-override: 96.23%;
+  descent-override: 30.26%;
   line-gap-override: 0%;
 }
 
