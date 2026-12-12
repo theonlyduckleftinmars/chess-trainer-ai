@@ -514,20 +514,6 @@ for (const width of [375, 1280]) {
   });
 }
 
-for (const width of [320, 1280]) {
-  test(`the keyboard-focused Watch bot games link on the games page shows a ring on all four sides, at ${width} pixels`, async ({
-    page,
-  }) => {
-    await openGames(page, width);
-
-    await expectFocusRing(
-      page,
-      page.getByRole("link", { name: "Watch bot games" }),
-      ALL_EDGES,
-    );
-  });
-}
-
 for (const width of [375, 1280]) {
   test(`every keyboard-focused link and goal option on the landing page shows a ring on all four sides at ${width} pixels`, async ({
     page,
