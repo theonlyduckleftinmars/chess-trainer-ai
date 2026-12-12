@@ -1,6 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FailureNotice } from "@/components/FailureNotice";
 import { notice } from "@/components/printStyles";
+import { RowsSkeleton } from "@/components/Skeletons";
+import { goalsQuery } from "@/lib/endpoints";
 import type { GameFilter } from "@/lib/gameFilter";
 import { textLink } from "@/lib/utils";
 import { FilterLine, hasFilter } from "./FilterLine";
@@ -26,22 +29,32 @@ function PastTheEnd({ list }: { list: List }) {
   );
 }
 
+function StandIn({ waiting }: { waiting: boolean }) {
+  const goals = useQuery(goalsQuery);
+  return waiting || goals.isPending ? null : <RowsSkeleton />;
+}
+
 export function GameList({
   list,
   filter,
   paused,
   onLimitReached,
+  syncPending,
 }: {
   list: List;
   filter: GameFilter;
   paused: boolean;
   onLimitReached: () => void;
+  syncPending: boolean;
 }) {
   if (list.pending) {
     return (
-      <p role="status" className="py-3 text-muted-foreground">
-        Loading your games...
-      </p>
+      <>
+        <p role="status" className="py-3 text-muted-foreground">
+          Loading your games...
+        </p>
+        <StandIn waiting={syncPending} />
+      </>
     );
   }
   const { failure } = list;
