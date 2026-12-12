@@ -4,6 +4,7 @@ import { FailureNotice } from "@/components/FailureNotice";
 import { PageHeading } from "@/components/PageHeading";
 import { notice, rowLink } from "@/components/printStyles";
 import { SiteFilters } from "@/components/SiteFilters";
+import { TablesSkeleton } from "@/components/Skeletons";
 import { unit } from "@/games/describe";
 import { repertoireQuery, type Repertoire } from "@/lib/endpoints";
 import type { RepertoireFilter } from "@/lib/gameFilter";
@@ -102,9 +103,12 @@ export function RepertoirePage() {
           <Results data={repertoire.data} filter={filter} />
         ) : (
           !repertoire.isError && (
-            <p role="status" className="text-muted-foreground">
-              Loading your repertoire...
-            </p>
+            <>
+              <p role="status" className="text-muted-foreground">
+                Loading your repertoire...
+              </p>
+              <TablesSkeleton count={1} />
+            </>
           )
         )}
       </div>

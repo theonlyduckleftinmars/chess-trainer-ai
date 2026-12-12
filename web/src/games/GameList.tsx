@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { FailureNotice } from "@/components/FailureNotice";
 import { notice } from "@/components/printStyles";
+import { RowsSkeleton } from "@/components/Skeletons";
 import type { GameFilter } from "@/lib/gameFilter";
 import { textLink } from "@/lib/utils";
 import { FilterLine, hasFilter } from "./FilterLine";
@@ -39,9 +40,12 @@ export function GameList({
 }) {
   if (list.pending) {
     return (
-      <p role="status" className="py-3 text-muted-foreground">
-        Loading your games...
-      </p>
+      <>
+        <p role="status" className="py-3 text-muted-foreground">
+          Loading your games...
+        </p>
+        <RowsSkeleton />
+      </>
     );
   }
   const { failure } = list;

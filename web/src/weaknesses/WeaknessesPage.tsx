@@ -4,6 +4,7 @@ import { PageHeading } from "@/components/PageHeading";
 import { notice, rowLink } from "@/components/printStyles";
 import { ReadFailure } from "@/components/ReadFailure";
 import { SiteFilters } from "@/components/SiteFilters";
+import { TablesSkeleton } from "@/components/Skeletons";
 import { Goals, Strip } from "@/games/GoalLine";
 import { weaknessesQuery, type Weaknesses } from "@/lib/endpoints";
 import { cn } from "@/lib/utils";
@@ -96,9 +97,12 @@ export function WeaknessesPage() {
           <Results data={weaknesses.data} filtered={filtered} />
         ) : (
           !weaknesses.isError && (
-            <p role="status" className="text-muted-foreground">
-              Loading your weak spots...
-            </p>
+            <>
+              <p role="status" className="text-muted-foreground">
+                Loading your weak spots...
+              </p>
+              <TablesSkeleton count={2} />
+            </>
           )
         )}
       </div>
