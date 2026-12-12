@@ -142,13 +142,20 @@ test("a move is made with the keyboard alone, and focus is never left on the pag
   page,
 }) => {
   const { calls } = await open(page);
+  await page.getByText(/^Filters:/).click();
 
   const stops = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("main *")]
       .filter((element) => element.tabIndex >= 0 && !element.closest("[inert]"))
       .map((element) => element.localName),
   );
-  expect(stops.slice(0, 4)).toEqual(["select", "select", "select", "button"]);
+  expect(stops.slice(0, 5)).toEqual([
+    "summary",
+    "select",
+    "select",
+    "select",
+    "button",
+  ]);
   expect(stops).not.toContain("div");
 
   await yourMove(page).focus();

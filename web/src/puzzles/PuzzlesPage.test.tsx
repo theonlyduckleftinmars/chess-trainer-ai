@@ -35,6 +35,40 @@ test("shows the first puzzle of the batch, with what happened before it, the sev
   ).toBeDefined();
 });
 
+test("the filters are one closed disclosure that names both current values in the options' own words, and the app never opens it", async () => {
+  puzzlesBackend();
+  await openPuzzles("/puzzles?type=missed_mate&phase=endgame");
+
+  expect(filtersSummary().textContent).toBe(
+    "Filters: Missed a checkmate, Endgame",
+  );
+  expect(filtersDetails().open).toBe(false);
+  for (const label of ["What went wrong", "Phase of the game"]) {
+    expect(filtersDetails().contains(screen.getByLabelText(label))).toBe(true);
+  }
+});
+
+test("with no filter chosen, the summary says Anything and Any phase", async () => {
+  puzzlesBackend();
+  await openPuzzles();
+
+  expect(filtersSummary().textContent).toBe("Filters: Anything, Any phase");
+});
+
+test("the count line comes after the puzzle's Hint and Show the answer buttons", async () => {
+  puzzlesBackend();
+  await openPuzzles();
+
+  const show = screen.getByRole("button", { name: "Show the answer" });
+  const count = screen.getByText(
+    "1 to repeat, 2 new. From your 37 newest reviewed games.",
+  );
+
+  expect(
+    show.compareDocumentPosition(count) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
 test("the page keeps the focus on its own heading when it opens", async () => {
   puzzlesBackend();
   await openPuzzles();
@@ -134,11 +168,17 @@ test("when every puzzle is done, the page says when the next one comes back", as
   ).toBeDefined();
 });
 
+const filtersSummary = () => screen.getByText(/^Filters:/);
+const filtersDetails = () =>
+  filtersSummary().closest("details") as HTMLDetailsElement;
+
 test("a filter in the address is asked for, and a bad value in it is dropped", async () => {
   const server = puzzlesBackend();
   await openPuzzles("/puzzles?type=nonsense&phase=endgame");
+  fireEvent.click(filtersSummary());
 
   expect(askedFor(server)).toEqual([{ phase: "endgame" }]);
+  expect(filtersSummary().textContent).toBe("Filters: Anything, Endgame");
   expect(
     (screen.getByLabelText("Phase of the game") as HTMLSelectElement).value,
   ).toBe("endgame");
@@ -148,6 +188,7 @@ test("choosing a filter asks again with it and replaces the address, keeping foc
   const server = puzzlesBackend();
   const router = await openPuzzles();
   const before = window.history.length;
+  fireEvent.click(filtersSummary());
   const filter = screen.getByLabelText("What went wrong");
   filter.focus();
 
@@ -155,6 +196,10 @@ test("choosing a filter asks again with it and replaces the address, keeping foc
 
   await waitFor(() => expect(askedFor(server)).toHaveLength(2));
   expect(askedFor(server)[1]).toEqual({ type: "left_piece" });
+  expect(filtersSummary().textContent).toBe(
+    "Filters: Left a piece to be taken, Any phase",
+  );
+  expect(filtersDetails().open).toBe(true);
   expect(router.state.location.search).toEqual({ type: "left_piece" });
   expect(window.history.length).toBe(before);
   await screen.findByRole("heading", { level: 2, name: "Puzzle 1 of 2" });
