@@ -39,7 +39,7 @@ function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
   return (
     <tbody
       data-slot="table-body"
-      className={cn("[@media(hover:hover)]:[&_tr:hover]:bg-ink/8", className)}
+      className={cn("[@media(hover:hover)]:[&_tr:hover]:bg-accent", className)}
       {...props}
     />
   );
@@ -60,7 +60,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "px-2 py-2 max-md:px-1 max-sm:px-0.5 text-left align-bottom leading-tight font-medium whitespace-nowrap text-muted max-md:text-xs max-sm:font-stretch-[80%]",
+        "px-2 py-2 max-md:px-1 text-left align-bottom leading-tight font-medium whitespace-nowrap text-muted max-md:text-xs max-sm:font-stretch-[80%]",
         className,
       )}
       {...props}
@@ -73,7 +73,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        "h-11 px-2 py-0 max-md:px-1 max-sm:px-0.5 align-middle whitespace-nowrap",
+        "h-11 px-2 py-0 max-md:px-1 align-middle whitespace-nowrap",
         className,
       )}
       {...props}

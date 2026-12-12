@@ -33,7 +33,7 @@ const buttonVariants = cva(
         ),
         outline: cn(secondary, press),
         secondary: cn(secondary, press),
-        ghost: cn("rounded-sm px-3 text-ink hover:bg-ink/8", press),
+        ghost: cn("rounded-sm px-3 text-ink hover:bg-accent", press),
         link: "text-cobalt underline decoration-cobalt/45 underline-offset-4 hover:decoration-current",
       },
       size: {
