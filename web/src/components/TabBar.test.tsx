@@ -138,7 +138,7 @@ test.each([
     const { button, panel } = await openMore(path);
 
     expect(button.getAttribute("data-current")).toBe("true");
-    expect(button.textContent).toBe("More(current page is in More)");
+    expect(button.textContent).toBe("More (current page is in More)");
     expect(button.getAttribute("aria-current")).toBeNull();
     expect(
       within(panel).getByRole("link", { name }).getAttribute("aria-current"),
