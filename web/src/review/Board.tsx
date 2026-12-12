@@ -141,7 +141,7 @@ export function Board({
       <div
         role="img"
         aria-label={label}
-        className="board-plate relative overflow-hidden rounded-board border border-board-frame"
+        className="board-plate relative overflow-hidden rounded-board border-2 border-board-frame"
       >
         <div inert>
           <Chessboard
