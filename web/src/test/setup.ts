@@ -1,5 +1,6 @@
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
+import { resetStrikeClock } from "@/components/strike/clock";
 
 vi.mock("@/auth/client", () => ({
   storageKey: "supabase.auth.token",
@@ -50,6 +51,7 @@ HTMLDialogElement.prototype.close = function close() {
 };
 
 beforeEach(() => {
+  resetStrikeClock();
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("no network")));
 });
 

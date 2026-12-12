@@ -16,6 +16,7 @@ import {
   contextText,
   hintText,
   resultOf,
+  strikeFor,
 } from "./words";
 
 const puzzle = puzzleSchema.parse(aPuzzle());
@@ -116,4 +117,29 @@ test.each(["constructor", "__proto__", "toString", "hasOwnProperty"])(
 
 test("a reveal says here is the answer", () => {
   expect(result(revealed).text).toBe("Here is the answer.");
+});
+
+test("only a solved puzzle has a strike, and no other result has words", () => {
+  const results = [
+    "solved",
+    "game_move",
+    "not_good",
+    "revealed",
+    "not_checked",
+  ] as const;
+
+  expect(results.filter((value) => strikeFor(value, 0))).toEqual(["solved"]);
+  expect(results.filter((value) => strikeFor(value, 2))).toEqual(["solved"]);
+});
+
+test("a solve says SOLVED, and FOUND IT when a hint was used", () => {
+  expect(strikeFor("solved", 0)).toEqual({
+    band: "SOLVED!",
+    sticker: "SOLVED",
+  });
+  expect(strikeFor("solved", 1)).toEqual({
+    band: "FOUND IT!",
+    sticker: "FOUND IT",
+  });
+  expect(strikeFor("solved", 2)?.band).toBe("FOUND IT!");
 });
