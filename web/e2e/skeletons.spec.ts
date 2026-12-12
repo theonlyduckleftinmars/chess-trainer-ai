@@ -97,7 +97,10 @@ for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     const release = await openGames(page, MIXED_GAMES);
 
-    await expect(page.getByRole("status")).toHaveText("Loading your games...");
+    await expect(page.getByText("Loading your games...")).toHaveAttribute(
+      "role",
+      "status",
+    );
     const standIn = page.locator(STAND_IN);
     await expect(standIn).toBeVisible();
     const sketched = await heights(standIn.locator("> li"));
