@@ -1,5 +1,6 @@
 import { Chess } from "chess.js";
 import type { FlaggedMove } from "@/lib/endpoints";
+import { severities } from "@/lib/vocab";
 
 export type Squares = { from: string; to: string };
 
@@ -26,6 +27,11 @@ export function keyRowsFor(mistakes: readonly FlaggedMove[]): KeyKind[] {
   const goal = mistakes.some((m) => (m.human_moves?.length ?? 0) > 0);
   return goal ? ["better", "goal", "played"] : ["better", "played"];
 }
+
+export const severitiesIn = (mistakes: readonly FlaggedMove[]) =>
+  severities.filter((severity) =>
+    mistakes.some((mistake) => mistake.severity === severity),
+  );
 
 const UCI = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/;
 

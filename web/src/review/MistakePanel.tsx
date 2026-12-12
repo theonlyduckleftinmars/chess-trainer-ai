@@ -2,8 +2,8 @@ import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import { useId } from "react";
 import { FormButton } from "@/components/FormButton";
 import { sectionTitle } from "@/components/printStyles";
+import { shapes } from "@/games/Counts";
 import type { FlaggedMove } from "@/lib/endpoints";
-import type { Severity } from "@/lib/vocab";
 import { cn } from "@/lib/utils";
 import { Explain } from "./Explain";
 import { HumanLine } from "./HumanLine";
@@ -20,12 +20,6 @@ import {
   type Replay,
 } from "./position";
 import { ICON_STROKE, iconButton, panel } from "./styles";
-
-const SHAPES: Record<Severity, string> = {
-  inaccuracy: "rounded-full",
-  mistake: "rounded-full bg-current",
-  blunder: "rotate-45 scale-90 rounded-[1px] bg-current",
-};
 
 function Pager({
   icon: Glyph,
@@ -82,7 +76,7 @@ function Entry({
               aria-hidden="true"
               className={cn(
                 "size-2.5 shrink-0 border-2 border-current",
-                SHAPES[mistake.severity],
+                shapes[mistake.severity],
               )}
             />
             {severityName(mistake.severity)}
