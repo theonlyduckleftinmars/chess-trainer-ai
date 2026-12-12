@@ -24,7 +24,11 @@ const rows = (phase: Phase) => [
     opening: NAJDORF,
   }),
   ...[2, 3, 4, 5, 6, 7, 8].map((n) =>
-    aGame(n, n % 2 ? { opening: NAJDORF } : {}),
+    aGame(n, {
+      analysis_status: "none",
+      counts: null,
+      opening: n % 2 ? NAJDORF : null,
+    }),
   ),
 ];
 
