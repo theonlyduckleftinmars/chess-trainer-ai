@@ -12,6 +12,7 @@ import { Counts } from "@/games/Counts";
 import type { Weaknesses } from "@/lib/endpoints";
 import { cn } from "@/lib/utils";
 import { per100, phaseNames, totalOf } from "./labels";
+import { PracticeLink } from "./PracticeLink";
 
 const wrapped = "whitespace-normal";
 const figure = cn(wrapped, "text-right");
@@ -49,7 +50,13 @@ export function PhaseTable({ rows }: { rows: Weaknesses["phases"] }) {
                   {totalOf(row.flagged) === 0 ? (
                     <span className={absent}>None</span>
                   ) : (
-                    <Counts counts={row.flagged} />
+                    <>
+                      <Counts counts={row.flagged} />
+                      <PracticeLink
+                        filter={{ phase: row.phase }}
+                        row={phaseNames[row.phase]}
+                      />
+                    </>
                   )}
                 </TableCell>
                 <TableCell className={cn(figure, rate === null && absent)}>
