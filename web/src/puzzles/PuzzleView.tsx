@@ -20,7 +20,7 @@ const NO_MORE_HINTS = "No more hints";
 
 function Severity({ severity }: { severity: Puzzle["severity"] }) {
   return (
-    <p className="text-sm">
+    <p className="flex text-sm">
       <SeverityMark severity={severity} />
     </p>
   );
