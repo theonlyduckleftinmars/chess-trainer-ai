@@ -63,6 +63,7 @@ export function LinkedGames({
         filter={filter}
         paused={limit.reached}
         onLimitReached={limit.reach}
+        syncPending={latest.isPending}
       />
       <p role="status" className="sr-only">
         {syncAnnouncement(latest.data, syncEnded)}
