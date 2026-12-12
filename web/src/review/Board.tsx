@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Chessboard, defaultArrowOptions } from "react-chessboard";
+import { cn } from "@/lib/utils";
 import { MARK_STYLES, type Marks } from "./marks";
 import type { BoardView, KeyKind, Squares } from "./position";
 import { SquareLayer } from "./SquareLayer";
@@ -67,10 +68,16 @@ function KeyRow({ swatch, children }: { swatch: ReactNode; children: string }) {
 const ALL_ROWS: readonly KeyKind[] = ["better", "goal", "played"];
 const NO_MARKS: Marks = {};
 
-function Key({ rows }: { rows: readonly KeyKind[] }) {
+export function BoardKey({
+  rows,
+  className,
+}: {
+  rows: readonly KeyKind[];
+  className?: string;
+}) {
   if (rows.length === 0) return null;
   return (
-    <div aria-hidden="true" className="grid gap-2 text-sm">
+    <div aria-hidden="true" className={cn("grid gap-2 text-sm", className)}>
       {rows.includes("better") && (
         <KeyRow
           swatch={
@@ -165,7 +172,7 @@ export function Board({
       >
         {caption}
       </p>
-      <Key rows={keyRows} />
+      <BoardKey rows={keyRows} />
     </div>
   );
 }

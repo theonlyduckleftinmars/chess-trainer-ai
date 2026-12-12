@@ -90,6 +90,9 @@ async function graphPoint(page: Page, position: number) {
 
 const board = (page: Page) => page.getByRole("img", { name: /^Chess board\./ });
 
+const arrowKey = (page: Page) =>
+  page.locator("div[aria-hidden='true']", { hasText: "Better move" });
+
 async function expectNoSidewaysScroll(page: Page) {
   const widths = await page.evaluate(() => ({
     page: document.documentElement.scrollWidth,
@@ -421,11 +424,13 @@ test.describe("on a phone", () => {
       await top(board(page)),
       await top(page.getByRole("button", { name: "Next move" })),
       await top(page.getByRole("region", { name: /^Your mistakes/ })),
+      await top(arrowKey(page).filter({ visible: true })),
       await top(page.getByRole("heading", { name: "Winning chances" })),
       await top(page.getByRole("region", { name: "Moves" })),
     ];
     expect(tops).toEqual([...tops].sort((a, b) => a - b));
-    expect(new Set(tops).size).toBe(5);
+    expect(new Set(tops).size).toBe(6);
+    await expect(arrowKey(page).filter({ visible: true })).toHaveCount(1);
 
     for (const name of [
       "Go to the start",
@@ -534,7 +539,7 @@ for (const [state, answer] of [
       await page.setViewportSize({ width, height: 900 });
       await openReview(page, answer);
 
-      const boardBox = await board(page).locator("xpath=..").boundingBox();
+      const boardBox = await board(page).locator("xpath=../..").boundingBox();
       const buttonBox = await page
         .getByRole("button", { name: "Go to the start" })
         .boundingBox();

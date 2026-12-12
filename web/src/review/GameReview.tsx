@@ -12,7 +12,7 @@ import { useEnded } from "@/lib/useEnded";
 import { cn, textLink } from "@/lib/utils";
 import { siteNames, timeClassLabel } from "@/lib/vocab";
 import { BackLink } from "./BackLink";
-import { Board } from "./Board";
+import { Board, BoardKey } from "./Board";
 import { Controls } from "./Controls";
 import { originalGameUrl } from "./gameLink";
 import { humanArrowText, positionLabel, unplayedMessage } from "./labels";
@@ -97,6 +97,7 @@ export function GameReview({
     (game.user_color === "white") !== flipped ? "white" : "black";
   const url = originalGameUrl(game.site, game.external_id);
   const problem = unplayedMessage(replayed);
+  const keyRows = keyRowsFor(mistakes);
 
   return (
     <div className="grid gap-4">
@@ -136,13 +137,16 @@ export function GameReview({
       {failure && <FailureNotice error={failure} onRetry={onRetry} />}
       <div className="grid items-start gap-4 md:grid-cols-2 md:grid-rows-[auto_1fr] md:gap-x-6">
         <div className="grid min-w-0 gap-4 md:col-start-1 md:row-span-2 md:row-start-1">
-          <Board
-            view={view}
-            label={`Chess board. ${label}${view.human ? ` ${humanArrowText(view.human.san)}` : ""}`}
-            caption={label}
-            orientation={orientation}
-            keyRows={keyRowsFor(mistakes)}
-          />
+          <div className="grid gap-3">
+            <Board
+              view={view}
+              label={`Chess board. ${label}${view.human ? ` ${humanArrowText(view.human.san)}` : ""}`}
+              caption={label}
+              orientation={orientation}
+              keyRows={[]}
+            />
+            <BoardKey rows={keyRows} className="max-md:hidden" />
+          </div>
           <Controls
             position={position}
             last={last}
@@ -172,6 +176,7 @@ export function GameReview({
             </div>
           )}
         </div>
+        <BoardKey rows={keyRows} className="md:hidden" />
         {reviewed && (
           <div className="grid min-w-0 gap-2 md:col-span-2 md:row-start-3">
             <h2 className={sectionTitle}>Winning chances</h2>
