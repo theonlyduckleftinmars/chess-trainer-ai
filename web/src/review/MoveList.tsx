@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef } from "react";
 import { sectionTitle } from "@/components/printStyles";
+import { SeverityMark } from "@/components/SeverityMark";
 import { Button } from "@/components/ui/button";
 import type { FlaggedMove } from "@/lib/endpoints";
 import { cn } from "@/lib/utils";
-import { severityMark, severityName } from "./labels";
 import type { Replay } from "./position";
 import { insetRing } from "./styles";
 
@@ -26,10 +26,11 @@ function Move({
 
   return (
     <Button
-      variant={current ? "default" : "ghost"}
+      variant="ghost"
       size="sm"
       className={cn(
         "h-11 min-w-11 justify-start gap-0.5 rounded-md px-3 font-[550] md:rounded-none",
+        current && "bg-ink text-paper hover:bg-ink",
         insetRing,
       )}
       aria-current={current ? "true" : undefined}
@@ -37,18 +38,13 @@ function Move({
     >
       {san}
       {mistake && (
-        <>
-          <span
-            aria-hidden="true"
-            className={cn(
-              "text-sm font-extrabold tracking-[-0.02em]",
-              !current && "text-destructive",
-            )}
-          >
-            {severityMark[mistake.severity]}
-          </span>
-          <span className="sr-only"> {severityName(mistake.severity)}</span>
-        </>
+        <SeverityMark
+          severity={mistake.severity}
+          hideWord
+          inherit={current}
+          size={10}
+          className="ml-0.5"
+        />
       )}
     </Button>
   );

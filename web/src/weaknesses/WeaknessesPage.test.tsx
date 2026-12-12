@@ -12,6 +12,7 @@ import { APP_NAME } from "@/lib/appName";
 import { mistakeTypes, phases } from "@/lib/vocab";
 import { failure, reply } from "@/test/fakeServer";
 import { goalItems } from "@/test/goalItems";
+import { readText } from "@/test/lineText";
 import { skeletonAfter } from "@/test/skeleton";
 import { click, renderAt, session, withSession } from "@/test/helpers";
 import {
@@ -26,11 +27,7 @@ import { phaseNames, typeNames } from "./labels";
 function cells(table: HTMLElement) {
   return within(table)
     .getAllByRole("row")
-    .map((row) =>
-      Array.from((row as HTMLTableRowElement).cells).map(
-        (cell) => cell.textContent,
-      ),
-    );
+    .map((row) => Array.from((row as HTMLTableRowElement).cells).map(readText));
 }
 
 const settle = () => new Promise((done) => setTimeout(done, 50));
@@ -86,7 +83,7 @@ test("the type table names each type in words, counts it by severity and tags it
 
   const table = screen.getByRole("table", { name: "By type" });
   const rows = within(table).getAllByRole("row");
-  expect(rows.map((row) => row.textContent)).toEqual([
+  expect(rows.map(readText)).toEqual([
     "TypeMistakes foundAt your goal",
     "Left a piece to be takenMove 14Move 7Move 314 inaccuracies, 6 mistakes, 3 blundersPractice these8 rare2 also played3 unknown",
     "Missed a checkmateMove 201 mistake, 2 blundersPractice these3 rare",

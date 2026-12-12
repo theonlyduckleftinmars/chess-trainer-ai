@@ -1,21 +1,10 @@
 import type { ReactNode } from "react";
+import { SeverityMark } from "@/components/SeverityMark";
 import { cn } from "@/lib/utils";
 import { displayFigure } from "./styles";
 
 const plate = "bg-paper border-t-[3px] border-foreground px-4 py-4 sm:px-6";
 const note = "text-sm text-muted-foreground";
-
-function Mark({ kind }: { kind: "mistake" | "blunder" }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "size-2.5 flex-none bg-destructive",
-        kind === "mistake" ? "rounded-full" : "rotate-45 rounded-[1px]",
-      )}
-    />
-  );
-}
 
 function Count({
   kind,
@@ -25,10 +14,7 @@ function Count({
   children: string;
 }) {
   return (
-    <span className="inline-flex items-center gap-1.5 font-semibold">
-      <Mark kind={kind} />
-      {children}
-    </span>
+    <SeverityMark severity={kind} word={children} className="font-semibold" />
   );
 }
 
@@ -95,23 +81,14 @@ export function MistakeExcerpt() {
       aria-label="Example of a reviewed mistake"
       className={cn(plate, "grid gap-2 sm:py-6")}
     >
-      <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3">
-        <p
-          aria-hidden="true"
-          className={cn(
-            displayFigure,
-            "text-center text-[3.5rem] leading-[0.9] text-destructive",
-          )}
-        >
-          ??
-        </p>
+      <div className="grid">
         <div className="grid content-start gap-3">
           <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[1.375rem] leading-tight font-bold">
             <span>Move 15: you played Nxc6</span>
-            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-destructive">
-              <Mark kind="blunder" />
-              Blunder
-            </span>
+            <SeverityMark
+              severity="blunder"
+              className="text-sm font-semibold"
+            />
           </p>
           <p>
             This move leaves your knight on c6 to be taken by a pawn. Better was

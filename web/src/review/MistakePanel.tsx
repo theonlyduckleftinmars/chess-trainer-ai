@@ -2,17 +2,12 @@ import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import { useId } from "react";
 import { FormButton } from "@/components/FormButton";
 import { sectionTitle } from "@/components/printStyles";
-import { shapes } from "@/games/Counts";
+import { SeverityMark } from "@/components/SeverityMark";
 import type { FlaggedMove } from "@/lib/endpoints";
 import { cn } from "@/lib/utils";
 import { Explain } from "./Explain";
 import { HumanLine } from "./HumanLine";
-import {
-  chancesText,
-  mistakeTitle,
-  severityMark,
-  severityName,
-} from "./labels";
+import { chancesText, mistakeTitle } from "./labels";
 import {
   currentMistake,
   nextMistake,
@@ -59,39 +54,22 @@ function Entry({
   rating: number | null;
 }) {
   return (
-    <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 sm:grid-cols-[3.5rem_minmax(0,1fr)]">
-      <p
-        aria-hidden="true"
-        className="text-center text-[2.75rem] leading-[0.9] font-extrabold tracking-[-0.02em] text-destructive font-stretch-[68%] sm:text-[3.5rem]"
-      >
-        {severityMark[mistake.severity]}
+    <div className="grid gap-3">
+      <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <span className="text-[1.375rem] leading-[1.25] font-bold">
+          {mistakeTitle(mistake, replayed)}
+        </span>
+        <SeverityMark severity={mistake.severity} className="text-sm" />
       </p>
-      <div className="grid gap-3">
-        <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <span className="text-[1.375rem] leading-[1.25] font-bold">
-            {mistakeTitle(mistake, replayed)}
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-sm font-[650] text-destructive">
-            <span
-              aria-hidden="true"
-              className={cn(
-                "size-2.5 shrink-0 border-2 border-current",
-                shapes[mistake.severity],
-              )}
-            />
-            {severityName(mistake.severity)}
-          </span>
-        </p>
-        <p>{mistake.explanation}</p>
-        <Explain
-          key={mistake.half_move}
-          gameId={gameId}
-          mistake={mistake}
-          available={explainable}
-        />
-        <HumanLine moves={mistake.human_moves} rating={rating} />
-        <p className="text-sm text-muted-foreground">{chancesText(mistake)}</p>
-      </div>
+      <p>{mistake.explanation}</p>
+      <Explain
+        key={mistake.half_move}
+        gameId={gameId}
+        mistake={mistake}
+        available={explainable}
+      />
+      <HumanLine moves={mistake.human_moves} rating={rating} />
+      <p className="text-sm text-muted">{chancesText(mistake)}</p>
     </div>
   );
 }
