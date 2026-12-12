@@ -62,3 +62,9 @@ test("no component boxes its children in a notice, which would nest a failure no
 
   expect(boxing.map(([path]) => path)).toEqual([]);
 });
+
+test("the disclosure summary classes are written once, in Disclosure.tsx", () => {
+  expect(writtenIn("min-h-11 cursor-pointer items-center")).toEqual([
+    "./components/Disclosure.tsx",
+  ]);
+});

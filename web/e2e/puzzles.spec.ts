@@ -32,6 +32,7 @@ const listControl = (page: Page) =>
   page.getByRole("button", { name: LIST_CONTROL });
 const squareWidth = async (page: Page) =>
   (await page.locator('[data-square="a1"]').boundingBox())?.width ?? 0;
+const filters = (page: Page) => page.getByText(/^Filters:/);
 const theAnswer = (page: Page) =>
   page.getByRole("heading", { level: 3, name: "The answer" });
 
@@ -177,6 +178,16 @@ const states: [string, (page: Page, width: number) => Promise<void>][] = [
     },
   ],
   [
+    "a puzzle with the filters open",
+    async (page, width) => {
+      await openPuzzles(page, { width });
+      await showFirstPuzzle(page);
+      await filters(page).click();
+      await expect(page.getByLabel("What went wrong")).toBeVisible();
+      await expect(page.getByLabel("Phase of the game")).toBeVisible();
+    },
+  ],
+  [
     "a puzzle with the move list off",
     async (page, width) => {
       await openPuzzles(page, { width, list: false });
@@ -237,6 +248,9 @@ for (const width of [320, 1280]) {
     await openPuzzles(page, { width });
     await showFirstPuzzle(page);
 
+    await test.step("the filters summary", () =>
+      expectFocusRing(page, filters(page), ALL_EDGES));
+    await filters(page).click();
     for (const [name, control] of [
       ["the type filter", page.getByLabel("What went wrong")],
       ["the phase filter", page.getByLabel("Phase of the game")],
@@ -727,6 +741,7 @@ for (const width of [320, 1280]) {
       }, 2);
     });
 
+    await filters(page).click();
     await page.getByLabel("Phase of the game").focus();
     await page.keyboard.press("Tab");
     await expect(listControl(page)).toBeFocused();
