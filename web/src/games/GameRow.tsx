@@ -23,7 +23,7 @@ const reviewCell =
 const noteCell =
   "col-span-full row-start-4 mt-1 text-sm md:col-span-3 md:col-start-2 md:row-start-3 md:mt-2";
 
-const slot = "flex items-center gap-2 md:justify-end";
+const slot = "flex min-h-11 items-center gap-2 md:min-h-0 md:justify-end";
 
 function Slot({
   icon: Icon,
