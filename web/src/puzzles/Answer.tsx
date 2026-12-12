@@ -43,12 +43,7 @@ export function Answer({
       <p>{answer.explanation}</p>
       <HumanLine moves={answer.human_moves} rating={answer.human_rating} />
       <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
-        <FormButton
-          className="focus-visible:ring-offset-paper"
-          onClick={onNext}
-        >
-          Next puzzle
-        </FormButton>
+        <FormButton onClick={onNext}>Next puzzle</FormButton>
         <Link to="/games/$gameId" params={{ gameId }} className={rowLink}>
           Open this game
         </Link>

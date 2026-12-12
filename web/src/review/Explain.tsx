@@ -47,7 +47,6 @@ export function Explain({
           <>
             <FormButton
               variant="outline"
-              className="focus-visible:ring-offset-paper"
               aria-describedby={sendsId}
               busy={ask.isPending}
               onClick={() => ask.mutate()}

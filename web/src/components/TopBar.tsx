@@ -13,7 +13,7 @@ const onBand =
 const bandButton = cn(
   "h-11 border-primary-foreground/55 bg-transparent px-4 font-semibold text-primary-foreground shadow-none",
   "hover:bg-primary-foreground/12 hover:text-primary-foreground",
-  "focus-visible:border-primary-foreground focus-visible:ring-primary-foreground focus-visible:ring-offset-primary",
+  "focus-visible:outline-primary-foreground",
 );
 const navLink = cn(
   onBand,

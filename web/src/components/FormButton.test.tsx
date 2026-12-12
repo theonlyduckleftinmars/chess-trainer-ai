@@ -60,7 +60,10 @@ test("every button is at least 44 pixels tall, and the variants keep their look"
       "min-h-11",
     );
   }
+  expect(screen.getByRole("button", { name: "Primary" }).className).toContain(
+    "bg-cobalt",
+  );
   expect(screen.getByRole("button", { name: "Quiet" }).className).toContain(
-    "bg-paper",
+    "underline",
   );
 });
