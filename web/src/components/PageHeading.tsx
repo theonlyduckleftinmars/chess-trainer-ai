@@ -22,10 +22,7 @@ export function PageHeading({
     <h1
       ref={ref}
       tabIndex={-1}
-      className={cn(
-        "mb-6 text-[1.75rem] leading-[1.1] font-[750] tracking-[-0.015em] text-balance outline-none font-stretch-[80%] sm:text-4xl",
-        className,
-      )}
+      className={cn("mb-8 text-headline text-balance outline-none", className)}
     >
       {children}
     </h1>

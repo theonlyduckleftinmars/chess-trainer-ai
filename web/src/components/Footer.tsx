@@ -13,7 +13,7 @@ export function Footer({
   return (
     <footer
       className={cn(
-        "border-t pt-6 pb-8 text-sm text-muted-foreground",
+        "pt-12 pb-8 text-small text-muted",
         frame(wide),
         clearTabBar &&
           "max-lg:pb-[calc(2rem+var(--tab-bar-height)+env(safe-area-inset-bottom))] print:pb-8",
