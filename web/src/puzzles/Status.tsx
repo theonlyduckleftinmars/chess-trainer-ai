@@ -6,6 +6,7 @@ import type { Puzzle } from "@/lib/puzzles";
 import { cn } from "@/lib/utils";
 import { useReducedMotion } from "@/review/useReducedMotion";
 import type { Session } from "./session";
+import { RESULT_ID } from "./settle";
 import { hintText, resultOf, type Tone } from "./words";
 
 const HINTS = [1, 2] as const;
@@ -21,16 +22,19 @@ export function Status({
   puzzle,
   session,
   checking,
+  held,
 }: {
   puzzle: Puzzle;
   session: Session;
   checking: boolean;
+  held: boolean;
 }) {
   const result = session.last && resultOf(session.last);
   const line = useRef<HTMLParagraphElement>(null);
   const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (held) return;
     line.current?.scrollIntoView({
       block: "nearest",
       behavior: reducedMotion ? "instant" : "smooth",
@@ -48,6 +52,7 @@ export function Status({
       {result && (
         <p
           ref={line}
+          id={RESULT_ID}
           key={session.tries}
           className={cn(
             "scroll-mb-4",

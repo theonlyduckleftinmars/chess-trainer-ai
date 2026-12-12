@@ -4,12 +4,14 @@ import { cn } from "@/lib/utils";
 
 export function Stage({
   focus,
+  preventScroll = false,
   level: Level = "h2",
   id,
   className,
   children,
 }: {
   focus: boolean;
+  preventScroll?: boolean;
   level?: "h2" | "h3";
   id?: string;
   className?: string;
@@ -18,7 +20,9 @@ export function Stage({
   const heading = useRef<HTMLHeadingElement>(null);
 
   useLayoutEffect(() => {
-    if (focus) heading.current?.focus();
+    if (!focus) return;
+    if (preventScroll) heading.current?.focus({ preventScroll });
+    else heading.current?.focus();
   }, [focus]);
 
   return (

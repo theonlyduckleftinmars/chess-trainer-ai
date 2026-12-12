@@ -113,6 +113,7 @@ export function PuzzleView({
             puzzle={puzzle}
             session={session}
             checking={ask.isPending && ask.variables?.move !== null}
+            held={strike.banded}
           />
           {ask.error && <CheckFailure error={ask.error} />}
           {ended && session.last ? (
@@ -122,6 +123,7 @@ export function PuzzleView({
               answer={ended}
               before={session.last.chance_before}
               sticker={strike.words?.sticker ?? null}
+              holdScroll={strike.banded}
               onNext={onNext}
             />
           ) : (

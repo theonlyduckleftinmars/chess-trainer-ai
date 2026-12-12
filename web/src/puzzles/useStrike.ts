@@ -3,6 +3,7 @@ import { claimStrike } from "@/components/strike/clock";
 import type { Checked } from "@/lib/puzzles";
 import { useReducedMotion } from "@/review/useReducedMotion";
 import type { Session } from "./session";
+import { settleScroll } from "./settle";
 import { strikeFor } from "./words";
 
 export function useStrike(session: Session) {
@@ -19,6 +20,9 @@ export function useStrike(session: Session) {
         setBanded(claimStrike());
       }
     },
-    end: () => setBanded(false),
+    end: () => {
+      setBanded(false);
+      settleScroll();
+    },
   };
 }

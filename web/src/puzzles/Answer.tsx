@@ -7,6 +7,7 @@ import type { PuzzleAnswer } from "@/lib/puzzles";
 import { HumanLine } from "@/review/HumanLine";
 import { panel } from "@/review/styles";
 import { analyse } from "./moves";
+import { ANSWER_ID } from "./settle";
 import { Stage } from "./Stage";
 import { chancesText } from "./words";
 
@@ -16,6 +17,7 @@ export function Answer({
   answer,
   before,
   sticker,
+  holdScroll,
   onNext,
 }: {
   gameId: string;
@@ -23,6 +25,7 @@ export function Answer({
   answer: PuzzleAnswer;
   before: number;
   sticker: string | null;
+  holdScroll: boolean;
   onNext: () => void;
 }) {
   const { candidates } = useMemo(() => analyse(fen), [fen]);
@@ -30,9 +33,9 @@ export function Answer({
     candidates.find((c) => c.uci === uci)?.text ?? san;
 
   return (
-    <section aria-labelledby="puzzle-answer" className={`${panel} grid gap-3`}>
+    <section aria-labelledby={ANSWER_ID} className={`${panel} grid gap-3`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Stage focus level="h3" id="puzzle-answer">
+        <Stage focus preventScroll={holdScroll} level="h3" id={ANSWER_ID}>
           The answer
         </Stage>
         {sticker && <Sticker word={sticker} />}
