@@ -18,7 +18,7 @@ const wrapped = "whitespace-normal";
 const figure = cn(wrapped, "text-right");
 const absent = "text-muted-foreground";
 const rowHead =
-  "h-11 align-middle whitespace-normal text-foreground max-md:text-sm";
+  "h-11 align-middle whitespace-normal text-foreground max-md:text-sm max-sm:text-xs";
 
 export function PhaseTable({ rows }: { rows: Weaknesses["phases"] }) {
   const headingId = useId();
@@ -30,7 +30,7 @@ export function PhaseTable({ rows }: { rows: Weaknesses["phases"] }) {
       </h2>
       <Table
         aria-labelledby={headingId}
-        className="tabular-nums max-sm:text-[0.8125rem]"
+        className="tabular-nums max-sm:text-xs"
       >
         <TableHeader>
           <TableRow>

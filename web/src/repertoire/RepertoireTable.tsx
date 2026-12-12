@@ -20,7 +20,7 @@ import { exitMove, percent } from "./format";
 const NOT_AVAILABLE = "n/a";
 const wrapped = "whitespace-normal";
 const aligned = "text-right";
-const figure = cn(aligned, "max-sm:font-stretch-[68%]");
+const figure = cn(aligned, "max-sm:text-xs");
 const absent = "text-muted-foreground";
 const columns = [
   "Opening",
@@ -57,7 +57,10 @@ export function RepertoireTable({
         <SideMark black={side === "black"} className="size-4" />
         As {colorNames[side]}
       </h2>
-      <Table aria-labelledby={headingId} className="tabular-nums">
+      <Table
+        aria-labelledby={headingId}
+        className="tabular-nums max-[359px]:[&_td:not(:first-child)]:px-0.5 max-[359px]:[&_th:not(:first-child)]:px-0.5"
+      >
         <TableHeader>
           <TableRow>
             {columns.map((name, index) => (
@@ -79,7 +82,7 @@ export function RepertoireTable({
                   search={{ opening: row.opening, color: side, ...filter }}
                   className={cn(
                     rowLink,
-                    "max-sm:text-sm max-sm:leading-tight max-sm:font-stretch-[90%]",
+                    "max-sm:leading-tight max-[359px]:text-xs",
                   )}
                 >
                   {row.opening}

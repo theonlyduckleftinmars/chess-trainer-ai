@@ -224,7 +224,7 @@
   --secondary: var(--ground);
   --secondary-foreground: var(--ink);
   --muted-foreground: var(--muted);
-  --accent: color-mix(in oklab, var(--ink) 8%, var(--paper));
+  --accent: color-mix(in oklab, var(--ink) 6%, var(--paper));
   --accent-foreground: var(--ink);
   --destructive: var(--error-ink);
   --destructive-foreground: var(--paper);
@@ -238,7 +238,7 @@
   --sq-dark: var(--square-dark);
   --sq-coord-on-light: var(--coord-on-light);
   --sq-coord-on-dark: var(--coord-on-dark);
-  --board-frame: color-mix(in oklab, var(--square-dark) 70%, var(--board-ink));
+  --board-frame: color-mix(in oklab, var(--square-dark) 40%, var(--board-ink));
   --mark-played: var(--board-ink);
   --mark-select: var(--board-ink);
   --arrow-better: var(--board-ink);
