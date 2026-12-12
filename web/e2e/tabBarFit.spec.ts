@@ -11,7 +11,7 @@ const FONT_DELAY_MS = 600;
 const PHONE_WIDTHS = [320, 375, 414, 568, 768, 1023];
 const WIDE_WIDTHS = [1024, 1025, 1280, 1920];
 const SIDEWAYS_WIDTHS = [320, 360, 375, 414, 568, 639, 640, 768, 1023, 1024];
-const FACES = ["Archivo", "fallback"] as const;
+const FACES = ["Onest", "fallback"] as const;
 const VARIANTS = [
   { name: "plain", scale: 1, spacing: false },
   { name: "5% wider", scale: 1.05, spacing: false },
@@ -27,7 +27,7 @@ async function openFace(page: Page, face: Face, size: Size) {
   await page.waitForFunction(
     (wanted) =>
       [...document.fonts].some(
-        (font) => /^"?Archivo"?$/.test(font.family) && font.status === wanted,
+        (font) => /^"?Onest"?$/.test(font.family) && font.status === wanted,
       ),
     face === "fallback" ? "error" : "loaded",
   );
@@ -334,7 +334,7 @@ for (const [width, height] of [
     await openAt(page, "/games", { width, height });
     await page.waitForFunction(() =>
       [...document.fonts].some(
-        (font) => /^"?Archivo"?$/.test(font.family) && font.status === "loaded",
+        (font) => /^"?Onest"?$/.test(font.family) && font.status === "loaded",
       ),
     );
 

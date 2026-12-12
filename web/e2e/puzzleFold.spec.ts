@@ -8,7 +8,7 @@ const FOLDS = [
 ] as const;
 const FACES = [
   ["the fallback font", "error"],
-  ["Archivo", "loaded"],
+  ["Onest", "loaded"],
 ] as const;
 
 async function openFirstScreen(
@@ -25,7 +25,7 @@ async function openFirstScreen(
   await page.waitForFunction(
     (wanted) =>
       [...document.fonts].some(
-        (face) => /^"?Archivo"?$/.test(face.family) && face.status === wanted,
+        (face) => /^"?Onest"?$/.test(face.family) && face.status === wanted,
       ),
     status,
   );

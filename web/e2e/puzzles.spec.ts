@@ -352,7 +352,7 @@ for (const [width, height] of [
     await showFirstPuzzle(page);
     await page.waitForFunction(() =>
       [...document.fonts].some(
-        (face) => /^"?Archivo"?$/.test(face.family) && face.status === "loaded",
+        (face) => /^"?Onest"?$/.test(face.family) && face.status === "loaded",
       ),
     );
 

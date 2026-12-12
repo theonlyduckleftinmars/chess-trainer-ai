@@ -256,7 +256,7 @@ for (const width of [375, 1280]) {
     await expectPageOf(page, 2);
     await page.waitForFunction(() =>
       [...document.fonts].some(
-        (face) => /^"?Archivo"?$/.test(face.family) && face.status === "loaded",
+        (face) => /^"?Onest"?$/.test(face.family) && face.status === "loaded",
       ),
     );
     await expectLittleShift(page);

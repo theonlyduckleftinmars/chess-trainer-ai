@@ -28,10 +28,10 @@ async function openReview(page: Page, delayMs = 0) {
   await expect(page.locator("svg.recharts-surface")).toBeVisible();
 }
 
-function archivoLoaded(page: Page) {
+function onestLoaded(page: Page) {
   return page.waitForFunction(() =>
     [...document.fonts].some(
-      (face) => /^"?Archivo"?$/.test(face.family) && face.status === "loaded",
+      (face) => /^"?Onest"?$/.test(face.family) && face.status === "loaded",
     ),
   );
 }
@@ -57,7 +57,7 @@ test("the page follows the system colour scheme", async ({ page }) => {
   else expect(lightness).toBeGreaterThan(0.8);
 });
 
-test("Archivo loads from the app's own files and swapping it in moves the page by 0.1 at most, on the landing page", async ({
+test("Onest loads from the app's own files and swapping it in moves the page by 0.1 at most, on the landing page", async ({
   page,
 }) => {
   const violations = await watchForViolations(page);
@@ -71,17 +71,17 @@ test("Archivo loads from the app's own files and swapping it in moves the page b
   });
 
   await openLanding(page);
-  await archivoLoaded(page);
+  await onestLoaded(page);
 
   await expectLittleShift(page);
   expect(fonts).toHaveLength(1);
   expect(fonts[0]).toMatch(
-    /^http:\/\/localhost:4173\/assets\/archivo-latin-var-/,
+    /^http:\/\/localhost:4173\/assets\/onest-latin-var-/,
   );
   await expectNoViolations(page, violations);
 });
 
-test("swapping Archivo in moves the page by 0.1 at most, on the review page", async ({
+test("swapping Onest in moves the page by 0.1 at most, on the review page", async ({
   page,
 }) => {
   await page.route("**/*.woff2", async (route) => {
@@ -90,7 +90,7 @@ test("swapping Archivo in moves the page by 0.1 at most, on the review page", as
   });
 
   await openReview(page);
-  await archivoLoaded(page);
+  await onestLoaded(page);
 
   await expectLittleShift(page);
 });
@@ -102,7 +102,7 @@ for (const [width, height] of [
 ] as const) {
   for (const goals of [0, 1, 3]) {
     for (const imported of [false, true]) {
-      test(`swapping Archivo in moves the games page by 0.1 at most with ${goals} goal${goals === 1 ? "" : "s"} and ${imported ? "an" : "no"} import line, at ${width} pixels`, async ({
+      test(`swapping Onest in moves the games page by 0.1 at most with ${goals} goal${goals === 1 ? "" : "s"} and ${imported ? "an" : "no"} import line, at ${width} pixels`, async ({
         page,
       }) => {
         await page.setViewportSize({ width, height });
@@ -113,7 +113,7 @@ for (const [width, height] of [
 
         await openGames(page, 0, { imported, goals });
         const shown = await page.evaluate(() => performance.now());
-        await archivoLoaded(page);
+        await onestLoaded(page);
 
         await expectLittleShift(page, shown);
       });
