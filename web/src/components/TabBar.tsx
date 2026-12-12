@@ -94,7 +94,7 @@ function MoreTab() {
         <Label>
           More
           {current && (
-            <span className="sr-only">(current page is in More)</span>
+            <span className="sr-only"> (current page is in More)</span>
           )}
         </Label>
       </button>
