@@ -10,6 +10,7 @@ const SIZES = [
   [1280, 720],
 ] as const;
 const SAME_PX = 0.5;
+const TEXT_LINE_PX = 24;
 const POLL_WAIT_MS = 8000;
 const STATUSES = [
   ["Not reviewed", { analysis_status: "none", counts: null }],
@@ -54,6 +55,9 @@ async function openGames(
 const rowWith = (page: Page, text: string) =>
   page.getByRole("listitem").filter({ hasText: text });
 
+const rowOf = (region: Locator, index: number) =>
+  region.getByRole("listitem").nth(index);
+
 const box = async (locator: Locator) => {
   const found = await locator.boundingBox();
   if (!found) throw new Error("not on screen");
@@ -69,7 +73,7 @@ async function expectStacked(parts: Locator[]) {
 }
 
 for (const [width, height] of SIZES) {
-  test(`the four statuses fill one slot of the same height, on one line, at ${width} pixels`, async ({
+  test(`the four statuses fill one slot of the same height on one line, and rows that differ only in status have the same height, at ${width} pixels`, async ({
     page,
   }) => {
     await openGames(page, width, height, {
@@ -80,18 +84,32 @@ for (const [width, height] of SIZES) {
         meta: gamesMeta({ total: STATUSES.length, reviewing: 2 }),
       },
     });
+    const region = page.getByRole("region", { name: "Games" });
 
     const slots = STATUSES.map(([words]) =>
-      page.getByRole("region", { name: "Games" }).getByText(words, {
-        exact: true,
-      }),
+      region.getByText(words, { exact: true }),
     );
-    const heights = await Promise.all(
-      slots.map(async (slot) => (await box(slot)).height),
+    const slotHeights = await Promise.all(
+      slots.map(async (slot) => Math.round((await box(slot)).height)),
+    );
+    const lines = await Promise.all(
+      slots.map((slot) =>
+        slot.evaluate((node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return range.getBoundingClientRect().height;
+        }),
+      ),
+    );
+    const plainRows = await Promise.all(
+      [0, 1, 2].map(async (index) => (await box(rowOf(region, index))).height),
     );
 
-    expect(new Set(heights.map((h) => Math.round(h))).size).toBe(1);
-    expect(heights[0]).toBeLessThan(2 * 16 * 1.25);
+    expect(new Set(slotHeights).size).toBe(1);
+    lines.forEach((line) => expect(line).toBeLessThanOrEqual(TEXT_LINE_PX));
+    expect(Math.max(...plainRows) - Math.min(...plainRows)).toBeLessThan(
+      SAME_PX,
+    );
   });
 
   test(`a failed row stacks its reason and a refused Try again without overlap, at ${width} pixels`, async ({
@@ -184,6 +202,9 @@ for (const [width, height] of SIZES) {
     });
     phase = "failed";
     await expect(page.getByText(REASON)).toBeVisible({ timeout: POLL_WAIT_MS });
+    await expect(
+      page.getByText("Review failed.", { exact: true }),
+    ).toBeVisible();
 
     await expectLittleShift(page, since);
   });
