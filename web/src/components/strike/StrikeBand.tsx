@@ -32,7 +32,7 @@ export function StrikeBand({
       >
         <m.div
           data-strike="band"
-          className="absolute inset-x-[-1rem] top-1/2 grid h-18 -translate-y-1/2 -skew-x-12 place-items-center bg-primary text-primary-foreground sm:h-24"
+          className="absolute inset-x-[-1rem] top-1/2 grid h-18 -translate-y-1/2 -skew-x-12 place-items-center bg-primary sm:h-24"
           initial={{ clipPath: HIDDEN }}
           animate={{ clipPath: [HIDDEN, SHOWN, SHOWN, GONE] }}
           transition={{
@@ -49,6 +49,7 @@ export function StrikeBand({
         >
           <div className="flex skew-x-12 items-center gap-3">
             <m.span
+              data-strike="bolt"
               className="flex"
               initial={{ clipPath: BOLT_HIDDEN }}
               animate={{ clipPath: SHOWN }}
@@ -60,7 +61,12 @@ export function StrikeBand({
             >
               <Bolt className="h-14 w-7 fill-paper sm:h-18 sm:w-9" />
             </m.span>
-            <StrikeWord word={word} />
+            <div
+              data-strike="panel"
+              className="flex rounded-md bg-paper px-3 py-2 text-foreground"
+            >
+              <StrikeWord word={word} />
+            </div>
           </div>
         </m.div>
       </div>
