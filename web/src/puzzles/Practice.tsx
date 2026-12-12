@@ -28,14 +28,6 @@ export function Practice({
 
   return (
     <div className="grid gap-6">
-      <p>
-        {Math.max(batch.due - repeats, 0)} to repeat,{" "}
-        {Math.max(batch.new - (finished.length - repeats), 0)} new. From your{" "}
-        {batch.games === 1
-          ? "newest reviewed game"
-          : `${batch.games} newest reviewed games`}
-        .
-      </p>
       <PuzzleView
         key={`${puzzle.game_id}:${puzzle.half_move}`}
         puzzle={puzzle}
@@ -45,6 +37,14 @@ export function Practice({
         onNext={next}
         onStale={onStale}
       />
+      <p>
+        {Math.max(batch.due - repeats, 0)} to repeat,{" "}
+        {Math.max(batch.new - (finished.length - repeats), 0)} new. From your{" "}
+        {batch.games === 1
+          ? "newest reviewed game"
+          : `${batch.games} newest reviewed games`}
+        .
+      </p>
     </div>
   );
 }
