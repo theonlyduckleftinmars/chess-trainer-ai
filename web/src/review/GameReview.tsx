@@ -30,6 +30,7 @@ import {
 } from "./position";
 import { ReviewAgain } from "./ReviewAgain";
 import { ReviewStatus } from "./ReviewStatus";
+import { SeverityKey } from "./SeverityKey";
 import { ICON_STROKE, panel } from "./styles";
 import { useArrowKeys } from "./useArrowKeys";
 import { WinningChances } from "./WinningChances";
@@ -180,6 +181,7 @@ export function GameReview({
               position={position}
               onSelect={select}
             />
+            <SeverityKey mistakes={mistakes} />
           </div>
         )}
         <div className="min-w-0 md:col-start-2 md:row-start-2">
