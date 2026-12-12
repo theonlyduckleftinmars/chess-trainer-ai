@@ -8,7 +8,7 @@ import {
   sectionHead,
   sectionTitle,
 } from "@/components/printStyles";
-import { shapes } from "@/games/Counts";
+import { severityShape } from "@/components/SeverityMark";
 import { textLink } from "@/lib/utils";
 import { severityMark, severityName } from "@/review/labels";
 import { iconButton, insetRing, panel } from "@/review/styles";
@@ -122,10 +122,23 @@ test("no component boxes its children in a notice, which would nest a failure no
   expect(boxing.map(([path]) => path)).toEqual([]);
 });
 
+const SUMMARY =
+  "flex min-h-11 cursor-pointer items-center gap-2 rounded-sm font-medium text-ink";
+
 test("the disclosure summary classes are written once, in Disclosure.tsx", () => {
   expect(writtenIn("min-h-11 cursor-pointer items-center")).toEqual([
     "./components/Disclosure.tsx",
   ]);
+  expect(writtenIn(SUMMARY)).toEqual(["./components/Disclosure.tsx"]);
+});
+
+test("the disclosure summary is a native summary at least 44 px tall that is never animated", () => {
+  const source = Object.fromEntries(components)["./components/Disclosure.tsx"];
+
+  expect(source).toContain("<details");
+  expect(source).toContain("<summary");
+  expect(source).not.toMatch(/\b(?:transition|animate|duration|motion)\b/);
+  expect(SUMMARY).toContain("min-h-11");
 });
 
 test("a notice is one hairline box, with no shadow", () => {
@@ -134,7 +147,7 @@ test("a notice is one hairline box, with no shadow", () => {
 });
 
 test("each severity has its own shape, its own mark and its own word, so colour is never the only signal", () => {
-  const shapeOf = SEVERITIES.map((severity) => shapes[severity]);
+  const shapeOf = SEVERITIES.map((severity) => severityShape[severity]);
   const markOf = SEVERITIES.map((severity) => severityMark[severity]);
   const wordOf = SEVERITIES.map((severity) => severityName(severity));
 
