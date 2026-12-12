@@ -1,6 +1,6 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { aGame } from "@/test/fakeServer";
+import { aGame, aGoal, reply } from "@/test/fakeServer";
 import {
   gameDatabase,
   gamesBackend,
@@ -29,7 +29,7 @@ test("the first load keeps its words and adds three static rows that assistive t
 
   const words = await screen.findByText("Loading your games...");
   expect(words.getAttribute("role")).toBe("status");
-  const skeleton = skeletonAfter(words);
+  const skeleton = await waitFor(() => skeletonAfter(words));
   expect(skeleton.querySelectorAll("li")).toHaveLength(3);
   expect(screen.queryByRole("region", { name: "Games" })).toBeNull();
 
@@ -45,4 +45,37 @@ test("the first load keeps its words and adds three static rows that assistive t
   expect(shownIds()).toEqual(db.ids().slice(0, 2));
   expect(document.querySelector('ul[aria-hidden="true"]')).toBeNull();
   releaseSecond();
+});
+
+test("the rows wait for the goals and the latest sync, so nothing above moves them", async () => {
+  let releaseGoals = () => {};
+  const goals = new Promise<void>((resolve) => (releaseGoals = resolve));
+  let releaseSync = () => {};
+  const sync = new Promise<void>((resolve) => (releaseSync = resolve));
+  gamesBackend({
+    "GET /goals": async () => {
+      await goals;
+      return reply([aGoal()]);
+    },
+    "GET /syncs/latest": async () => {
+      await sync;
+      return reply(null);
+    },
+    "GET /games": () => new Promise(() => undefined),
+  });
+  void openGames().catch(() => undefined);
+  const words = await screen.findByText("Loading your games...");
+  expect(words.nextElementSibling?.getAttribute("aria-hidden")).not.toBe(
+    "true",
+  );
+
+  releaseGoals();
+  await waitFor(() =>
+    expect(words.nextElementSibling?.getAttribute("aria-hidden")).not.toBe(
+      "true",
+    ),
+  );
+  releaseSync();
+
+  await waitFor(() => skeletonAfter(words));
 });
