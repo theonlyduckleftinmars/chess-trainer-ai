@@ -26,8 +26,8 @@ export function TablesSkeleton({ count }: { count: number }) {
       {Array.from({ length: count }, (_, table) => (
         <div key={table} className="grid gap-3">
           <span className={cn(bar, "h-5 w-32")} />
-          <div className="border-t-2 border-foreground">
-            <div className="h-8 border-b border-foreground" />
+          <div className="border-t border-line-strong">
+            <div className="h-8 border-b border-line-strong" />
             {TABLE_ROWS.map((row) => (
               <div
                 key={row}

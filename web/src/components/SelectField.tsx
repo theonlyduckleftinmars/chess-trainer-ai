@@ -2,6 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { useId, type ComponentProps } from "react";
 import { fieldLabel } from "@/components/printStyles";
 import { Label } from "@/components/ui/label";
+import { cn, focusRing } from "@/lib/utils";
 
 export function SelectField({
   label,
@@ -21,7 +22,10 @@ export function SelectField({
       <div className="relative">
         <select
           id={id}
-          className="h-11 w-full appearance-none rounded-md border border-input bg-paper pr-10 pl-3 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring"
+          className={cn(
+            "h-11 w-full appearance-none rounded-sm border border-line-strong bg-paper pr-10 pl-3 text-base text-ink",
+            focusRing,
+          )}
           {...select}
         >
           {options.map((option) => (
@@ -33,7 +37,7 @@ export function SelectField({
         <ChevronDown
           aria-hidden="true"
           strokeWidth={1.75}
-          className="pointer-events-none absolute top-1/2 right-3 size-5 -translate-y-1/2"
+          className="pointer-events-none absolute top-1/2 right-3 size-5 -translate-y-1/2 text-muted"
         />
       </div>
     </div>
