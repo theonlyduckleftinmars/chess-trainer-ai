@@ -246,6 +246,12 @@ test("each table's scroll box is a named region that the keyboard reaches before
   await page.getByRole("link", { name: "Change your goals" }).focus();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("region", { name: "By phase" })).toBeFocused();
+  for (const row of ["Opening", "Middlegame"]) {
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("link", { name: `Practice these: ${row}` }),
+    ).toBeFocused();
+  }
   await page.keyboard.press("Tab");
   await expect(page.getByRole("region", { name: "By type" })).toBeFocused();
   await page.keyboard.press("Tab");
@@ -253,3 +259,21 @@ test("each table's scroll box is a named region that the keyboard reaches before
     page.getByRole("link", { name: "Move 14" }).first(),
   ).toBeFocused();
 });
+
+for (const [name, row, query] of [
+  ["a phase row", "Middlegame", "phase=middlegame"],
+  ["a type row", "Missed a checkmate", "type=missed_mate"],
+] as const) {
+  test(`the practice link of ${name} opens the puzzles filtered to that row alone`, async ({
+    page,
+  }) => {
+    await openWeaknesses(page);
+
+    await page.getByRole("link", { name: `Practice these: ${row}` }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/puzzles\\?${query}$`));
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Practice puzzles" }),
+    ).toBeVisible();
+  });
+}
