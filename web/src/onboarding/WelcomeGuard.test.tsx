@@ -30,9 +30,9 @@ test("a user with an account and a goal is sent from /welcome to /games", async 
 });
 
 test.each([
-  ["an account but no goal", [chesscomAccount], [], "Step 2 of 2: Set a goal"],
-  ["a goal but no account", [], [aGoal()], "Step 1 of 2: Link your games"],
-  ["neither", [], [], "Step 1 of 2: Link your games"],
+  ["an account but no goal", [chesscomAccount], [], "Step 2 of 3: Set a goal"],
+  ["a goal but no account", [], [aGoal()], "Step 1 of 3: Link your games"],
+  ["neither", [], [], "Step 1 of 3: Link your games"],
 ])("a user with %s keeps /welcome", async (_name, accounts, goals, step) => {
   server(accounts, goals);
 
@@ -52,7 +52,7 @@ test("a goals list that cannot be loaded does not lock the user out of /welcome"
 
   await renderAt("/welcome", session);
 
-  await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
+  await screen.findByRole("heading", { name: "Step 2 of 3: Set a goal" });
 });
 
 test("a refresh in the background does not send someone in the middle of step 2 away", async () => {
@@ -64,7 +64,7 @@ test("a refresh in the background does not send someone in the middle of step 2 
     "GET /games": () => page([]),
   });
   const router = await renderAt("/welcome", session);
-  await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
+  await screen.findByRole("heading", { name: "Step 2 of 3: Set a goal" });
   goals = [aGoal()];
   calls.calls.length = 0;
 
@@ -73,7 +73,7 @@ test("a refresh in the background does not send someone in the middle of step 2 
   await waitFor(() => expect(calls.keys()).toContain("GET /chess-accounts"));
   expect(router.state.location.pathname).toBe("/welcome");
   expect(
-    screen.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+    screen.getByRole("heading", { name: "Step 2 of 3: Set a goal" }),
   ).toBeDefined();
 });
 
@@ -90,7 +90,7 @@ test("going Back to /welcome after saving the goal lands on /games again", async
     },
   });
   const router = await renderAt("/welcome", session);
-  await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
+  await screen.findByRole("heading", { name: "Step 2 of 3: Set a goal" });
   type("Rating now", "850");
   type("Goal rating", "1000");
   click("Save and see my games");
@@ -100,5 +100,5 @@ test("going Back to /welcome after saving the goal lands on /games again", async
 
   await waitFor(() => expect(window.location.pathname).toBe("/games"));
   expect(router.state.location.pathname).toBe("/games");
-  expect(screen.queryByRole("heading", { name: /Step . of 2/ })).toBeNull();
+  expect(screen.queryByRole("heading", { name: /Step . of 3/ })).toBeNull();
 });

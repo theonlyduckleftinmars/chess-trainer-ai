@@ -69,7 +69,7 @@ test("step 1 asks for a site and a username and can be skipped", async () => {
   expect(
     screen.getByRole("heading", {
       level: 2,
-      name: "Step 1 of 2: Link your games",
+      name: "Step 1 of 3: Link your games",
     }),
   ).toBeDefined();
   expect(
@@ -144,7 +144,7 @@ test.each([
     ).toBe("");
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        screen.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+        screen.getByRole("heading", { name: "Step 2 of 3: Set a goal" }),
       ),
     );
   },
@@ -170,7 +170,7 @@ test.each([
     expect(alert.textContent).toContain(text);
     expect(alert.textContent).toContain("Request ID: req-link");
     expect(
-      screen.getByRole("heading", { name: "Step 1 of 2: Link your games" }),
+      screen.getByRole("heading", { name: "Step 1 of 3: Link your games" }),
     ).toBeDefined();
     expect(server.keys()).not.toContain("POST /syncs");
     expect(document.body.textContent).not.toContain("The server says");
@@ -203,7 +203,7 @@ test("linking works but starting the import fails: step 2 says so and can try ag
   expect(alert.textContent).toContain("hourly limit");
   expect(alert.textContent).toContain("Request ID: req-sync");
   expect(
-    screen.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+    screen.getByRole("heading", { name: "Step 2 of 3: Set a goal" }),
   ).toBeDefined();
   server.calls.length = 0;
   linked = [chesscomAccount];
@@ -268,7 +268,7 @@ test("skipping goes to step 2 without an import line and with chess.com and Rapi
 
   click("Skip for now");
 
-  await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
+  await screen.findByRole("heading", { name: "Step 2 of 3: Set a goal" });
   expect(server.keys()).not.toContain("GET /syncs/latest");
   expect(
     screen.queryByText("Waiting to import rook_roller's games from chess.com."),
@@ -281,7 +281,7 @@ test("skipping goes to step 2 without an import line and with chess.com and Rapi
   ).toBe("rapid");
   await waitFor(() =>
     expect(document.activeElement).toBe(
-      screen.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+      screen.getByRole("heading", { name: "Step 2 of 3: Set a goal" }),
     ),
   );
 });
@@ -403,11 +403,11 @@ test("an unknown username offers Change username, which unlinks and returns to s
 
   click("Change username");
 
-  await screen.findByRole("heading", { name: "Step 1 of 2: Link your games" });
+  await screen.findByRole("heading", { name: "Step 1 of 3: Link your games" });
   expect(server.keys()).toContain("DELETE /chess-accounts/chesscom");
   await waitFor(() =>
     expect(document.activeElement).toBe(
-      screen.getByRole("heading", { name: "Step 1 of 2: Link your games" }),
+      screen.getByRole("heading", { name: "Step 1 of 3: Link your games" }),
     ),
   );
 });
@@ -459,7 +459,7 @@ describe("Change username after games were imported", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(server.keys()).not.toContain("DELETE /chess-accounts/chesscom");
     expect(
-      screen.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+      screen.getByRole("heading", { name: "Step 2 of 3: Set a goal" }),
     ).toBeDefined();
   });
 
@@ -476,7 +476,7 @@ describe("Change username after games were imported", () => {
     );
 
     await screen.findByRole("heading", {
-      name: "Step 1 of 2: Link your games",
+      name: "Step 1 of 3: Link your games",
     });
     expect(server.keys()).toContain("DELETE /chess-accounts/chesscom");
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -562,7 +562,7 @@ test("a failed load of the accounts shows the message, the request ID and a way 
   up = true;
   click("Try again");
 
-  await screen.findByRole("heading", { name: "Step 1 of 2: Link your games" });
+  await screen.findByRole("heading", { name: "Step 1 of 3: Link your games" });
 });
 
 test("a failed reread of the accounts keeps step 2 and what was typed, and says so", async () => {
@@ -573,7 +573,7 @@ test("a failed reread of the accounts keeps step 2 and what was typed, and says 
   });
   await openWelcome();
   click("Skip for now");
-  await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
+  await screen.findByRole("heading", { name: "Step 2 of 3: Set a goal" });
   type("Rating now", "850");
   up = false;
 
@@ -583,7 +583,7 @@ test("a failed reread of the accounts keeps step 2 and what was typed, and says 
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("Request ID: req-reread");
   expect(
-    screen.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+    screen.getByRole("heading", { name: "Step 2 of 3: Set a goal" }),
   ).toBeDefined();
   expect((screen.getByLabelText("Rating now") as HTMLInputElement).value).toBe(
     "850",
@@ -609,7 +609,7 @@ test("step 2 checks the ratings and saves the goal, then lists the games", async
   });
   const router = await openWelcome();
   click("Skip for now");
-  await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
+  await screen.findByRole("heading", { name: "Step 2 of 3: Set a goal" });
 
   click("Save and see my games");
   expect(
@@ -716,7 +716,7 @@ test("a goal that was saved still opens the games page when reading the goals ag
   });
   const router = await openWelcome();
   click("Skip for now");
-  await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
+  await screen.findByRole("heading", { name: "Step 2 of 3: Set a goal" });
   type("Rating now", "850");
   type("Goal rating", "1000");
 
@@ -732,7 +732,7 @@ test("a refused goal stays on step 2 with the message and request ID", async () 
   });
   const router = await openWelcome();
   click("Skip for now");
-  await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
+  await screen.findByRole("heading", { name: "Step 2 of 3: Set a goal" });
   type("Rating now", "850");
   type("Goal rating", "1000");
 

@@ -192,12 +192,12 @@ test("the welcome page links an account, shows the import and saves a goal under
 
   await visit(page, "/welcome", "Welcome");
   await expect(
-    page.getByRole("heading", { name: "Step 1 of 2: Link your games" }),
+    page.getByRole("heading", { name: "Step 1 of 3: Link your games" }),
   ).toBeVisible();
   await page.getByLabel("Username").fill("Rook_Roller");
   await page.getByRole("button", { name: "Link and import" }).click();
   await expect(
-    page.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+    page.getByRole("heading", { name: "Step 2 of 3: Set a goal" }),
   ).toBeVisible();
   await expect(
     page.getByText(

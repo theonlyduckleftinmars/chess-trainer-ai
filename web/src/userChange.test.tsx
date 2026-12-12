@@ -379,12 +379,12 @@ test("a username typed on the welcome page for one account is not linked to anot
       reply(aSync({ site: "lichess", status: "done", imported_count: 4 })),
   });
   await openAs("/welcome");
-  await screen.findByRole("heading", { name: "Step 1 of 2: Link your games" });
+  await screen.findByRole("heading", { name: "Step 1 of 3: Link your games" });
   type("Username", "alice");
 
   await aDifferentAccountSignsInInTheSecondTab();
 
-  await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
+  await screen.findByRole("heading", { name: "Step 2 of 3: Set a goal" });
   await screen.findByText("Imported 4 games from bee on Lichess.");
   expect(puts(server)).toEqual([]);
   expect(screen.queryByDisplayValue("alice")).toBeNull();
@@ -654,7 +654,7 @@ function bAlreadyLinkedLichess(extra: Handlers = {}) {
 
 async function linkAs(server: ReturnType<typeof backend>) {
   await openAs("/welcome");
-  await screen.findByRole("heading", { name: "Step 1 of 2: Link your games" });
+  await screen.findByRole("heading", { name: "Step 1 of 3: Link your games" });
   fireEvent.click(screen.getByLabelText("Lichess"));
   type("Username", "alice");
   click("Link and import");
