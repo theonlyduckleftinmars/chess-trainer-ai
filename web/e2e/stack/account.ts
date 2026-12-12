@@ -42,7 +42,7 @@ export async function expectWelcome(page: Page) {
   await expect(heading(page, "Welcome")).toBeVisible();
   await expect(page).toHaveURL("http://localhost:5173/welcome");
   await expect(
-    page.getByRole("heading", { name: "Step 1 of 2: Link your games" }),
+    page.getByRole("heading", { name: "Step 1 of 3: Link your games" }),
   ).toBeVisible();
 }
 

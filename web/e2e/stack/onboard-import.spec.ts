@@ -130,7 +130,7 @@ test("an unknown username can be changed to one that exists", async ({
   );
   await page.getByRole("button", { name: "Change username" }).click();
   await expect(
-    page.getByRole("heading", { name: "Step 1 of 2: Link your games" }),
+    page.getByRole("heading", { name: "Step 1 of 3: Link your games" }),
   ).toBeVisible();
 
   await linkAndImport(page, PLAYER);
