@@ -152,3 +152,32 @@ test("on a page outside More the button is not current and has no note", async (
   expect(more().getAttribute("data-current")).toBe("false");
   expect(more().textContent).toBe("More");
 });
+
+const barsIn = () =>
+  [...mainNav("phone").querySelectorAll("[data-current-bar]")].map((bar) =>
+    bar.closest("a, button")?.textContent?.trim(),
+  );
+
+test("the bottom bar draws one bar, in the tab of the page you are on, and moves it on navigation", async () => {
+  const router = await renderAt("/puzzles", session);
+  expect(barsIn()).toEqual(["Puzzles"]);
+
+  await act(() => router.navigate({ to: "/bot-games" }));
+
+  expect(barsIn()).toEqual(["Bots"]);
+});
+
+test.each([
+  ["/repertoire", "More (current page is in More)"],
+  ["/settings", "More (current page is in More)"],
+])("on %s the bar sits in More, and nowhere else", async (path, name) => {
+  await renderAt(path, session);
+
+  expect(barsIn()).toEqual([name]);
+});
+
+test("the bar of a tab never reaches the More panel's links", async () => {
+  const { panel } = await openMore("/settings");
+
+  expect(panel.querySelector("[data-current-bar]")).toBeNull();
+});

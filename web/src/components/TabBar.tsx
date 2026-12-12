@@ -10,25 +10,24 @@ import {
 } from "react";
 import { useUserId } from "@/auth/session";
 import { cn } from "@/lib/utils";
+import { CurrentBar } from "./CurrentBar";
 import { more, tabs } from "./destinations";
 
 const BAR_HEIGHT =
   "h-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom))]";
 
-const onBar =
-  "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary-foreground";
+const onBar = "focus-visible:outline-2 focus-visible:-outline-offset-4";
 const tab = cn(
   onBar,
-  "relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 font-medium text-on-spot-2 transition-colors hover:text-primary-foreground",
-  "before:absolute before:inset-x-0 before:-top-[3px] before:h-[3px]",
-  "aria-[current=page]:font-bold aria-[current=page]:text-primary-foreground aria-[current=page]:before:bg-primary-foreground",
-  "data-[current=true]:font-bold data-[current=true]:text-primary-foreground data-[current=true]:before:bg-primary-foreground",
+  "relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 font-medium text-muted transition-colors hover:text-ink",
+  "aria-[current=page]:text-ink data-[current=true]:text-ink",
 );
 const panelLink = cn(
   onBar,
-  "flex min-h-11 items-center px-4 font-medium text-on-spot-2 hover:text-primary-foreground",
-  "aria-[current=page]:font-bold aria-[current=page]:text-primary-foreground",
+  "flex min-h-11 items-center rounded-sm px-3 text-body font-medium text-ink hover:bg-accent",
+  "aria-[current=page]:font-semibold",
 );
+const currentBar = "inset-x-[22%] -top-0.5";
 
 export function useTabBarShown() {
   return typeof useUserId() === "string";
@@ -90,18 +89,21 @@ function MoreTab() {
         onClick={() => setOpenAt(open ? null : pathname)}
         className={cn(tab, "w-full")}
       >
-        <Ellipsis aria-hidden="true" className="size-5 shrink-0" />
+        <Ellipsis aria-hidden="true" className="size-[22px] shrink-0" />
         <Label>
           More
           {current && (
             <span className="sr-only"> (current page is in More)</span>
           )}
         </Label>
+        {current && (
+          <CurrentBar group="tab-bar-current" className={currentBar} />
+        )}
       </button>
       <div
         id={panel}
         hidden={!open}
-        className="absolute right-[calc(env(safe-area-inset-right)+0.5rem)] bottom-full min-w-44 rounded-t-md border border-b-0 border-primary-foreground/55 bg-primary py-1"
+        className="absolute right-[calc(env(safe-area-inset-right)+0.5rem)] bottom-full mb-1 min-w-45 rounded-md border border-line-strong bg-paper p-2"
       >
         {more.map(({ to, label }) => (
           <Link
@@ -127,14 +129,21 @@ export function TabBar() {
       aria-label="Main"
       data-tab-bar=""
       className={cn(
-        "fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-primary-foreground/18 bg-primary pt-[3px] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-primary-foreground lg:hidden print:hidden",
+        "fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-paper pt-0.5 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-ink lg:hidden print:hidden",
         BAR_HEIGHT,
       )}
     >
       {tabs.map(({ to, label, icon: Icon }) => (
         <Link key={to} to={to} className={tab}>
-          <Icon aria-hidden="true" className="size-5 shrink-0" />
-          <Label>{label}</Label>
+          {({ isActive }) => (
+            <>
+              <Icon aria-hidden="true" className="size-[22px] shrink-0" />
+              <Label>{label}</Label>
+              {isActive && (
+                <CurrentBar group="tab-bar-current" className={currentBar} />
+              )}
+            </>
+          )}
         </Link>
       ))}
       <MoreTab />
