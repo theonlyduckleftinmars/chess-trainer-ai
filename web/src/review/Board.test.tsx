@@ -10,7 +10,7 @@ vi.mock("react-chessboard", async (importOriginal) => {
   return { ...actual, Chessboard: vi.fn(actual.Chessboard) };
 });
 
-const PLAYED_OUTLINE = "inset 0 0 0 0.25rem var(--mark-played)";
+const LAST_MOVE_TINT = "var(--last-move)";
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const plain: BoardView = {
   fen: START,
@@ -86,7 +86,43 @@ test("marks the played squares and draws the better move", () => {
   const { squareStyles, arrows } = lastOptions() ?? {};
   expect(Object.keys(squareStyles ?? {}).sort()).toEqual(["e2", "e4"]);
   expect(arrows).toEqual([
-    { startSquare: "d2", endSquare: "d4", color: expect.any(String) },
+    { startSquare: "d2", endSquare: "d4", color: "var(--arrow-better)" },
+  ]);
+});
+
+test("tints both squares of the move with the last-move colour, and no others", () => {
+  render(
+    <Board
+      view={{ ...plain, played: { from: "g1", to: "f3" } }}
+      label="x"
+      caption="x"
+      orientation="white"
+    />,
+  );
+
+  const styles = lastOptions()?.squareStyles ?? {};
+  expect(Object.keys(styles).sort()).toEqual(["f3", "g1"]);
+  expect(styles.g1.backgroundColor).toBe(LAST_MOVE_TINT);
+  expect(styles.f3.backgroundColor).toBe(LAST_MOVE_TINT);
+});
+
+test("gives the better move the better-move colour and the players-near-your-goal move its own", () => {
+  render(
+    <Board
+      view={{
+        ...plain,
+        better: { from: "d2", to: "d4" },
+        human: { from: "g1", to: "f3", san: "Nf3" },
+      }}
+      label="x"
+      caption="x"
+      orientation="white"
+    />,
+  );
+
+  expect(lastOptions()?.arrows?.map((arrow) => arrow.color)).toEqual([
+    "var(--arrow-goal)",
+    "var(--arrow-better)",
   ]);
 });
 
@@ -222,11 +258,11 @@ test("prints only the key rows it is given, and no key when it is given none", (
   expect(screen.queryByText("The move you played")).toBeNull();
 });
 
-test("slides pieces for 200 ms and paints every arrow at full strength", () => {
+test("slides pieces for 280 ms and paints every arrow at full strength", () => {
   render(<Board view={plain} label="x" caption="x" orientation="white" />);
 
   expect(lastOptions()).toMatchObject({
-    animationDurationInMs: 200,
+    animationDurationInMs: 280,
     arrowOptions: { opacity: 1, arrowStartOffset: 0 },
   });
 });
@@ -288,7 +324,7 @@ test.each([
   },
 );
 
-test("marks each kind of square by its own shape, and keeps the played outline under a mark", async () => {
+test("marks each kind of square by its own shape, and keeps the last-move tint under a mark", async () => {
   render(
     <Board
       view={{ ...plain, played: { from: "e2", to: "e4" } }}
@@ -310,10 +346,10 @@ test("marks each kind of square by its own shape, and keeps the played outline u
     (square) => styles[square].backgroundImage,
   );
   expect(new Set(shapes).size).toBe(4);
-  expect(styles.e2.boxShadow).toBe(PLAYED_OUTLINE);
-  expect(styles.e4.boxShadow).toBe(PLAYED_OUTLINE);
-  expect(styles.e3.boxShadow).toBeUndefined();
-  expect(shapes.join()).not.toContain("--mark-played");
+  expect(styles.e2.backgroundColor).toBe(LAST_MOVE_TINT);
+  expect(styles.e4.backgroundColor).toBe(LAST_MOVE_TINT);
+  expect(styles.e3.backgroundColor).toBeUndefined();
+  expect(shapes.join()).not.toContain("--last-move");
   expect(shapes.join()).toContain("var(--mark-select)");
   expect(await readFile("src/index.css", "utf8")).toContain("--mark-select:");
 });
@@ -342,7 +378,7 @@ test("takes every board colour from a token that index.css defines", async () =>
   expect([...names].sort()).toEqual([
     "--arrow-better",
     "--arrow-goal",
-    "--mark-played",
+    "--last-move",
     "--sq-coord-on-dark",
     "--sq-coord-on-light",
     "--sq-dark",
