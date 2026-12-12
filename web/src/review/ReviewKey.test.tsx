@@ -8,6 +8,7 @@ import {
   openReview,
   reviewBackend,
 } from "@/test/reviewServer";
+import { FIRST_MISTAKE } from "@/test/reviewDom";
 import { reviewedGame } from "@/test/reviewedGame";
 
 const ROWS = [
@@ -16,7 +17,17 @@ const ROWS = [
   "The move you played",
 ] as const;
 
-const shown = () => ROWS.filter((row) => screen.queryByText(row) !== null);
+const shown = () => ROWS.filter((row) => screen.queryAllByText(row).length > 0);
+
+const keyCopies = () =>
+  [...document.querySelectorAll("[aria-hidden='true']")].filter((node) =>
+    node.textContent?.includes("Better move"),
+  );
+
+const comesBefore = (first: Node, second: Node) =>
+  Boolean(
+    first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING,
+  );
 
 const severityKey = () =>
   screen
@@ -119,4 +130,48 @@ test("a game with one severity prints only that one", async () => {
   await openReview();
 
   expect(severityItems()).toEqual(["??Blunder"]);
+});
+
+test("the board's key is printed in two copies, one for each layout, both hidden from screen readers and with the same rows", async () => {
+  reviewBackend(withLine);
+  await openReview();
+
+  const [fromMd, belowMd] = keyCopies();
+  expect(keyCopies()).toHaveLength(2);
+  expect(fromMd.classList.contains("max-md:hidden")).toBe(true);
+  expect(fromMd.classList.contains("md:hidden")).toBe(false);
+  expect(belowMd.classList.contains("md:hidden")).toBe(true);
+  expect(belowMd.classList.contains("max-md:hidden")).toBe(false);
+  expect(fromMd.textContent).toBe(belowMd.textContent);
+  expect(
+    [...belowMd.querySelectorAll("div > div")].map((row) => row.textContent),
+  ).toEqual([...ROWS]);
+});
+
+test("a game with mistakes but no line prints the same two rows in both copies", async () => {
+  reviewBackend();
+  await openReview();
+
+  expect(keyCopies().map((copy) => copy.textContent)).toEqual([
+    "Better moveThe move you played",
+    "Better moveThe move you played",
+  ]);
+});
+
+test("the key follows the caption and comes before the controls from md up, and follows the mistake panel and comes before the graph below md", async () => {
+  reviewBackend();
+  await openReview();
+  const [fromMd, belowMd] = keyCopies();
+  const [caption] = screen
+    .getAllByText(FIRST_MISTAKE)
+    .filter((node) => node.getAttribute("aria-hidden") === "true");
+  const controls = screen.getByRole("button", { name: "Go to the start" });
+  const panel = screen.getByRole("region", { name: /^Your mistakes/ });
+  const graph = screen.getByRole("heading", { name: "Winning chances" });
+
+  expect(comesBefore(caption, fromMd)).toBe(true);
+  expect(comesBefore(fromMd, controls)).toBe(true);
+  expect(comesBefore(controls, panel)).toBe(true);
+  expect(comesBefore(panel, belowMd)).toBe(true);
+  expect(comesBefore(belowMd, graph)).toBe(true);
 });

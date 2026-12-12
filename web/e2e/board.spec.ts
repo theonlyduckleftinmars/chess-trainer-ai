@@ -251,6 +251,6 @@ test("coordinates are at least 11 px, and the caption and key read at AA", async
   expect(sizes).toHaveLength(16);
   expect(Math.min(...sizes)).toBeGreaterThanOrEqual(MIN_COORDINATE_PX);
   await expectReadable(
-    page.getByRole("img", { name: /^Chess board\./ }).locator("xpath=.."),
+    page.getByRole("img", { name: /^Chess board\./ }).locator("xpath=../.."),
   );
 });

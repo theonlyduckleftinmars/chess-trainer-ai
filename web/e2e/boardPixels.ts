@@ -71,7 +71,7 @@ export async function readBoard(plate: Locator): Promise<BoardReading> {
       );
 
     const token = (kind: ArrowKind): Rgb => {
-      const swatch = frame.parentElement?.querySelector(
+      const swatch = frame.parentElement?.parentElement?.querySelector(
         `.fill-arrow-${kind} polygon`,
       );
       if (!swatch) throw new Error("the key shows no " + kind + " arrow");
