@@ -1,5 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { RefreshCw } from "lucide-react";
+import {
+  Hourglass,
+  Minus,
+  RefreshCw,
+  TriangleAlert,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useRef } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { FormButton } from "@/components/FormButton";
@@ -17,28 +23,52 @@ const reviewCell =
 const noteCell =
   "col-span-full row-start-4 mt-1 text-sm md:col-span-3 md:col-start-2 md:row-start-3 md:mt-2";
 
+const slot = "flex items-center gap-2 md:justify-end";
+
+function Slot({
+  icon: Icon,
+  words,
+  className,
+}: {
+  icon: LucideIcon;
+  words: string;
+  className?: string;
+}) {
+  return (
+    <p className={cn(reviewCell, slot, className)}>
+      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      {words}
+    </p>
+  );
+}
+
 function ReviewLine({ game }: { game: Game }) {
   const { analysis_status: status, counts } = game;
-  if (status === "queued" || status === "running") {
+  if (status === "queued") {
     return (
-      <p
-        className={cn(
-          reviewCell,
-          "flex items-center gap-2 text-muted-foreground md:justify-end",
-        )}
-      >
-        {status === "running" && (
-          <RefreshCw aria-hidden="true" className="size-4" />
-        )}
-        {reviewWords[status]}
-      </p>
+      <Slot
+        icon={Hourglass}
+        words={reviewWords.queued}
+        className="text-muted-foreground"
+      />
+    );
+  }
+  if (status === "running") {
+    return (
+      <Slot
+        icon={RefreshCw}
+        words={reviewWords.running}
+        className="text-muted-foreground"
+      />
     );
   }
   if (status === "failed") {
     return (
-      <p className={cn(reviewCell, "font-semibold text-destructive")}>
-        Review failed. {reviewFailureMessage(game.analysis_error)}
-      </p>
+      <Slot
+        icon={TriangleAlert}
+        words="Review failed."
+        className="font-semibold text-destructive"
+      />
     );
   }
   if (counts && countParts(counts).length > 0) {
@@ -46,10 +76,15 @@ function ReviewLine({ game }: { game: Game }) {
       <Counts counts={counts} className={cn(reviewCell, "md:justify-end")} />
     );
   }
+  if (counts) {
+    return (
+      <p className={cn(reviewCell, "text-muted-foreground")}>
+        {countsText(counts)}
+      </p>
+    );
+  }
   return (
-    <p className={cn(reviewCell, "text-muted-foreground")}>
-      {counts ? countsText(counts) : "Not reviewed"}
-    </p>
+    <Slot icon={Minus} words="Not reviewed" className="text-muted-foreground" />
   );
 }
 
@@ -76,6 +111,8 @@ export function GameRow({
   const failed = game.analysis_status === "failed";
   const canReview = failed || (!isReviewing(game) && !game.counts);
   const label = failed ? "Try again" : "Review";
+  const limitNote = paused && review.error?.code === REVIEW_LIMIT_REACHED;
+  const errorNote = review.error && review.error.code !== REVIEW_LIMIT_REACHED;
 
   return (
     <li className="relative grid grid-cols-[3.75rem_minmax(0,1fr)_auto] gap-y-1 border-b bg-paper px-3 pt-1 pb-3 transition-colors hover:bg-accent md:grid-cols-[4.5rem_minmax(0,1fr)_auto_auto] md:px-2">
@@ -129,14 +166,19 @@ export function GameRow({
           {label}
         </FormButton>
       )}
-      {paused && review.error?.code === REVIEW_LIMIT_REACHED && (
-        <p className={cn(noteCell, "text-muted-foreground")}>
-          {apiMessage(REVIEW_LIMIT_REACHED)}
-        </p>
-      )}
-      {review.error && review.error.code !== REVIEW_LIMIT_REACHED && (
-        <div className={noteCell}>
-          <FailureNotice error={review.error} />
+      {(failed || limitNote || errorNote) && (
+        <div className={cn(noteCell, "grid gap-2")}>
+          {failed && (
+            <p className="text-muted-foreground">
+              {reviewFailureMessage(game.analysis_error)}
+            </p>
+          )}
+          {limitNote && (
+            <p className="text-muted-foreground">
+              {apiMessage(REVIEW_LIMIT_REACHED)}
+            </p>
+          )}
+          {errorNote && <FailureNotice error={review.error} />}
         </div>
       )}
     </li>
