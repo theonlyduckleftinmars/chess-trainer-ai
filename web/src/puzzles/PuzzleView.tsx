@@ -1,6 +1,7 @@
 import { useReducer } from "react";
 import { FormButton } from "@/components/FormButton";
 import { sectionHead } from "@/components/printStyles";
+import { StrikeBand } from "@/components/strike/StrikeBand";
 import { shapes } from "@/games/Counts";
 import { MAX_HINTS, type Puzzle } from "@/lib/puzzles";
 import { cn } from "@/lib/utils";
@@ -15,6 +16,7 @@ import { reduce, START } from "./session";
 import { Stage } from "./Stage";
 import { Status } from "./Status";
 import { useAttempt } from "./useAttempt";
+import { useStrike } from "./useStrike";
 import { answerLabel, boardLabel, contextText } from "./words";
 
 const HINT_BUTTONS = ["Hint: what went wrong", "Hint: which piece"] as const;
@@ -51,9 +53,13 @@ export function PuzzleView({
   onStale: () => void;
 }) {
   const [session, dispatch] = useReducer(reduce, START);
+  const strike = useStrike(session);
   const ask = useAttempt(
     puzzle,
-    (checked) => dispatch({ type: "checked", checked }),
+    (checked) => {
+      dispatch({ type: "checked", checked });
+      strike.begin(checked);
+    },
     onStale,
   );
   const { ended } = session;
@@ -84,6 +90,11 @@ export function PuzzleView({
               caption={label}
               orientation={puzzle.your_color}
               keyRows={answerKey(view)}
+              overlay={
+                strike.banded && strike.words ? (
+                  <StrikeBand word={strike.words.band} onDone={strike.end} />
+                ) : undefined
+              }
             />
           ) : (
             <MoveEntry
@@ -110,6 +121,7 @@ export function PuzzleView({
               fen={puzzle.fen}
               answer={ended}
               before={session.last.chance_before}
+              sticker={strike.words?.sticker ?? null}
               onNext={onNext}
             />
           ) : (

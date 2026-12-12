@@ -119,6 +119,7 @@ export function Board({
   drag,
   animated = true,
   marks = NO_MARKS,
+  overlay,
 }: {
   view: BoardView;
   label: string;
@@ -129,6 +130,7 @@ export function Board({
   drag?: Drag;
   animated?: boolean;
   marks?: Marks;
+  overlay?: ReactNode;
 }) {
   const reducedMotion = useReducedMotion();
   const { played, better, human } = view;
@@ -165,6 +167,7 @@ export function Board({
             drag={drag}
           />
         )}
+        {overlay}
       </div>
       <p
         aria-hidden="true"

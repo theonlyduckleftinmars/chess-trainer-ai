@@ -57,6 +57,26 @@ function replyText(reply: string | null) {
   return reply ? ` Your opponent's best reply would be ${reply}.` : "";
 }
 
+type Strike = { band: string; sticker: string };
+
+const STRIKES: Partial<
+  Record<Checked["result"], { plain: Strike; hinted: Strike }>
+> = {
+  solved: {
+    plain: { band: "SOLVED!", sticker: "SOLVED" },
+    hinted: { band: "FOUND IT!", sticker: "FOUND IT" },
+  },
+};
+
+export function strikeFor(
+  result: Checked["result"],
+  hints: number,
+): Strike | null {
+  const words = STRIKES[result];
+  if (!words) return null;
+  return hints > 0 ? words.hinted : words.plain;
+}
+
 export type Tone = "good" | "wrong" | "unchecked";
 
 export function resultOf(checked: Checked): { tone: Tone; text: string } {

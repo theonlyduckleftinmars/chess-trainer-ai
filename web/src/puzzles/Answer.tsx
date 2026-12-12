@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { FormButton } from "@/components/FormButton";
 import { rowLink } from "@/components/printStyles";
+import { Sticker } from "@/components/strike/Sticker";
 import type { PuzzleAnswer } from "@/lib/puzzles";
 import { HumanLine } from "@/review/HumanLine";
 import { panel } from "@/review/styles";
@@ -14,12 +15,14 @@ export function Answer({
   fen,
   answer,
   before,
+  sticker,
   onNext,
 }: {
   gameId: string;
   fen: string;
   answer: PuzzleAnswer;
   before: number;
+  sticker: string | null;
   onNext: () => void;
 }) {
   const { candidates } = useMemo(() => analyse(fen), [fen]);
@@ -28,9 +31,12 @@ export function Answer({
 
   return (
     <section aria-labelledby="puzzle-answer" className={`${panel} grid gap-3`}>
-      <Stage focus level="h3" id="puzzle-answer">
-        The answer
-      </Stage>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Stage focus level="h3" id="puzzle-answer">
+          The answer
+        </Stage>
+        {sticker && <Sticker word={sticker} />}
+      </div>
       <p>
         <strong className="font-extrabold">The better move:</strong>{" "}
         {say(answer.best_move, answer.best_san)}.
