@@ -462,7 +462,8 @@ test("the game list shows every review state, the daily limit, a second page and
     "1 inaccuracy, 2 mistakes, 1 blunder",
     "Reviewing…",
     "Waiting for review",
-    "Review failed. The review engine stopped partway. Try again.",
+    "Review failed.",
+    "The review engine stopped partway. Try again.",
     "Not reviewed",
   ]) {
     await expect(page.getByText(text)).toBeVisible();

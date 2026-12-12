@@ -78,7 +78,7 @@ test.each([
   [{ analysis_status: "done", counts: null }, "Not reviewed", "Review"],
   [
     { analysis_status: "failed", analysis_error: "engine_failed" },
-    "Review failed. The review engine stopped partway. Try again.",
+    "Review failed.",
     "Try again",
   ],
 ])("a game with %j reads %s", async (overrides, text, button) => {
@@ -108,7 +108,9 @@ test.each([
   });
   await openGames();
 
-  expect(rows()[0].textContent).toContain(`Review failed. ${text}`);
+  const [row] = rows();
+  expect(within(row).getByText(lineText("Review failed."))).toBeDefined();
+  expect(within(row).getByText(lineText(new RegExp(`^${text}`)))).toBeDefined();
   expect(screen.getByRole("button", { name: /^Try again:/ })).toBeDefined();
 });
 

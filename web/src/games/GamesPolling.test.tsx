@@ -190,9 +190,10 @@ test("a queued review that then fails shows its message and stops polling", asyn
   };
   await advance(3000);
 
-  await screen.findByText(
-    "Review failed. One position took too long to review. Try again.",
-  );
+  await screen.findByText("Review failed.");
+  expect(
+    screen.getByText("One position took too long to review. Try again."),
+  ).toBeDefined();
   await advance(30_000);
   expect(server.count("GET /games")).toBe(2);
 });

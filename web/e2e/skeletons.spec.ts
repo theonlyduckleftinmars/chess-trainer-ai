@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import reviewed from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { answerApi, API_ORIGIN, gamesMeta } from "./fakeApi";
+import { ACCOUNTS, aGame, NAJDORF } from "./gamesData";
 import { expectLittleShift } from "./layoutShift";
 import { answerRepertoire } from "./repertoireData";
 import { answerAuth, seed, signInAs } from "./signedIn";
@@ -13,15 +13,6 @@ const SIZES = [
 ] as const;
 const STAND_IN = '[role="status"] + [aria-hidden="true"]';
 
-const gameId = (n: number) =>
-  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const aGame = (n: number, overrides: Record<string, unknown> = {}) => ({
-  ...reviewed,
-  id: gameId(n),
-  external_id: `live-${n}`,
-  ...overrides,
-});
-const NAJDORF = { eco: "B90", name: "Sicilian Defense: Najdorf Variation" };
 const MIXED_GAMES = [
   aGame(1, { analysis_status: "none", counts: null }),
   aGame(2, { analysis_status: "none", counts: null, opening: NAJDORF }),
@@ -71,15 +62,7 @@ async function expectStaticAndSquare(standIn: Locator) {
 
 async function openGames(page: Page, games: unknown[]) {
   await answerApi(page, {
-    "GET /chess-accounts": {
-      data: [
-        {
-          site: "chesscom",
-          username: "rook_roller",
-          last_synced_at: "2026-12-08T10:00:00Z",
-        },
-      ],
-    },
+    "GET /chess-accounts": ACCOUNTS,
     "GET /goals": { data: [] },
     "GET /syncs/latest": { data: null },
     "GET /games": { data: games, meta: gamesMeta({ total: games.length }) },
