@@ -54,6 +54,22 @@ test("two tables, as White and as Black, give each opening's games, win rate, le
   ).toBeDefined();
 });
 
+test("the figures of a repertoire table are mono, a missing one is not", async () => {
+  repertoireBackend();
+  await openRepertoire();
+
+  const rows = within(
+    screen.getByRole("table", { name: "As White" }),
+  ).getAllByRole("row");
+  const [opening, games, , leftFirst] = Array.from(
+    (rows[2] as HTMLTableRowElement).cells,
+  );
+  expect(games.className).toContain("font-mono");
+  expect(opening.className).not.toContain("font-mono");
+  expect(leftFirst.textContent).toBe("n/a");
+  expect(leftFirst.className).not.toContain("font-mono");
+});
+
 test("each side's heading names its table, and the mark beside it is hidden from screen readers", async () => {
   repertoireBackend();
   await openRepertoire();

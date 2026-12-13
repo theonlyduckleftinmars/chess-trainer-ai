@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { mono } from "@/components/Mono";
 import { sectionTitle } from "@/components/printStyles";
 import {
   Table,
@@ -17,8 +18,7 @@ import { PracticeLink } from "./PracticeLink";
 const wrapped = "whitespace-normal";
 const figure = cn(wrapped, "text-right");
 const absent = "text-muted-foreground";
-const rowHead =
-  "h-11 align-middle whitespace-normal text-foreground max-md:text-sm max-sm:text-xs";
+const rowHead = "h-11 align-middle whitespace-normal text-ink";
 
 export function PhaseTable({ rows }: { rows: Weaknesses["phases"] }) {
   const headingId = useId();
@@ -28,10 +28,7 @@ export function PhaseTable({ rows }: { rows: Weaknesses["phases"] }) {
       <h2 id={headingId} className={sectionTitle}>
         By phase
       </h2>
-      <Table
-        aria-labelledby={headingId}
-        className="tabular-nums max-sm:text-xs"
-      >
+      <Table aria-labelledby={headingId} className="tabular-nums">
         <TableHeader>
           <TableRow>
             <TableHead className={wrapped}>Phase</TableHead>
@@ -48,7 +45,9 @@ export function PhaseTable({ rows }: { rows: Weaknesses["phases"] }) {
                 <TableHead scope="row" className={rowHead}>
                   {phaseNames[row.phase]}
                 </TableHead>
-                <TableCell className={figure}>{row.your_moves}</TableCell>
+                <TableCell className={cn(figure, mono)}>
+                  {row.your_moves}
+                </TableCell>
                 <TableCell className={wrapped}>
                   {totalOf(row.flagged) === 0 ? (
                     <span className={absent}>None</span>
@@ -62,7 +61,9 @@ export function PhaseTable({ rows }: { rows: Weaknesses["phases"] }) {
                     </>
                   )}
                 </TableCell>
-                <TableCell className={cn(figure, rate === null && absent)}>
+                <TableCell
+                  className={cn(figure, rate === null ? absent : mono)}
+                >
                   {rate ?? "n/a"}
                 </TableCell>
               </TableRow>
