@@ -1,10 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
 import { Card } from "@/components/Card";
 import { sectionTitle } from "@/components/printStyles";
 import { ArrowGlyph, Button } from "@/components/ui/button";
-
-const PuzzleCounts = lazy(() => import("./PuzzleCounts"));
 
 export function PuzzlesCard() {
   return (
@@ -12,9 +9,9 @@ export function PuzzlesCard() {
       <h2 id="puzzles-heading" className={sectionTitle}>
         Puzzles from your games
       </h2>
-      <Suspense fallback={null}>
-        <PuzzleCounts />
-      </Suspense>
+      <p className="text-small text-muted">
+        From your newest reviewed games. Missed ones come back sooner.
+      </p>
       <div>
         <Button asChild variant="secondary">
           <Link to="/puzzles">
