@@ -10,6 +10,7 @@ import type { BeginImport } from "@/lib/useBeginImport";
 import { cn } from "@/lib/utils";
 import { siteNames } from "@/lib/vocab";
 import { ago } from "./describe";
+import { inCard } from "./inCard";
 import { SiteTile } from "./SiteMark";
 import { syncText } from "./syncText";
 
@@ -23,13 +24,16 @@ function statusLine(
 ) {
   const asked = begin.variables?.site === account.site;
   if (asked && begin.isPending) return <Note>Waiting to start.</Note>;
-  if (asked && begin.error) return <FailureNotice error={begin.error} />;
+  if (asked && begin.error) {
+    return <FailureNotice error={begin.error} className={inCard} />;
+  }
   if (sync?.site !== account.site) return null;
   if (sync.status === "failed") {
     return (
       <FailureNotice
         error={new ApiError(sync.error_code ?? "internal_error")}
         onRetry={() => begin.mutate({ site: account.site })}
+        className={inCard}
       />
     );
   }

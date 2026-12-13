@@ -68,6 +68,30 @@ test.each([
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+test("a failed sync sits inside the accounts card as one inset with no border of its own", async () => {
+  gamesBackend({
+    "GET /syncs/latest": () =>
+      reply({
+        id: "00000000-0000-4000-8000-000000000001",
+        site: "chesscom",
+        status: "failed",
+        imported_count: 0,
+        skipped_count: 0,
+        error_code: "unknown_username",
+      }),
+  });
+  await openGames();
+
+  const alert = await screen.findByRole("alert");
+  expect(
+    screen
+      .getByRole("region", { name: "Linked chess accounts" })
+      .contains(alert),
+  ).toBe(true);
+  expect(alert.classList.contains("border-0")).toBe(true);
+  expect(alert.classList.contains("bg-ground")).toBe(true);
+});
+
 test("each linked account has a tile with its own mark, its name and when it was imported", async () => {
   gamesBackend({
     "GET /chess-accounts": () => reply([lichessAccount, chesscomAccount]),

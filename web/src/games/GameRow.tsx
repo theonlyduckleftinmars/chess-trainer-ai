@@ -11,6 +11,7 @@ import { isReviewing, type Game } from "@/lib/endpoints";
 import { cn } from "@/lib/utils";
 import { reviewWords } from "@/lib/vocab";
 import { Counts } from "./Counts";
+import { inCard } from "./inCard";
 import { countParts, describeGame, gameParts } from "./describe";
 import { REVIEW_LIMIT_REACHED, useReview } from "./useReview";
 
@@ -178,7 +179,7 @@ export function GameRow({
       )}
       {review.error && review.error.code !== REVIEW_LIMIT_REACHED && (
         <div className={noteCell}>
-          <FailureNotice error={review.error} />
+          <FailureNotice error={review.error} className={inCard} />
         </div>
       )}
     </li>
