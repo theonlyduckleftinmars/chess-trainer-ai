@@ -155,11 +155,41 @@ test("a small primary keeps 16 px of padding and the 14 px text", () => {
 test("the primary rises 1 px on a pointer and presses down, and neither moves with reduced motion", () => {
   const classes = buttonVariants();
 
-  expect(classes).toContain("motion-safe:pointer-fine:hover:-translate-y-px");
-  expect(classes).toContain("active:translate-y-px");
+  expect(classes).toContain(
+    "motion-safe:pointer-fine:not-disabled:not-aria-disabled:hover:-translate-y-px",
+  );
+  expect(classes).toContain(
+    "not-disabled:not-aria-disabled:active:translate-y-px",
+  );
   expect(classes).toContain("motion-reduce:transition-none");
   expect(buttonVariants({ variant: "secondary" })).not.toContain(
     "-translate-y",
+  );
+});
+
+test("a disabled button never darkens, rises or presses: those states belong to an enabled button alone", () => {
+  const bare =
+    /(?:^|\s)(?:hover:bg-|active:(?:translate|scale)|motion-safe:pointer-fine:hover:)/;
+
+  for (const variant of [
+    "default",
+    "destructive",
+    "secondary",
+    "ghost",
+  ] as const) {
+    expect(buttonVariants({ variant })).not.toMatch(bare);
+  }
+  expect(buttonVariants()).toContain(
+    "enabled:not-aria-disabled:hover:bg-cobalt-hover",
+  );
+  expect(buttonVariants({ variant: "destructive" })).toContain(
+    "enabled:not-aria-disabled:hover:bg-error-ink/90",
+  );
+  expect(buttonVariants({ variant: "ghost" })).toContain(
+    "enabled:not-aria-disabled:hover:bg-accent",
+  );
+  expect(buttonVariants({ variant: "secondary" })).toContain(
+    "not-disabled:not-aria-disabled:hover:decoration-current",
   );
 });
 
