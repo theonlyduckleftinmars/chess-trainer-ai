@@ -213,7 +213,7 @@ export async function readBoard(plate: Locator): Promise<BoardReading> {
         ) {
           continue;
         }
-        const bare: Point = [square.left + square.size - 7, square.top + 7];
+        const bare: Point = [square.left + 7, square.top + square.size - 7];
         shaft.push({
           kind,
           square: square.name,
