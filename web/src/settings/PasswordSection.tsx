@@ -5,8 +5,8 @@ import { forgotPasswordSent, messageFor } from "@/auth/messages";
 import { useUserEmail } from "@/auth/session";
 import { ErrorLine } from "@/components/ErrorLine";
 import { FormButton } from "@/components/FormButton";
-import { sectionHead, sectionTitle } from "@/components/printStyles";
-import { cn } from "@/lib/utils";
+import { Card } from "@/components/Card";
+import { sectionTitle } from "@/components/printStyles";
 
 export function PasswordSection() {
   const email = useUserEmail();
@@ -27,9 +27,10 @@ export function PasswordSection() {
   }
 
   return (
-    <section
+    <Card
+      as="section"
       aria-labelledby="password-heading"
-      className={cn(sectionHead, "grid gap-4")}
+      className="grid gap-4"
     >
       <h2 id="password-heading" className={sectionTitle}>
         Password
@@ -38,7 +39,7 @@ export function PasswordSection() {
         variant="outline"
         disabled={email === undefined}
         busy={sending}
-        className="justify-self-start"
+        className="-ml-2 justify-self-start"
         onClick={send}
       >
         Email me a link to change my password
@@ -47,6 +48,6 @@ export function PasswordSection() {
         {notice && !notice.failed ? notice.text : ""}
       </p>
       {notice?.failed && <ErrorLine>{notice.text}</ErrorLine>}
-    </section>
+    </Card>
   );
 }

@@ -51,7 +51,7 @@ export function LinkForm({
               <input
                 type="radio"
                 value={site}
-                className="size-5 accent-spot focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="size-5 accent-cobalt focus-visible:outline-2 focus-visible:outline-offset-2"
                 {...register("site")}
               />
               {siteNames[site]}

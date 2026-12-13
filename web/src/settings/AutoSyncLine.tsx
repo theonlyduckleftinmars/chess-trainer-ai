@@ -37,13 +37,13 @@ export function AutoSyncLine({ account }: { account: Account }) {
 
   return (
     <div className="grid gap-1">
-      <label className="flex min-h-11 items-center gap-3 font-semibold">
+      <label className="flex min-h-11 items-center gap-3 font-medium">
         <input
           type="checkbox"
           checked={checked}
           aria-label={`Sync new games once a day on ${site}`}
           aria-describedby={detail}
-          className="size-5 shrink-0 accent-spot focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="size-5 shrink-0 accent-cobalt focus-visible:outline-2 focus-visible:outline-offset-2"
           onChange={(event) => {
             if (asked !== null) return;
             setAsked(event.target.checked);

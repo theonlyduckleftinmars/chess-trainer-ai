@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { LinkForm } from "@/components/LinkForm";
 import { FormButton } from "@/components/FormButton";
-import { sectionHead, sectionTitle } from "@/components/printStyles";
+import { Card } from "@/components/Card";
+import { sectionTitle } from "@/components/printStyles";
 import { UnlinkDialog } from "@/components/UnlinkDialog";
 import {
   accountsQuery,
@@ -117,7 +118,7 @@ export function ChessAccountsSection() {
   }
 
   return (
-    <section aria-labelledby="accounts-heading" className={sectionHead}>
+    <Card as="section" aria-labelledby="accounts-heading">
       <h2
         id="accounts-heading"
         ref={heading}
@@ -145,6 +146,6 @@ export function ChessAccountsSection() {
         onConfirm={(account) => unlink.mutate(account.site)}
         onClose={() => setUnlinking(null)}
       />
-    </section>
+    </Card>
   );
 }
