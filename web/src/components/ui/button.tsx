@@ -30,16 +30,16 @@ const buttonVariants = cva(
       variant: {
         default: cn(
           filled,
-          "bg-cobalt text-on-cobalt enabled:not-aria-disabled:hover:bg-cobalt-hover",
+          "bg-cobalt text-on-cobalt not-disabled:not-aria-disabled:hover:bg-cobalt-hover",
         ),
         destructive: cn(
           filled,
-          "bg-error-ink text-paper enabled:not-aria-disabled:hover:bg-error-ink/90",
+          "bg-error-ink text-paper not-disabled:not-aria-disabled:hover:bg-error-ink/90",
         ),
         outline: cn(secondary, press),
         secondary: cn(secondary, press),
         ghost: cn(
-          "rounded-sm px-3 text-ink enabled:not-aria-disabled:hover:bg-accent",
+          "rounded-sm px-3 text-ink not-disabled:not-aria-disabled:hover:bg-accent",
           press,
         ),
         link: "text-cobalt underline decoration-cobalt/45 underline-offset-4 hover:decoration-current",
