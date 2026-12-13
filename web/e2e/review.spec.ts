@@ -155,7 +155,7 @@ test("a reviewed game loads with its board and graph, and every control works, u
   await expect(page.locator("marker[id$='-h2-h4']")).toHaveCount(1);
   await expect(board(page)).toHaveAttribute(
     "aria-label",
-    /A blue arrow shows d4, the move players near your goal most often play\.$/,
+    /A black arrow shows d4, the move players near your goal most often play\.$/,
   );
   await page.getByRole("button", { name: "Previous mistake" }).click();
   await expect(mistakes).toContainText("1 of 5");

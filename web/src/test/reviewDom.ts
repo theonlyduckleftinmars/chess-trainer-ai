@@ -21,7 +21,7 @@ export function pieceOn(square: string) {
 
 export function markedSquares() {
   return [...document.querySelectorAll<HTMLElement>("[data-square]")]
-    .filter((square) => square.querySelector<HTMLElement>("[style*=inset]"))
+    .filter((square) => square.querySelector<HTMLElement>("[style*=last-move]"))
     .map((square) => square.dataset.square);
 }
 

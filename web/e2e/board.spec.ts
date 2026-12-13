@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { Severity } from "../src/lib/vocab";
 import base from "../src/test/fixtures/reviewedGame.json" with { type: "json" };
 import { readBoard } from "./boardPixels";
 import { answerApi } from "./fakeApi";
@@ -9,6 +10,7 @@ import { answerAuth, seed, signInAs } from "./signedIn";
 const MIN_CONTRAST = 3;
 const MIN_COORDINATE_PX = 11;
 const OWN_COLOUR_TOLERANCE = 12;
+const TINT_TOLERANCE = 12;
 
 type Scene = {
   name: string;
@@ -135,10 +137,11 @@ function uci(moves: string) {
   return moves.split(" ");
 }
 
-function gameFor(scene: Scene) {
+function gameFor(scene: Scene, severity?: Severity) {
   const moves = uci(scene.moves);
   const mistake = {
     ...base.flagged[0],
+    ...(severity ? { severity } : {}),
     half_move: moves.length + 1,
     move: scene.played,
     best_move: scene.better,
@@ -154,8 +157,8 @@ function gameFor(scene: Scene) {
   };
 }
 
-async function openBoard(page: Page, scene: Scene) {
-  const game = gameFor(scene);
+async function openBoard(page: Page, scene: Scene, severity?: Severity) {
+  const game = gameFor(scene, severity);
   await answerApi(page, { [`GET /games/${game.id}`]: { data: game } });
   await answerAuth(page, signInAs("a"));
   await seed(page, "a");
@@ -178,7 +181,7 @@ for (const scene of scenes) {
       scene.goalDropped ? ["better"] : ["better", "goal"],
     );
     if (scene.goalDropped) {
-      await expect(plate).not.toHaveAttribute("aria-label", /blue arrow/);
+      await expect(plate).not.toHaveAttribute("aria-label", /black arrow/);
     }
     for (const arrow of reading.arrows) {
       expect(arrow.endSquare).toBe(scene.endsOn[arrow.kind]);
@@ -202,7 +205,7 @@ for (const scene of scenes) {
   });
 }
 
-test("both arrows and the played-move outline reach 3:1 on light and dark squares, measured on the real board", async ({
+test("both arrows reach 3:1 on light and dark squares, and the played move is tinted on both of its squares, measured on the real board", async ({
   page,
 }) => {
   const plate = await openBoard(page, contrastScene);
@@ -225,17 +228,85 @@ test("both arrows and the played-move outline reach 3:1 on light and dark square
       ).toBeGreaterThanOrEqual(MIN_CONTRAST);
     }
   }
-  expect(shades(reading.outline).sort(), "outlined squares").toEqual([
+  expect(shades(reading.tint).sort(), "tinted squares").toEqual([
     "dark",
     "light",
   ]);
-  for (const row of reading.outline) {
+  for (const row of reading.tint) {
     expect(
-      row.ratio,
-      `outline on ${row.shade} ${row.square}`,
-    ).toBeGreaterThanOrEqual(MIN_CONTRAST);
+      row.pixel.every(
+        (channel, i) => Math.abs(channel - row.expected[i]) <= TINT_TOLERANCE,
+      ),
+      `${row.shade} ${row.square} is the last-move tint over its wood`,
+    ).toBe(true);
+    expect(
+      row.pixel.some(
+        (channel, i) => Math.abs(channel - reading.bare[row.shade][i]) > 20,
+      ),
+      `${row.shade} ${row.square} differs from a bare square`,
+    ).toBe(true);
   }
 });
+
+const stamps = [
+  {
+    severity: "blunder",
+    mark: "??",
+    disc: [229, 72, 77],
+    ink: [255, 255, 255],
+  },
+  { severity: "mistake", mark: "?", disc: [227, 93, 11], ink: [255, 255, 255] },
+  {
+    severity: "inaccuracy",
+    mark: "?!",
+    disc: [255, 201, 60],
+    ink: [29, 22, 0],
+  },
+] as const;
+
+for (const stamp of stamps) {
+  test(`the ${stamp.severity} stamp keeps its light colours in both schemes and its mark reaches 3:1 on its disc`, async ({
+    page,
+  }) => {
+    const plate = await openBoard(page, contrastScene, stamp.severity);
+
+    const drawn = plate.locator(`[data-stamp="${stamp.severity}"]`);
+    await expect(drawn).toBeVisible();
+    const reading = await drawn.evaluate((svg) => {
+      const rgb = (css: string) =>
+        css.match(/\d+/g)?.slice(0, 3).map(Number) ?? [];
+      const linear = (channel: number) => {
+        const value = channel / 255;
+        return value <= 0.04045
+          ? value / 12.92
+          : ((value + 0.055) / 1.055) ** 2.4;
+      };
+      const luminance = (colour: number[]) =>
+        0.2126 * linear(colour[0]) +
+        0.7152 * linear(colour[1]) +
+        0.0722 * linear(colour[2]);
+      const text = svg.querySelector("text");
+      const circle = svg.querySelector("circle");
+      if (!text || !circle) throw new Error("the stamp is not drawn");
+      const disc = rgb(getComputedStyle(circle).fill);
+      const ink = rgb(getComputedStyle(text).fill);
+      const [high, low] = [luminance(disc), luminance(ink)].sort(
+        (a, b) => b - a,
+      );
+      return {
+        mark: text.textContent,
+        disc,
+        ink,
+        ratio: (high + 0.05) / (low + 0.05),
+      };
+    });
+
+    expect(reading.mark).toBe(stamp.mark);
+    expect(reading.disc).toEqual(stamp.disc);
+    expect(reading.ink).toEqual(stamp.ink);
+    expect(reading.ratio).toBeGreaterThanOrEqual(MIN_CONTRAST);
+  });
+}
 
 test("coordinates are at least 11 px, and the caption and key read at AA", async ({
   page,

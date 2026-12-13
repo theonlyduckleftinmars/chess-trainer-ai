@@ -1,6 +1,6 @@
 import { Chess } from "chess.js";
 import type { FlaggedMove } from "@/lib/endpoints";
-import { severities } from "@/lib/vocab";
+import { severities, type Severity } from "@/lib/vocab";
 
 export type Squares = { from: string; to: string };
 
@@ -18,6 +18,7 @@ export type BoardView = {
   played: Squares | null;
   better: Squares | null;
   human: HumanArrow | null;
+  flag?: Severity;
 };
 
 export type KeyKind = "better" | "goal" | "played";
@@ -163,5 +164,6 @@ export function boardView(
       [betterSquares, played],
       betterSquares,
     ),
+    flag: mistake.severity,
   };
 }
