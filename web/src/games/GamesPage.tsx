@@ -8,12 +8,12 @@ import { notice } from "@/components/printStyles";
 import { accountsQuery } from "@/lib/endpoints";
 import { useBeginImport, type BeginImport } from "@/lib/useBeginImport";
 import { useShownOnce } from "@/lib/useShownOnce";
-import { GoalLine } from "./GoalLine";
+import { GoalsCard } from "./GoalsCard";
 import { LinkedGames } from "./LinkedGames";
 
 function LinkPrompt({ begin }: { begin: BeginImport }) {
   return (
-    <>
+    <div className="grid max-w-xl gap-6">
       <p>Link your chess.com or Lichess account to see your games.</p>
       <LinkForm
         submitLabel="Link and import"
@@ -22,8 +22,8 @@ function LinkPrompt({ begin }: { begin: BeginImport }) {
         error={begin.error}
         onLink={(values) => begin.mutate(values)}
       />
-      <GoalLine />
-    </>
+      <GoalsCard />
+    </div>
   );
 }
 
@@ -60,20 +60,22 @@ export function GamesPage() {
   }
 
   return (
-    <div className="grid gap-4 [&>h1]:mb-0">
+    <>
       <PageHeading>Your games</PageHeading>
-      {changed && (
-        <p role="status" className={notice}>
-          {passwordChanged}
-        </p>
-      )}
-      {accounts.data !== undefined && accounts.isError && (
-        <FailureNotice
-          error={accounts.error}
-          onRetry={() => void accounts.refetch()}
-        />
-      )}
-      {content}
-    </div>
+      <div className="grid gap-6">
+        {changed && (
+          <p role="status" className={notice}>
+            {passwordChanged}
+          </p>
+        )}
+        {accounts.data !== undefined && accounts.isError && (
+          <FailureNotice
+            error={accounts.error}
+            onRetry={() => void accounts.refetch()}
+          />
+        )}
+        {content}
+      </div>
+    </>
   );
 }

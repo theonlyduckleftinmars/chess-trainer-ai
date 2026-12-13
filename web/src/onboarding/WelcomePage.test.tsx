@@ -17,7 +17,7 @@ import {
   reply,
 } from "@/test/fakeServer";
 import { click, mainNav, renderAt, session, type } from "@/test/helpers";
-import { goalItems } from "@/test/goalItems";
+import { reviewGoals } from "@/test/goalItems";
 import { APP_NAME } from "@/lib/appName";
 
 afterEach(() => {
@@ -693,13 +693,13 @@ test.each([
     await waitFor(() => expect(server.count(held)).toBeGreaterThan(before));
 
     expect(screen.queryByText(/No goal set/)).toBeNull();
-    expect(screen.queryByText(/not imported yet/)).toBeNull();
+    expect(screen.queryByText(/Not imported yet/)).toBeNull();
     release();
     await waitFor(() => expect(router.state.location.pathname).toBe("/games"));
     await waitFor(() =>
-      expect(goalItems()).toEqual(["chess.com Rapid 850 to 1000"]),
+      expect(reviewGoals()).toEqual(["chess.com Rapid 850 to 1000"]),
     );
-    expect(screen.getByText("chess.com: imported just now")).toBeDefined();
+    expect(screen.getByText("Imported just now")).toBeDefined();
   },
 );
 

@@ -449,23 +449,27 @@ test("the game list shows every review state, the daily limit, a second page and
   });
 
   await visit(page, "/games", "Your games");
-  await expect(page.getByText("chess.com: imported 2 min ago")).toBeVisible();
+  await expect(page.getByText("Imported 2 min ago")).toBeVisible();
   await expect(
     page.getByText(
       "Imported your newest 6 games. 2 games are being reviewed. 2 skipped:",
     ),
   ).toBeVisible();
   await expect(
-    page.getByRole("list", { name: "Goal", exact: true }).getByRole("listitem"),
-  ).toHaveText(["chess.com Rapid 850 to 1000"]);
+    page
+      .getByRole("list", { name: "Review goals", exact: true })
+      .getByRole("listitem"),
+  ).toHaveText([/^chess\.com Rapid\s*850 to 1000/]);
+  const rows = page.getByRole("region", { name: "Games", exact: true });
   for (const text of [
     "?!1 inaccuracy, ?2 mistakes, ??1 blunder",
     "Reviewing…",
     "Waiting for review",
-    "Review failed. The review engine stopped partway. Try again.",
+    "Review failed.",
+    "The review engine stopped partway. Try again.",
     "Not reviewed",
   ]) {
-    await expect(page.getByText(text)).toBeVisible();
+    await expect(rows.getByText(text)).toBeVisible();
   }
 
   await page.getByRole("button", { name: /^Review:/ }).click();

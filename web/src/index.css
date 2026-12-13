@@ -146,6 +146,7 @@
   --color-sand: var(--sand);
   --color-sand-light: var(--sand-light);
   --color-sand-deep: var(--sand-deep);
+  --color-chesscom: var(--chesscom);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -169,6 +170,7 @@
   --color-scrim: var(--scrim);
   --color-sq-light: var(--sq-light);
   --color-board-frame: var(--board-frame);
+  --color-board-ink: var(--board-ink);
   --color-last-move-key: var(--last-move-key);
   --color-arrow-better: var(--arrow-better);
   --color-arrow-goal: var(--arrow-goal);
@@ -184,6 +186,7 @@
   color-scheme: light;
   --duration-fast: 140ms;
   --tab-bar-height: 4.5rem;
+  --top-bar-height: 3.5rem;
   --duration-fade: 260ms;
 
   --paper: #ffffff;
@@ -216,6 +219,7 @@
   --sand: #d9ccb7;
   --sand-light: #e9e0d2;
   --sand-deep: #a8794a;
+  --chesscom: #81b64c;
 
   --board-ink: #141414;
   --board-cobalt: #1a2a9e;
@@ -255,6 +259,12 @@
   --stamp-ink: #ffffff;
   --stamp-inaccuracy-ink: #1d1600;
   --stamp-ring: #ffffff;
+}
+
+@media (width >= 40rem) {
+  :root {
+    --top-bar-height: 4.5rem;
+  }
 }
 
 @media (prefers-color-scheme: dark) {

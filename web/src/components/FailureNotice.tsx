@@ -10,11 +10,13 @@ export function FailureNotice({
   error,
   message,
   onRetry,
+  className,
   children,
 }: {
   error: ApiError;
   message?: string;
   onRetry?: () => void;
+  className?: string;
   children?: ReactNode;
 }) {
   return (
@@ -23,6 +25,7 @@ export function FailureNotice({
       className={cn(
         notice,
         "grid justify-items-start gap-3 border-destructive text-sm",
+        className,
       )}
     >
       <p className={errorText}>

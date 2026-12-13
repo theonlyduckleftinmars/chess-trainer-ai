@@ -62,7 +62,10 @@ function RootLayout() {
     <>
       <TopBar wide={wide} bleed={bleed} />
       <main
-        className={cn("min-h-[calc(100lvh-3.5rem)]", !bleed && pageFrame(wide))}
+        className={cn(
+          "min-h-[calc(100lvh-var(--top-bar-height))]",
+          !bleed && pageFrame(wide),
+        )}
       >
         <Outlet />
       </main>
@@ -140,6 +143,7 @@ const gamesRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/games",
   validateSearch: gamesSearchSchema,
+  staticData: { wide: true },
   component: GamesPage,
 });
 
