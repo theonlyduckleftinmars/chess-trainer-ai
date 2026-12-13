@@ -1,6 +1,6 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { aGame, aGoal, reply } from "@/test/fakeServer";
+import { aGame, aGoal, aSync, page, reply } from "@/test/fakeServer";
 import {
   gameDatabase,
   gamesBackend,
@@ -47,35 +47,69 @@ test("the first load keeps its words and adds three static rows that assistive t
   releaseSecond();
 });
 
-test("the rows wait for the goals and the latest sync, so nothing above moves them", async () => {
-  let releaseGoals = () => {};
-  const goals = new Promise<void>((resolve) => (releaseGoals = resolve));
-  let releaseSync = () => {};
-  const sync = new Promise<void>((resolve) => (releaseSync = resolve));
+const NO_STAND_IN = 'ul[aria-hidden="true"]';
+
+async function holdOne(held: "goals" | "sync") {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
   gamesBackend({
     "GET /goals": async () => {
-      await goals;
+      if (held === "goals") await gate;
       return reply([aGoal()]);
     },
     "GET /syncs/latest": async () => {
-      await sync;
-      return reply(null);
+      if (held === "sync") await gate;
+      return reply(aSync({ status: "done", imported_count: 3 }));
     },
     "GET /games": () => new Promise(() => undefined),
   });
   void openGames().catch(() => undefined);
   const words = await screen.findByText("Loading your games...");
-  expect(words.nextElementSibling?.getAttribute("aria-hidden")).not.toBe(
-    "true",
-  );
+  return { words, release };
+}
 
-  releaseGoals();
-  await waitFor(() =>
-    expect(words.nextElementSibling?.getAttribute("aria-hidden")).not.toBe(
-      "true",
-    ),
-  );
-  releaseSync();
+test("the rows wait for the goals: with the latest sync in and shown, there is still no stand-in", async () => {
+  const { words, release } = await holdOne("goals");
 
+  await screen.findByText("Imported your newest 3 games.");
+  expect(document.querySelector(NO_STAND_IN)).toBeNull();
+  expect(words.nextElementSibling).toBeNull();
+
+  release();
+  await screen.findByRole("list", { name: "Review goals" });
   await waitFor(() => skeletonAfter(words));
+});
+
+test("the rows wait for the latest sync: with the goals in and shown, there is still no stand-in", async () => {
+  const { words, release } = await holdOne("sync");
+
+  await screen.findByRole("list", { name: "Review goals" });
+  expect(document.querySelector(NO_STAND_IN)).toBeNull();
+  expect(words.nextElementSibling).toBeNull();
+
+  release();
+  await screen.findByText("Imported your newest 3 games.");
+  await waitFor(() => skeletonAfter(words));
+});
+
+test("a new filter swaps the rows for the stand-in without reading the goals again", async () => {
+  const server = gamesBackend({
+    "GET /games": (call) =>
+      call.url.searchParams.get("color") === "black"
+        ? new Promise(() => undefined)
+        : page([aGame()]),
+  });
+  const router = await openGames();
+  const before = server.count("GET /goals");
+  expect(before).toBe(1);
+
+  await act(() =>
+    router.navigate({ to: "/games", search: { color: "black" } }),
+  );
+
+  await screen.findByText("Loading your games...");
+  await waitFor(() =>
+    expect(document.querySelector(NO_STAND_IN)).not.toBeNull(),
+  );
+  expect(server.count("GET /goals")).toBe(before);
 });
