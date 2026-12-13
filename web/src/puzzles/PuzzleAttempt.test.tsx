@@ -442,7 +442,7 @@ test("Next puzzle opens the next one, turned to its side, and puts focus on its 
       .getByRole("img", { name: /^Chess board\./ })
       .getAttribute("aria-label"),
   ).toBe("Chess board. Black to move after e4.");
-  expect(screen.getByText("Mistake")).toBeDefined();
+  expect(screen.getByText("Mistake in your game")).toBeDefined();
   expect(
     screen.getByText("1 to repeat, 1 new. From your 37 newest reviewed games."),
   ).toBeDefined();

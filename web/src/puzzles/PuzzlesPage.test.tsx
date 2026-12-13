@@ -4,6 +4,7 @@ import { APP_NAME } from "@/lib/appName";
 import { failure, reply } from "@/test/fakeServer";
 import {
   aBatch,
+  aBlackPuzzle,
   aPuzzle,
   askedFor,
   openPuzzles,
@@ -13,7 +14,7 @@ import {
 const none = (overrides: Record<string, unknown> = {}) =>
   aBatch([], { due: 0, new: 0, ...overrides });
 
-test("shows the first puzzle of the batch, with what happened before it, the severity and the counts", async () => {
+test("shows the first puzzle of the batch, with its facts, the task, where it came from and the counts", async () => {
   puzzlesBackend();
   await openPuzzles();
 
@@ -24,14 +25,37 @@ test("shows the first puzzle of the batch, with what happened before it, the sev
   expect(
     screen.getByRole("heading", { level: 2, name: "Puzzle 1 of 2" }),
   ).toBeDefined();
-  expect(screen.getByText("Blunder")).toBeDefined();
+  const facts = within(screen.getByRole("list", { name: "About this puzzle" }));
   expect(
-    screen.getByText(
-      "From your blitz game on Lichess, Dec 3. You play White. Your opponent just played Bc5. Find a better move than the one you played.",
-    ),
+    facts.getAllByRole("listitem").map((item) => item.textContent),
+  ).toEqual(["??Blunder in your game", "Opening", "New puzzle"]);
+  expect(
+    screen.getByRole("heading", {
+      level: 2,
+      name: "White to play. Find a better move.",
+    }),
+  ).toBeDefined();
+  expect(
+    screen.getByText("From your blitz game on Lichess, Dec 3."),
   ).toBeDefined();
   expect(
     screen.getByText("1 to repeat, 2 new. From your 37 newest reviewed games."),
+  ).toBeDefined();
+});
+
+test("a puzzle that is back to repeat says so, and the task names the side to play", async () => {
+  puzzlesBackend({
+    "GET /puzzles": () =>
+      reply(aBatch([aBlackPuzzle({ repeat: true })], { due: 1, new: 0 })),
+  });
+  await openPuzzles();
+
+  expect(screen.getByText("To repeat")).toBeDefined();
+  expect(
+    screen.getByRole("heading", {
+      level: 2,
+      name: "Black to play. Find a better move.",
+    }),
   ).toBeDefined();
 });
 
