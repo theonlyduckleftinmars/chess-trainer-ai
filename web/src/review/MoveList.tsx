@@ -30,7 +30,7 @@ function Move({
       size="sm"
       className={cn(
         "h-11 min-w-11 justify-start gap-0.5 rounded-md px-3 font-[550] md:rounded-none",
-        current && "bg-ink text-paper hover:bg-ink",
+        current && "bg-cobalt text-on-cobalt hover:bg-cobalt",
         insetRing,
       )}
       aria-current={current ? "true" : undefined}
