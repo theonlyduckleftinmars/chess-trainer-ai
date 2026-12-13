@@ -419,11 +419,13 @@ test("signing out here leaves the page at once even when the Auth server never a
 
   await screen.findByRole("heading", {
     level: 1,
-    name: "Review your games against your own goal",
+    name: "Game review for chess.com and Lichess",
   });
   expect(router.state.location.pathname).toBe("/");
   expect(screen.queryByText("chess.com Rapid: 850 to 1000")).toBeNull();
-  expect(screen.getByRole("link", { name: "Sign in" })).toBeDefined();
+  expect(
+    within(screen.getByRole("banner")).getByRole("link", { name: "Sign in" }),
+  ).toBeDefined();
   expect(server.keys()).toContain("POST /auth/v1/logout");
   expect(localStorage.getItem(mainKey)).toBeNull();
 });
@@ -888,7 +890,7 @@ test("a game of one account is gone from the page, and the next account is told 
   });
   await openReviewAs(`/games/${reviewedGame.id}`);
   expect(
-    screen.getByRole("heading", { name: "Your mistakes (5)" }),
+    screen.getByRole("heading", { name: "Moves to look at" }),
   ).toBeDefined();
   expect(screen.getByText(/most often play/)).toBeDefined();
 
@@ -897,7 +899,9 @@ test("a game of one account is gone from the page, and the next account is told 
   await screen.findByRole("heading", { level: 1, name: "Game not found" });
   expect(screen.queryByRole("img")).toBeNull();
   expect(screen.queryByText(/Won as White/)).toBeNull();
-  expect(screen.queryByRole("heading", { name: /Your mistakes/ })).toBeNull();
+  expect(
+    screen.queryByRole("heading", { name: "Moves to look at" }),
+  ).toBeNull();
   expect(screen.queryByRole("link", { name: /^View on/ })).toBeNull();
   expect(screen.queryByText(/Players near your goal/)).toBeNull();
   expect(screen.queryByText(/most often play/)).toBeNull();

@@ -30,3 +30,6 @@ export const textLink = `font-medium text-cobalt underline decoration-cobalt/45 
 
 export const frame = (wide: boolean) =>
   cn("mx-auto px-6", wide ? "max-w-5xl" : "max-w-2xl");
+
+export const wideFrame =
+  "mx-auto w-[min(100%-3rem,80rem)] sm:w-[min(100%-6rem,80rem)] lg:w-[min(100%-10rem,80rem)]";

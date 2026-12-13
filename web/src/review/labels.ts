@@ -24,7 +24,14 @@ export const severityMark: Record<Severity, string> = {
 
 export const moveNumber = (halfMove: number) => Math.ceil(halfMove / 2);
 
-const percent = (chance: number) => `${Math.round(chance)}%`;
+export const percent = (chance: number) => `${Math.round(chance)}%`;
+
+export const moveName = (halfMove: number, san: string) =>
+  `${moveNumber(halfMove)}.${halfMove % 2 === 1 ? "" : ".."} ${san}`;
+
+export function chartMove(position: number, last: number) {
+  return position >= last ? moveNumber(last) : moveNumber(position + 1);
+}
 
 function mover(halfMove: number, color: GameDetail["user_color"]) {
   return (halfMove % 2 === 1) === (color === "white") ? "you" : "your opponent";
@@ -49,12 +56,35 @@ export function positionLabel(
 export const humanArrowText = (san: string) =>
   `A black arrow shows ${san}, the move players near your goal most often play.`;
 
-export function mistakeTitle(mistake: FlaggedMove, replayed: Replay) {
-  return `Move ${moveNumber(mistake.half_move)}: you played ${replayed.sans[mistake.half_move - 1]}`;
+export function flaggedMoveName(mistake: FlaggedMove, replayed: Replay) {
+  return moveName(mistake.half_move, replayed.sans[mistake.half_move - 1]);
 }
 
-export function chancesText(mistake: FlaggedMove) {
-  return `Winning chances: ${percent(mistake.chance_before)} to ${percent(mistake.chance_after)}`;
+export function chanceSwing(mistake: FlaggedMove) {
+  return `${percent(mistake.chance_before)} → ${percent(mistake.chance_after)}`;
+}
+
+export const tipText = (mistake: FlaggedMove) =>
+  `${severityName(mistake.severity)}: ${chanceSwing(mistake)}`;
+
+export function shortCaption(
+  replayed: Replay,
+  mistakes: readonly FlaggedMove[],
+  position: number,
+) {
+  if (position === 0) return "The starting position";
+  const flagged = mistakes.find((m) => m.half_move === position);
+  const played = moveName(position, replayed.sans[position - 1]);
+  return `After ${played}${flagged ? `, ${withArticle[flagged.severity]}` : ""}`;
+}
+
+const BETTER_WAS = /^(.*?)\s*Better was (\S+)\.$/s;
+
+export function splitExplanation(text: string) {
+  const found = BETTER_WAS.exec(text);
+  return found
+    ? { lead: found[1], better: found[2] }
+    : { lead: text, better: null };
 }
 
 export function graphLabel(

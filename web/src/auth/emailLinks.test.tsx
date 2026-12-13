@@ -321,7 +321,7 @@ test("signing out from the top bar of the reset page ends on the landing page", 
   fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
   await screen.findByRole("heading", {
-    name: "Review your games against your own goal",
+    name: "Game review for chess.com and Lichess",
   });
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 100));

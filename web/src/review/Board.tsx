@@ -176,12 +176,14 @@ export function Board({
           />
         )}
       </div>
-      <p
-        aria-hidden="true"
-        className="border-t border-current pt-2 text-sm leading-snug"
-      >
-        {caption}
-      </p>
+      {caption && (
+        <p
+          aria-hidden="true"
+          className="border-t border-current pt-2 text-sm leading-snug"
+        >
+          {caption}
+        </p>
+      )}
       <BoardKey rows={keyRows} />
     </div>
   );

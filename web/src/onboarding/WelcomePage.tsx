@@ -18,6 +18,7 @@ import {
   unlinkAccount,
   type Account,
 } from "@/lib/endpoints";
+import { takeLandingLink } from "@/lib/landingLink";
 import { useBeginImport } from "@/lib/useBeginImport";
 import { useUserMutation } from "@/lib/userMutation";
 import { cn } from "@/lib/utils";
@@ -55,6 +56,7 @@ function Welcome() {
   const navigate = useNavigate();
   const accounts = useQuery(accountsQuery);
   const [skipped, setSkipped] = useState(false);
+  const [carried] = useState(takeLandingLink);
   const [unlinking, setUnlinking] = useState<Account | null>(null);
   const account = accounts.data?.[0];
   const sync = useQuery({
@@ -129,6 +131,7 @@ function Welcome() {
         <Steps states={["current", "later", "later"]} />
         <StepHeading>{stepHeading(1)}</StepHeading>
         <LinkForm
+          defaults={carried ?? undefined}
           submitLabel="Link and import"
           pendingLabel="Linking..."
           pending={begin.isPending}

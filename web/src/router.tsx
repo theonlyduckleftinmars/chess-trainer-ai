@@ -60,7 +60,7 @@ function RootLayout() {
   const tabBar = useTabBarShown();
   return (
     <>
-      <TopBar wide={wide} />
+      <TopBar wide={wide} bleed={bleed} />
       <main
         className={cn(
           "min-h-[calc(100lvh-var(--top-bar-height))]",
@@ -69,7 +69,7 @@ function RootLayout() {
       >
         <Outlet />
       </main>
-      <Footer wide={wide} clearTabBar={tabBar} />
+      {!bleed && <Footer wide={wide} clearTabBar={tabBar} />}
     </>
   );
 }

@@ -23,13 +23,8 @@ const NOT_COUNTED = "It wasn't counted as wrong. Try it again.";
 
 const percent = (chance: number) => `${Math.round(chance)}%`;
 
-export function contextText(puzzle: Puzzle) {
-  const game = `From your ${timeClassLabel(puzzle.site, puzzle.time_class).toLowerCase()} game on ${siteNames[puzzle.site]}, ${dayOf(puzzle.played_at)}.`;
-  const side = `You play ${colorNames[puzzle.your_color]}.`;
-  const last = puzzle.previous_san
-    ? `Your opponent just played ${puzzle.previous_san}.`
-    : "You move first.";
-  return `${game} ${side} ${last} Find a better move than the one you played.`;
+export function originText(puzzle: Puzzle) {
+  return `From your ${timeClassLabel(puzzle.site, puzzle.time_class).toLowerCase()} game on ${siteNames[puzzle.site]}, ${dayOf(puzzle.played_at)}.`;
 }
 
 export function boardLabel(puzzle: Puzzle) {

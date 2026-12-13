@@ -1,11 +1,72 @@
-import { useEffect, useId, useRef } from "react";
+import { useId, type ComponentProps } from "react";
+import { Card } from "@/components/Card";
+import { Mono, mono } from "@/components/Mono";
 import { sectionTitle } from "@/components/printStyles";
 import { SeverityMark } from "@/components/SeverityMark";
-import { Button } from "@/components/ui/button";
 import type { FlaggedMove } from "@/lib/endpoints";
 import { cn } from "@/lib/utils";
+import { tipText } from "./labels";
+import { useTip } from "./MoveTip";
 import type { Replay } from "./position";
 import { insetRing } from "./styles";
+
+const MOVE_BUTTON = cn(
+  mono,
+  "inline-flex min-h-11 min-w-11 items-center justify-start gap-0.5 rounded-sm px-1.5 whitespace-nowrap text-[0.8125rem] font-normal text-ink sm:text-sm",
+  "transition-colors duration-120 hover:bg-ink/8 motion-reduce:transition-none",
+  insetRing,
+);
+const CURRENT = "bg-cobalt text-on-cobalt hover:bg-cobalt";
+
+type MoveProps = {
+  san: string;
+  halfMove: number;
+  current: boolean;
+  onSelect: (position: number) => void;
+};
+
+function MoveButton({
+  san,
+  halfMove,
+  current,
+  onSelect,
+  mistake,
+  ...rest
+}: MoveProps & { mistake?: FlaggedMove } & Omit<
+    ComponentProps<"button">,
+    "onSelect"
+  >) {
+  return (
+    <button
+      type="button"
+      className={cn(MOVE_BUTTON, current && CURRENT)}
+      aria-current={current ? "true" : undefined}
+      onClick={() => onSelect(halfMove)}
+      {...rest}
+    >
+      {san}
+      {mistake && (
+        <SeverityMark
+          severity={mistake.severity}
+          hideWord
+          inherit={current}
+          size={10}
+          className="ml-0.5 [&>[aria-hidden]]:flex-row-reverse"
+        />
+      )}
+    </button>
+  );
+}
+
+function FlaggedMoveButton(props: MoveProps & { mistake: FlaggedMove }) {
+  const { trigger, tip } = useTip(tipText(props.mistake));
+  return (
+    <>
+      <MoveButton {...props} {...trigger} />
+      {tip}
+    </>
+  );
+}
 
 function Move({
   replayed,
@@ -20,33 +81,17 @@ function Move({
   position: number;
   onSelect: (position: number) => void;
 }) {
-  const san = replayed.sans[halfMove - 1];
+  const shared = {
+    san: replayed.sans[halfMove - 1],
+    halfMove,
+    current: position === halfMove,
+    onSelect,
+  };
   const mistake = mistakes.find((m) => m.half_move === halfMove);
-  const current = position === halfMove;
-
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className={cn(
-        "h-11 min-w-11 justify-start gap-0.5 rounded-md px-3 font-[550] md:rounded-none",
-        current && "bg-cobalt text-on-cobalt hover:bg-cobalt",
-        insetRing,
-      )}
-      aria-current={current ? "true" : undefined}
-      onClick={() => onSelect(halfMove)}
-    >
-      {san}
-      {mistake && (
-        <SeverityMark
-          severity={mistake.severity}
-          hideWord
-          inherit={current}
-          size={10}
-          className="ml-0.5"
-        />
-      )}
-    </Button>
+  return mistake ? (
+    <FlaggedMoveButton {...shared} mistake={mistake} />
+  ) : (
+    <MoveButton {...shared} />
   );
 }
 
@@ -61,42 +106,24 @@ export function MoveList({
   position: number;
   onSelect: (position: number) => void;
 }) {
-  const list = useRef<HTMLOListElement>(null);
   const headingId = useId();
   const fullMoves = Array.from(
     { length: Math.ceil(replayed.sans.length / 2) },
     (_, index) => index + 1,
   );
 
-  useEffect(() => {
-    const box = list.current;
-    const item = box?.querySelector<HTMLElement>("[aria-current]");
-    if (!box || !item) return;
-    const top = item.offsetTop;
-    const bottom = top + item.offsetHeight;
-    if (top < box.scrollTop) box.scrollTop = top;
-    else if (bottom > box.scrollTop + box.clientHeight) {
-      box.scrollTop = bottom - box.clientHeight;
-    }
-  }, [position]);
-
   return (
-    <section aria-labelledby={headingId} className="grid content-start gap-2">
+    <Card as="section" aria-labelledby={headingId} className="pb-4">
       <h2 id={headingId} className={sectionTitle}>
         Moves
       </h2>
-      <ol
-        ref={list}
-        className="relative flex flex-wrap items-center md:block md:max-h-96 md:overflow-y-auto md:border-t md:bg-paper"
-      >
+      <ol className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-x-3">
         {fullMoves.map((number) => (
           <li
             key={number}
-            className="flex items-center md:grid md:grid-cols-[2.5rem_1fr_1fr] md:border-b"
+            className="grid grid-cols-[26px_minmax(max-content,1fr)_minmax(max-content,1fr)] items-center border-b border-line"
           >
-            <span className="pr-1 pl-2 text-sm text-muted-foreground md:flex md:h-full md:items-center md:bg-background md:pl-3">
-              {number}.
-            </span>
+            <Mono className="text-small text-muted">{number}.</Mono>
             {[2 * number - 1, 2 * number]
               .filter((halfMove) => halfMove <= replayed.sans.length)
               .map((halfMove) => (
@@ -112,6 +139,6 @@ export function MoveList({
           </li>
         ))}
       </ol>
-    </section>
+    </Card>
   );
 }

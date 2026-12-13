@@ -44,7 +44,8 @@ async function openReview(page: Page, width: number, data: unknown = game) {
   await expect(page.locator("svg.recharts-surface")).toBeVisible();
 }
 
-const moves = (page: Page) => page.getByRole("region", { name: "Moves" });
+const moves = (page: Page) =>
+  page.getByRole("region", { name: "Moves", exact: true });
 
 for (const width of REVIEW_WIDTHS) {
   test(`the keyboard-focused current move shows a ring apart from its fill, on all four sides, at ${width} pixels`, async ({
@@ -69,6 +70,8 @@ for (const width of REVIEW_WIDTHS) {
         page,
         moves(page).getByRole("button", { name, exact: true }),
         ALL_EDGES,
+        undefined,
+        { dismissTooltip: true },
       );
     }
   });
@@ -93,15 +96,14 @@ for (const width of REVIEW_WIDTHS) {
     }
   });
 
-  test(`the mistake buttons, the back link and the link to the original game show a ring on all four sides, at ${width} pixels`, async ({
+  test(`the flagged-move rows, the back link and the link to the original game show a ring on all four sides, at ${width} pixels`, async ({
     page,
   }) => {
     await openReview(page, width);
-    await page.getByRole("button", { name: "Next mistake" }).click();
 
     for (const target of [
-      page.getByRole("button", { name: "Previous mistake" }),
-      page.getByRole("button", { name: "Next mistake" }),
+      page.getByRole("heading", { level: 3 }).getByRole("button").first(),
+      page.getByRole("heading", { level: 3 }).getByRole("button").nth(1),
       page.locator("main").getByRole("link", { name: "Games" }),
       page.getByRole("link", { name: /^View on chess\.com/ }),
     ]) {
@@ -145,7 +147,12 @@ const dialogControls = (page: Page) =>
 async function expectEveryRing(page: Page, controls: Locator, count: number) {
   await expect(controls).toHaveCount(count);
   for (const control of await controls.all()) {
-    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() =>
+      Promise.all([
+        document.fonts.load("16px Onest"),
+        document.fonts.load('16px "JetBrains Mono"'),
+      ]),
+    );
     await page.evaluate(() => (document.activeElement as HTMLElement).blur());
     await control.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await expectFocusRing(page, control, ALL_EDGES);
@@ -515,17 +522,32 @@ for (const width of [375, 1280]) {
 }
 
 for (const width of [375, 1280]) {
-  test(`every keyboard-focused link and goal option on the landing page shows a ring on all four sides at ${width} pixels`, async ({
+  test(`every keyboard-focused link, button, question and goal option on the landing page shows a ring on all four sides at ${width} pixels`, async ({
     page,
   }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
+    await page.evaluate(() =>
+      Promise.all([
+        document.fonts.load("16px Onest"),
+        document.fonts.load('16px "JetBrains Mono"'),
+      ]),
+    );
 
     const main = page.getByRole("main");
     const links = main.getByRole("link");
-    await expect(links).toHaveCount(6);
-    for (const link of await links.all()) {
-      await expectFocusRing(page, link, ALL_EDGES);
+    await expect(links).toHaveCount(7);
+    const buttons = main.locator("form").getByRole("button");
+    await expect(buttons).toHaveCount(3);
+    const questions = main.locator("summary");
+    await expect(questions).toHaveCount(6);
+    for (const control of [
+      ...(await links.all()),
+      ...(await buttons.all()),
+      ...(await questions.all()),
+    ]) {
+      await expectFocusRing(page, control, ALL_EDGES);
     }
 
     const options = main.getByRole("radio");
