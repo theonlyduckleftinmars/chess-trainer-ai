@@ -366,7 +366,7 @@ test("the rows that came are shown whatever the total says", async () => {
 
 test("rows past what the total counts keep their page, with a way back and none forward", async () => {
   gamesBackend({
-    "GET /games": () => page([aGame()], { page: 2, total: 14 }),
+    "GET /games": () => page([aGame()], { page: 2, total: 7 }),
   });
   await openGames("/games?page=2");
 

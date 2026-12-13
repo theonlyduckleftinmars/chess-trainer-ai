@@ -99,6 +99,10 @@ test("counts the newest 20 games only, and reads page 1 only", async () => {
     .map((call) => call.url.searchParams.get("page"));
   expect(pages.length).toBeGreaterThan(0);
   expect(pages.every((asked) => asked === "1")).toBe(true);
+  const limits = server.calls
+    .filter((call) => call.key === "GET /games")
+    .map((call) => call.url.searchParams.get("limit"));
+  expect(limits.every((asked) => asked === "20")).toBe(true);
 });
 
 test("starts as Rapid with no rating when no game has arrived", async () => {

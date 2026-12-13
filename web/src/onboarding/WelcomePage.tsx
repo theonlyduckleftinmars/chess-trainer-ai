@@ -15,6 +15,7 @@ import {
   goalsQuery,
   latestSyncQuery,
   saveGoal,
+  STARTING_GOAL_GAMES,
   unlinkAccount,
   type Account,
 } from "@/lib/endpoints";
@@ -64,7 +65,7 @@ function Welcome() {
     enabled: account !== undefined,
   });
   const games = useQuery({
-    ...gamesQuery(),
+    ...gamesQuery({}, 1, STARTING_GOAL_GAMES),
     refetchInterval: false,
     enabled: account !== undefined,
   });
