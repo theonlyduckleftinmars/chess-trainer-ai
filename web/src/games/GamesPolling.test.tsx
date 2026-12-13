@@ -228,7 +228,7 @@ test("a review anywhere in the account is polled by reading only the page shown,
 test("a review started on page 2 marks its row as waiting and is polled on page 2", async () => {
   const game = aGame();
   const server = gamesBackend({
-    "GET /games": () => page([game], { page: 2, total: 21 }),
+    "GET /games": () => page([game], { page: 2, total: 8 }),
     [`POST /games/${game.id}/analysis`]: () =>
       reply({ id: game.id, analysis_status: "queued" }, 202),
   });

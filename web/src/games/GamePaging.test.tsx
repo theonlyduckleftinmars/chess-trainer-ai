@@ -51,6 +51,9 @@ test("page 1 reads page 1, says which page of how many, and has no way back", as
 
   expect(shownIds()).toEqual(db.ids().slice(0, 2));
   expect(asked(server)).toEqual(["1"]);
+  expect(
+    server.calls.map((call) => call.url.searchParams.get("limit")),
+  ).toContain("7");
   expect(pager().textContent).toContain("Page 1 of 3");
   expect(next().getAttribute("href")).toBe("/games?page=2");
   expect(previous().hasAttribute("href")).toBe(false);
@@ -119,7 +122,7 @@ test("the last page has no Next and says so in words", async () => {
 
 test("page 25 of 25 reads as it should", async () => {
   gamesBackend({
-    "GET /games": () => page([aGame()], { page: 25, total: 500 }),
+    "GET /games": () => page([aGame()], { page: 25, total: 175 }),
   });
   await openGames("/games?page=25");
 
@@ -274,10 +277,10 @@ test("a page past the end says so and offers the last page, and the link takes t
 });
 
 test.each([
-  ["/games?page=30", 25, "Go to page 2"],
+  ["/games?page=30", 14, "Go to page 2"],
   ["/games?page=2", 5, "Go to page 1"],
   ["/games?color=white&page=9", 5, "Go to page 1"],
-  ["/games?color=white&page=9", 25, "Go to page 2"],
+  ["/games?color=white&page=9", 14, "Go to page 2"],
 ])(
   "the link past the end, at %s, is never marked as the current page",
   async (address, total, name) => {
@@ -338,7 +341,7 @@ test("a page past the end with no games at all is the empty list, with no page t
 });
 
 test("a page past the end of a filter keeps the filter and Show all games", async () => {
-  gamesBackend({ "GET /games": () => page([], { page: 9, total: 25 }) });
+  gamesBackend({ "GET /games": () => page([], { page: 9, total: 14 }) });
   await openGames("/games?opening=Made%20Up%20Gambit&page=9");
 
   expect(screen.getByText(/^There's no page 9\./)).toBeDefined();
@@ -363,7 +366,7 @@ test("the rows that came are shown whatever the total says", async () => {
 
 test("rows past what the total counts keep their page, with a way back and none forward", async () => {
   gamesBackend({
-    "GET /games": () => page([aGame()], { page: 2, total: 20 }),
+    "GET /games": () => page([aGame()], { page: 2, total: 14 }),
   });
   await openGames("/games?page=2");
 

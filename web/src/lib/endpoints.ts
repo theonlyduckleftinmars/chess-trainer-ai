@@ -232,13 +232,18 @@ export function isReviewing(game: Game) {
 }
 
 export const gamesKey = ["games"] as const;
+export const GAMES_PER_PAGE = 7;
 
 export const gamesQuery = (filter: GameFilter = {}, page = 1) =>
   queryOptions({
     queryKey: [...gamesKey, filter, page],
     queryFn: async ({ signal }): Promise<GamesPage> => {
       const { data, meta } = await requestPage(
-        withParams("/games", { ...filter, page: String(page) }),
+        withParams("/games", {
+          ...filter,
+          page: String(page),
+          limit: String(GAMES_PER_PAGE),
+        }),
         z.array(gameSchema),
         undefined,
         signal,
