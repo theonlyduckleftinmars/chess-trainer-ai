@@ -44,12 +44,27 @@ function Note({ children }: { children: ReactNode }) {
   return <CardInset className="border text-small">{children}</CardInset>;
 }
 
-function Status({ focus, children }: { focus: boolean; children: ReactNode }) {
+function Status({
+  focus,
+  ready,
+  children,
+}: {
+  focus: boolean;
+  ready: boolean;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDivElement>(null);
+  const focused = useRef(false);
 
   useEffect(() => {
-    if (focus) ref.current?.focus();
-  }, [focus]);
+    if (!focus) {
+      focused.current = false;
+      return;
+    }
+    if (!ready || focused.current) return;
+    focused.current = true;
+    ref.current?.focus();
+  }, [focus, ready]);
 
   return (
     <div ref={ref} tabIndex={-1} className={cn("outline-none", NOTE_INDENT)}>
@@ -64,12 +79,14 @@ function Detail({
   syncPending,
   begin,
   reviewing,
+  focusReady,
 }: {
   account: Account;
   sync: Sync | null | undefined;
   syncPending: boolean;
   begin: BeginImport;
   reviewing: number;
+  focusReady: boolean;
 }) {
   if (syncPending && account.last_synced_at) {
     return (
@@ -80,7 +97,13 @@ function Detail({
   const linkedHere =
     begin.variables?.site === account.site &&
     begin.variables.username !== undefined;
-  return line && <Status focus={linkedHere}>{line}</Status>;
+  return (
+    line && (
+      <Status focus={linkedHere} ready={focusReady}>
+        {line}
+      </Status>
+    )
+  );
 }
 
 function autoSyncing(accounts: Account[], now = Date.now()) {
@@ -98,6 +121,7 @@ export function AccountLines({
   busy,
   begin,
   reviewing,
+  focusReady,
 }: {
   accounts: Account[];
   sync: Sync | null | undefined;
@@ -105,6 +129,7 @@ export function AccountLines({
   busy: boolean;
   begin: BeginImport;
   reviewing: number;
+  focusReady: boolean;
 }) {
   return (
     <Card
@@ -145,6 +170,7 @@ export function AccountLines({
               syncPending={syncPending}
               begin={begin}
               reviewing={reviewing}
+              focusReady={focusReady}
             />
           </li>
         ))}

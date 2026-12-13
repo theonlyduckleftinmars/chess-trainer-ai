@@ -113,6 +113,7 @@ test("after linking from the list the focus moves to the new account's status li
       return reply(chesscomAccount);
     },
     "POST /syncs": () => reply(aSync(), 202),
+    "GET /syncs/latest": () => reply(linked.length > 0 ? aSync() : null),
   });
   await openGames();
   const field = screen.getByLabelText("Username");
@@ -122,9 +123,81 @@ test("after linking from the list the focus moves to the new account's status li
   fireEvent.submit(field.closest("form") as HTMLFormElement);
 
   await screen.findByText("Waiting to start.");
-  expect(document.activeElement).not.toBe(document.body);
-  expect(document.activeElement?.textContent).toBe("Waiting to start.");
+  await waitFor(() =>
+    expect(document.activeElement?.textContent).toBe("Waiting to start."),
+  );
 });
+
+function viewport(wide: boolean) {
+  const original = window.matchMedia;
+  window.matchMedia = (query) =>
+    ({
+      ...original(query),
+      matches: wide && query === "(min-width: 64rem)",
+    }) as MediaQueryList;
+  return () => {
+    window.matchMedia = original;
+  };
+}
+
+test.each([
+  ["a phone", false],
+  ["a desktop", true],
+] as const)(
+  "after linking on %s the focus reaches the status line as soon as its card shows, and not before",
+  async (_name, wide) => {
+    const restore = viewport(wide);
+    try {
+      let linked: unknown[] = [];
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      gamesBackend({
+        "GET /chess-accounts": () => reply(linked),
+        "PUT /chess-accounts/chesscom": () => {
+          linked = [chesscomAccount];
+          return reply(chesscomAccount);
+        },
+        "POST /syncs": () => reply(aSync(), 202),
+        "GET /syncs/latest": () => reply(linked.length > 0 ? aSync() : null),
+        "GET /games": async (call) => {
+          if (linked.length > 0) await held;
+          return page([], { page: Number(call.url.searchParams.get("page")) });
+        },
+      });
+      await openGames();
+      const field = screen.getByLabelText("Username");
+      type("Username", "rook_roller");
+      field.focus();
+
+      fireEvent.submit(field.closest("form") as HTMLFormElement);
+
+      await screen.findByText("Waiting to start.");
+      await screen.findByText("Loading your games...");
+      const side = screen.getByRole("complementary", {
+        name: "Goals, accounts and puzzles",
+      });
+      expect(side.classList.contains("max-lg:hidden")).toBe(!wide);
+      if (wide) {
+        await waitFor(() =>
+          expect(document.activeElement?.textContent).toBe("Waiting to start."),
+        );
+      } else {
+        expect(document.activeElement?.textContent).not.toBe(
+          "Waiting to start.",
+        );
+      }
+
+      release();
+
+      await waitFor(() =>
+        expect(document.activeElement?.textContent).toBe("Waiting to start."),
+      );
+      expect(side.classList.contains("max-lg:hidden")).toBe(false);
+    } finally {
+      restore();
+    }
+  },
+);
 
 test("when linking works but the import is refused the account is shown with the reason, and Sync tries again", async () => {
   let linked: unknown[] = [];
@@ -146,7 +219,9 @@ test("when linking works but the import is refused the account is shown with the
   const alert = within(line).getByRole("alert");
   expect(alert.textContent).toContain("We couldn't start the import.");
   expect(alert.textContent).toContain("Request ID: req-start");
-  expect(document.activeElement?.contains(alert)).toBe(true);
+  await waitFor(() =>
+    expect(document.activeElement?.contains(alert)).toBe(true),
+  );
   await waitFor(() => expect((sync as HTMLButtonElement).disabled).toBe(false));
 });
 

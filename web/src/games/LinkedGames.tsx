@@ -21,6 +21,7 @@ import { syncAnnouncement } from "./syncText";
 import { useArrivals } from "./useArrivals";
 import { useGameList } from "./useGameList";
 import { useReviewLimit } from "./useReviewLimit";
+import { useWide } from "./useWide";
 
 export function LinkedGames({
   accounts,
@@ -39,6 +40,8 @@ export function LinkedGames({
   const syncEnded = useEnded(isRunning(latest.data));
   const list = useGameList(useArrivals(latest.data), filter, page);
   const reviewsEnded = useEnded(list.reviewing > 0);
+  const wide = useWide();
+  const sideShown = wide || !list.pending;
   const next =
     page === 1 && !hasFilter(filter)
       ? nextGame(list.rows.map(({ game }) => game))
@@ -65,7 +68,7 @@ export function LinkedGames({
         aria-label="Goals, accounts and puzzles"
         className={cn(
           "grid gap-6 min-[58rem]:max-lg:grid-cols-3 min-[58rem]:max-lg:items-start lg:col-span-5",
-          list.pending && "max-lg:hidden",
+          !sideShown && "max-lg:hidden",
         )}
       >
         <GoalsCard />
@@ -77,6 +80,7 @@ export function LinkedGames({
             busy={latest.isPending || isRunning(latest.data) || begin.isPending}
             begin={begin}
             reviewing={list.reviewing}
+            focusReady={sideShown}
           />
           {latest.isError && (
             <FailureNotice
