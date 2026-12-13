@@ -8,6 +8,7 @@ import {
   type FocusEvent,
   type ReactNode,
 } from "react";
+import { m } from "motion/react";
 import { useUserId } from "@/auth/session";
 import { cn } from "@/lib/utils";
 import { CurrentBar } from "./CurrentBar";
@@ -125,7 +126,8 @@ function MoreTab() {
 
 export function TabBar() {
   return (
-    <nav
+    <m.nav
+      layoutScroll
       aria-label="Main"
       data-tab-bar=""
       className={cn(
@@ -147,6 +149,6 @@ export function TabBar() {
         </Link>
       ))}
       <MoreTab />
-    </nav>
+    </m.nav>
   );
 }
