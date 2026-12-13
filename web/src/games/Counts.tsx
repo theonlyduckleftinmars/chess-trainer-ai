@@ -5,9 +5,11 @@ import { countParts } from "./describe";
 
 export function Counts({
   counts,
+  dense = false,
   className,
 }: {
   counts: NonNullable<Game["counts"]>;
+  dense?: boolean;
   className?: string;
 }) {
   return (
@@ -15,7 +17,7 @@ export function Counts({
       {countParts(counts).map(({ severity, text }, index) => (
         <span key={severity} className="inline-flex items-center">
           {index > 0 && <span className="sr-only">, </span>}
-          <SeverityMark severity={severity} word={text} />
+          <SeverityMark severity={severity} word={text} dense={dense} />
         </span>
       ))}
     </p>

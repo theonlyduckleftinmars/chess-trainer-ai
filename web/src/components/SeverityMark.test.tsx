@@ -71,3 +71,14 @@ test("each severity has its own colour for the shape and the mark, and a shape o
   rerender(<SeverityMark severity="inaccuracy" inherit />);
   expect(shape()).toContain("stroke-current");
 });
+
+test("a dense mark may wrap its word, and its mark gives way below 360 px, but it is still in the page", () => {
+  const { container } = render(<SeverityMark severity="blunder" dense />);
+
+  expect(container.firstElementChild?.className).not.toContain(
+    "whitespace-nowrap",
+  );
+  const mark = container.querySelector("[aria-hidden] > span") as HTMLElement;
+  expect(mark.className).toContain("max-[359px]:hidden");
+  expect(mark.textContent).toBe("??");
+});

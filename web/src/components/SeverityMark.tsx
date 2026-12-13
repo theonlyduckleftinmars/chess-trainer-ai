@@ -60,6 +60,7 @@ export function SeverityMark({
   word = severityName(severity),
   hideWord = false,
   inherit = false,
+  dense = false,
   size = 11,
   className,
 }: {
@@ -67,6 +68,7 @@ export function SeverityMark({
   word?: ReactNode;
   hideWord?: boolean;
   inherit?: boolean;
+  dense?: boolean;
   size?: number;
   className?: string;
 }) {
@@ -74,15 +76,20 @@ export function SeverityMark({
     <span
       data-severity={severity}
       className={cn(
-        "inline-flex items-center gap-[5px] whitespace-nowrap",
+        "inline-flex items-center gap-[5px]",
+        !dense && "whitespace-nowrap",
         className,
       )}
     >
-      <span aria-hidden="true" className="inline-flex items-center gap-[5px]">
+      <span
+        aria-hidden="true"
+        className="inline-flex shrink-0 items-center gap-[5px] whitespace-nowrap"
+      >
         <Shape severity={severity} size={size} inherit={inherit} />
         <span
           className={cn(
             "font-mono font-medium tracking-[-0.04em]",
+            dense && "max-[359px]:hidden",
             !inherit && severityText[severity],
           )}
         >
