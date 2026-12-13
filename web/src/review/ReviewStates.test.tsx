@@ -221,7 +221,9 @@ test.each([
     expect(screen.queryByText(/^Judged against/)).toBeNull();
     expect(screen.queryByText(/^No goal set/)).toBeNull();
     expect(screen.queryByRole("region", { name: PANEL })).toBeNull();
-    expect(screen.queryByText("Winning chances")).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Your winning chances" }),
+    ).toBeNull();
     expect(screen.queryByRole("img", { name: /winning chances/i })).toBeNull();
     expect(boardLabel()).toBe("Chess board. After move 1: you played e4.");
     expect(
