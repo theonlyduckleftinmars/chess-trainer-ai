@@ -1,24 +1,29 @@
 import { Link, useNavigate } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
+import { LazyMotion } from "motion/react";
 import { useState } from "react";
 import { generalMessage } from "@/auth/messages";
 import { signOutHere, useUserId } from "@/auth/session";
-import { Button } from "@/components/ui/button";
 import { APP_NAME } from "@/lib/appName";
 import { cn, frame } from "@/lib/utils";
+import { CurrentBar } from "./CurrentBar";
 import { destinations } from "./destinations";
+import { errorText } from "./printStyles";
 import { TabBar, useTabBarShown } from "./TabBar";
 
-const onBand =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground";
-const bandButton = cn(
-  "h-11 border-primary-foreground/55 bg-transparent px-4 font-semibold text-primary-foreground shadow-none",
-  "hover:bg-primary-foreground/12 hover:text-primary-foreground",
-  "focus-visible:border-primary-foreground focus-visible:ring-primary-foreground focus-visible:ring-offset-primary",
-);
+const loadFeatures = () =>
+  import("@/lib/motionFeatures").then((module) => module.default);
+
+const ring = "focus-visible:outline-2 focus-visible:outline-offset-2";
 const navLink = cn(
-  onBand,
-  "inline-flex min-h-11 items-center border-y-3 border-transparent px-1.5 font-medium whitespace-nowrap text-on-spot-2 transition-colors hover:text-primary-foreground",
-  "aria-[current=page]:border-b-primary-foreground aria-[current=page]:text-primary-foreground",
+  ring,
+  "relative inline-flex min-h-11 items-center px-2 text-[0.9375rem] font-medium whitespace-nowrap text-ink",
+  "before:absolute before:inset-x-2 before:bottom-1.5 before:h-0.5 before:origin-left before:scale-x-0 before:bg-current before:transition-transform before:duration-180 before:ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:before:transition-none",
+  "hover:before:scale-x-100 focus-visible:before:scale-x-100 aria-[current=page]:before:hidden",
+);
+const secondary = cn(
+  ring,
+  "inline-flex min-h-11 items-center gap-1.5 px-2 text-[0.9375rem] font-medium whitespace-nowrap text-ink underline decoration-1 decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink",
 );
 
 function Wordmark() {
@@ -26,13 +31,13 @@ function Wordmark() {
     <Link
       to="/"
       className={cn(
-        onBand,
-        "inline-flex min-h-11 items-center gap-2 text-[1.375rem] font-extrabold tracking-[-0.01em] font-stretch-[68%]",
+        ring,
+        "inline-flex min-h-11 items-center gap-2 text-xl font-medium tracking-[-0.02em]",
       )}
     >
       <span
         aria-hidden="true"
-        className="grid size-[1.375rem] grid-cols-2 grid-rows-2 border-[1.5px] border-current"
+        className="grid size-4 shrink-0 grid-cols-2 grid-rows-2 border-[1.5px] border-current"
       >
         <span className="bg-current" />
         <span />
@@ -60,42 +65,33 @@ function SignOutButton() {
   return (
     <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
       {failed && (
-        <span
-          role="alert"
-          className="rounded-sm bg-background px-2 py-1 text-sm text-destructive"
-        >
+        <span role="alert" className={errorText}>
           {generalMessage}
         </span>
       )}
-      <Button
-        variant="outline"
-        size="sm"
-        className={bandButton}
-        onClick={signOut}
-      >
+      <button type="button" className={secondary} onClick={signOut}>
         Sign out
-      </Button>
+        <ArrowRight aria-hidden="true" className="size-3 shrink-0" />
+      </button>
     </div>
   );
 }
 
 function SignedOutActions({ loading }: { loading: boolean }) {
-  if (loading) return <span className="ml-auto text-sm">Loading...</span>;
+  if (loading) {
+    return <span className="ml-auto text-small text-muted">Loading...</span>;
+  }
   return (
-    <Button
-      asChild
-      variant="outline"
-      size="sm"
-      className={cn(bandButton, "ml-auto")}
-    >
-      <Link to="/sign-in">Sign in</Link>
-    </Button>
+    <Link to="/sign-in" className={cn(secondary, "ml-auto")}>
+      Sign in
+      <ArrowRight aria-hidden="true" className="size-3 shrink-0" />
+    </Link>
   );
 }
 
 const band = (wide: boolean) =>
   cn(
-    "flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:gap-x-4",
+    "flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:min-h-18 sm:gap-x-4 lg:gap-x-8",
     frame(wide),
     "lg:max-w-5xl",
   );
@@ -105,15 +101,25 @@ export function TopBar({ wide = false }: { wide?: boolean }) {
   const tabBar = useTabBarShown();
 
   return (
-    <>
-      <header className="bg-primary text-primary-foreground">
+    <LazyMotion features={loadFeatures}>
+      <header className="border-b border-line bg-paper text-ink">
         {tabBar ? (
           <div className={band(wide)}>
             <Wordmark />
-            <nav aria-label="Main" className="hidden gap-1 lg:flex">
+            <nav aria-label="Main" className="hidden lg:flex">
               {destinations.map(({ to, label }) => (
                 <Link key={to} to={to} className={navLink}>
-                  {label}
+                  {({ isActive }) => (
+                    <>
+                      {label}
+                      {isActive && (
+                        <CurrentBar
+                          group="top-bar-current"
+                          className="inset-x-3 bottom-1.5"
+                        />
+                      )}
+                    </>
+                  )}
                 </Link>
               ))}
             </nav>
@@ -127,6 +133,6 @@ export function TopBar({ wide = false }: { wide?: boolean }) {
         )}
       </header>
       {tabBar && <TabBar />}
-    </>
+    </LazyMotion>
   );
 }
