@@ -1,3 +1,4 @@
+import { m } from "motion/react";
 import {
   Area,
   ComposedChart,
@@ -9,37 +10,54 @@ import {
 } from "recharts";
 import type { FlaggedMove } from "@/lib/endpoints";
 import type { Severity } from "@/lib/vocab";
-import { graphLabel, moveNumber, severityMark } from "./labels";
+import { chartMove, graphLabel } from "./labels";
+import { EASE } from "./motion";
 import { positionBefore } from "./position";
+import { useNarrow } from "./useNarrow";
+import { useReducedMotion } from "./useReducedMotion";
 
-const TICK_EVERY = 20;
-const MARGIN = { top: 24, right: 12, bottom: 0, left: 0 };
-const AXIS_WIDTH = 44;
+const MARGIN = { top: 8, right: 12, bottom: 0, left: 0 };
+const AXIS_WIDTH = 48;
+const AXIS_WIDTH_PHONE = 40;
+const PLOT_HEIGHT = 168;
+const PLOT_HEIGHT_PHONE = 140;
+const X_AXIS_HEIGHT = 24;
+const MARKER_REACH = 6;
+const MARKER_SECONDS = 0.3;
 const TICK_SIZE = 12;
 const AXIS = {
-  stroke: "var(--input)",
-  tick: { fontSize: TICK_SIZE, fill: "var(--muted-foreground)" },
-};
-const MARK_RADIUS = 5.5;
-const MARK_GAP = 6;
-const MARK_COLOURS = {
-  inaccuracy: { shape: "var(--sun-ring)", text: "var(--sun-text)" },
-  mistake: { shape: "var(--orange)", text: "var(--orange-text)" },
-  blunder: { shape: "var(--coral)", text: "var(--coral-text)" },
+  axisLine: false,
+  tickLine: false,
+  tickSize: 0,
+  tick: {
+    fontSize: TICK_SIZE,
+    fill: "var(--muted)",
+    fontFamily: "var(--font-mono)",
+  },
+} as const;
+const HALF = 7;
+const OUTLINE = 1.5;
+const RING = 2.6;
+const FILL = {
+  mistake: "var(--orange)",
+  blunder: "var(--coral)",
 } as const;
 
-export function positionAt(offset: number, width: number, last: number) {
-  const plot = width - MARGIN.left - AXIS_WIDTH - MARGIN.right;
+export function positionAt(
+  offset: number,
+  width: number,
+  last: number,
+  axis = AXIS_WIDTH,
+) {
+  const plot = width - MARGIN.left - axis - MARGIN.right;
   if (plot <= 0) return 0;
-  const fraction = (offset - MARGIN.left - AXIS_WIDTH) / plot;
+  const fraction = (offset - MARGIN.left - axis) / plot;
   return Math.max(0, Math.min(last, Math.round(fraction * last)));
 }
 
-function ticks(last: number) {
-  const step = TICK_EVERY * Math.max(1, Math.ceil(last / (TICK_EVERY * 6)));
-  return Array.from(
-    { length: Math.floor(last / step) + 1 },
-    (_, i) => i * step,
+export function tickPositions(mistakes: readonly FlaggedMove[], last: number) {
+  return [...new Set([0, ...mistakes.map(positionBefore), last])].toSorted(
+    (a, b) => a - b,
   );
 }
 
@@ -53,54 +71,82 @@ function Marker({
   severity: Severity;
 }) {
   if (cx === undefined || cy === undefined) return <g />;
-  const size = MARK_RADIUS * 2;
-  const colours = MARK_COLOURS[severity];
+  if (severity === "inaccuracy") {
+    return (
+      <circle
+        data-shape="ring"
+        cx={cx}
+        cy={cy}
+        r={HALF - RING / 2}
+        fill="none"
+        stroke="var(--sun-ring)"
+        strokeWidth={RING}
+      />
+    );
+  }
+  if (severity === "mistake") {
+    return (
+      <circle
+        data-shape="disc"
+        cx={cx}
+        cy={cy}
+        r={HALF}
+        fill={FILL.mistake}
+        stroke="var(--paper)"
+        strokeWidth={OUTLINE}
+      />
+    );
+  }
   return (
-    <g>
-      {severity === "inaccuracy" && (
-        <circle
-          cx={cx}
-          cy={cy}
-          r={MARK_RADIUS - 1}
-          fill="var(--paper)"
-          stroke={colours.shape}
-          strokeWidth={2}
+    <polygon
+      data-shape="diamond"
+      points={`${cx},${cy - HALF} ${cx + HALF},${cy} ${cx},${cy + HALF} ${cx - HALF},${cy}`}
+      fill={FILL.blunder}
+      stroke="var(--paper)"
+      strokeWidth={OUTLINE}
+      strokeLinejoin="round"
+    />
+  );
+}
+
+function CurrentMarker({
+  fraction,
+  axis,
+  plotHeight,
+}: {
+  fraction: number;
+  axis: number;
+  plotHeight: number;
+}) {
+  const reduced = useReducedMotion();
+  const left = `${fraction * 100}%`;
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute"
+      style={{
+        left: MARGIN.left + axis,
+        right: MARGIN.right,
+        top: MARGIN.top - MARKER_REACH,
+        height: plotHeight + 2 * MARKER_REACH,
+      }}
+    >
+      {reduced ? (
+        <span
+          data-current-marker=""
+          className="absolute inset-y-0 -ml-px w-0.5 bg-cobalt"
+          style={{ left }}
+        />
+      ) : (
+        <m.span
+          data-current-marker=""
+          className="absolute inset-y-0 -ml-px w-0.5 bg-cobalt"
+          initial={false}
+          animate={{ left }}
+          transition={{ duration: MARKER_SECONDS, ease: EASE }}
         />
       )}
-      {severity === "mistake" && (
-        <circle
-          cx={cx}
-          cy={cy}
-          r={MARK_RADIUS}
-          fill={colours.shape}
-          stroke="var(--paper)"
-          strokeWidth={1.5}
-        />
-      )}
-      {severity === "blunder" && (
-        <rect
-          x={cx - MARK_RADIUS}
-          y={cy - MARK_RADIUS}
-          width={size}
-          height={size}
-          transform={`rotate(45 ${cx} ${cy})`}
-          fill={colours.shape}
-          stroke="var(--paper)"
-          strokeWidth={1.5}
-        />
-      )}
-      <text
-        x={cx}
-        y={cy - MARK_RADIUS - MARK_GAP}
-        textAnchor="middle"
-        fontSize={TICK_SIZE}
-        fontWeight={500}
-        fill={colours.text}
-        className="font-mono max-sm:hidden"
-      >
-        {severityMark[severity]}
-      </text>
-    </g>
+    </span>
   );
 }
 
@@ -115,6 +161,9 @@ export function WinningChances({
   position: number;
   onSelect: (position: number) => void;
 }) {
+  const narrow = useNarrow();
+  const axis = narrow ? AXIS_WIDTH_PHONE : AXIS_WIDTH;
+  const plotHeight = narrow ? PLOT_HEIGHT_PHONE : PLOT_HEIGHT;
   const last = chances.length - 1;
   const data = chances.map((chance, index) => ({ position: index, chance }));
 
@@ -122,10 +171,10 @@ export function WinningChances({
     <div
       role="img"
       aria-label={graphLabel(chances, mistakes)}
-      className="cursor-pointer"
+      className="relative cursor-pointer"
       onClick={(event) => {
         const box = event.currentTarget.getBoundingClientRect();
-        onSelect(positionAt(event.clientX - box.left, box.width, last));
+        onSelect(positionAt(event.clientX - box.left, box.width, last, axis));
       }}
     >
       <ComposedChart
@@ -133,7 +182,10 @@ export function WinningChances({
         className="pointer-events-none"
         accessibilityLayer={false}
         data={data}
-        style={{ width: "100%", height: "10rem" }}
+        style={{
+          width: "100%",
+          height: MARGIN.top + plotHeight + X_AXIS_HEIGHT,
+        }}
         margin={MARGIN}
         cursor="pointer"
       >
@@ -141,46 +193,62 @@ export function WinningChances({
           dataKey="position"
           type="number"
           domain={[0, last]}
-          ticks={ticks(last)}
-          tickFormatter={(index: number) => String(moveNumber(index))}
+          ticks={tickPositions(mistakes, last)}
+          interval="preserveStartEnd"
+          tickFormatter={(index: number) => String(chartMove(index, last))}
+          height={X_AXIS_HEIGHT}
+          tickMargin={6}
           {...AXIS}
         />
         <YAxis
           domain={[0, 100]}
           ticks={[0, 50, 100]}
           tickFormatter={(chance: number) => `${chance}%`}
-          width={AXIS_WIDTH}
+          width={axis}
+          tickMargin={narrow ? 8 : 10}
           {...AXIS}
         />
         <Area
           dataKey="chance"
           type="linear"
           baseValue={0}
-          fill="var(--secondary)"
+          fill="var(--ink)"
+          fillOpacity={0.07}
           stroke="none"
           activeDot={false}
           isAnimationActive={false}
         />
-        <ReferenceLine y={50} stroke="var(--input)" strokeDasharray="4 4" />
+        <ReferenceLine y={100} stroke="var(--line)" />
+        <ReferenceLine y={0} stroke="var(--line)" />
+        <ReferenceLine
+          y={50}
+          stroke="var(--line-strong)"
+          strokeDasharray="3 4"
+        />
         <Line
           dataKey="chance"
           dot={false}
           activeDot={false}
           isAnimationActive={false}
-          stroke="var(--foreground)"
-          strokeWidth={2}
+          stroke="var(--ink)"
+          strokeWidth={1.6}
+          strokeLinejoin="round"
         />
-        <ReferenceLine x={position} stroke="var(--spot)" strokeWidth={2} />
         {mistakes.map((mistake) => (
           <ReferenceDot
             key={mistake.half_move}
             x={positionBefore(mistake)}
             y={chances[positionBefore(mistake)]}
-            r={MARK_RADIUS}
+            r={HALF}
             shape={<Marker severity={mistake.severity} />}
           />
         ))}
       </ComposedChart>
+      <CurrentMarker
+        fraction={last > 0 ? position / last : 0}
+        axis={axis}
+        plotHeight={plotHeight}
+      />
     </div>
   );
 }
