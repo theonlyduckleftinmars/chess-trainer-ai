@@ -41,26 +41,21 @@ test("a signed-out visitor sees the landing page with its own title", async () =
   expect(
     screen.getByRole("heading", {
       level: 1,
-      name: "Review your games against your own goal",
+      name: "Game review for chess.com and Lichess",
     }),
   ).toBeDefined();
   expect(document.title).toBe(APP_NAME);
-  const signUps = screen.getAllByRole("link", {
-    name: "Create a free account",
-  });
-  expect(signUps.map((link) => link.getAttribute("href"))).toEqual([
-    "/sign-up",
-    "/sign-up",
-  ]);
-  expect(screen.getByRole("link", { name: "Sign in" })).toBeDefined();
+  expect(
+    within(screen.getByRole("banner")).getByRole("link", { name: "Sign in" }),
+  ).toBeDefined();
   expect(
     within(screen.getByRole("main")).getByRole("heading", { level: 1 }),
   ).toBeDefined();
   expect(
-    within(screen.getByRole("main")).getAllByRole("link", {
-      name: "Create a free account",
+    within(screen.getByRole("main")).getByRole("button", {
+      name: "Import my games",
     }),
-  ).toHaveLength(2);
+  ).toBeDefined();
 });
 
 test("focus moves to the heading and the title changes with the page", async () => {
@@ -480,11 +475,13 @@ test("signing out ends the session on this device and returns to the landing pag
   click("Sign out");
 
   await screen.findByRole("heading", {
-    name: "Review your games against your own goal",
+    name: "Game review for chess.com and Lichess",
   });
   expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
   expect(router.state.location.pathname).toBe("/");
-  expect(screen.getByRole("link", { name: "Sign in" })).toBeDefined();
+  expect(
+    within(screen.getByRole("banner")).getByRole("link", { name: "Sign in" }),
+  ).toBeDefined();
 });
 
 test("signing out still leaves the page when the server cannot be reached", async () => {
@@ -497,7 +494,7 @@ test("signing out still leaves the page when the server cannot be reached", asyn
   click("Sign out");
 
   await screen.findByRole("heading", {
-    name: "Review your games against your own goal",
+    name: "Game review for chess.com and Lichess",
   });
   expect(router.state.location.pathname).toBe("/");
   expect(screen.queryByRole("alert")).toBeNull();
