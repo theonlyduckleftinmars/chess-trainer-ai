@@ -515,17 +515,26 @@ for (const width of [375, 1280]) {
 }
 
 for (const width of [375, 1280]) {
-  test(`every keyboard-focused link and goal option on the landing page shows a ring on all four sides at ${width} pixels`, async ({
+  test(`every keyboard-focused link, button, question and goal option on the landing page shows a ring on all four sides at ${width} pixels`, async ({
     page,
   }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
 
     const main = page.getByRole("main");
     const links = main.getByRole("link");
-    await expect(links).toHaveCount(6);
-    for (const link of await links.all()) {
-      await expectFocusRing(page, link, ALL_EDGES);
+    await expect(links).toHaveCount(7);
+    const buttons = main.locator("form").getByRole("button");
+    await expect(buttons).toHaveCount(3);
+    const questions = main.locator("summary");
+    await expect(questions).toHaveCount(6);
+    for (const control of [
+      ...(await links.all()),
+      ...(await buttons.all()),
+      ...(await questions.all()),
+    ]) {
+      await expectFocusRing(page, control, ALL_EDGES);
     }
 
     const options = main.getByRole("radio");

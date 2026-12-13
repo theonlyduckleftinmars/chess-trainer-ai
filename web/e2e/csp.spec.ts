@@ -35,7 +35,7 @@ test("every page loads under the content security policy when signed out", async
 }) => {
   const violations = await watchForViolations(page);
 
-  await visit(page, "/", "Review your games against your own goal");
+  await visit(page, "/", "Game review for chess.com and Lichess");
   await visit(page, "/sign-up", "Create your account");
   await visit(page, "/sign-in", "Sign in");
   await visit(page, "/forgot-password", "Forgot your password?");
@@ -318,7 +318,7 @@ test("the settings page opens every dialog, downloads the data and deletes the a
   await confirm.click();
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Review your games against your own goal",
+    "Game review for chess.com and Lichess",
   );
   await expect(
     page.getByText("Your account and data were deleted."),

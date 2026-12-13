@@ -301,15 +301,16 @@ for (const [where, width, height] of [
 }
 
 for (const width of [375, 1280]) {
-  test(`every link, button and goal option on the landing page is at least 44 pixels tall at ${width} pixels`, async ({
+  test(`every link, button, question and goal option on the landing page is at least 44 pixels tall at ${width} pixels`, async ({
     page,
   }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
     await expect(page.getByRole("radio", { name: "1500" })).toBeChecked();
 
-    const targets = page.locator("a, button, label");
-    await expect(targets).toHaveCount(11);
+    const targets = page.locator("a, button, label, summary");
+    await expect(targets).toHaveCount(22);
     for (const target of await targets.all()) {
       const box = await target.boundingBox();
       if (!box) throw new Error("a control has no box");
