@@ -52,24 +52,33 @@ export function GoalsCard() {
 
   return (
     <Card as="section" aria-labelledby={headingId} className="grid gap-3">
-      <div className="flex items-baseline justify-between gap-x-4">
+      <div className="flex h-11 items-center justify-between gap-x-4">
         <h2 id={headingId} className={sectionTitle}>
           Review goals
         </h2>
-        {goals.data && (
+        {goals.data && !none && (
           <Button asChild variant="secondary" size="sm">
-            <Link
-              to="/settings"
-              aria-label={none ? undefined : "Change your goals"}
-            >
-              {none ? "Set a goal" : "Change"}
+            <Link to="/settings" aria-label="Change your goals">
+              Change
               <ArrowGlyph />
             </Link>
           </Button>
         )}
       </div>
       {goals.isPending && <p className="text-muted">Loading...</p>}
-      {none && <p className="leading-6">No goal set.</p>}
+      {none && (
+        <>
+          <p className="leading-6">No goal set.</p>
+          <div>
+            <Button asChild variant="secondary" size="sm">
+              <Link to="/settings">
+                Set a goal
+                <ArrowGlyph />
+              </Link>
+            </Button>
+          </div>
+        </>
+      )}
       {goals.data && goals.data.length > 0 && (
         <ul aria-labelledby={headingId} className="@container/goals grid">
           {goals.data.map((goal) => (
