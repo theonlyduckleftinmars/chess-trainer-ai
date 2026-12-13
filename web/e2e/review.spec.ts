@@ -593,9 +593,9 @@ test.describe("the board's size", () => {
       "GET /chess-accounts": { data: [] },
       "GET /goals": { data: [] },
     });
-    await page.goto("/games");
+    await page.goto("/settings");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Your games",
+      "Settings",
     );
     const main = await page.locator("main").boundingBox();
     expect(main?.width).toBe(672);

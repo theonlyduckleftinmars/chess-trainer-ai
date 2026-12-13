@@ -7,12 +7,13 @@ import {
 } from "@playwright/test";
 import { answerApi, gamesMeta } from "./fakeApi";
 import { GOALS, LONGEST_FIRST } from "./goalLineData";
+import { siteNames, timeClassLabel, type Site } from "../src/lib/vocab.ts";
 import { answerAuth, seed, signInAs } from "./signedIn";
 import { answerWeaknesses, weaknesses } from "./weaknessesData";
 
 const NOW = new Date("2026-12-10T10:00:30Z");
 const FIRST_WIDTH = 320;
-const LAST_WIDTH = 720;
+const LAST_WIDTH = 639;
 const HEIGHT = 800;
 const SAME_SPOT_PX = 0.5;
 const ONE_LINE_FROM_PX = 480;
@@ -23,8 +24,14 @@ const TWO_LINES_PX = 52;
 const RULE_PX = 1;
 const ONE_LINE_PX = 36;
 const TEXT_SCALES = [0.95, 1.05];
-const SCALE_WIDTHS = [320, 479, 480, 720];
-const SPACING_WIDTHS = [320, 480];
+const GAMES_CARD_FRAME_PX = 2 + 48 + 44 + 12;
+const GAMES_PAGE_INSET_PX = 98;
+const GAMES_NO_GOAL_PX = 24;
+const GAMES_ROW_PX = { one: 44, two: 64 };
+const LONG_NAME_CHARS = 18;
+const STACKS_BELOW_PX = { short: 280, long: 336 };
+const SCALE_WIDTHS = [320, 377, 378, 433, 434, 639];
+const SPACING_WIDTHS = [320, 378, 434];
 const SCROLL_WIDTHS = [320, 360, 479, 480, 640, 720, 1280, 1920];
 const goalsIn = (n: number) => `${n} goal${n === 1 ? "" : "s"}`;
 const widths = Array.from(
@@ -87,7 +94,10 @@ async function open(
   await seed(page, "a");
   await page.setViewportSize({ width: FIRST_WIDTH, height: HEIGHT });
   await page.goto(`/${surface}`);
-  const strip = page.locator("main .border-spot");
+  const strip =
+    surface === "games"
+      ? page.getByRole("region", { name: "Review goals" })
+      : page.locator("main .border-spot");
   await expect(strip.getByRole("link")).toBeVisible();
   await page.waitForFunction(
     (wanted) =>
@@ -125,19 +135,38 @@ function faceDrift([fallback, onest]: Place[], width: number) {
     );
 }
 
-function formulaDrift(boxes: Place[], width: number, count: number) {
+function gamesCardHeight(width: number, goals: Goal[]) {
+  if (goals.length === 0) {
+    return GAMES_CARD_FRAME_PX + GAMES_NO_GOAL_PX;
+  }
+  const inner = width - GAMES_PAGE_INSET_PX;
+  const rows = goals.map((goal) => {
+    const name = `${siteNames[goal.site as Site]} ${timeClassLabel(goal.site as Site, goal.time_class as never)}`;
+    const limit =
+      STACKS_BELOW_PX[name.length > LONG_NAME_CHARS ? "long" : "short"];
+    return inner < limit ? GAMES_ROW_PX.two : GAMES_ROW_PX.one;
+  });
+  return GAMES_CARD_FRAME_PX + rows.reduce((sum, row) => sum + row, 0);
+}
+
+function expectedHeight(surface: Surface, width: number, goals: Goal[]) {
+  return surface === "games"
+    ? gamesCardHeight(width, goals)
+    : heightOf(width, goals.length);
+}
+
+function formulaDrift(boxes: Place[], width: number, expected: number) {
   return boxes
-    .filter(({ height }) => Math.abs(height - heightOf(width, count)) > 0.5)
+    .filter(({ height }) => Math.abs(height - expected) > 0.5)
     .map(
-      ({ height }) =>
-        `${width} px: height ${height} vs ${heightOf(width, count)} expected`,
+      ({ height }) => `${width} px: height ${height} vs ${expected} expected`,
     );
 }
 
 async function driftsAt(
   { pages, strips }: Awaited<ReturnType<typeof openBoth>>,
   at: number[],
-  count: number,
+  setup: Pick<Setup, "surface" | "goals">,
   belowTheElementAbove = false,
 ) {
   const faceDrifts: string[] = [];
@@ -150,7 +179,13 @@ async function driftsAt(
       strips.map((strip) => placeOf(strip, belowTheElementAbove)),
     );
     faceDrifts.push(...faceDrift(boxes, width));
-    formula.push(...formulaDrift(boxes, width, count));
+    formula.push(
+      ...formulaDrift(
+        boxes,
+        width,
+        expectedHeight(setup.surface, width, setup.goals),
+      ),
+    );
   }
   return { faceDrifts, formula };
 }
@@ -164,18 +199,14 @@ for (const { imported, count } of sweeps) {
     page,
     context,
   }) => {
-    const both = await openBoth(page, context, {
+    const setup = {
       surface: "games",
       goals: LONGEST_FIRST.slice(0, count),
       imported,
-    });
+    } as const;
+    const both = await openBoth(page, context, setup);
 
-    const { faceDrifts, formula } = await driftsAt(
-      both,
-      widths,
-      count,
-      imported,
-    );
+    const { faceDrifts, formula } = await driftsAt(both, widths, setup);
     expect(faceDrifts).toEqual([]);
     expect(formula).toEqual([]);
   });
@@ -184,11 +215,11 @@ for (const { imported, count } of sweeps) {
 const pick = (...at: number[]) => at.map((n) => LONGEST_FIRST[n]);
 
 const pins: [Surface, number, Goal[]][] = [
-  ["games", 361, GOALS.slice(0, 1)],
-  ["games", 376, GOALS.slice(0, 2)],
-  ["games", 376, GOALS.slice(0, 3)],
+  ["games", 377, GOALS.slice(0, 3)],
+  ["games", 378, GOALS.slice(0, 3)],
+  ["games", 433, GOALS.slice(0, 3)],
+  ["games", 434, GOALS.slice(0, 3)],
   ["games", 639, GOALS.slice(1, 3)],
-  ["games", 640, GOALS.slice(1, 3)],
   ["weaknesses", 320, pick(0, 1)],
   ["weaknesses", 479, pick(5, 2, 3)],
   ["weaknesses", 480, pick(8, 9, 3, 1, 4, 2, 0, 7, 6)],
@@ -201,7 +232,10 @@ for (const [surface, width, goals] of pins) {
   }) => {
     const both = await openBoth(page, context, { surface, goals });
 
-    const { faceDrifts, formula } = await driftsAt(both, [width], goals.length);
+    const { faceDrifts, formula } = await driftsAt(both, [width], {
+      surface,
+      goals,
+    });
     expect(faceDrifts).toEqual([]);
     expect(formula).toEqual([]);
   });

@@ -3,11 +3,11 @@ import reviewed from "../src/test/fixtures/reviewedGame.json" with { type: "json
 import { answerApi, gamesMeta } from "./fakeApi";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
-const GRID_GAP_PX = 16;
+const TITLE_TO_CONTENT_PX = 32;
 const SAME_SPOT_PX = 0.5;
 
 for (const width of [320, 375, 1280]) {
-  test(`the games heading sits one grid gap above the account line, with no link between, at ${width} pixels`, async ({
+  test(`the games heading sits 32 pixels above the content, with no link between, at ${width} pixels`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -42,6 +42,8 @@ for (const width of [320, 375, 1280]) {
       };
     });
     expect(next.isLink).toBe(false);
-    expect(Math.abs(next.gap - GRID_GAP_PX)).toBeLessThanOrEqual(SAME_SPOT_PX);
+    expect(Math.abs(next.gap - TITLE_TO_CONTENT_PX)).toBeLessThanOrEqual(
+      SAME_SPOT_PX,
+    );
   });
 }

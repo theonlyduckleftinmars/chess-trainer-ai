@@ -204,7 +204,7 @@ test("the band's inner frame is wide from 1024 pixels on every page, and keeps e
     ["/games", LG],
     ["/games", 1280],
     ["/settings", LG],
-    ["/games", 1023],
+    ["/settings", 1023],
   ] as const) {
     await openAt(page, path, { width, height: HEIGHT });
     const frame = await page.evaluate(() => {
@@ -218,10 +218,10 @@ test("the band's inner frame is wide from 1024 pixels on every page, and keeps e
     frames[`${path} ${width}`] = frame;
   }
 
-  expect(frames["/games 1024"]).toEqual([1024, 672]);
-  expect(frames["/games 1280"]).toEqual([1024, 672]);
+  expect(frames["/games 1024"]).toEqual([1024, 1024]);
+  expect(frames["/games 1280"]).toEqual([1024, 1024]);
   expect(frames["/settings 1024"]).toEqual([1024, 672]);
-  expect(frames["/games 1023"][0]).toBe(672);
+  expect(frames["/settings 1023"][0]).toBe(672);
 });
 
 for (const width of [...PHONE_WIDTHS, ...WIDE_WIDTHS]) {
