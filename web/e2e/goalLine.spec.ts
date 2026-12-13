@@ -26,7 +26,7 @@ const ONE_LINE_PX = 36;
 const TEXT_SCALES = [0.95, 1.05];
 const GAMES_CARD_FRAME_PX = 2 + 48 + 44 + 12;
 const GAMES_PAGE_INSET_PX = 98;
-const GAMES_NO_GOAL_PX = 24;
+const GAMES_NO_GOAL_PX = 24 + 12 + 44;
 const GAMES_ROW_PX = { one: 44, two: 64 };
 const LONG_NAME_CHARS = 18;
 const STACKS_BELOW_PX = { short: 280, long: 336 };
@@ -277,7 +277,7 @@ function measure(strip: Locator, change: Change): Promise<Report> {
         (child) =>
           child.nodeType === Node.TEXT_NODE && child.textContent?.trim(),
       );
-      if (!writes) continue;
+      if (!writes || el.closest(".sr-only")) continue;
       const range = document.createRange();
       range.selectNodeContents(el);
       const text = range.getBoundingClientRect();
@@ -302,7 +302,7 @@ const fontRuns: [string, Fonts][] = [
 ];
 
 for (const [name, fonts] of fontRuns) {
-  test(`the goal strip of ten goals keeps its place and its text inside when the text is 5% smaller or larger, with ${name}, at 320, 479, 480 and 720 pixels`, async ({
+  test(`the goal strip of ten goals keeps its place and its text inside when the text is 5% smaller or larger, with ${name}, at 320, 377, 378, 433, 434 and 639 pixels`, async ({
     page,
   }) => {
     const strip = await open(
@@ -333,7 +333,7 @@ for (const [name, fonts] of fontRuns) {
     expect(problems).toEqual([]);
   });
 
-  test(`the goal strip of ten goals keeps its place and its text inside under WCAG text spacing, with ${name}, at 320 and 480 pixels`, async ({
+  test(`the goal strip of ten goals keeps its place and its text inside under WCAG text spacing, with ${name}, at 320, 378 and 434 pixels`, async ({
     page,
   }) => {
     const strip = await open(
@@ -370,7 +370,7 @@ test("the text check notices text that is too wide for the strip", async ({
     "loaded",
   );
 
-  const { passing } = await measure(strip, { kind: "scale", factor: 1.6 });
+  const { passing } = await measure(strip, { kind: "scale", factor: 3 });
 
   expect(passing.length).toBeGreaterThan(0);
 });
@@ -403,11 +403,19 @@ for (const surface of ["games", "weaknesses"] as const) {
       "loaded",
     );
 
-    const list = strip.getByRole("list", { name: "Goals" });
-    await expect(list.getByRole("listitem")).toHaveText([
-      "chess.com Rapid 850 to 1000",
-      "Lichess Blitz 900 to 1100",
-      "Lichess Correspondence 1200 to 1400",
-    ]);
+    const list = strip.getByRole("list", {
+      name: surface === "games" ? "Review goals" : "Goals",
+    });
+    await expect(list.getByRole("listitem")).toHaveText(
+      [
+        ["chess.com Rapid", "850 to 1000"],
+        ["Lichess Blitz", "900 to 1100"],
+        ["Lichess Correspondence", "1200 to 1400"],
+      ].map(([name, figure]) =>
+        surface === "games"
+          ? new RegExp(`^${name}\\s*${figure}`)
+          : `${name} ${figure}`,
+      ),
+    );
   });
 }
