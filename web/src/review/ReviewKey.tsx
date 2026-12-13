@@ -2,22 +2,25 @@ import { useId, type ReactNode } from "react";
 import { SeverityMark } from "@/components/SeverityMark";
 import { sectionTitle } from "@/components/printStyles";
 import type { FlaggedMove } from "@/lib/endpoints";
-import { cn } from "@/lib/utils";
 import { keyRowsFor, severitiesIn } from "./position";
 
 function ArrowSwatch({ className }: { className: string }) {
   return (
-    <svg
+    <span
       aria-hidden="true"
-      focusable="false"
-      width="22"
-      height="10"
-      viewBox="0 0 22 10"
-      className={cn("shrink-0", className)}
+      className="grid h-5 w-9 shrink-0 place-items-center rounded-[2px] border border-square-dark/60 bg-square-light"
     >
-      <path d="M1 5h14" strokeWidth="3" strokeLinecap="round" />
-      <polygon points="21,5 14,1 14,9" stroke="none" />
-    </svg>
+      <svg
+        focusable="false"
+        width="22"
+        height="10"
+        viewBox="0 0 22 10"
+        className={className}
+      >
+        <path d="M1 5h14" strokeWidth="3" strokeLinecap="round" />
+        <polygon points="21,5 14,1 14,9" stroke="none" />
+      </svg>
+    </span>
   );
 }
 

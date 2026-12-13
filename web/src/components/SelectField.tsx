@@ -23,7 +23,7 @@ export function SelectField({
         <select
           id={id}
           className={cn(
-            "h-11 w-full appearance-none rounded-sm border border-line-strong bg-paper pr-10 pl-3 text-base text-ink",
+            "h-11 w-full appearance-none rounded-sm border border-field bg-paper pr-10 pl-3 text-base text-ink",
             focusRing,
           )}
           {...select}

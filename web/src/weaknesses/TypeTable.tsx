@@ -50,7 +50,10 @@ export function TypeTable({
                 <span className={cn(firstLine, "font-medium")}>
                   {typeNames[row.type]}
                 </span>
-                <ul aria-label="Examples" className="flex flex-wrap gap-x-4">
+                <ul
+                  aria-label="Examples"
+                  className="mt-2 flex flex-wrap gap-x-4"
+                >
                   {row.examples.map((example) => (
                     <li key={`${example.game_id}-${example.half_move}`}>
                       <Link
