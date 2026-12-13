@@ -3,6 +3,7 @@ import { Card } from "@/components/Card";
 import { Mono } from "@/components/Mono";
 import { cn } from "@/lib/utils";
 import { BoardBoundary } from "./BoardBoundary";
+import { BoardRoom } from "./BoardRoom";
 import {
   DEMO_CAPTION,
   DEMO_GOALS,
@@ -20,22 +21,6 @@ const segment = cn(
   "peer-checked:border-ink peer-checked:text-ink peer-checked:inset-ring-1 peer-checked:inset-ring-ink",
   "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2",
 );
-
-function BoardPlaceholder({ failed = false }: { failed?: boolean }) {
-  return (
-    <div className="grid gap-3">
-      <div className="grid aspect-square place-items-center rounded-board border-2 border-board-frame bg-sq-light p-6 text-center text-board-frame">
-        {failed && <p>The board did not load.</p>}
-      </div>
-      <p
-        aria-hidden="true"
-        className="border-t border-current pt-2 text-small leading-snug"
-      >
-        {DEMO_CAPTION}
-      </p>
-    </div>
-  );
-}
 
 function Answer({ goal, fade }: { goal: DemoGoal; fade: boolean }) {
   const [top, ...rest] = DEMO_MOVES[goal];
@@ -81,8 +66,8 @@ export function Demo({ className }: { className?: string }) {
     <Card className={cn("overflow-hidden p-0", className)}>
       <WindowBar />
       <div className="grid gap-5 p-4 sm:grid-cols-[minmax(0,57fr)_minmax(0,43fr)] sm:items-start sm:gap-4 sm:p-5">
-        <BoardBoundary fallback={<BoardPlaceholder failed />}>
-          <Suspense fallback={<BoardPlaceholder />}>
+        <BoardBoundary fallback={<BoardRoom caption={DEMO_CAPTION} failed />}>
+          <Suspense fallback={<BoardRoom caption={DEMO_CAPTION} />}>
             <DemoBoard goal={goal} />
           </Suspense>
         </BoardBoundary>
