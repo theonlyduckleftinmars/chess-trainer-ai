@@ -132,7 +132,7 @@ export async function expectFocusRing(
   target: Locator,
   edges: readonly Edge[] = ["left"],
   frame: Locator = target,
-  { revealedOnFocus = false } = {},
+  { revealedOnFocus = false, dismissTooltip = false } = {},
 ) {
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await frame.evaluate((element) =>
@@ -151,6 +151,7 @@ export async function expectFocusRing(
 
   await target.focus();
   await page.keyboard.press("Shift");
+  if (dismissTooltip) await page.keyboard.press("Escape");
   expect(await target.evaluate((el) => el.matches(":focus-visible"))).toBe(
     true,
   );

@@ -27,7 +27,7 @@ const TEXT =
   );
 const MIN_TARGET = 44;
 const SLOW_ANSWER_MS = 800;
-const AWAY_ANSWER_MS = 1500;
+const AWAY_ANSWER_MS = 4000;
 const NEAR_TOP_PX = 80;
 const DESKTOP_WIDTH = 1280;
 const available = { ...game, llm_available: true };
@@ -135,10 +135,12 @@ test("Explain stays pending when you leave the mistake and come back before the 
   await expect(button(page)).toBeDisabled();
   await row(page, 1).click();
   await expect(page.getByText(lead(game.flagged[1].explanation))).toBeVisible();
+  await expect(button(page)).toHaveCount(1);
   await expect(button(page)).toBeEnabled();
   await row(page, 0).click();
 
   await expect(page.getByText(lead(FIRST.explanation))).toBeVisible();
+  await expect(button(page)).toHaveCount(1);
   await expect(button(page)).toHaveAttribute("aria-busy", "true");
   await expect(button(page)).toBeDisabled();
   await button(page).click({ force: true });

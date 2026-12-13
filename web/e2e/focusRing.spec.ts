@@ -44,7 +44,8 @@ async function openReview(page: Page, width: number, data: unknown = game) {
   await expect(page.locator("svg.recharts-surface")).toBeVisible();
 }
 
-const moves = (page: Page) => page.getByRole("region", { name: "Moves" });
+const moves = (page: Page) =>
+  page.getByRole("region", { name: "Moves", exact: true });
 
 for (const width of REVIEW_WIDTHS) {
   test(`the keyboard-focused current move shows a ring apart from its fill, on all four sides, at ${width} pixels`, async ({
@@ -69,6 +70,8 @@ for (const width of REVIEW_WIDTHS) {
         page,
         moves(page).getByRole("button", { name, exact: true }),
         ALL_EDGES,
+        undefined,
+        { dismissTooltip: true },
       );
     }
   });

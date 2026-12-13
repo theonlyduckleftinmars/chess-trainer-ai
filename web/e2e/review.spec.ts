@@ -440,7 +440,7 @@ test.describe("on a phone", () => {
       await top(page.getByRole("region", { name: PANEL })),
       await top(boardKey(page)),
       await top(page.getByRole("heading", { name: "Your winning chances" })),
-      await top(page.getByRole("region", { name: "Moves" })),
+      await top(page.getByRole("region", { name: "Moves", exact: true })),
     ];
     expect(tops).toEqual([...tops].sort((a, b) => a - b));
     expect(new Set(tops).size).toBe(6);
@@ -526,7 +526,7 @@ for (const width of [320, 375, 768, 1280]) {
     await openReview(page, withTheLine);
 
     const buttons = page
-      .getByRole("region", { name: "Moves" })
+      .getByRole("region", { name: "Moves", exact: true })
       .getByRole("button");
     await expect(buttons).toHaveCount(game.moves.length);
     for (const button of await buttons.all()) {
@@ -594,14 +594,14 @@ test.describe("on a wide screen", () => {
 test.describe("the board's size", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
-  test("is about 480 pixels on a 1280 pixel screen, while other pages keep their width", async ({
+  test("is about 568 pixels on a 1280 pixel screen, while other pages keep their width", async ({
     page,
   }) => {
     await openReview(page);
 
     const boardBox = await board(page).boundingBox();
-    expect(boardBox?.width).toBeGreaterThanOrEqual(470);
-    expect(boardBox?.width).toBeLessThanOrEqual(490);
+    expect(boardBox?.width).toBeGreaterThanOrEqual(560);
+    expect(boardBox?.width).toBeLessThanOrEqual(576);
     const band = page.locator("header > div");
     expect((await band.boundingBox())?.width).toBe(1024);
 

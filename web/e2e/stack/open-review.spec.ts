@@ -135,7 +135,9 @@ async function stepThroughMistakes(page: Page, count: number) {
 }
 
 async function moveWithTheMoveListAndTheArrowKeys(page: Page) {
-  const moves = page.getByRole("region", { name: "Moves" }).getByRole("button");
+  const moves = page
+    .getByRole("region", { name: "Moves", exact: true })
+    .getByRole("button");
   await moves.nth(0).click();
   const afterOne = await labelOf(page);
   await moves.nth(1).click();
