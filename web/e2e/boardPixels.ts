@@ -15,7 +15,8 @@ export type ArrowReading = {
 export type BoardReading = {
   arrows: ArrowReading[];
   shaft: { kind: ArrowKind; square: string; shade: Shade; ratio: number }[];
-  outline: { square: string; shade: Shade; ratio: number }[];
+  tint: { square: string; shade: Shade; pixel: number[]; expected: number[] }[];
+  bare: Record<Shade, number[]>;
 };
 
 export async function readBoard(plate: Locator): Promise<BoardReading> {
@@ -104,7 +105,7 @@ export async function readBoard(plate: Locator): Promise<BoardReading> {
         piece:
           element.querySelector<HTMLElement>("[data-piece]")?.dataset.piece ??
           null,
-        marked: element.querySelector("[style*=inset]") !== null,
+        marked: element.querySelector("[style*=last-move]") !== null,
       };
     });
     const shadeOf = (name: string): Shade =>
@@ -224,17 +225,68 @@ export async function readBoard(plate: Locator): Promise<BoardReading> {
       }
     }
 
-    const outline = squares
-      .filter((square) => square.marked)
-      .map((square) => ({
-        square: square.name,
-        shade: shadeOf(square.name),
-        ratio: ratio(
-          at([square.left + square.size / 2, square.top + 2]),
-          at([square.left + square.size - 7, square.top + 7]),
+    const probe = (square: {
+      left: number;
+      top: number;
+      size: number;
+    }): Point => [
+      square.left + square.size * 0.3,
+      square.top + square.size * 0.12,
+    ];
+    const paint = (colour: string, underneath?: Rgb): Rgb => {
+      context.clearRect(0, 0, 1, 1);
+      if (underneath) {
+        context.fillStyle = `rgb(${underneath.join(",")})`;
+        context.fillRect(0, 0, 1, 1);
+      }
+      context.fillStyle = colour;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+      return [r, g, b];
+    };
+    const resolved = (name: string) => {
+      const span = document.createElement("span");
+      span.style.backgroundColor = `var(${name})`;
+      document.body.append(span);
+      const css = getComputedStyle(span).backgroundColor;
+      span.remove();
+      return css;
+    };
+    const woodOf = (shade: Shade) =>
+      paint(resolved(shade === "light" ? "--sq-light" : "--sq-dark"));
+    const bare = {
+      light: [
+        ...at(
+          probe(
+            squares.find(
+              (s) => !s.marked && !s.piece && shadeOf(s.name) === "light",
+            ) ?? squares[0],
+          ),
         ),
-      }));
+      ],
+      dark: [
+        ...at(
+          probe(
+            squares.find(
+              (s) => !s.marked && !s.piece && shadeOf(s.name) === "dark",
+            ) ?? squares[0],
+          ),
+        ),
+      ],
+    };
 
-    return { arrows, shaft, outline };
+    const tint = squares
+      .filter((square) => square.marked)
+      .map((square) => {
+        const shade = shadeOf(square.name);
+        return {
+          square: square.name,
+          shade,
+          pixel: [...at(probe(square))],
+          expected: [...paint(resolved("--last-move"), woodOf(shade))],
+        };
+      });
+
+    return { arrows, shaft, tint, bare };
   }, png);
 }

@@ -76,7 +76,7 @@ test.each([1100, 1500, 1900] as const)(
       screen
         .getByRole("img", { name: /^Chess board\./ })
         .getAttribute("aria-label"),
-    ).toContain(`A blue arrow shows ${named},`);
+    ).toContain(`A black arrow shows ${named},`);
   },
 );
 

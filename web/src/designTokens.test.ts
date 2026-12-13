@@ -196,6 +196,28 @@ test("the board keeps its wood, ink and cobalt in both schemes", () => {
   }
 });
 
+test("the better-move arrow is the board cobalt and the goal arrow the board ink", () => {
+  expect(light["arrow-better"]).toBe("var(--board-cobalt)");
+  expect(light["arrow-goal"]).toBe("var(--board-ink)");
+  expect(dark["arrow-better"]).toBeUndefined();
+  expect(dark["arrow-goal"]).toBeUndefined();
+});
+
+test.each([
+  ["stamp-blunder", "stamp-ink", "#e5484d", "#ffffff"],
+  ["stamp-mistake", "stamp-ink", "#e35d0b", "#ffffff"],
+  ["stamp-inaccuracy", "stamp-inaccuracy-ink", "#ffc93c", "#1d1600"],
+])(
+  "the %s disc and its mark keep their light colours in both schemes and reach 3:1",
+  (disc, ink, discHex, inkHex) => {
+    expect(light[disc]).toBe(discHex);
+    expect(light[ink]).toBe(inkHex);
+    expect(dark[disc]).toBeUndefined();
+    expect(dark[ink]).toBeUndefined();
+    expect(contrast(discHex, inkHex)).toBeGreaterThanOrEqual(GRAPHIC);
+  },
+);
+
 test.each(["light", "dark"] as const)(
   "the %s scheme keeps AA contrast on its text pairs and the sun ring as a graphic",
   (scheme) => {

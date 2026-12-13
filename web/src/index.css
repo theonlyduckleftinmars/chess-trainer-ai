@@ -169,9 +169,15 @@
   --color-scrim: var(--scrim);
   --color-sq-light: var(--sq-light);
   --color-board-frame: var(--board-frame);
-  --color-mark-played: var(--mark-played);
+  --color-last-move-key: var(--last-move-key);
   --color-arrow-better: var(--arrow-better);
   --color-arrow-goal: var(--arrow-goal);
+  --color-stamp-blunder: var(--stamp-blunder);
+  --color-stamp-mistake: var(--stamp-mistake);
+  --color-stamp-inaccuracy: var(--stamp-inaccuracy);
+  --color-stamp-ink: var(--stamp-ink);
+  --color-stamp-inaccuracy-ink: var(--stamp-inaccuracy-ink);
+  --color-stamp-ring: var(--stamp-ring);
 }
 
 :root {
@@ -239,10 +245,16 @@
   --sq-coord-on-light: var(--coord-on-light);
   --sq-coord-on-dark: var(--coord-on-dark);
   --board-frame: color-mix(in oklab, var(--square-dark) 40%, var(--board-ink));
-  --mark-played: var(--board-ink);
+  --last-move-key: color-mix(in oklab, var(--sun) 70%, var(--square-light));
   --mark-select: var(--board-ink);
-  --arrow-better: var(--board-ink);
-  --arrow-goal: var(--board-cobalt);
+  --arrow-better: var(--board-cobalt);
+  --arrow-goal: var(--board-ink);
+  --stamp-blunder: #e5484d;
+  --stamp-mistake: #e35d0b;
+  --stamp-inaccuracy: #ffc93c;
+  --stamp-ink: #ffffff;
+  --stamp-inaccuracy-ink: #1d1600;
+  --stamp-ring: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {

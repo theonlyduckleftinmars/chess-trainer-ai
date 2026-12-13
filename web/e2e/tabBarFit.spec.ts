@@ -269,38 +269,40 @@ test("every tab and every link in More shows a ring on all four sides, at 320 pi
   }
 });
 
-test("the current tab is marked by a bolder label and a 3 pixel line at its top, with no colour of its own", async ({
+test("the current tab is marked by ink text and a 2 pixel ink bar just above the middle of it, and no other tab has either", async ({
   page,
 }) => {
   await openAt(page, "/puzzles", { width: 375, height: 667 });
 
   const looks = await bar(page).evaluate((nav) => {
-    const read = (el: Element) => {
-      const style = getComputedStyle(el);
-      const line = getComputedStyle(el, "::before");
-      return {
-        weight: style.fontWeight,
-        line: [line.height, line.backgroundColor, line.top],
-        colour: style.color,
-      };
-    };
     const current = nav.querySelector("[aria-current=page]")!;
     const other = nav.querySelector("a:not([aria-current])")!;
+    const mark = current.querySelector("[data-current-bar]")!;
+    const tab = current.getBoundingClientRect();
+    const line = mark.getBoundingClientRect();
     return {
-      current: read(current),
-      other: read(other),
       text: current.textContent,
+      marks: nav.querySelectorAll("[data-current-bar]").length,
+      ink: getComputedStyle(current).color,
+      muted: getComputedStyle(other).color,
+      line: getComputedStyle(mark).backgroundColor,
+      height: line.height,
+      gap: line.top - tab.top,
+      left: (line.left - tab.left) / tab.width,
+      right: (tab.right - line.right) / tab.width,
+      otherMarks: other.querySelectorAll("[data-current-bar]").length,
     };
   });
 
   expect(looks.text).toBe("Puzzles");
-  expect(Number(looks.current.weight)).toBeGreaterThan(
-    Number(looks.other.weight),
-  );
-  expect(looks.current.line.slice(0, 1)).toEqual(["3px"]);
-  expect(looks.current.line[1]).toBe(looks.current.colour);
-  expect(looks.other.line[1]).toBe("rgba(0, 0, 0, 0)");
-  expect(looks.current.line[2]).toBe("-3px");
+  expect(looks.marks).toBe(1);
+  expect(looks.otherMarks).toBe(0);
+  expect(looks.line).toBe(looks.ink);
+  expect(looks.muted).not.toBe(looks.ink);
+  expect(looks.height).toBe(2);
+  expect(looks.gap).toBeCloseTo(-4, 1);
+  expect(looks.left).toBeCloseTo(0.22, 2);
+  expect(looks.right).toBeCloseTo(0.22, 2);
 });
 
 for (const width of [320, 375]) {

@@ -3,22 +3,18 @@ import { extendTailwindMerge } from "tailwind-merge";
 
 const twMerge = extendTailwindMerge({
   extend: {
-    theme: { radius: ["board", "tile", "btn"] },
-    classGroups: {
-      "font-size": [
-        {
-          text: [
-            "display",
-            "headline",
-            "title",
-            "card-title",
-            "body",
-            "small",
-            "label",
-            "statement",
-          ],
-        },
+    theme: {
+      text: [
+        "display",
+        "headline",
+        "title",
+        "card-title",
+        "body",
+        "small",
+        "label",
+        "statement",
       ],
+      radius: ["board", "tile", "btn"],
     },
   },
 });

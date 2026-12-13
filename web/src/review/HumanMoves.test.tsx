@@ -8,7 +8,7 @@ import { reviewedGame } from "@/test/reviewedGame";
 
 const THIRD = 2;
 const ARROW_SENTENCE =
-  "A blue arrow shows O-O, the move players near your goal most often play.";
+  "A black arrow shows O-O, the move players near your goal most often play.";
 const near = [
   { san: "O-O", uci: "e1g1", pct: 41 },
   { san: "Nxe5", uci: "f3e5", pct: 22 },
@@ -63,7 +63,7 @@ test.each([
       `Players near your goal (1500) most often play ${moves[0].san} (50%).`,
     );
     expect(arrowSquares()).toEqual(["d2-d4"]);
-    expect(boardLabel()).not.toContain("blue arrow");
+    expect(boardLabel()).not.toContain("black arrow");
   },
 );
 
@@ -75,7 +75,7 @@ test.each([
 
   expect(humanLine()).toBeNull();
   expect(arrowSquares()).toEqual(["d2-d4"]);
-  expect(boardLabel()).not.toContain("blue arrow");
+  expect(boardLabel()).not.toContain("black arrow");
 });
 
 test("shows no line, and no arrow, when the game has no goal", async () => {
@@ -94,5 +94,5 @@ test("shows nothing of it at the position after the move", async () => {
   click("Next move");
 
   expect(arrowSquares()).toEqual([]);
-  expect(boardLabel()).not.toContain("blue arrow");
+  expect(boardLabel()).not.toContain("black arrow");
 });
