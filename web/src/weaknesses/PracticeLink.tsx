@@ -15,7 +15,7 @@ export function PracticeLink({
       to="/puzzles"
       search={filter}
       aria-label={`Practice these: ${row}`}
-      className={cn(rowLink, "whitespace-nowrap max-md:text-sm")}
+      className={cn(rowLink, "mt-1.5 whitespace-nowrap")}
     >
       Practice these
     </Link>

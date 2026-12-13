@@ -92,7 +92,7 @@ async function open(
   await page.waitForFunction(
     (wanted) =>
       [...document.fonts].some(
-        (face) => /^"?Archivo"?$/.test(face.family) && face.status === wanted,
+        (face) => /^"?Onest"?$/.test(face.family) && face.status === wanted,
       ),
     fonts === "blocked" ? "error" : "loaded",
   );
@@ -100,12 +100,12 @@ async function open(
 }
 
 async function openBoth(page: Page, context: BrowserContext, setup: Setup) {
-  const archivoPage = await context.newPage();
+  const onestPage = await context.newPage();
   const strips = await Promise.all([
     open(page, setup, "blocked"),
-    open(archivoPage, setup, "loaded"),
+    open(onestPage, setup, "loaded"),
   ]);
-  return { pages: [page, archivoPage], strips };
+  return { pages: [page, onestPage], strips };
 }
 
 function placeOf(strip: Locator, belowTheElementAbove: boolean) {
@@ -116,12 +116,12 @@ function placeOf(strip: Locator, belowTheElementAbove: boolean) {
   }, belowTheElementAbove);
 }
 
-function faceDrift([fallback, archivo]: Place[], width: number) {
+function faceDrift([fallback, onest]: Place[], width: number) {
   return (["y", "height"] as const)
-    .filter((key) => Math.abs(fallback[key] - archivo[key]) > SAME_SPOT_PX)
+    .filter((key) => Math.abs(fallback[key] - onest[key]) > SAME_SPOT_PX)
     .map(
       (key) =>
-        `${width} px: ${key} ${fallback[key]} with the fallback font vs ${archivo[key]} with Archivo`,
+        `${width} px: ${key} ${fallback[key]} with the fallback font vs ${onest[key]} with Onest`,
     );
 }
 
@@ -160,7 +160,7 @@ const sweeps = [false, true].flatMap((imported) =>
 );
 
 for (const { imported, count } of sweeps) {
-  test(`the goal strip of ${goalsIn(count)}${imported ? " under an import line" : ""} is as high and as tall with the fallback font as with Archivo, at every width from ${FIRST_WIDTH} to ${LAST_WIDTH} pixels`, async ({
+  test(`the goal strip of ${goalsIn(count)}${imported ? " under an import line" : ""} is as high and as tall with the fallback font as with Onest, at every width from ${FIRST_WIDTH} to ${LAST_WIDTH} pixels`, async ({
     page,
     context,
   }) => {
@@ -195,7 +195,7 @@ const pins: [Surface, number, Goal[]][] = [
 ];
 
 for (const [surface, width, goals] of pins) {
-  test(`the goal strip of ${goalsIn(goals.length)} on the ${surface} page is as high and as tall with the fallback font as with Archivo, at ${width} pixels`, async ({
+  test(`the goal strip of ${goalsIn(goals.length)} on the ${surface} page is as high and as tall with the fallback font as with Onest, at ${width} pixels`, async ({
     page,
     context,
   }) => {
@@ -264,7 +264,7 @@ function measure(strip: Locator, change: Change): Promise<Report> {
 
 const fontRuns: [string, Fonts][] = [
   ["the fallback font", "blocked"],
-  ["Archivo", "loaded"],
+  ["Onest", "loaded"],
 ];
 
 for (const [name, fonts] of fontRuns) {

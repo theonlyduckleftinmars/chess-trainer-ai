@@ -462,7 +462,7 @@ for (const [width, height] of [
     await expect(startButton(page)).toBeVisible();
     await page.waitForFunction(() =>
       [...document.fonts].some(
-        (face) => /^"?Archivo"?$/.test(face.family) && face.status === "loaded",
+        (face) => /^"?Onest"?$/.test(face.family) && face.status === "loaded",
       ),
     );
 
@@ -487,7 +487,7 @@ for (const [width, height] of [
     await expect(page.getByRole("img", { name: /^Chess board/ })).toBeVisible();
     await page.waitForFunction(() =>
       [...document.fonts].some(
-        (face) => /^"?Archivo"?$/.test(face.family) && face.status === "loaded",
+        (face) => /^"?Onest"?$/.test(face.family) && face.status === "loaded",
       ),
     );
 
