@@ -151,8 +151,8 @@ function gamesBackend(extra: Handlers = {}) {
     "GET /games": (call) => {
       if (bearer(call.headers) === "Bearer access-b") return page([gameOfB]);
       return call.url.searchParams.get("page") === "2"
-        ? page([secondGameOfA], { page: 2, total: 21 })
-        : page([gameOfA], { total: 21 });
+        ? page([secondGameOfA], { page: 2, total: 8 })
+        : page([gameOfA], { total: 8 });
     },
     ...extra,
   });
@@ -168,8 +168,8 @@ test("the games of one account are gone, with the page opened, when another tab 
         return page([gameOfB]);
       }
       return call.url.searchParams.get("page") === "2"
-        ? page([secondGameOfA], { page: 2, total: 21 })
-        : page([gameOfA], { total: 21 });
+        ? page([secondGameOfA], { page: 2, total: 8 })
+        : page([gameOfA], { total: 8 });
     },
   });
   await openAs("/games");
@@ -202,11 +202,11 @@ test("a reread of the page of one account goes no further when another tab signs
     "GET /games": async (call) => {
       if (bearer(call.headers) === "Bearer access-b") return page([gameOfB]);
       if (call.url.searchParams.get("page") !== "2") {
-        return page([gameOfA], { total: 21 });
+        return page([gameOfA], { total: 8 });
       }
       rereads += 1;
       if (rereads === 2) await held.opened;
-      return page([secondGameOfA], { page: 2, total: 21 });
+      return page([secondGameOfA], { page: 2, total: 8 });
     },
   });
   await openAs("/games");
@@ -1038,8 +1038,8 @@ test("a filtered game list of one account is gone when another tab signs in as s
     .filter((call) => call.key === "GET /games")
     .map((call) => [bearer(call.headers), call.url.search]);
   expect(asked).toEqual([
-    ["Bearer access-a", "?opening=Sicilian+Defense&color=white&page=1"],
-    ["Bearer access-b", "?opening=Sicilian+Defense&color=white&page=1"],
+    ["Bearer access-a", "?opening=Sicilian+Defense&color=white&page=1&limit=7"],
+    ["Bearer access-b", "?opening=Sicilian+Defense&color=white&page=1&limit=7"],
   ]);
   expect(puts(server)).toEqual([]);
 });

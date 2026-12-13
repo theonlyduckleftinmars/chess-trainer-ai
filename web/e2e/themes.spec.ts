@@ -202,7 +202,7 @@ async function openGames(
       },
       "GET /syncs/latest": { data: imported ? IMPORT_LINE : null },
       "GET /games": {
-        data: Array.from({ length: 20 }, (_, n) => aGame(n + 1)),
+        data: Array.from({ length: 7 }, (_, n) => aGame(n + 1)),
         meta: gamesMeta(),
       },
     },

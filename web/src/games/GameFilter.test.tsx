@@ -29,6 +29,7 @@ test("the filter in the address goes to the API, and the page names it from the 
       site: "chesscom",
       time_class: "rapid",
       page: "1",
+      limit: "7",
     },
   ]);
   expect(
@@ -73,7 +74,7 @@ test.each([
     const server = gamesBackend({ "GET /games": () => page([aGame()]) });
     await openGames(address);
 
-    expect(asked(server)).toEqual([{ page: "1" }]);
+    expect(asked(server)).toEqual([{ page: "1", limit: "7" }]);
     expect(screen.queryByText(/^Filtered by/)).toBeNull();
   },
 );
@@ -81,23 +82,33 @@ test.each([
 test("paging keeps the filter and Show all games drops the page with it", async () => {
   const server = gamesBackend({
     "GET /games": () =>
-      page([aGame({ opening: najdorf })], { page: 2, total: 30 }),
+      page([aGame({ opening: najdorf })], { page: 2, total: 14 }),
   });
   const router = await openGames("/games?color=white&page=2");
-  expect(asked(server)).toEqual([{ color: "white", page: "2" }]);
+  expect(asked(server)).toEqual([{ color: "white", page: "2", limit: "7" }]);
 
   fireEvent.click(screen.getByRole("link", { name: "Go to previous page" }));
   await waitFor(() =>
-    expect(asked(server).at(-1)).toEqual({ color: "white", page: "1" }),
+    expect(asked(server).at(-1)).toEqual({
+      color: "white",
+      page: "1",
+      limit: "7",
+    }),
   );
   expect(router.state.location.search).toEqual({ color: "white" });
   fireEvent.click(screen.getByRole("link", { name: "Go to next page" }));
   await waitFor(() =>
-    expect(asked(server).at(-1)).toEqual({ color: "white", page: "2" }),
+    expect(asked(server).at(-1)).toEqual({
+      color: "white",
+      page: "2",
+      limit: "7",
+    }),
   );
 
   fireEvent.click(screen.getByRole("link", { name: "Show all games" }));
-  await waitFor(() => expect(asked(server).at(-1)).toEqual({ page: "1" }));
+  await waitFor(() =>
+    expect(asked(server).at(-1)).toEqual({ page: "1", limit: "7" }),
+  );
   expect(router.state.location.search).toEqual({});
 });
 
@@ -171,6 +182,8 @@ test("Show all games clears the filter", async () => {
   fireEvent.click(screen.getByRole("link", { name: "Show all games" }));
 
   await screen.findByRole("heading", { level: 1, name: "Your games" });
-  await waitFor(() => expect(asked(server).at(-1)).toEqual({ page: "1" }));
+  await waitFor(() =>
+    expect(asked(server).at(-1)).toEqual({ page: "1", limit: "7" }),
+  );
   expect(router.state.location.search).toEqual({});
 });
