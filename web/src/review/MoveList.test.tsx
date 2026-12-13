@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { prefersReducedMotion } from "@/test/reviewServer";
 import { reviewedGame } from "@/test/reviewedGame";
 import { MoveList } from "./MoveList";
@@ -22,6 +22,19 @@ function show(
     />
   );
 }
+
+const GRACE_MS = 150;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 
 const flaggedButton = () =>
   screen.getByRole("button", { name: new RegExp(`^${BLUNDER_SAN}Blunder`) });
@@ -97,7 +110,12 @@ test.each([true, false])(
 
     fireEvent.pointerEnter(button);
     expect(tip?.hidden).toBe(false);
+    fireEvent.keyDown(button, { key: "Escape" });
+    expect(tip?.hidden).toBe(true);
+
+    fireEvent.pointerEnter(button);
     fireEvent.pointerLeave(button);
+    wait(GRACE_MS);
     expect(tip?.hidden).toBe(true);
 
     fireEvent.focus(button);
@@ -106,18 +124,80 @@ test.each([true, false])(
   },
 );
 
-test("keeps the tooltip open when the pointer leaves a button that still has focus, and closes it on scroll", () => {
+test("lets the pointer cross the gap from the button onto the tooltip, which stays open while the pointer is on either", () => {
   render(show(0));
   const button = flaggedButton();
-  const tip = tipOf(button);
+  const tip = tipOf(button) as HTMLElement;
+
+  fireEvent.pointerEnter(button);
+  fireEvent.pointerLeave(button);
+  wait(GRACE_MS - 50);
+  expect(tip.hidden).toBe(false);
+  fireEvent.pointerEnter(tip);
+  wait(GRACE_MS * 10);
+  expect(tip.hidden).toBe(false);
+
+  fireEvent.pointerLeave(tip);
+  wait(GRACE_MS - 50);
+  expect(tip.hidden).toBe(false);
+  fireEvent.pointerEnter(button);
+  wait(GRACE_MS * 10);
+  expect(tip.hidden).toBe(false);
+
+  fireEvent.pointerLeave(button);
+  wait(GRACE_MS);
+  expect(tip.hidden).toBe(true);
+});
+
+test("takes no pointer events away from the tooltip, so a pointer can rest on it", () => {
+  render(show(0));
+
+  expect(tipOf(flaggedButton())?.className).not.toContain(
+    "pointer-events-none",
+  );
+});
+
+test("keeps the tooltip open while the button has focus, after the pointer has left and after a scroll, and moves it with the button", () => {
+  render(show(0));
+  const button = flaggedButton();
+  const tip = tipOf(button) as HTMLElement;
+  const at = (top: number) =>
+    vi.spyOn(button, "getBoundingClientRect").mockReturnValue({
+      left: 100,
+      width: 50,
+      top,
+      bottom: top + 44,
+    } as DOMRect);
+  at(300);
 
   button.focus();
   fireEvent.focus(button);
+  fireEvent.pointerEnter(button);
   fireEvent.pointerLeave(button);
-  expect(tip?.hidden).toBe(false);
+  wait(GRACE_MS * 10);
+  expect(tip.hidden).toBe(false);
+  expect(tip.style.top).toBe("292px");
 
+  at(200);
   fireEvent.scroll(window);
-  expect(tip?.hidden).toBe(true);
+
+  expect(tip.hidden).toBe(false);
+  expect(tip.style.top).toBe("192px");
+});
+
+test("stops following the scroll once it is shut", () => {
+  render(show(0));
+  const button = flaggedButton();
+  const tip = tipOf(button) as HTMLElement;
+  const place = vi.spyOn(button, "getBoundingClientRect");
+
+  fireEvent.focus(button);
+  fireEvent.keyDown(button, { key: "Escape" });
+  place.mockClear();
+  fireEvent.scroll(window);
+
+  expect(tip.hidden).toBe(true);
+  expect(place).not.toHaveBeenCalled();
 });
 
 test("leaves other keys alone while the tooltip is open", () => {

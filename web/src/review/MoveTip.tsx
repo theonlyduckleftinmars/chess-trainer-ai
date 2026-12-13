@@ -14,10 +14,11 @@ import { useReducedMotion } from "./useReducedMotion";
 const EDGE = 8;
 const GAP = 8;
 const FADE_SECONDS = 0.16;
+const GRACE_MS = 150;
 const CLOSED = { opacity: 0, y: 4 } as const;
 const SHOWN = { opacity: 1, y: 0 } as const;
 const TIP_CLASS =
-  "pointer-events-none fixed z-40 max-w-60 rounded-sm bg-ink px-2.5 py-1.5 text-label whitespace-nowrap text-paper";
+  "fixed z-40 max-w-60 rounded-sm bg-ink px-2.5 py-1.5 text-label whitespace-nowrap text-paper";
 
 function place(anchor: HTMLElement, tip: HTMLElement) {
   const box = anchor.getBoundingClientRect();
@@ -34,8 +35,23 @@ export function useTip(text: string) {
   const tip = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
 
-  const show = useCallback(() => setOpen(true), []);
-  const hide = useCallback(() => setOpen(false), []);
+  const grace = useRef<number>(undefined);
+
+  const stopGrace = useCallback(() => window.clearTimeout(grace.current), []);
+  const show = useCallback(() => {
+    stopGrace();
+    setOpen(true);
+  }, [stopGrace]);
+  const hide = useCallback(() => {
+    stopGrace();
+    setOpen(false);
+  }, [stopGrace]);
+  const hideSoon = useCallback(() => {
+    stopGrace();
+    grace.current = window.setTimeout(() => {
+      if (document.activeElement !== anchor.current) setOpen(false);
+    }, GRACE_MS);
+  }, [stopGrace]);
 
   useLayoutEffect(() => {
     if (open && anchor.current && tip.current) {
@@ -45,26 +61,41 @@ export function useTip(text: string) {
 
   useEffect(() => {
     if (!open) return;
-    window.addEventListener("scroll", hide, { passive: true });
-    return () => window.removeEventListener("scroll", hide);
-  }, [open, hide]);
+    const follow = () => {
+      if (anchor.current && tip.current) place(anchor.current, tip.current);
+    };
+    window.addEventListener("scroll", follow, { passive: true });
+    window.addEventListener("resize", follow);
+    return () => {
+      window.removeEventListener("scroll", follow);
+      window.removeEventListener("resize", follow);
+    };
+  }, [open]);
+
+  useEffect(() => stopGrace, [stopGrace]);
 
   const trigger = {
     ref: anchor,
     "aria-describedby": id,
     onPointerEnter: show,
-    onPointerLeave: () => {
-      if (document.activeElement !== anchor.current) hide();
-    },
+    onPointerLeave: hideSoon,
     onFocus: show,
     onBlur: hide,
     onKeyDown: (event: { key: string }) => {
       if (event.key === "Escape") hide();
     },
   };
+  const hover = { onPointerEnter: show, onPointerLeave: hideSoon };
 
   const element: ReactElement = reduced ? (
-    <span ref={tip} id={id} role="tooltip" hidden={!open} className={TIP_CLASS}>
+    <span
+      ref={tip}
+      id={id}
+      role="tooltip"
+      hidden={!open}
+      className={TIP_CLASS}
+      {...hover}
+    >
       {text}
     </span>
   ) : (
@@ -74,6 +105,7 @@ export function useTip(text: string) {
       role="tooltip"
       hidden={!open}
       className={TIP_CLASS}
+      {...hover}
       initial={false}
       animate={open ? SHOWN : CLOSED}
       transition={{ duration: FADE_SECONDS, ease: EASE }}
