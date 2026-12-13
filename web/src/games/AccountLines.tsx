@@ -1,15 +1,19 @@
 import { RefreshCw } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { Card, CardInset } from "@/components/Card";
 import { FailureNotice } from "@/components/FailureNotice";
 import { FormButton } from "@/components/FormButton";
-import { notice } from "@/components/printStyles";
+import { sectionTitle } from "@/components/printStyles";
 import { ApiError } from "@/lib/api";
 import type { Account, Sync } from "@/lib/endpoints";
 import type { BeginImport } from "@/lib/useBeginImport";
 import { cn } from "@/lib/utils";
 import { siteNames } from "@/lib/vocab";
 import { ago } from "./describe";
+import { SiteTile } from "./SiteMark";
 import { syncText } from "./syncText";
+
+const NOTE_INDENT = "ml-9 sm:max-lg:ml-0";
 
 function statusLine(
   account: Account,
@@ -18,9 +22,7 @@ function statusLine(
   reviewing: number,
 ) {
   const asked = begin.variables?.site === account.site;
-  if (asked && begin.isPending) {
-    return <p className={notice}>Waiting to start.</p>;
-  }
+  if (asked && begin.isPending) return <Note>Waiting to start.</Note>;
   if (asked && begin.error) return <FailureNotice error={begin.error} />;
   if (sync?.site !== account.site) return null;
   if (sync.status === "failed") {
@@ -31,7 +33,11 @@ function statusLine(
       />
     );
   }
-  return <p className={notice}>{syncText(sync, reviewing)}</p>;
+  return <Note>{syncText(sync, reviewing)}</Note>;
+}
+
+function Note({ children }: { children: ReactNode }) {
+  return <CardInset className="border text-small">{children}</CardInset>;
 }
 
 function Status({ focus, children }: { focus: boolean; children: ReactNode }) {
@@ -42,7 +48,7 @@ function Status({ focus, children }: { focus: boolean; children: ReactNode }) {
   }, [focus]);
 
   return (
-    <div ref={ref} tabIndex={-1} className="outline-none">
+    <div ref={ref} tabIndex={-1} className={cn("outline-none", NOTE_INDENT)}>
       {children}
     </div>
   );
@@ -62,13 +68,23 @@ function Detail({
   reviewing: number;
 }) {
   if (syncPending && account.last_synced_at) {
-    return <div aria-hidden="true" className={cn(notice, "min-h-[3.25rem]")} />;
+    return (
+      <div aria-hidden="true" className={cn("min-h-[3.25rem]", NOTE_INDENT)} />
+    );
   }
   const line = statusLine(account, sync, begin, reviewing);
   const linkedHere =
     begin.variables?.site === account.site &&
     begin.variables.username !== undefined;
   return line && <Status focus={linkedHere}>{line}</Status>;
+}
+
+function autoSyncing(accounts: Account[], now = Date.now()) {
+  return accounts.some(
+    (account) =>
+      account.auto_sync_until !== null &&
+      new Date(account.auto_sync_until).getTime() > now,
+  );
 }
 
 export function AccountLines({
@@ -87,35 +103,53 @@ export function AccountLines({
   reviewing: number;
 }) {
   return (
-    <ul className="grid gap-3">
-      {accounts.map((account) => (
-        <li key={account.site} className="grid gap-2">
-          <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 text-sm sm:flex">
-            <p>
-              {siteNames[account.site]}:{" "}
-              {account.last_synced_at
-                ? `imported ${ago(account.last_synced_at)}`
-                : "not imported yet"}
-            </p>
-            <FormButton
-              variant="outline"
-              aria-label={`Sync ${siteNames[account.site]}`}
-              disabled={busy}
-              onClick={() => begin.mutate({ site: account.site })}
-            >
-              <RefreshCw aria-hidden="true" />
-              Sync
-            </FormButton>
-          </div>
-          <Detail
-            account={account}
-            sync={sync}
-            syncPending={syncPending}
-            begin={begin}
-            reviewing={reviewing}
-          />
-        </li>
-      ))}
-    </ul>
+    <Card
+      as="section"
+      aria-labelledby="accounts-heading"
+      className="grid gap-3"
+    >
+      <h2 id="accounts-heading" className={sectionTitle}>
+        Linked chess accounts
+      </h2>
+      <ul className="grid gap-3">
+        {accounts.map((account) => (
+          <li key={account.site} className="grid gap-2">
+            <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-start gap-x-3 sm:max-lg:grid-cols-[1.5rem_minmax(0,1fr)]">
+              <SiteTile site={account.site} />
+              <p className="text-body">
+                {siteNames[account.site]}
+                <span className="block text-small text-muted">
+                  {account.last_synced_at
+                    ? `Imported ${ago(account.last_synced_at)}`
+                    : "Not imported yet"}
+                </span>
+              </p>
+              <FormButton
+                variant="secondary"
+                className="text-sm sm:max-lg:col-start-2 sm:max-lg:justify-self-start"
+                aria-label={`Sync ${siteNames[account.site]}`}
+                disabled={busy}
+                onClick={() => begin.mutate({ site: account.site })}
+              >
+                <RefreshCw aria-hidden="true" />
+                Sync
+              </FormButton>
+            </div>
+            <Detail
+              account={account}
+              sync={sync}
+              syncPending={syncPending}
+              begin={begin}
+              reviewing={reviewing}
+            />
+          </li>
+        ))}
+      </ul>
+      {autoSyncing(accounts) && (
+        <p className="text-small text-muted">
+          New games sync on their own. Sync brings them in now.
+        </p>
+      )}
+    </Card>
   );
 }

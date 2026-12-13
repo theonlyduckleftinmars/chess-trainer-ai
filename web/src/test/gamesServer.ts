@@ -10,6 +10,14 @@ import {
 } from "@/test/fakeServer";
 import { renderAt, session } from "@/test/helpers";
 
+export const noPuzzles = {
+  puzzles: [],
+  due: 0,
+  new: 0,
+  next_due_at: null,
+  games: 0,
+};
+
 export type Handlers = Parameters<typeof fakeServer>[0];
 
 export function gamesBackend(overrides: Handlers = {}) {
@@ -18,6 +26,7 @@ export function gamesBackend(overrides: Handlers = {}) {
     "GET /goals": () => reply([aGoal()]),
     "GET /syncs/latest": () => reply(null),
     "GET /games": () => page([]),
+    "GET /puzzles": () => reply(noPuzzles),
     ...overrides,
   });
 }

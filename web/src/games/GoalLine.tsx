@@ -1,9 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
-import { FailureNotice } from "@/components/FailureNotice";
 import { rowLink } from "@/components/printStyles";
-import { goalsQuery, type Goal } from "@/lib/endpoints";
+import type { Goal } from "@/lib/endpoints";
 import { siteNames, timeClassLabel } from "@/lib/vocab";
 
 export function Strip({ children }: { children: ReactNode }) {
@@ -64,29 +62,5 @@ export function Goals({ goals }: { goals: Goal[] }) {
         </ul>
       )}
     </div>
-  );
-}
-
-export function GoalLine() {
-  const goals = useQuery(goalsQuery);
-
-  if (goals.isPending) {
-    return (
-      <Strip>
-        <p className="text-muted-foreground">Loading...</p>
-      </Strip>
-    );
-  }
-  const failure = goals.isError && (
-    <FailureNotice error={goals.error} onRetry={() => void goals.refetch()} />
-  );
-  if (goals.data === undefined) return failure;
-  return (
-    <>
-      <Strip>
-        <Goals goals={goals.data} />
-      </Strip>
-      {failure}
-    </>
   );
 }

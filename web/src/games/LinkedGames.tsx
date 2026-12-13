@@ -11,8 +11,11 @@ import type { GameFilter } from "@/lib/gameFilter";
 import type { BeginImport } from "@/lib/useBeginImport";
 import { useEnded } from "@/lib/useEnded";
 import { AccountLines } from "./AccountLines";
+import { hasFilter } from "./FilterLine";
 import { GameList } from "./GameList";
-import { GoalLine } from "./GoalLine";
+import { GoalsCard } from "./GoalsCard";
+import { NextCard, nextGame } from "./NextCard";
+import { PuzzlesCard } from "./PuzzlesCard";
 import { syncAnnouncement } from "./syncText";
 import { useArrivals } from "./useArrivals";
 import { useGameList } from "./useGameList";
@@ -35,6 +38,10 @@ export function LinkedGames({
   const syncEnded = useEnded(isRunning(latest.data));
   const list = useGameList(useArrivals(latest.data), filter, page);
   const reviewsEnded = useEnded(list.reviewing > 0);
+  const next =
+    page === 1 && !hasFilter(filter)
+      ? nextGame(list.rows.map(({ game }) => game))
+      : undefined;
 
   useEffect(() => {
     if (syncEnded === 0) return;
@@ -42,29 +49,40 @@ export function LinkedGames({
   }, [syncEnded, queryClient]);
 
   return (
-    <>
-      <AccountLines
-        accounts={accounts}
-        sync={latest.data}
-        syncPending={latest.isPending}
-        busy={latest.isPending || isRunning(latest.data) || begin.isPending}
-        begin={begin}
-        reviewing={list.reviewing}
-      />
-      {latest.isError && (
-        <FailureNotice
-          error={latest.error}
-          onRetry={() => void latest.refetch()}
+    <div className="grid items-start gap-6 lg:grid-cols-12">
+      <div className="grid gap-6 lg:col-span-7">
+        {next && <NextCard game={next} />}
+        <GameList
+          list={list}
+          filter={filter}
+          paused={limit.reached}
+          onLimitReached={limit.reach}
+          syncPending={latest.isPending}
         />
-      )}
-      <GoalLine />
-      <GameList
-        list={list}
-        filter={filter}
-        paused={limit.reached}
-        onLimitReached={limit.reach}
-        syncPending={latest.isPending}
-      />
+      </div>
+      <aside
+        aria-label="Goals, accounts and puzzles"
+        className="grid gap-6 sm:max-lg:grid-cols-3 sm:max-lg:items-start lg:col-span-5"
+      >
+        <GoalsCard />
+        <div className="grid gap-6">
+          <AccountLines
+            accounts={accounts}
+            sync={latest.data}
+            syncPending={latest.isPending}
+            busy={latest.isPending || isRunning(latest.data) || begin.isPending}
+            begin={begin}
+            reviewing={list.reviewing}
+          />
+          {latest.isError && (
+            <FailureNotice
+              error={latest.error}
+              onRetry={() => void latest.refetch()}
+            />
+          )}
+        </div>
+        <PuzzlesCard />
+      </aside>
       <p role="status" className="sr-only">
         {syncAnnouncement(latest.data, syncEnded)}
       </p>
@@ -75,6 +93,6 @@ export function LinkedGames({
             ? "Reviews finished."
             : ""}
       </p>
-    </>
+    </div>
   );
 }

@@ -1,5 +1,5 @@
 import { focusManager } from "@tanstack/react-query";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   aGame,
@@ -19,6 +19,8 @@ import {
 import { click, clickLink } from "@/test/helpers";
 import { lineText } from "@/test/lineText";
 import { POLL_MS } from "@/lib/polling";
+
+const inList = () => within(screen.getByRole("region", { name: "Games" }));
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -169,7 +171,7 @@ test("a review that is running is polled every 3 seconds, updates its row when d
   game = { ...game, analysis_status: "done", counts: MISTAKES };
   await advance(3000);
 
-  await screen.findByText(lineText("2 mistakes, 1 blunder"));
+  await inList().findByText(lineText("2 mistakes, 1 blunder"));
   expect(screen.queryByText("Reviewing…")).toBeNull();
   const polls = server.count("GET /games");
   expect(polls).toBe(3);
@@ -190,9 +192,10 @@ test("a queued review that then fails shows its message and stops polling", asyn
   };
   await advance(3000);
 
-  await screen.findByText(
-    "Review failed. One position took too long to review. Try again.",
-  );
+  await screen.findByText("Review failed.");
+  expect(
+    screen.getByText("One position took too long to review. Try again."),
+  ).toBeDefined();
   await advance(30_000);
   expect(server.count("GET /games")).toBe(2);
 });
@@ -349,7 +352,7 @@ test("gives up on the reviews after three failed polls, keeps the rows and polls
   game = { ...game, analysis_status: "done", counts: MISTAKES };
   click("Try again");
 
-  await screen.findByText(lineText("2 mistakes, 1 blunder"));
+  await inList().findByText(lineText("2 mistakes, 1 blunder"));
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -480,14 +483,14 @@ test("a sync that finishes updates when the account was last imported", async ()
     "GET /syncs/latest": () => reply(sync),
   });
   await openGames();
-  expect(screen.getByText("chess.com: not imported yet")).toBeDefined();
+  expect(screen.getByText("Not imported yet")).toBeDefined();
   const asked = server.count("GET /chess-accounts");
 
   syncedAt = new Date().toISOString();
   sync = aSync({ status: "done", imported_count: 3 });
   await advance(3000);
 
-  await screen.findByText("chess.com: imported just now");
+  await screen.findByText("Imported just now");
   expect(server.count("GET /chess-accounts")).toBe(asked + 1);
 });
 
@@ -580,7 +583,7 @@ test("announces when reviews start and when they all end, not every poll", async
     current[1],
   ];
   await advance(3000);
-  await screen.findByText(lineText("2 mistakes, 1 blunder"));
+  await inList().findByText(lineText("2 mistakes, 1 blunder"));
   readings.push(statuses());
   current = current.map((row) => ({
     ...row,

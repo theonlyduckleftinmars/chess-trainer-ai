@@ -143,6 +143,7 @@ const gamesRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/games",
   validateSearch: gamesSearchSchema,
+  staticData: { wide: true },
   component: GamesPage,
 });
 
