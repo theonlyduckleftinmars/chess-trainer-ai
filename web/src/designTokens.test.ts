@@ -24,8 +24,8 @@ const LIGHT = {
   "error-ink": "#b42318",
   "square-light": "#f0d9b5",
   "square-dark": "#b58863",
-  "coord-on-light": "#8a6443",
-  "coord-on-dark": "#f6e6cc",
+  "coord-on-light": "#6f4e33",
+  "coord-on-dark": "#2e1d0e",
   sand: "#d9ccb7",
   "sand-light": "#e9e0d2",
   "sand-deep": "#a8794a",
@@ -194,6 +194,19 @@ test("the board keeps its wood, ink and cobalt in both schemes", () => {
     expect(contrast(BOARD_INK, squares)).toBeGreaterThanOrEqual(GRAPHIC);
     expect(contrast(BOARD_COBALT, squares)).toBeGreaterThanOrEqual(GRAPHIC);
   }
+});
+
+test("each board coordinate reads at 4.5:1 on the square it is drawn on, in both schemes", () => {
+  expect(dark["coord-on-light"]).toBeUndefined();
+  expect(dark["coord-on-dark"]).toBeUndefined();
+  expect(light["sq-coord-on-light"]).toBe("var(--coord-on-light)");
+  expect(light["sq-coord-on-dark"]).toBe("var(--coord-on-dark)");
+  expect(
+    contrast(LIGHT["coord-on-light"], LIGHT["square-light"]),
+  ).toBeGreaterThanOrEqual(NORMAL_TEXT);
+  expect(
+    contrast(LIGHT["coord-on-dark"], LIGHT["square-dark"]),
+  ).toBeGreaterThanOrEqual(NORMAL_TEXT);
 });
 
 test("the better-move arrow is the board cobalt and the goal arrow the board ink", () => {
