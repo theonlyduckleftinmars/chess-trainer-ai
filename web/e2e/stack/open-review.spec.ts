@@ -51,12 +51,12 @@ async function expectReviewingList(page: Page) {
     WAIT,
   );
   await expect(page.getByText("chess.com: imported just now")).toBeVisible();
-  await expect(rows(page)).toHaveCount(20);
+  await expect(rows(page)).toHaveCount(7);
   await expect(rows(page).first()).toContainText(
     /Waiting for review|Reviewing…/,
   );
   await expect(rows(page).nth(1)).toContainText("Not reviewed");
-  await expect(unreviewed(page)).toHaveCount(19);
+  await expect(unreviewed(page)).toHaveCount(6);
 }
 
 const nextPage = (page: Page) =>
@@ -65,18 +65,18 @@ const previousPage = (page: Page) =>
   page.getByRole("link", { name: "Go to previous page" });
 
 async function pageThroughTheGames(page: Page) {
-  await expect(page.getByText("Page 1 of 5")).toBeVisible();
+  await expect(page.getByText("Page 1 of 15")).toBeVisible();
   const firstLink = rows(page).first().getByRole("link");
   const onPageOne = await firstLink.getAttribute("href");
   await nextPage(page).click();
   await expect(page).toHaveURL(/\/games\?page=2$/);
-  await expect(page.getByText("Page 2 of 5")).toBeVisible();
+  await expect(page.getByText("Page 2 of 15")).toBeVisible();
   await expect(firstLink).not.toHaveAttribute("href", onPageOne ?? "");
-  await expect(rows(page)).toHaveCount(20);
+  await expect(rows(page)).toHaveCount(7);
   await expect(firstLink).toBeFocused();
   await previousPage(page).click();
   await expect(page).toHaveURL(/\/games$/);
-  await expect(page.getByText("Page 1 of 5")).toBeVisible();
+  await expect(page.getByText("Page 1 of 15")).toBeVisible();
   await expect(firstLink).toHaveAttribute("href", onPageOne ?? "");
   await expect(firstLink).toBeFocused();
 }
