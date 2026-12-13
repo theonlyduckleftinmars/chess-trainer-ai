@@ -10,7 +10,7 @@ import type { ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { siteNames, sites, type Site } from "@/lib/vocab";
 
-const schema = z.object({
+export const linkSchema = z.object({
   site: z.enum(sites),
   username: z
     .string()
@@ -21,7 +21,8 @@ const schema = z.object({
     ),
 });
 
-type Values = z.infer<typeof schema>;
+type Values = z.infer<typeof linkSchema>;
+export type { Values as LinkValues };
 
 export function LinkForm({
   fixedSite,
@@ -45,7 +46,7 @@ export function LinkForm({
     handleSubmit,
     formState: { errors },
   } = useForm<Values>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(linkSchema),
     defaultValues: { site: fixedSite ?? "chesscom" },
   });
 
