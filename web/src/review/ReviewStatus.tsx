@@ -16,7 +16,7 @@ export function StartReview({
   children,
 }: {
   gameId: string;
-  className: string;
+  className?: string;
   children: string;
 }) {
   const limit = useReviewLimit();
@@ -59,7 +59,7 @@ export function ReviewStatus({ game }: { game: GameDetail }) {
           Review failed. {reviewFailureMessage(game.analysis_error)}
         </p>
       )}
-      <StartReview gameId={game.id} className="focus-visible:ring-offset-paper">
+      <StartReview gameId={game.id}>
         {failed ? "Try again" : "Review this game"}
       </StartReview>
     </div>

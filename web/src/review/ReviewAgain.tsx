@@ -6,9 +6,7 @@ export function ReviewAgain({ gameId }: { gameId: string }) {
       <p>
         Review this game again to add what players near your goal would play.
       </p>
-      <StartReview gameId={gameId} className="focus-visible:ring-offset-accent">
-        Review again
-      </StartReview>
+      <StartReview gameId={gameId}>Review again</StartReview>
     </div>
   );
 }

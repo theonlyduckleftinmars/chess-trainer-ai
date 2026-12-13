@@ -68,7 +68,7 @@ export function TypeTable({
               </TableCell>
               <TableCell className={topCell}>
                 <div className={firstLine}>
-                  <Counts counts={row.flagged} />
+                  <Counts counts={row.flagged} dense />
                 </div>
                 {totalOf(row.flagged) > 0 && (
                   <PracticeLink

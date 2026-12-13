@@ -54,7 +54,7 @@ export function PhaseTable({ rows }: { rows: Weaknesses["phases"] }) {
                     <span className={absent}>None</span>
                   ) : (
                     <>
-                      <Counts counts={row.flagged} />
+                      <Counts counts={row.flagged} dense />
                       <PracticeLink
                         filter={{ phase: row.phase }}
                         row={phaseNames[row.phase]}

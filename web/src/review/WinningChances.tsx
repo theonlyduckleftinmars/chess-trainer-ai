@@ -22,6 +22,11 @@ const AXIS = {
 };
 const MARK_RADIUS = 5.5;
 const MARK_GAP = 6;
+const MARK_COLOURS = {
+  inaccuracy: { shape: "var(--sun-ring)", text: "var(--sun-text)" },
+  mistake: { shape: "var(--orange)", text: "var(--orange-text)" },
+  blunder: { shape: "var(--coral)", text: "var(--coral-text)" },
+} as const;
 
 export function positionAt(offset: number, width: number, last: number) {
   const plot = width - MARGIN.left - AXIS_WIDTH - MARGIN.right;
@@ -49,6 +54,7 @@ function Marker({
 }) {
   if (cx === undefined || cy === undefined) return <g />;
   const size = MARK_RADIUS * 2;
+  const colours = MARK_COLOURS[severity];
   return (
     <g>
       {severity === "inaccuracy" && (
@@ -57,7 +63,7 @@ function Marker({
           cy={cy}
           r={MARK_RADIUS - 1}
           fill="var(--paper)"
-          stroke="var(--destructive)"
+          stroke={colours.shape}
           strokeWidth={2}
         />
       )}
@@ -66,7 +72,7 @@ function Marker({
           cx={cx}
           cy={cy}
           r={MARK_RADIUS}
-          fill="var(--destructive)"
+          fill={colours.shape}
           stroke="var(--paper)"
           strokeWidth={1.5}
         />
@@ -78,7 +84,7 @@ function Marker({
           width={size}
           height={size}
           transform={`rotate(45 ${cx} ${cy})`}
-          fill="var(--destructive)"
+          fill={colours.shape}
           stroke="var(--paper)"
           strokeWidth={1.5}
         />
@@ -88,9 +94,9 @@ function Marker({
         y={cy - MARK_RADIUS - MARK_GAP}
         textAnchor="middle"
         fontSize={TICK_SIZE}
-        fontWeight={800}
-        fill="var(--destructive)"
-        className="max-sm:hidden"
+        fontWeight={500}
+        fill={colours.text}
+        className="font-mono max-sm:hidden"
       >
         {severityMark[severity]}
       </text>

@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
+import { focusRing } from "@/lib/utils";
 
 export function Disclosure({
   summary,
@@ -10,11 +11,13 @@ export function Disclosure({
 }) {
   return (
     <details className="group">
-      <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-ring">
+      <summary
+        className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-sm font-medium text-ink ${focusRing}`}
+      >
         <ChevronRight
           aria-hidden="true"
           strokeWidth={1.75}
-          className="size-5 group-open:rotate-90"
+          className="size-5 text-muted group-open:rotate-90"
         />
         {summary}
       </summary>

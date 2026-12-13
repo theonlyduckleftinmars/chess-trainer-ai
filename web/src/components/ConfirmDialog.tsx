@@ -2,8 +2,6 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { FormButton } from "@/components/FormButton";
 import { sectionTitle } from "@/components/printStyles";
 
-const onPaper = "focus-visible:ring-offset-paper";
-
 export function ConfirmDialog({
   open,
   title,
@@ -58,12 +56,7 @@ export function ConfirmDialog({
           </h2>
           {children}
           <div className="flex flex-wrap justify-end gap-3">
-            <FormButton
-              variant="outline"
-              disabled={pending}
-              className={onPaper}
-              onClick={onClose}
-            >
+            <FormButton variant="outline" disabled={pending} onClick={onClose}>
               Cancel
             </FormButton>
             <FormButton
@@ -71,7 +64,6 @@ export function ConfirmDialog({
               disabled={confirmDisabled}
               busy={pending}
               busyLabel={pendingLabel}
-              className={onPaper}
               onClick={onConfirm}
             >
               {confirmLabel}

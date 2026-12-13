@@ -1,6 +1,6 @@
 import { screen } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { shapes } from "@/games/Counts";
+import { severityShape } from "@/components/SeverityMark";
 import { click } from "@/test/helpers";
 import {
   aGameWithoutReview,
@@ -93,11 +93,11 @@ test("the graph's block prints the three severities once, as a shape, a mark and
   expect(
     screen.getByRole("img", { name: /^Your winning chances/ }).contains(key),
   ).toBe(false);
-  const drawn = [...(key?.querySelectorAll("li > span:first-child") ?? [])];
-  expect(drawn.map((shape) => shape.className)).toEqual([
-    expect.stringContaining(shapes.inaccuracy),
-    expect.stringContaining(shapes.mistake),
-    expect.stringContaining(shapes.blunder),
+  const drawn = [...(key?.querySelectorAll("svg[data-shape]") ?? [])];
+  expect(drawn.map((shape) => shape.getAttribute("data-shape"))).toEqual([
+    severityShape.inaccuracy,
+    severityShape.mistake,
+    severityShape.blunder,
   ]);
 });
 

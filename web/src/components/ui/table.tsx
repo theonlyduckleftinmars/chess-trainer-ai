@@ -1,5 +1,5 @@
 import * as React from "react";
-import { cn } from "@/lib/utils";
+import { cn, focusRing } from "@/lib/utils";
 
 function Table({
   className,
@@ -11,7 +11,7 @@ function Table({
       role="region"
       tabIndex={0}
       aria-labelledby={props["aria-labelledby"]}
-      className="relative w-full overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-offset-2"
+      className={cn("relative w-full overflow-x-auto pb-1", focusRing)}
     >
       <table
         data-slot="table"
@@ -27,7 +27,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
     <thead
       data-slot="table-header"
       className={cn(
-        "border-t-2 border-foreground [&_tr]:border-b [&_tr]:border-foreground",
+        "border-t border-line-strong [&_tr]:border-b [&_tr]:border-line-strong",
         className,
       )}
       {...props}
@@ -60,7 +60,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "px-2 py-2 max-md:px-1 text-left align-bottom leading-tight font-[650] whitespace-nowrap text-muted-foreground max-md:text-xs max-sm:font-stretch-[80%]",
+        "px-2 py-2 max-md:px-1 text-left align-bottom leading-tight font-medium whitespace-nowrap text-muted max-md:text-xs max-sm:font-stretch-[80%]",
         className,
       )}
       {...props}

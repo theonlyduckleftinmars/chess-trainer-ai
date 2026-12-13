@@ -1,11 +1,9 @@
 import { useReducer } from "react";
 import { FormButton } from "@/components/FormButton";
 import { sectionHead } from "@/components/printStyles";
-import { shapes } from "@/games/Counts";
+import { SeverityMark } from "@/components/SeverityMark";
 import { MAX_HINTS, type Puzzle } from "@/lib/puzzles";
-import { cn } from "@/lib/utils";
 import { Board } from "@/review/Board";
-import { severityName } from "@/review/labels";
 import { Answer } from "./Answer";
 import { answerKey, answerView } from "./answerView";
 import { CheckFailure } from "./CheckFailure";
@@ -22,15 +20,8 @@ const NO_MORE_HINTS = "No more hints";
 
 function Severity({ severity }: { severity: Puzzle["severity"] }) {
   return (
-    <p className="inline-flex items-center gap-1.5 text-sm font-[650] text-destructive">
-      <span
-        aria-hidden="true"
-        className={cn(
-          "size-2.5 shrink-0 border-2 border-current",
-          shapes[severity],
-        )}
-      />
-      {severityName(severity)}
+    <p className="flex text-sm">
+      <SeverityMark severity={severity} />
     </p>
   );
 }
