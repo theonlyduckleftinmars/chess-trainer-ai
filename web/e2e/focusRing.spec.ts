@@ -145,7 +145,12 @@ const dialogControls = (page: Page) =>
 async function expectEveryRing(page: Page, controls: Locator, count: number) {
   await expect(controls).toHaveCount(count);
   for (const control of await controls.all()) {
-    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() =>
+      Promise.all([
+        document.fonts.load("16px Onest"),
+        document.fonts.load('16px "JetBrains Mono"'),
+      ]),
+    );
     await page.evaluate(() => (document.activeElement as HTMLElement).blur());
     await control.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await expectFocusRing(page, control, ALL_EDGES);
@@ -521,6 +526,12 @@ for (const width of [375, 1280]) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
+    await page.evaluate(() =>
+      Promise.all([
+        document.fonts.load("16px Onest"),
+        document.fonts.load('16px "JetBrains Mono"'),
+      ]),
+    );
 
     const main = page.getByRole("main");
     const links = main.getByRole("link");

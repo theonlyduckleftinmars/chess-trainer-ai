@@ -251,7 +251,6 @@ test("signed-out pages and the loading band keep one Main navigation and no bott
 });
 
 test.each([
-  ["/", undefined],
   ["/sign-in", undefined],
   ["/games", session],
 ])(
@@ -266,6 +265,28 @@ test.each([
     expect(within(footer).queryAllByRole("link")).toEqual([]);
   },
 );
+
+test("the landing has no shell footer: its closing carries the same credit, so none is lost", async () => {
+  await renderAt("/");
+
+  expect(screen.queryByRole("contentinfo")).toBeNull();
+  expect(
+    within(screen.getByRole("main")).getByText(
+      "Reviews by Stockfish, human moves and bots by Maia-2, opening names from Lichess (CC0).",
+    ),
+  ).toBeDefined();
+});
+
+test.each([
+  ["/", "lg:w-[min(100%-10rem,80rem)]", "lg:max-w-5xl"],
+  ["/sign-in", "lg:max-w-5xl", "lg:w-[min(100%-10rem,80rem)]"],
+])("the top bar on %s uses %s and not %s", async (path, shown, hidden) => {
+  await renderAt(path);
+
+  const classes = screen.getByRole("banner").querySelector("nav")?.className;
+  expect(classes).toContain(shown);
+  expect(classes).not.toContain(hidden);
+});
 
 test.each([
   ["/repertoire", "Your repertoire"],

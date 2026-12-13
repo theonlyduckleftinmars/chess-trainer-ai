@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { ArrowGlyph, Button } from "@/components/ui/button";
+import { CREDIT } from "@/components/Footer";
 import { APP_NAME } from "@/lib/appName";
 import { cn, focusRing } from "@/lib/utils";
 import { CheckerMark } from "./Marks";
@@ -111,10 +112,13 @@ export function Closing() {
             <span>
               &copy; {new Date().getFullYear()} {APP_NAME}
             </span>
-            <span>
-              Lichess and chess.com marks: Simple Icons (CC0). Product names and
-              logos are trademarks of their owners.
-            </span>
+            <div className="grid max-w-[60ch] gap-1 sm:text-right">
+              <p>{CREDIT}</p>
+              <p>
+                Lichess and chess.com marks: Simple Icons (CC0). Product names
+                and logos are trademarks of their owners.
+              </p>
+            </div>
           </div>
         </div>
       </div>

@@ -1,5 +1,6 @@
-export const wrap =
-  "mx-auto w-[min(100%-3rem,80rem)] sm:w-[min(100%-6rem,80rem)] lg:w-[min(100%-10rem,80rem)]";
+import { wideFrame } from "@/lib/utils";
+
+export const wrap = wideFrame;
 
 export const screen = "flex py-16 sm:min-h-svh sm:items-center sm:py-24";
 
