@@ -10,16 +10,20 @@ export type Session = {
   wrongTries: number;
   tries: number;
   last: Checked | null;
+  tried: string | null;
   ended: PuzzleAnswer | null;
 };
 
-export type Event = { type: "hint" } | { type: "checked"; checked: Checked };
+export type Event =
+  | { type: "hint" }
+  | { type: "checked"; checked: Checked; move?: string | null };
 
 export const START: Session = {
   hints: 0,
   wrongTries: 0,
   tries: 0,
   last: null,
+  tried: null,
   ended: null,
 };
 
@@ -28,8 +32,13 @@ export function reduce(session: Session, event: Event): Session {
   if (event.type === "hint") {
     return { ...session, hints: Math.min(session.hints + 1, MAX_HINTS) };
   }
-  const { checked } = event;
-  const next = { ...session, tries: session.tries + 1, last: checked };
+  const { checked, move = null } = event;
+  const next = {
+    ...session,
+    tries: session.tries + 1,
+    last: checked,
+    tried: move,
+  };
   switch (checked.result) {
     case "solved":
     case "revealed":
