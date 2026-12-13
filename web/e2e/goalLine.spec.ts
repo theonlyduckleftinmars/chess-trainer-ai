@@ -13,7 +13,7 @@ import { answerWeaknesses, weaknesses } from "./weaknessesData";
 
 const NOW = new Date("2026-12-10T10:00:30Z");
 const FIRST_WIDTH = 320;
-const LAST_WIDTH = 639;
+const LAST_WIDTH = 1023;
 const HEIGHT = 800;
 const SAME_SPOT_PX = 0.5;
 const ONE_LINE_FROM_PX = 480;
@@ -26,12 +26,15 @@ const ONE_LINE_PX = 36;
 const TEXT_SCALES = [0.95, 1.05];
 const GAMES_CARD_FRAME_PX = 2 + 48 + 44 + 12;
 const GAMES_PAGE_INSET_PX = 98;
+const ROW_OF_THREE_FROM_PX = 928;
+const ROW_OF_THREE_INSET_PX = 96;
+const CARD_INSET_PX = 50;
 const GAMES_NO_GOAL_PX = 24 + 12 + 44;
 const GAMES_ROW_PX = { one: 44, two: 64 };
 const LONG_NAME_CHARS = 18;
 const STACKS_BELOW_PX = { short: 280, long: 336 };
-const SCALE_WIDTHS = [320, 377, 378, 433, 434, 639];
-const SPACING_WIDTHS = [320, 378, 434];
+const SCALE_WIDTHS = [320, 377, 378, 433, 434, 639, 640, 927, 928, 1023];
+const SPACING_WIDTHS = [320, 378, 434, 640, 928, 1023];
 const SCROLL_WIDTHS = [320, 360, 479, 480, 640, 720, 1280, 1920];
 const goalsIn = (n: number) => `${n} goal${n === 1 ? "" : "s"}`;
 const widths = Array.from(
@@ -139,7 +142,10 @@ function gamesCardHeight(width: number, goals: Goal[]) {
   if (goals.length === 0) {
     return GAMES_CARD_FRAME_PX + GAMES_NO_GOAL_PX;
   }
-  const inner = width - GAMES_PAGE_INSET_PX;
+  const inner =
+    width >= ROW_OF_THREE_FROM_PX
+      ? (width - ROW_OF_THREE_INSET_PX) / 3 - CARD_INSET_PX
+      : width - GAMES_PAGE_INSET_PX;
   const rows = goals.map((goal) => {
     const name = `${siteNames[goal.site as Site]} ${timeClassLabel(goal.site as Site, goal.time_class as never)}`;
     const limit =
@@ -220,6 +226,10 @@ const pins: [Surface, number, Goal[]][] = [
   ["games", 433, GOALS.slice(0, 3)],
   ["games", 434, GOALS.slice(0, 3)],
   ["games", 639, GOALS.slice(1, 3)],
+  ["games", 640, GOALS.slice(0, 3)],
+  ["games", 927, GOALS.slice(0, 3)],
+  ["games", 928, GOALS.slice(0, 3)],
+  ["games", 1023, GOALS.slice(0, 3)],
   ["weaknesses", 320, pick(0, 1)],
   ["weaknesses", 479, pick(5, 2, 3)],
   ["weaknesses", 480, pick(8, 9, 3, 1, 4, 2, 0, 7, 6)],
@@ -302,7 +312,7 @@ const fontRuns: [string, Fonts][] = [
 ];
 
 for (const [name, fonts] of fontRuns) {
-  test(`the goal strip of ten goals keeps its place and its text inside when the text is 5% smaller or larger, with ${name}, at 320, 377, 378, 433, 434 and 639 pixels`, async ({
+  test(`the goal strip of ten goals keeps its place and its text inside when the text is 5% smaller or larger, with ${name}, at 320, 377, 378, 433, 434, 639, 640, 927, 928 and 1023 pixels`, async ({
     page,
   }) => {
     const strip = await open(
@@ -333,7 +343,7 @@ for (const [name, fonts] of fontRuns) {
     expect(problems).toEqual([]);
   });
 
-  test(`the goal strip of ten goals keeps its place and its text inside under WCAG text spacing, with ${name}, at 320, 378 and 434 pixels`, async ({
+  test(`the goal strip of ten goals keeps its place and its text inside under WCAG text spacing, with ${name}, at 320, 378, 434, 640, 928 and 1023 pixels`, async ({
     page,
   }) => {
     const strip = await open(

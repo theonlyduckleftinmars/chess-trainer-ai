@@ -14,7 +14,7 @@ import { inCard } from "./inCard";
 import { SiteTile } from "./SiteTile";
 import { syncText } from "./syncText";
 
-const NOTE_INDENT = "ml-9 sm:max-lg:ml-0";
+const NOTE_INDENT = "ml-9 min-[58rem]:max-lg:ml-0";
 
 function statusLine(
   account: Account,
@@ -118,7 +118,7 @@ export function AccountLines({
       <ul className="grid gap-3">
         {accounts.map((account) => (
           <li key={account.site} className="grid gap-2">
-            <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-start gap-x-3 sm:max-lg:grid-cols-[1.5rem_minmax(0,1fr)]">
+            <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-start gap-x-3 min-[58rem]:max-lg:grid-cols-[1.5rem_minmax(0,1fr)]">
               <SiteTile site={account.site} />
               <p className="text-body">
                 {siteNames[account.site]}
@@ -130,7 +130,7 @@ export function AccountLines({
               </p>
               <FormButton
                 variant="secondary"
-                className="text-sm sm:max-lg:col-start-2 sm:max-lg:justify-self-start"
+                className="text-sm min-[58rem]:max-lg:col-start-2 min-[58rem]:max-lg:justify-self-start"
                 aria-label={`Sync ${siteNames[account.site]}`}
                 disabled={busy}
                 onClick={() => begin.mutate({ site: account.site })}

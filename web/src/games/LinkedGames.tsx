@@ -64,7 +64,7 @@ export function LinkedGames({
       <aside
         aria-label="Goals, accounts and puzzles"
         className={cn(
-          "grid gap-6 sm:max-lg:grid-cols-3 sm:max-lg:items-start lg:col-span-5",
+          "grid gap-6 min-[58rem]:max-lg:grid-cols-3 min-[58rem]:max-lg:items-start lg:col-span-5",
           list.pending && "max-lg:hidden",
         )}
       >

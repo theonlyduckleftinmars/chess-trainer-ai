@@ -13,8 +13,8 @@ import { siteNames, timeClassLabel } from "@/lib/vocab";
 const LONG_NAME = 18;
 const ROW = {
   short:
-    "h-16 sm:max-lg:h-auto sm:max-lg:min-h-16 @min-[17.5rem]/goals:h-11 @min-[17.5rem]/goals:flex-row @min-[17.5rem]/goals:items-baseline @min-[17.5rem]/goals:justify-between @min-[17.5rem]/goals:gap-x-4",
-  long: "h-16 sm:max-lg:h-auto sm:max-lg:min-h-16 @min-[21rem]/goals:h-11 @min-[21rem]/goals:flex-row @min-[21rem]/goals:items-baseline @min-[21rem]/goals:justify-between @min-[21rem]/goals:gap-x-4",
+    "h-16 @min-[17.5rem]/goals:h-11 @min-[17.5rem]/goals:flex-row @min-[17.5rem]/goals:items-baseline @min-[17.5rem]/goals:justify-between @min-[17.5rem]/goals:gap-x-4",
+  long: "h-16 @min-[21rem]/goals:h-11 @min-[21rem]/goals:flex-row @min-[21rem]/goals:items-baseline @min-[21rem]/goals:justify-between @min-[21rem]/goals:gap-x-4",
 };
 
 const goalName = (goal: Goal) =>
