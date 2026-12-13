@@ -56,8 +56,10 @@ export function Settle({
   return (
     <m.div
       ref={ref}
-      initial={moves ? { opacity: 0, y: rise } : false}
-      animate={{ opacity: 1, y: 0 }}
+      initial={
+        moves ? { opacity: 0, transform: `translateY(${rise}px)` } : false
+      }
+      animate={{ opacity: 1, transform: "translateY(0px)" }}
       transition={SETTLE}
       className={className}
     >

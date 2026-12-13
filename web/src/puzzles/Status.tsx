@@ -49,7 +49,7 @@ function WrongTry({
   return (
     <Settle
       rise={WRONG_RISE}
-      className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-3 rounded-md border border-coral-text/40 bg-coral-text/6 p-4"
+      className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-3 rounded-md border border-[color-mix(in_oklab,var(--coral-text)_40%,var(--line))] bg-[color-mix(in_oklab,var(--coral-text)_6%,var(--paper))] p-4"
     >
       <X aria-hidden="true" className="mt-0.5 size-5 text-error-ink" />
       <div>
