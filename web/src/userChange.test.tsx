@@ -888,7 +888,7 @@ test("a game of one account is gone from the page, and the next account is told 
   });
   await openReviewAs(`/games/${reviewedGame.id}`);
   expect(
-    screen.getByRole("heading", { name: "Your mistakes (5)" }),
+    screen.getByRole("heading", { name: "Moves to look at" }),
   ).toBeDefined();
   expect(screen.getByText(/most often play/)).toBeDefined();
 
@@ -897,7 +897,9 @@ test("a game of one account is gone from the page, and the next account is told 
   await screen.findByRole("heading", { level: 1, name: "Game not found" });
   expect(screen.queryByRole("img")).toBeNull();
   expect(screen.queryByText(/Won as White/)).toBeNull();
-  expect(screen.queryByRole("heading", { name: /Your mistakes/ })).toBeNull();
+  expect(
+    screen.queryByRole("heading", { name: "Moves to look at" }),
+  ).toBeNull();
   expect(screen.queryByRole("link", { name: /^View on/ })).toBeNull();
   expect(screen.queryByText(/Players near your goal/)).toBeNull();
   expect(screen.queryByText(/most often play/)).toBeNull();

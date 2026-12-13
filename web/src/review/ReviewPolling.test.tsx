@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { POLL_MS } from "@/lib/polling";
 import { failure, reply } from "@/test/fakeServer";
 import { click } from "@/test/helpers";
+import { openRows, PANEL, panel } from "@/test/reviewDom";
 import {
   aGameWithoutReview,
   aReviewedGame,
@@ -59,18 +60,20 @@ test("polls every 3 seconds while the review runs, shows the review when it is d
   await advance(3000);
   await waitFor(() => expect(callsTo(server, GET)).toHaveLength(2));
   screen.getByText("Reviewing… this takes a minute or two");
-  expect(screen.queryByRole("region", { name: /^Your mistakes/ })).toBeNull();
+  expect(screen.queryByRole("region", { name: PANEL })).toBeNull();
 
   answer = reviewedGame;
   await advance(3000);
 
-  await screen.findByRole("region", { name: "Your mistakes (5)" });
+  await screen.findByRole("region", { name: PANEL });
   expect(screen.queryByText(/^Reviewing\.\.\./)).toBeNull();
   expect(
     screen.getByRole("img", { name: /^Your winning chances/ }),
   ).toBeDefined();
   expect(
-    screen.getByText(lineText("Judged against your goal of 1700")),
+    screen.getByText(
+      lineText("Judged against your goal of 1700 in chess.com Blitz"),
+    ),
   ).toBeDefined();
   expect(boardLabel()).toContain(FIRST_MISTAKE);
   expect(statuses()).toContain("Review finished.");
@@ -106,9 +109,9 @@ test("a position the player picked while the review ran stays when the review ar
   answer = reviewedGame;
   await advance(3000);
 
-  await screen.findByRole("region", { name: "Your mistakes (5)" });
+  await screen.findByRole("region", { name: PANEL });
   expect(boardLabel()).toBe("Chess board. After move 2: you played Nf3.");
-  expect(screen.getByText("0 of 5")).toBeDefined();
+  expect(openRows()).toEqual([]);
 });
 
 test("a review that fails while the page is open shows the failure and Try again", async () => {
@@ -150,7 +153,7 @@ test("a review started on the page is followed until it is done", async () => {
   status = "done";
   await advance(3000);
 
-  await screen.findByRole("region", { name: "Your mistakes (5)" });
+  await screen.findByRole("region", { name: PANEL });
   expect(callsTo(server, GET).length).toBeGreaterThanOrEqual(2);
 });
 
@@ -289,22 +292,21 @@ test("a goal changed in the settings of another tab shows the new judgement when
   const server = reviewBackend(undefined, { [GET]: () => reply(answer) });
   await openReview();
   expect(
-    screen.getByText(lineText("Judged against your goal of 1700")),
+    screen.getByText(
+      lineText("Judged against your goal of 1700 in chess.com Blitz"),
+    ),
   ).toBeDefined();
-  expect(
-    screen.getByRole("heading", { name: "Your mistakes (5)" }),
-  ).toBeDefined();
+  expect(panel().getByText("flagged").textContent).toBe("5 flagged");
 
   act(() => focusManager.setFocused(false));
   answer = lowerGoal;
   act(() => focusManager.setFocused(true));
 
-  await screen.findByText(lineText("Judged against your goal of 1000"));
-  expect(
-    screen.getByRole("heading", { name: "Your mistakes (2)" }),
-  ).toBeDefined();
-  expect(screen.getByText("Move 8: you played c4")).toBeDefined();
-  expect(screen.getByText("1 of 2")).toBeDefined();
+  await screen.findByText(
+    lineText("Judged against your goal of 1000 in chess.com Blitz"),
+  );
+  expect(panel().getByText("flagged").textContent).toBe("2 flagged");
+  expect(openRows()).toEqual(["?Mistake8. c459% \u2192 46%\u2212"]);
   expect(
     screen.getByRole("img", {
       name: /Mistake at move 8 and blunder at move 15\.$/,

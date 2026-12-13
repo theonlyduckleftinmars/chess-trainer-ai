@@ -72,9 +72,7 @@ export async function readBoard(plate: Locator): Promise<BoardReading> {
       );
 
     const token = (kind: ArrowKind): Rgb => {
-      const swatch = frame.parentElement?.parentElement?.querySelector(
-        `.fill-arrow-${kind} polygon`,
-      );
+      const swatch = document.querySelector(`.fill-arrow-${kind} polygon`);
       if (!swatch) throw new Error("the key shows no " + kind + " arrow");
       context.clearRect(0, 0, 1, 1);
       context.fillStyle = getComputedStyle(swatch).fill;
@@ -215,7 +213,7 @@ export async function readBoard(plate: Locator): Promise<BoardReading> {
         ) {
           continue;
         }
-        const bare: Point = [square.left + square.size - 7, square.top + 7];
+        const bare: Point = [square.left + 7, square.top + square.size - 7];
         shaft.push({
           kind,
           square: square.name,

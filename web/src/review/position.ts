@@ -94,22 +94,6 @@ export function currentMistake(
   return mistakes.findLastIndex((m) => positionBefore(m) <= position);
 }
 
-export function nextMistake(
-  mistakes: readonly FlaggedMove[],
-  position: number,
-) {
-  const found = mistakes.find((m) => positionBefore(m) > position);
-  return found && positionBefore(found);
-}
-
-export function previousMistake(
-  mistakes: readonly FlaggedMove[],
-  position: number,
-) {
-  const found = mistakes.findLast((m) => positionBefore(m) < position);
-  return found && positionBefore(found);
-}
-
 const sameSquares = (a: Squares | null, b: Squares) =>
   a !== null && a.from === b.from && a.to === b.to;
 

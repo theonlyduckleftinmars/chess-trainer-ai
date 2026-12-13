@@ -9,10 +9,13 @@ import {
   boardLabel,
   currentMove,
   FIRST_MISTAKE,
+  flagRows,
   markedSquares,
+  openRows,
   panel,
   pieceOn,
   press,
+  showMistake,
 } from "@/test/reviewDom";
 import {
   aReviewedGame,
@@ -35,7 +38,9 @@ test("opens a reviewed game on its first mistake, with the played move marked an
   ).toBeDefined();
   expect(document.title).toBe(`${REVIEWED_TITLE} | ${APP_NAME}`);
   expect(
-    screen.getByText(lineText("Judged against your goal of 1700")),
+    screen.getByText(
+      lineText("Judged against your goal of 1700 in chess.com Blitz"),
+    ),
   ).toBeDefined();
   expect(boardLabel()).toBe(`Chess board. ${FIRST_MISTAKE}`);
   expect(pieceOn("c3")).toBe("wN");
@@ -46,20 +51,36 @@ test("opens a reviewed game on its first mistake, with the played move marked an
   expect(announcements()).toEqual([FIRST_MISTAKE]);
 });
 
-test("shows the mistake with its move, severity, explanation exactly as it came, and the chances before and after", async () => {
+test("lists every flagged move as a row with its severity, move and chances, and opens the first with its explanation, the chances before and after, and the better move", async () => {
   reviewBackend();
   await openReview();
 
   const mistakes = panel();
   expect(
-    mistakes.getByRole("heading", { name: "Your mistakes (5)" }),
+    screen.getByRole("heading", { level: 2, name: "Moves to look at" }),
   ).toBeDefined();
-  expect(mistakes.getByText("1 of 5")).toBeDefined();
-  expect(mistakes.getByText("Move 5: you played Nd5")).toBeDefined();
-  expect(mistakes.getByText("Inaccuracy")).toBeDefined();
-  expect(mistakes.getByText(reviewedGame.flagged[0].explanation)).toBeDefined();
-  expect(mistakes.getByText("Winning chances: 60% to 52%")).toBeDefined();
-  expect(mistakes.queryByText(/^Better was/)).toBeNull();
+  expect(mistakes.getByText("flagged").textContent).toBe("5 flagged");
+  expect(flagRows().map((row) => row.textContent)).toEqual([
+    "?!Inaccuracy5. Nd560% \u2192 52%\u2212",
+    "?Mistake8. c459% \u2192 46%+",
+    "?!Inaccuracy9. Ba460% \u2192 53%+",
+    "?!Inaccuracy10. O-O57% \u2192 52%+",
+    "??Blunder15. Nxc674% \u2192 50%+",
+  ]);
+  expect(openRows()).toEqual(["?!Inaccuracy5. Nd560% \u2192 52%\u2212"]);
+  expect(flagRows()[0].getAttribute("aria-expanded")).toBe("true");
+  const region = within(
+    screen.getByRole("region", { name: /^Inaccuracy5\. Nd5/ }),
+  );
+  expect(
+    region.getByText(
+      "This move made your position worse. Your opponent's best reply is Nxd5.",
+    ),
+  ).toBeDefined();
+  expect(region.getByText("Your winning chance")).toBeDefined();
+  expect(region.getByText("60% \u2192 52%")).toBeDefined();
+  expect(region.getByText("5. d4")).toBeDefined();
+  expect(region.getByText(/^Better was/).textContent).toBe("Better was 5. d4.");
 });
 
 test("shows the explanation as plain text, never as markup", async () => {
@@ -70,7 +91,9 @@ test("shows the explanation as plain text, never as markup", async () => {
   reviewBackend(game);
   await openReview();
 
-  expect(panel().getByText(text)).toBeDefined();
+  expect(
+    panel().getByText("<b>bold</b> <img src=x onerror=alert(1)>"),
+  ).toBeDefined();
   expect(document.querySelector("img[src=x]")).toBeNull();
 });
 
@@ -86,8 +109,7 @@ test("Next plays the move: the position after it, nothing marked, and the mistak
   expect(markedSquares()).toEqual([]);
   expect(arrowSquares()).toEqual([]);
   expect(currentMove()).toBe("Nd5?! Inaccuracy");
-  expect(panel().getByText("Move 5: you played Nd5")).toBeDefined();
-  expect(panel().getByText("1 of 5")).toBeDefined();
+  expect(openRows()).toEqual(["?!Inaccuracy5. Nd560% \u2192 52%\u2212"]);
 });
 
 test("with animations on, the pieces settle on the new position once they have moved", async () => {
@@ -114,7 +136,7 @@ test("Previous goes back to the position before the move, with the mistake marke
   expect(arrowSquares()).toEqual(["d2-d4"]);
 });
 
-test("a move picked in the list shows the position after it, and the panel waits for the next mistake", async () => {
+test("a move picked in the list shows the position after it, and every row waits shut for its mistake", async () => {
   reviewBackend();
   await openReview();
 
@@ -124,10 +146,7 @@ test("a move picked in the list shows the position after it, and the panel waits
   expect(pieceOn("f3")).toBe("wN");
   expect(currentMove()).toBe("Nf3");
   expect(markedSquares()).toEqual([]);
-  expect(panel().getByText("0 of 5")).toBeDefined();
-  expect(
-    panel().getByText("Use the arrows to see your mistakes."),
-  ).toBeDefined();
+  expect(openRows()).toEqual([]);
   expect(announcements()).toEqual(["After move 2: you played Nf3."]);
 });
 
@@ -148,44 +167,54 @@ test("marks the moves that were mistakes in the list with a sign and a word", as
   expect(list.getByRole("button", { name: "e5" }).textContent).toBe("e5");
 });
 
-test("the mistake buttons go to the next and the previous mistake, and stop at the ends", async () => {
+test("a row opens its mistake on the board, closes the one that was open, and a second press shuts it without moving the board", async () => {
   reviewBackend();
   await openReview();
-  const previous = () =>
-    screen.getByRole("button", {
-      name: "Previous mistake",
-    }) as HTMLButtonElement;
-  const next = () =>
-    screen.getByRole("button", { name: "Next mistake" }) as HTMLButtonElement;
-  expect(previous().disabled).toBe(true);
 
-  click("Next mistake");
+  showMistake(1);
 
-  expect(panel().getByText("2 of 5")).toBeDefined();
-  expect(panel().getByText("Move 8: you played c4")).toBeDefined();
-  expect(panel().getByText("Mistake")).toBeDefined();
+  expect(openRows()).toEqual(["?Mistake8. c459% \u2192 46%\u2212"]);
+  expect(panel().getByText("8. h4")).toBeDefined();
   expect(boardLabel()).toContain("Your next move, c4, was a mistake.");
   expect(markedSquares().sort()).toEqual(["c2", "c4"]);
   expect(arrowSquares()).toEqual(["h2-h4"]);
 
-  for (let index = 0; index < 3; index++) click("Next mistake");
+  showMistake(4);
 
-  expect(panel().getByText("5 of 5")).toBeDefined();
-  expect(panel().getByText("Move 15: you played Nxc6")).toBeDefined();
-  expect(panel().getByText("Blunder")).toBeDefined();
-  expect(next().disabled).toBe(true);
-  click("Previous mistake");
-  expect(panel().getByText("4 of 5")).toBeDefined();
-  expect(previous().disabled).toBe(false);
+  expect(openRows()).toEqual(["??Blunder15. Nxc674% \u2192 50%\u2212"]);
+  expect(boardLabel()).toContain("Your next move, Nxc6, was a blunder.");
+
+  showMistake(4);
+
+  expect(openRows()).toEqual([]);
+  expect(flagRows()[4].getAttribute("aria-expanded")).toBe("false");
+  expect(boardLabel()).toContain("Your next move, Nxc6, was a blunder.");
+
+  showMistake(4);
+
+  expect(openRows()).toEqual(["??Blunder15. Nxc674% \u2192 50%\u2212"]);
+});
+
+test("stepping the board opens the row of the latest flagged move, and brings back a row that was shut", async () => {
+  reviewBackend();
+  await openReview();
+  showMistake(0);
+  expect(openRows()).toEqual([]);
+
+  click("Next move");
+
+  expect(openRows()).toEqual(["?!Inaccuracy5. Nd560% \u2192 52%\u2212"]);
+  click("Go to the start");
+  expect(openRows()).toEqual([]);
 });
 
 test("a mistake that was castling marks the king's squares", async () => {
   reviewBackend();
   await openReview();
 
-  for (let index = 0; index < 3; index++) click("Next mistake");
+  showMistake(3);
 
-  expect(panel().getByText("Move 10: you played O-O")).toBeDefined();
+  expect(openRows()).toEqual(["?!Inaccuracy10. O-O57% \u2192 52%\u2212"]);
   expect(markedSquares().sort()).toEqual(["e1", "g1"]);
   expect(arrowSquares()).toEqual(["f3-d4"]);
 });
@@ -205,7 +234,7 @@ test("the first and last buttons go to the starting position and the final one, 
     (screen.getByRole("button", { name: "Go to the end" }) as HTMLButtonElement)
       .disabled,
   ).toBe(true);
-  expect(panel().getByText("5 of 5")).toBeDefined();
+  expect(openRows()).toEqual(["??Blunder15. Nxc674% \u2192 50%\u2212"]);
 
   click("Go to the start");
   expect(boardLabel()).toBe("Chess board. Starting position.");
@@ -215,7 +244,7 @@ test("the first and last buttons go to the starting position and the final one, 
     (screen.getByRole("button", { name: "Previous move" }) as HTMLButtonElement)
       .disabled,
   ).toBe(true);
-  expect(panel().getByText("0 of 5")).toBeDefined();
+  expect(openRows()).toEqual([]);
 });
 
 test("Flip turns the board around and flips it back, starting from the player's side", async () => {
@@ -266,7 +295,7 @@ test("a Black player's board starts from Black's side and the mistake is on the 
   );
   expect(markedSquares().sort()).toEqual(["e5", "e7"]);
   expect(arrowSquares()).toEqual(["g8-f6"]);
-  expect(panel().getByText("Move 1: you played e5")).toBeDefined();
+  expect(openRows()).toEqual(["?Mistake1... e548% \u2192 40%\u2212"]);
 });
 
 test("the arrow keys step through the positions", async () => {
@@ -327,6 +356,16 @@ test.each(["input", "textarea", "select"])(
   },
 );
 
+test("the arrow keys do nothing while focus is on a row of the moves to look at", async () => {
+  reviewBackend();
+  await openReview();
+
+  fireEvent.keyDown(flagRows()[1], { key: "ArrowRight" });
+  fireEvent.keyDown(flagRows()[1], { key: "ArrowLeft" });
+
+  expect(boardLabel()).toBe(`Chess board. ${FIRST_MISTAKE}`);
+});
+
 test("other keys do nothing", async () => {
   reviewBackend();
   await openReview();
@@ -348,7 +387,7 @@ test("each change of position is announced once, with the move", async () => {
   expect(announcements()).toEqual(["After move 5: your opponent played a6."]);
   click("Go to the start");
   expect(announcements()).toEqual(["Starting position."]);
-  click("Next mistake");
+  showMistake(0);
   expect(announcements()).toEqual([FIRST_MISTAKE]);
 });
 

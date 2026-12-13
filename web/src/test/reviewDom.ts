@@ -39,8 +39,30 @@ export function humanLine() {
   );
 }
 
+export const PANEL = "Moves to look at";
+
 export function panel() {
-  return within(screen.getByRole("region", { name: /^Your mistakes/ }));
+  return within(screen.getByRole("region", { name: PANEL }));
+}
+
+export function flagRows() {
+  return within(screen.getByRole("region", { name: PANEL }))
+    .queryAllByRole("heading", { level: 3 })
+    .map((heading) => heading.querySelector("button") as HTMLButtonElement);
+}
+
+export function showMistake(index: number) {
+  fireEvent.click(flagRows()[index]);
+}
+
+export function expandedRows() {
+  return flagRows().map((row) => row.getAttribute("aria-expanded") === "true");
+}
+
+export function openRows() {
+  return flagRows()
+    .filter((row) => row.getAttribute("aria-expanded") === "true")
+    .map((row) => row.textContent);
 }
 
 export function currentMove() {
