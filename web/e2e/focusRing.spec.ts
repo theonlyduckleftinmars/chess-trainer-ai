@@ -93,15 +93,14 @@ for (const width of REVIEW_WIDTHS) {
     }
   });
 
-  test(`the mistake buttons, the back link and the link to the original game show a ring on all four sides, at ${width} pixels`, async ({
+  test(`the flagged-move rows, the back link and the link to the original game show a ring on all four sides, at ${width} pixels`, async ({
     page,
   }) => {
     await openReview(page, width);
-    await page.getByRole("button", { name: "Next mistake" }).click();
 
     for (const target of [
-      page.getByRole("button", { name: "Previous mistake" }),
-      page.getByRole("button", { name: "Next mistake" }),
+      page.getByRole("heading", { level: 3 }).getByRole("button").first(),
+      page.getByRole("heading", { level: 3 }).getByRole("button").nth(1),
       page.locator("main").getByRole("link", { name: "Games" }),
       page.getByRole("link", { name: /^View on chess\.com/ }),
     ]) {

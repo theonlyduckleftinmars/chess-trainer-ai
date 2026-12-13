@@ -4,15 +4,10 @@ import { answerApi } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { expectReadable } from "./readable";
 
-type Severity = "inaccuracy" | "mistake" | "blunder";
-
-const MARKS: Record<Severity, string> = {
-  inaccuracy: "?!",
-  mistake: "?",
-  blunder: "??",
-};
 const MIN_TARGET = 44;
-const CONTROLS_GAP = 16;
+const CONTROLS_GAP = 12;
+const PANEL = "Moves to look at";
+const PHONE_BELOW = 640;
 const PATH = `/games/${game.id}`;
 const TITLE = "Won as White, Blitz, 1436 vs 1506, Dec 7";
 const FIRST_MISTAKE =
@@ -80,7 +75,7 @@ async function graphPoint(page: Page, position: number) {
   await surface.scrollIntoViewIfNeeded();
   const box = await surface.boundingBox();
   if (!box) throw new Error("the graph has no size");
-  const plotLeft = 44;
+  const plotLeft = (page.viewportSize()?.width ?? 0) < PHONE_BELOW ? 40 : 48;
   const plotWidth = box.width - plotLeft - 12;
   return [
     box.x + plotLeft + (position / (game.win_chances.length - 1)) * plotWidth,
@@ -90,8 +85,11 @@ async function graphPoint(page: Page, position: number) {
 
 const board = (page: Page) => page.getByRole("img", { name: /^Chess board\./ });
 
-const arrowKey = (page: Page) =>
-  page.locator("div[aria-hidden='true']", { hasText: "Better move" });
+const boardKey = (page: Page) =>
+  page.getByRole("region", { name: "Board key" });
+
+const flagRow = (page: Page, move: RegExp) =>
+  page.getByRole("heading", { level: 3 }).getByRole("button", { name: move });
 
 async function expectNoSidewaysScroll(page: Page) {
   const widths = await page.evaluate(() => ({
@@ -118,19 +116,17 @@ test("a reviewed game loads with its board and graph, and every control works, u
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(TITLE);
   await expect(
-    page.getByText("Judged against your goal of 1700"),
+    page.getByText("Judged against your goal of 1700 in chess.com Blitz"),
   ).toBeVisible();
   await expectPosition(page, FIRST_MISTAKE);
   await expect(page.locator("[data-piece]")).toHaveCount(32);
   await expect(page.locator("svg.recharts-surface")).toBeVisible();
   await expect(page.locator(".recharts-reference-dot")).toHaveCount(5);
-  await expect(page.locator(".recharts-reference-dot text")).toHaveText(
-    game.flagged.map((mistake) => MARKS[mistake.severity as Severity]),
-  );
+  await expect(page.locator(".recharts-reference-dot text")).toHaveCount(0);
   await expect(page.locator(".recharts-reference-dot circle")).toHaveCount(
     game.flagged.filter((mistake) => mistake.severity !== "blunder").length,
   );
-  await expect(page.locator(".recharts-reference-dot rect")).toHaveCount(
+  await expect(page.locator(".recharts-reference-dot polygon")).toHaveCount(
     game.flagged.filter((mistake) => mistake.severity === "blunder").length,
   );
   await expect(page.locator("marker[id$='-d2-d4']")).toHaveCount(1);
@@ -138,16 +134,26 @@ test("a reviewed game loads with its board and graph, and every control works, u
     page.getByRole("link", { name: /^View on chess\.com/ }),
   ).toHaveAttribute("href", "https://www.chess.com/game/live/14");
 
-  const mistakes = page.getByRole("region", { name: /^Your mistakes/ });
-  await expect(mistakes).toContainText("Move 5: you played Nd5");
-  await expect(mistakes).toContainText("1 of 5");
+  const mistakes = page.getByRole("region", { name: PANEL });
+  await expect(mistakes).toContainText("5. Nd5");
+  await expect(flagRow(page, /5\. Nd5/)).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
 
   await page.getByRole("button", { name: "Next move" }).click();
   await expectPosition(page, "After move 5: you played Nd5.");
   await page.getByRole("button", { name: "Previous move" }).click();
   await expectPosition(page, FIRST_MISTAKE);
-  await page.getByRole("button", { name: "Next mistake" }).click();
-  await expect(mistakes).toContainText("2 of 5");
+  await flagRow(page, /8\. c4/).click();
+  await expect(flagRow(page, /8\. c4/)).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(flagRow(page, /5\. Nd5/)).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
   await expect(mistakes).toContainText(
     "Players near your goal (1700) most often play d4 (41%). Also O-O (22%).",
   );
@@ -157,8 +163,11 @@ test("a reviewed game loads with its board and graph, and every control works, u
     "aria-label",
     /A black arrow shows d4, the move players near your goal most often play\.$/,
   );
-  await page.getByRole("button", { name: "Previous mistake" }).click();
-  await expect(mistakes).toContainText("1 of 5");
+  await flagRow(page, /5\. Nd5/).click();
+  await expect(flagRow(page, /5\. Nd5/)).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
   await page.getByRole("button", { name: "Go to the end" }).click();
   await expectPosition(page, "After move 35: you played Qexg6#.");
   await page.getByRole("button", { name: "Go to the start" }).click();
@@ -379,25 +388,30 @@ test("another account's game or a game that is not there says game not found", a
 });
 
 for (const width of [320, 1280]) {
-  test(`the severity key sits under the graph, outside its image and hidden from readers, at ${width} pixels`, async ({
+  test(`the board key lists the better move, your move and each severity once, outside the graph's image and open to readers, at ${width} pixels`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
     await openReview(page);
 
     const graph = page.getByRole("img", { name: /^Your winning chances/ });
-    const key = page.locator("ul[aria-hidden='true']");
+    const key = boardKey(page);
     await expect(key).toHaveCount(1);
-    await expect(key.locator("li")).toHaveText([
-      "?!Inaccuracy",
-      "?Mistake",
+    await expect(key.getByRole("listitem")).toHaveText([
+      "Better move",
+      "Your move",
       "??Blunder",
+      "?Mistake",
+      "?!Inaccuracy",
     ]);
-    await expect(graph.locator("ul")).toHaveCount(0);
+    await expect(graph.getByRole("list")).toHaveCount(0);
+    await expect(
+      key.locator("[aria-hidden='true'] svg[data-shape]"),
+    ).toHaveCount(3);
     const graphBox = await graph.boundingBox();
     const keyBox = await key.boundingBox();
     if (!graphBox || !keyBox) throw new Error("the page has no size");
-    expect(keyBox.y).toBeGreaterThanOrEqual(graphBox.y + graphBox.height);
+    expect(keyBox.y + keyBox.height).toBeLessThanOrEqual(graphBox.y + 1);
     expect(keyBox.x + keyBox.width).toBeLessThanOrEqual(width);
     await expectReadable(key);
     await expectNoSidewaysScroll(page);
@@ -423,14 +437,14 @@ test.describe("on a phone", () => {
     const tops = [
       await top(board(page)),
       await top(page.getByRole("button", { name: "Next move" })),
-      await top(page.getByRole("region", { name: /^Your mistakes/ })),
-      await top(arrowKey(page).filter({ visible: true })),
-      await top(page.getByRole("heading", { name: "Winning chances" })),
+      await top(page.getByRole("region", { name: PANEL })),
+      await top(boardKey(page)),
+      await top(page.getByRole("heading", { name: "Your winning chances" })),
       await top(page.getByRole("region", { name: "Moves" })),
     ];
     expect(tops).toEqual([...tops].sort((a, b) => a - b));
     expect(new Set(tops).size).toBe(6);
-    await expect(arrowKey(page).filter({ visible: true })).toHaveCount(1);
+    await expect(boardKey(page)).toHaveCount(1);
 
     for (const name of [
       "Go to the start",
@@ -438,12 +452,18 @@ test.describe("on a phone", () => {
       "Next move",
       "Go to the end",
       "Flip",
-      "Previous mistake",
-      "Next mistake",
     ]) {
       const box = await page.getByRole("button", { name }).boundingBox();
       expect(box?.width, name).toBeGreaterThanOrEqual(44);
       expect(box?.height, name).toBeGreaterThanOrEqual(44);
+    }
+    for (const row of await page
+      .getByRole("heading", { level: 3 })
+      .getByRole("button")
+      .all()) {
+      const box = await row.boundingBox();
+      expect(box?.width, await row.innerText()).toBeGreaterThanOrEqual(44);
+      expect(box?.height, await row.innerText()).toBeGreaterThanOrEqual(56);
     }
 
     await page.getByRole("button", { name: "Next move" }).tap();
@@ -477,9 +497,7 @@ test.describe("on the narrowest phone", () => {
     page,
   }) => {
     await openReview(page, withALongLine);
-    await expect(
-      page.getByRole("region", { name: /^Your mistakes/ }),
-    ).toContainText(
+    await expect(page.getByRole("region", { name: PANEL })).toContainText(
       "Players near your goal (1700) most often play Qa1xb2+ (44%). Also bxa8=Q+ (33%), Rd1xd8# (12%).",
     );
     await expect(page.locator("svg.recharts-surface")).toBeVisible();
@@ -539,7 +557,7 @@ for (const [state, answer] of [
       await page.setViewportSize({ width, height: 900 });
       await openReview(page, answer);
 
-      const boardBox = await board(page).locator("xpath=../..").boundingBox();
+      const boardBox = await board(page).boundingBox();
       const buttonBox = await page
         .getByRole("button", { name: "Go to the start" })
         .boundingBox();
@@ -560,11 +578,9 @@ test.describe("on a wide screen", () => {
     await openReview(page);
 
     const boardBox = await board(page).boundingBox();
-    const panel = await page
-      .getByRole("region", { name: /^Your mistakes/ })
-      .boundingBox();
+    const panel = await page.getByRole("region", { name: PANEL }).boundingBox();
     const graph = await page
-      .getByRole("heading", { name: "Winning chances" })
+      .getByRole("heading", { name: "Your winning chances" })
       .boundingBox();
     expect(panel?.x).toBeGreaterThan(
       (boardBox?.x ?? 0) + (boardBox?.width ?? 0),

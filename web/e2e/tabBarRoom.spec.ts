@@ -153,7 +153,7 @@ for (const [width, height] of [
   });
 }
 
-test("the mistake panel's pager is above the bar when the board's top is at the top of the screen, at 375 by 812", async ({
+test("the flagged moves' first row is above the bar when the board's top is at the top of the screen, at 375 by 812", async ({
   page,
 }) => {
   await openAt(page, `/games/${review.id}`, { width: 375, height: 812 });
@@ -162,23 +162,18 @@ test("the mistake panel's pager is above the bar when the board's top is at the 
     .evaluate((node) => scrollBy(0, node.getBoundingClientRect().top));
   await settled(page);
 
-  await expectAboveBar(
-    page,
-    page.getByRole("button", { name: "Next mistake" }),
-  );
-  await expectAboveBar(
-    page,
-    page.getByRole("button", { name: "Previous mistake" }),
-  );
-  const pager = await page
-    .getByRole("button", { name: "Next mistake" })
-    .boundingBox();
+  const first = page
+    .getByRole("heading", { level: 3 })
+    .getByRole("button")
+    .first();
+  await expectAboveBar(page, page.getByRole("button", { name: "Next move" }));
+  await expectAboveBar(page, first);
+  const row = await first.boundingBox();
   const key = await page
-    .locator("div[aria-hidden='true']", { hasText: "Better move" })
-    .filter({ visible: true })
+    .getByRole("region", { name: "Board key" })
     .boundingBox();
-  expect(pager && key, "the pager and the key have boxes").toBeTruthy();
-  expect(key!.y).toBeGreaterThan(pager!.y + pager!.height);
+  expect(row && key, "the row and the key have boxes").toBeTruthy();
+  expect(key!.y).toBeGreaterThan(row!.y + row!.height);
 });
 
 for (const [name, path] of PAGES.slice(0, 6)) {
