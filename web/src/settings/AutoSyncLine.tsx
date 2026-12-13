@@ -56,7 +56,7 @@ export function AutoSyncLine({ account }: { account: Account }) {
         <p role="status" className="not-empty:mb-1">
           {stateLine(account, asked !== null)}
         </p>
-        <p className="text-muted-foreground">
+        <p className="text-muted">
           {`Once a day we ask ${site} for new games from ${account.username} and review up to ${REVIEWS_PER_DAY} of them, inside your daily review limit.`}
         </p>
       </div>

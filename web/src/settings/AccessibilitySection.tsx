@@ -27,7 +27,7 @@ export function AccessibilitySection() {
           />
           Choose puzzle moves from a list
         </label>
-        <p id={detail} className="pl-8 text-sm text-muted-foreground">
+        <p id={detail} className="pl-8 text-sm text-muted">
           Saved in this browser only.
         </p>
       </div>

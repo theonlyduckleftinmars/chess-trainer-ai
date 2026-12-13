@@ -75,10 +75,7 @@ export function GameReview({
     <div className="grid gap-4">
       <ReviewHeader game={game} reviewed={reviewed} />
       {problem && (
-        <p
-          role="alert"
-          className={cn(notice, "font-semibold text-destructive")}
-        >
+        <p role="alert" className={cn(notice, "font-semibold text-error-ink")}>
           {problem}
         </p>
       )}

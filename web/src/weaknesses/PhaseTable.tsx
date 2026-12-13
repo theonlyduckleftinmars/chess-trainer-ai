@@ -17,7 +17,7 @@ import { PracticeLink } from "./PracticeLink";
 
 const wrapped = "whitespace-normal";
 const figure = cn(wrapped, "text-right");
-const absent = "text-muted-foreground";
+const absent = "text-muted";
 const rowHead = "h-11 align-middle whitespace-normal text-ink";
 
 export function PhaseTable({ rows }: { rows: Weaknesses["phases"] }) {
@@ -71,7 +71,7 @@ export function PhaseTable({ rows }: { rows: Weaknesses["phases"] }) {
           })}
         </TableBody>
       </Table>
-      <p className="max-w-[65ch] text-sm text-muted-foreground">
+      <p className="max-w-[65ch] text-sm text-muted">
         The opening is each side&apos;s first 10 moves. An endgame starts when
         six or fewer queens, rooks, bishops and knights are left. Everything
         else is the middlegame.

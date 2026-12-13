@@ -1,6 +1,3 @@
-export const panel =
-  "border-t-3 border-ink bg-paper p-4 md:px-6 md:pt-4 md:pb-6";
-
 export const iconButton =
   "size-11 border border-line-strong bg-paper px-0 no-underline";
 

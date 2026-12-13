@@ -64,7 +64,7 @@ export function GameRow({ game }: { game: BotGame }) {
       <Link
         to="/bot-games/$botGameId"
         params={{ botGameId: game.id }}
-        className="col-start-2 row-start-1 flex min-h-11 items-center font-medium outline-none after:absolute after:inset-0 focus-visible:after:-outline-offset-4 focus-visible:after:outline-2 focus-visible:after:outline-ring max-md:text-sm"
+        className="col-start-2 row-start-1 flex min-h-11 items-center font-medium outline-none after:absolute after:inset-0 focus-visible:after:-outline-offset-4 focus-visible:after:outline-2 focus-visible:after:outline-cobalt max-md:text-sm"
       >
         <span className="sr-only">{describeBotGame(game)}</span>
         <span

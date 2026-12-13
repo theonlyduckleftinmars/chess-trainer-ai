@@ -49,7 +49,7 @@ export function GoalsSection() {
   let content;
   if (goals.isPending) {
     content = (
-      <p role="status" className="min-h-24 text-muted-foreground sm:min-h-40">
+      <p role="status" className="min-h-24 text-muted sm:min-h-40">
         Loading...
       </p>
     );
@@ -58,9 +58,7 @@ export function GoalsSection() {
       <FailureNotice error={goals.error} onRetry={() => void goals.refetch()} />
     );
   } else if (goals.data.length === 0) {
-    content = (
-      <p className="text-muted-foreground">No goals yet. Add one below.</p>
-    );
+    content = <p className="text-muted">No goals yet. Add one below.</p>;
   } else {
     content = (
       <ul>

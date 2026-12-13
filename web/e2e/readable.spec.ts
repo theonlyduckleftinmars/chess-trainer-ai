@@ -12,10 +12,10 @@ test("the readability check waits for a colour fade to end before it reads", asy
 
   await heading.evaluate((element, ms) => {
     const style = (element as HTMLElement).style;
-    style.color = "var(--background)";
+    style.color = "var(--ground)";
     element.getBoundingClientRect();
     style.transition = `color ${ms}ms linear`;
-    style.color = "var(--foreground)";
+    style.color = "var(--ink)";
     element.getBoundingClientRect();
   }, FADE_MS);
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(1);

@@ -84,7 +84,7 @@ export function RepertoirePage() {
   return (
     <div>
       <PageHeading>Your repertoire</PageHeading>
-      <p className="mb-6 max-w-[65ch] text-muted-foreground">
+      <p className="mb-6 max-w-[65ch] text-muted">
         {namedLinesMeaning} &quot;Left named lines first&quot; is how often you
         played the first move that left them.
       </p>
@@ -104,7 +104,7 @@ export function RepertoirePage() {
         ) : (
           !repertoire.isError && (
             <>
-              <p role="status" className="text-muted-foreground">
+              <p role="status" className="text-muted">
                 Loading your repertoire...
               </p>
               <TablesSkeleton count={1} />

@@ -56,7 +56,7 @@ export function ReviewStatus({ game }: { game: GameDetail }) {
   return (
     <Card className="grid content-start justify-items-start gap-3">
       {failed && (
-        <p role="alert" className="font-semibold text-destructive">
+        <p role="alert" className="font-semibold text-error-ink">
           Review failed. {reviewFailureMessage(game.analysis_error)}
         </p>
       )}

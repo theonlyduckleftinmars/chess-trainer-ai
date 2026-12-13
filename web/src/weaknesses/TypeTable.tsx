@@ -83,9 +83,7 @@ export function TypeTable({
                         key={word}
                         className={cn(
                           "min-h-6",
-                          word === "rare"
-                            ? "font-medium"
-                            : "text-muted-foreground",
+                          word === "rare" ? "font-medium" : "text-muted",
                         )}
                       >
                         <Mono>{count}</Mono> {word}
@@ -98,7 +96,7 @@ export function TypeTable({
           ))}
         </TableBody>
       </Table>
-      <p className="max-w-[65ch] text-sm text-muted-foreground">
+      <p className="max-w-[65ch] text-sm text-muted">
         Each move opens that game&apos;s review.
         {hasGoal &&
           " Rare means players near your goal seldom play that move. Also played means they often do. Unknown means we can't tell from the moves we have."}

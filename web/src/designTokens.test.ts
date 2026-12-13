@@ -145,8 +145,12 @@ test("every palette token is a Tailwind colour, so utilities and components take
   }
 });
 
-test("the shadcn names still resolve, each to a token of the palette", () => {
-  const legacy = [
+test("the two shadcn names still in use resolve, each to a token of the palette, and no other shadcn name is left", () => {
+  for (const name of ["border", "accent"]) {
+    expect(light[name]).toBeTruthy();
+    expect(themeInline[`color-${name}`]).toBe(`var(--${name})`);
+  }
+  for (const name of [
     "background",
     "foreground",
     "primary",
@@ -155,20 +159,16 @@ test("the shadcn names still resolve, each to a token of the palette", () => {
     "secondary",
     "secondary-foreground",
     "muted-foreground",
-    "accent",
     "accent-foreground",
     "destructive",
     "destructive-foreground",
-    "border",
     "input",
     "ring",
     "spot",
     "on-spot-2",
-  ];
-
-  for (const name of legacy) {
-    expect(light[name]).toBeTruthy();
-    expect(themeInline[`color-${name}`]).toBe(`var(--${name})`);
+  ]) {
+    expect({ name, light: light[name] }).toEqual({ name, light: undefined });
+    expect(themeInline[`color-${name}`]).toBeUndefined();
   }
 });
 

@@ -65,7 +65,7 @@ export function BotGamesPage() {
   return (
     <div>
       <PageHeading>Bot games</PageHeading>
-      <p className="mb-6 max-w-[65ch] text-muted-foreground">
+      <p className="mb-6 max-w-[65ch] text-muted">
         Watch your bot play a bot at your goal rating. You don&apos;t move any
         pieces: the game is played for you in a few seconds and you step through
         it here. Until a bot fitted to your games is ready, your bot is Maia-2
@@ -87,7 +87,7 @@ export function BotGamesPage() {
         {games.isPending || goals.isPending ? (
           !games.isError &&
           !goals.isError && (
-            <p role="status" className="text-muted-foreground">
+            <p role="status" className="text-muted">
               Loading your bot games...
             </p>
           )
