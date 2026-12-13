@@ -228,8 +228,20 @@ test.each(["wide", "phone"] as const)(
   },
 );
 
+test.each(["/sign-in", "/sign-up"])(
+  "the top bar leaves out its Sign in link on %s, where the page has its own",
+  async (path) => {
+    await renderAt(path);
+
+    const banner = within(screen.getByRole("banner"));
+    expect(banner.getByRole("link", { name: "Chess Coach" })).toBeDefined();
+    expect(banner.queryByRole("link", { name: "Sign in" })).toBeNull();
+    expect(screen.getAllByRole("navigation", { name: "Main" })).toHaveLength(1);
+  },
+);
+
 test("signed-out pages and the loading band keep one Main navigation and no bottom bar", async () => {
-  await renderAt("/sign-in");
+  await renderAt("/forgot-password");
 
   expect(screen.getAllByRole("navigation", { name: "Main" })).toHaveLength(1);
   expect(

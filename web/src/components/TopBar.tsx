@@ -73,10 +73,17 @@ function SignOutButton() {
   );
 }
 
-function SignedOutActions({ loading }: { loading: boolean }) {
+function SignedOutActions({
+  loading,
+  hideSignIn,
+}: {
+  loading: boolean;
+  hideSignIn: boolean;
+}) {
   if (loading) {
     return <span className="ml-auto text-small text-muted">Loading...</span>;
   }
+  if (hideSignIn) return null;
   return (
     <Link to="/sign-in" className={cn(secondary, "ml-auto")}>
       Sign in
@@ -94,9 +101,11 @@ const band = (wide: boolean, bleed: boolean) =>
 export function TopBar({
   wide = false,
   bleed = false,
+  hideSignIn = false,
 }: {
   wide?: boolean;
   bleed?: boolean;
+  hideSignIn?: boolean;
 }) {
   const loading = useUserId() === undefined;
   const tabBar = useTabBarShown();
@@ -129,7 +138,7 @@ export function TopBar({
         ) : (
           <nav aria-label="Main" className={band(wide, bleed)}>
             <Wordmark />
-            <SignedOutActions loading={loading} />
+            <SignedOutActions loading={loading} hideSignIn={hideSignIn} />
           </nav>
         )}
       </header>

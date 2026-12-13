@@ -37,6 +37,7 @@ declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
     wide?: boolean;
     bleed?: boolean;
+    hideSignIn?: boolean;
   }
 }
 
@@ -57,10 +58,13 @@ function RootLayout() {
   const bleed = useMatches({
     select: (matches) => matches.some((match) => match.staticData.bleed),
   });
+  const hideSignIn = useMatches({
+    select: (matches) => matches.some((match) => match.staticData.hideSignIn),
+  });
   const tabBar = useTabBarShown();
   return (
     <>
-      <TopBar wide={wide} bleed={bleed} />
+      <TopBar wide={wide} bleed={bleed} hideSignIn={hideSignIn} />
       <main
         className={cn(
           "min-h-[calc(100lvh-var(--top-bar-height))]",
@@ -105,6 +109,7 @@ const indexRoute = createRoute({
 const signUpRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/sign-up",
+  staticData: { hideSignIn: true },
   beforeLoad: sendSignedInToGames,
   component: SignUpPage,
 });
@@ -112,6 +117,7 @@ const signUpRoute = createRoute({
 const signInRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/sign-in",
+  staticData: { hideSignIn: true },
   validateSearch: z.object({
     redirect: z.string().optional().catch(undefined),
   }),
