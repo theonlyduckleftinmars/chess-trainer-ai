@@ -170,6 +170,7 @@
   --color-scrim: var(--scrim);
   --color-sq-light: var(--sq-light);
   --color-board-frame: var(--board-frame);
+  --color-board-ink: var(--board-ink);
   --color-last-move-key: var(--last-move-key);
   --color-arrow-better: var(--arrow-better);
   --color-arrow-goal: var(--arrow-goal);

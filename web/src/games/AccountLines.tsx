@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { siteNames } from "@/lib/vocab";
 import { ago } from "./describe";
 import { inCard } from "./inCard";
-import { SiteTile } from "./SiteMark";
+import { SiteTile } from "./SiteTile";
 import { syncText } from "./syncText";
 
 const NOTE_INDENT = "ml-9 sm:max-lg:ml-0";
