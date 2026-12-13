@@ -300,7 +300,7 @@ test("the current tab is marked by ink text and a 2 pixel ink bar just above the
   expect(looks.line).toBe(looks.ink);
   expect(looks.muted).not.toBe(looks.ink);
   expect(looks.height).toBe(2);
-  expect(looks.gap).toBeCloseTo(-2, 1);
+  expect(looks.gap).toBeCloseTo(-4, 1);
   expect(looks.left).toBeCloseTo(0.22, 2);
   expect(looks.right).toBeCloseTo(0.22, 2);
 });

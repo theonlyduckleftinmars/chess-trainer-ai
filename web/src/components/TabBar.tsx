@@ -18,7 +18,7 @@ const BAR_HEIGHT =
 
 const onBar = "focus-visible:outline-2 focus-visible:-outline-offset-4";
 const tab = cn(
-  onBar,
+  "focus-visible:outline-2 focus-visible:-outline-offset-3",
   "relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 font-medium text-muted transition-colors hover:text-ink",
   "aria-[current=page]:text-ink data-[current=true]:text-ink",
 );
@@ -27,7 +27,7 @@ const panelLink = cn(
   "flex min-h-11 items-center rounded-sm px-3 text-body font-medium text-ink hover:bg-accent",
   "aria-[current=page]:font-semibold",
 );
-const currentBar = "inset-x-[22%] -top-0.5";
+const currentBar = "inset-x-[22%] -top-1";
 
 export function useTabBarShown() {
   return typeof useUserId() === "string";
@@ -35,7 +35,7 @@ export function useTabBarShown() {
 
 function Label({ children }: { children: ReactNode }) {
   return (
-    <span className="block h-9 text-center text-xs leading-normal hyphens-none break-normal">
+    <span className="block h-9 text-center text-xs leading-normal tracking-[-0.02em] hyphens-none break-normal">
       {children}
     </span>
   );
@@ -129,7 +129,7 @@ export function TabBar() {
       aria-label="Main"
       data-tab-bar=""
       className={cn(
-        "fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-paper pt-0.5 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-ink lg:hidden print:hidden",
+        "fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-paper pt-1 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-ink lg:hidden print:hidden",
         BAR_HEIGHT,
       )}
     >
