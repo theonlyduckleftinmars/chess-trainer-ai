@@ -4,7 +4,7 @@ function inFormField(target: EventTarget | null) {
   return (
     target instanceof HTMLElement &&
     (target.isContentEditable ||
-      target.closest("input, textarea, select") !== null)
+      target.closest("input, textarea, select, [data-accordion]") !== null)
   );
 }
 

@@ -2,7 +2,7 @@ import { StartReview } from "./ReviewStatus";
 
 export function ReviewAgain({ gameId }: { gameId: string }) {
   return (
-    <div className="grid justify-items-start gap-3 rounded-md border border-spot/35 bg-accent px-4 py-3">
+    <div className="grid justify-items-start gap-3 rounded-md border border-line bg-ground px-4 py-3">
       <p>
         Review this game again to add what players near your goal would play.
       </p>
