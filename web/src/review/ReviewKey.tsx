@@ -16,7 +16,7 @@ function ArrowSwatch({ className }: { className: string }) {
       className={cn("shrink-0", className)}
     >
       <path d="M1 5h14" strokeWidth="3" strokeLinecap="round" />
-      <path d="M21 5 14 1v8z" />
+      <polygon points="21,5 14,1 14,9" stroke="none" />
     </svg>
   );
 }

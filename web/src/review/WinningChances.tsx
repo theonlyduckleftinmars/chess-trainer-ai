@@ -197,7 +197,7 @@ export function WinningChances({
           interval="preserveStartEnd"
           tickFormatter={(index: number) => String(chartMove(index, last))}
           height={X_AXIS_HEIGHT}
-          tickMargin={6}
+          tickMargin={10}
           {...AXIS}
         />
         <YAxis
