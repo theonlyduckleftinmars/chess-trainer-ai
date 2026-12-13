@@ -6,7 +6,7 @@ vi.mock("./DemoBoard", () => {
   throw new Error("the board chunk did not load");
 });
 
-test("a board that fails to load leaves the heading, both sign-up links, the goal switch and the answer in place", async () => {
+test("a board that fails to load leaves the heading, the import form, the goal switch and the answer in place", async () => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   await renderAt("/");
 
@@ -17,14 +17,14 @@ test("a board that fails to load leaves the heading, both sign-up links, the goa
   expect(
     screen.getByRole("heading", {
       level: 1,
-      name: "Review your games against your own goal",
+      name: "Game review for chess.com and Lichess",
     }),
   ).toBeDefined();
   expect(
-    within(screen.getByRole("main"))
-      .getAllByRole("link", { name: "Create a free account" })
-      .map((link) => link.getAttribute("href")),
-  ).toEqual(["/sign-up", "/sign-up"]);
+    within(screen.getByRole("main")).getByRole("button", {
+      name: "Import my games",
+    }),
+  ).toBeDefined();
   expect(
     within(screen.getByRole("group", { name: "Pick a goal" })).getAllByRole(
       "radio",

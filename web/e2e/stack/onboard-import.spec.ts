@@ -105,7 +105,7 @@ test("onboard, import, set a goal, then change, download, unlink and delete in s
   await deleteDialog.getByLabel("Type DELETE to confirm").fill("DELETE");
   await deleteDialog.getByRole("button", { name: "Delete my account" }).click();
   await expect(
-    heading(page, "Review your games against your own goal"),
+    heading(page, "Game review for chess.com and Lichess"),
   ).toBeVisible();
   await expect(
     page.getByText("Your account and data were deleted."),

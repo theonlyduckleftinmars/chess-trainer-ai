@@ -74,12 +74,16 @@ test("Onest loads from the app's own files and swapping it in moves the page by 
   await onestLoaded(page);
 
   await expectLittleShift(page);
-  expect(fonts.some((font) => /\/onest-latin-var-/.test(font))).toBe(true);
-  for (const font of fonts) {
-    expect(font).toMatch(
-      /^http:\/\/localhost:4173\/assets\/(?:onest|jetbrains-mono)-latin-var-/,
-    );
-  }
+  expect(
+    fonts
+      .map(
+        (font) =>
+          /^http:\/\/localhost:4173\/assets\/(onest|jetbrains-mono)-latin-var-[\w-]+\.woff2$/.exec(
+            font,
+          )?.[1],
+      )
+      .sort(),
+  ).toEqual(["jetbrains-mono", "onest"]);
   await expectNoViolations(page, violations);
 });
 

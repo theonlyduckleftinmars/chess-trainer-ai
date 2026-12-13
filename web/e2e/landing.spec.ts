@@ -88,7 +88,66 @@ test("the answer does not fade under reduced motion", async ({ page }) => {
   ).toBe(0);
 });
 
-test("a link in How it works brings its chapter into view", async ({
+test("a footer link brings its section into view", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Weak spots" })
+    .click();
+
+  const heading = page.getByRole("heading", {
+    name: "Weak spots and review goals",
+  });
+  await expect(heading).toBeInViewport();
+  await expect(page).toHaveURL(/#weak-spots$/);
+});
+
+for (const width of [375, 820, 1440]) {
+  test(`the top bar sits on the landing's frame, left and right, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+
+    const bar = page.getByRole("banner");
+    const logo = await bar
+      .getByRole("link", { name: "Chess Coach" })
+      .boundingBox();
+    const signIn = await bar
+      .getByRole("link", { name: "Sign in" })
+      .boundingBox();
+    const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
+
+    expect(logo?.x).toBeCloseTo(heading?.x ?? -1, 0);
+    expect((signIn?.x ?? 0) + (signIn?.width ?? 0)).toBeCloseTo(
+      width - (logo?.x ?? 0),
+      0,
+    );
+  });
+}
+
+test("the landing ends on its own closing band, with no shell footer under it, and the other pages keep theirs", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("main")
+      .getByText(
+        "Reviews by Stockfish, human moves and bots by Maia-2, opening names from Lichess (CC0).",
+      ),
+  ).toBeVisible();
+
+  await page.goto("/sign-in");
+
+  await expect(page.getByRole("contentinfo")).toHaveCount(1);
+});
+
+test("the closing button takes the visitor back to the import form", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -96,12 +155,140 @@ test("a link in How it works brings its chapter into view", async ({
 
   await page
     .getByRole("main")
-    .getByRole("link", { name: "Know your openings" })
+    .getByRole("link", { name: "Import my games" })
     .click();
 
-  const heading = page.getByRole("heading", { name: "Know your openings" });
-  await expect(heading).toBeInViewport();
-  await expect(page).toHaveURL(/#know-openings$/);
+  await expect(page).toHaveURL(/#import$/);
+  await expect(page.getByLabel("Username")).toBeInViewport();
+});
+
+test("the import form refuses a bad username in words, then goes on to sign-up", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await page.goto("/");
+
+  const lichess = page.getByRole("button", { name: "Lichess" });
+  await expect(lichess).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "chess.com" }).click();
+  await expect(lichess).toHaveAttribute("aria-pressed", "false");
+
+  await page.getByRole("button", { name: "Import my games" }).click();
+  const username = page.getByLabel("Username");
+  await expect(username).toHaveAttribute("aria-invalid", "true");
+  await expect(
+    page.getByText("Use 2 to 30 letters, numbers, hyphens or underscores."),
+  ).toBeVisible();
+  await expect(page).toHaveURL("http://localhost:4173/");
+
+  await username.fill("rook_roller");
+  await page.getByRole("button", { name: "Import my games" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Create your account" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL("http://localhost:4173/sign-up");
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("cc-landing-link")),
+  ).toBe(JSON.stringify({ site: "chesscom", username: "rook_roller" }));
+  await expectNoViolations(page, violations);
+});
+
+function statement(page: Page) {
+  return page.getByText("Then", { exact: true }).locator("..");
+}
+
+function lastWordColour(page: Page) {
+  return statement(page)
+    .locator("> span")
+    .last()
+    .evaluate((word) => getComputedStyle(word).color);
+}
+
+test("the statement's words darken as it crosses the screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  const ink = await page
+    .getByRole("heading", { name: "Stockfish checks every move" })
+    .evaluate((heading) => getComputedStyle(heading).color);
+
+  expect(await lastWordColour(page)).not.toBe(ink);
+
+  await statement(page).evaluate((paragraph) => {
+    const { bottom } = paragraph.getBoundingClientRect();
+    window.scrollBy(0, bottom - window.innerHeight * 0.3);
+  });
+
+  await expect.poll(() => lastWordColour(page)).toBe(ink);
+});
+
+test("the statement rests in full ink under reduced motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+
+  const ink = await page
+    .getByRole("heading", { name: "Stockfish checks every move" })
+    .evaluate((heading) => getComputedStyle(heading).color);
+
+  expect(await lastWordColour(page)).toBe(ink);
+});
+
+function running(page: Page) {
+  return page.evaluate(
+    () =>
+      document
+        .getAnimations()
+        .filter((animation) =>
+          (animation.effect as KeyframeEffect | null)?.target?.closest("main"),
+        ).length,
+  );
+}
+
+test("the hero enters on load, once, and not at all under reduced motion", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect
+    .poll(() => running(page), { intervals: [50] })
+    .toBeGreaterThan(0);
+
+  await page.getByRole("link", { name: "Sign in" }).first().click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Sign in" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Chess Coach" }).first().click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: /^Game review/ }),
+  ).toBeVisible();
+  expect(await running(page)).toBe(0);
+});
+
+test("a Motion chunk that cannot load leaves the hero readable once the entrance gives up", async ({
+  page,
+}) => {
+  await page.route("**/assets/motionFeatures-*.js", (route) => route.abort());
+  await page.goto("/");
+
+  const words = page.getByRole("heading", { level: 1 }).locator("span > span");
+  await expect(words).toHaveCount(0, { timeout: 8000 });
+  await expect(
+    page.getByText("Free. Set a goal rating").locator(".."),
+  ).toHaveCSS("opacity", "1");
+  await expect(page.getByLabel("Username")).toBeVisible();
+});
+
+test("the hero does not move under reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(await running(page)).toBe(0);
+  await expect(
+    page.getByRole("button", { name: "Import my games" }),
+  ).toBeVisible();
 });
 
 for (const chunk of ["Board", "DemoBoard"]) {
@@ -132,12 +319,12 @@ for (const chunk of ["Board", "DemoBoard"]) {
         page.getByRole("heading", { name: "Something went wrong" }),
       ).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-        "Review your games against your own goal",
+        "Game review for chess.com and Lichess",
       );
       const main = page.getByRole("main");
       await expect(
-        main.getByRole("link", { name: "Create a free account" }),
-      ).toHaveCount(2);
+        main.getByRole("button", { name: "Import my games" }),
+      ).toHaveCount(1);
       await expect(answer(page)).toHaveText(ANSWERS[1500]);
 
       await page.locator("label", { hasText: "1900" }).click();

@@ -419,11 +419,13 @@ test("signing out here leaves the page at once even when the Auth server never a
 
   await screen.findByRole("heading", {
     level: 1,
-    name: "Review your games against your own goal",
+    name: "Game review for chess.com and Lichess",
   });
   expect(router.state.location.pathname).toBe("/");
   expect(screen.queryByText("chess.com Rapid: 850 to 1000")).toBeNull();
-  expect(screen.getByRole("link", { name: "Sign in" })).toBeDefined();
+  expect(
+    within(screen.getByRole("banner")).getByRole("link", { name: "Sign in" }),
+  ).toBeDefined();
   expect(server.keys()).toContain("POST /auth/v1/logout");
   expect(localStorage.getItem(mainKey)).toBeNull();
 });

@@ -49,6 +49,33 @@ test("a double click on Link and import links once and asks for one sync", async
   expect(writes).toEqual(["PUT /chess-accounts/chesscom", "POST /syncs"]);
 });
 
+test("a site and username carried from the landing fill step 1 once, and nothing is linked until the button is pressed", async ({
+  page,
+}) => {
+  const calls = await answerApi(page, {
+    "GET /chess-accounts": { data: [] },
+    "GET /goals": { data: [] },
+  });
+  await answerAuth(page, signInAs("a"));
+  await seed(page, "a");
+  await page.addInitScript(() =>
+    sessionStorage.setItem(
+      "cc-landing-link",
+      JSON.stringify({ site: "lichess", username: "rook_roller" }),
+    ),
+  );
+  await page.goto("/welcome");
+
+  await expect(page.getByLabel("Username")).toHaveValue("rook_roller");
+  await expect(page.getByRole("radio", { name: "Lichess" })).toBeChecked();
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("cc-landing-link")),
+  ).toBeNull();
+  expect(calls.map((call) => call.key).filter((key) => key[0] !== "G")).toEqual(
+    [],
+  );
+});
+
 test("Change username after games were imported asks first and ends on step 1 with focus on its heading", async ({
   page,
 }) => {

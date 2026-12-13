@@ -1,6 +1,6 @@
 import { cn, frame } from "@/lib/utils";
 
-const CREDIT =
+export const CREDIT =
   "Reviews by Stockfish, human moves and bots by Maia-2, opening names from Lichess (CC0).";
 
 export function Footer({
