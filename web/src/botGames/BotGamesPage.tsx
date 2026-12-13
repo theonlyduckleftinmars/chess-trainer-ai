@@ -1,13 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { Card } from "@/components/Card";
 import { FailureNotice } from "@/components/FailureNotice";
 import { PageHeading } from "@/components/PageHeading";
-import {
-  notice,
-  rowLink,
-  sectionHead,
-  sectionTitle,
-} from "@/components/printStyles";
+import { notice, rowLink, sectionTitle } from "@/components/printStyles";
 import { botGamesQuery, isPlaying, type BotGame } from "@/lib/botGames";
 import { goalsQuery, type Goal } from "@/lib/endpoints";
 import { useEnded } from "@/lib/useEnded";
@@ -40,20 +36,23 @@ function Start({
 
 function Recent({ games }: { games: readonly BotGame[] }) {
   return (
-    <section aria-labelledby="recent-heading" className={sectionHead}>
-      <h2 id="recent-heading" className={cn(sectionTitle, "mb-4")}>
+    <Card as="section" aria-labelledby="recent-heading" className="p-0">
+      <h2
+        id="recent-heading"
+        className={cn(sectionTitle, "px-4 pt-4 pb-3 md:px-6 md:pt-6")}
+      >
         Recent games
       </h2>
       {games.length === 0 ? (
-        <p>No bot games yet.</p>
+        <p className="px-4 pb-4 md:px-6 md:pb-6">No bot games yet.</p>
       ) : (
-        <ul className="border-t-2 border-foreground">
+        <ul className="border-t border-line">
           {games.map((game) => (
             <GameRow key={game.id} game={game} />
           ))}
         </ul>
       )}
-    </section>
+    </Card>
   );
 }
 
