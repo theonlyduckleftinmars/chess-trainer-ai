@@ -1,44 +1,11 @@
-import { LazyMotion, m } from "motion/react";
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useState,
-  type ReactNode,
-  type Ref,
-} from "react";
-import { useReducedMotion } from "@/review/useReducedMotion";
+import { m } from "motion/react";
+import type { ReactNode, Ref } from "react";
+import { useMoves } from "@/lib/MotionProvider";
 
 export const EASE = [0.22, 0.7, 0.2, 1] as const;
 export const SETTLE = { type: "spring", bounce: 0, duration: 0.5 } as const;
 export const SNAP = { duration: 0 } as const;
 const FADE = { duration: 0.24, ease: EASE } as const;
-
-const Loaded = createContext(false);
-
-export function useMoves() {
-  const loaded = useContext(Loaded);
-  const reduced = useReducedMotion();
-  return loaded && !reduced;
-}
-
-export function PuzzleMotion({ children }: { children: ReactNode }) {
-  const [loaded, setLoaded] = useState(false);
-  const load = useCallback(
-    () =>
-      import("@/lib/motionFeatures").then((module) => {
-        setLoaded(true);
-        return module.default;
-      }),
-    [],
-  );
-
-  return (
-    <LazyMotion features={load}>
-      <Loaded value={loaded}>{children}</Loaded>
-    </LazyMotion>
-  );
-}
 
 export function Settle({
   rise,

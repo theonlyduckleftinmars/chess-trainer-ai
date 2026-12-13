@@ -1,6 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { LazyMotion } from "motion/react";
 import { useState } from "react";
 import { generalMessage } from "@/auth/messages";
 import { signOutHere, useUserId } from "@/auth/session";
@@ -10,9 +9,6 @@ import { CurrentBar } from "./CurrentBar";
 import { destinations } from "./destinations";
 import { errorText } from "./printStyles";
 import { TabBar, useTabBarShown } from "./TabBar";
-
-const loadFeatures = () =>
-  import("@/lib/motionFeatures").then((module) => module.default);
 
 const ring = "focus-visible:outline-2 focus-visible:outline-offset-2";
 const navLink = cn(
@@ -106,7 +102,7 @@ export function TopBar({
   const tabBar = useTabBarShown();
 
   return (
-    <LazyMotion features={loadFeatures}>
+    <>
       <header className="border-b border-line bg-paper text-ink">
         {tabBar ? (
           <div className={band(wide, bleed)}>
@@ -138,6 +134,6 @@ export function TopBar({
         )}
       </header>
       {tabBar && <TabBar />}
-    </LazyMotion>
+    </>
   );
 }

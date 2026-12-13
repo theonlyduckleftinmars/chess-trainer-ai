@@ -8,8 +8,8 @@ import {
   useState,
   type ReactElement,
 } from "react";
+import { useMoves } from "@/lib/MotionProvider";
 import { EASE } from "./motion";
-import { useReducedMotion } from "./useReducedMotion";
 
 const EDGE = 8;
 const GAP = 8;
@@ -30,7 +30,7 @@ function place(anchor: HTMLElement, tip: HTMLElement) {
 
 export function useTip(text: string) {
   const id = useId();
-  const reduced = useReducedMotion();
+  const reduced = !useMoves();
   const anchor = useRef<HTMLButtonElement>(null);
   const tip = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);

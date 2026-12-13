@@ -9,12 +9,12 @@ import {
   YAxis,
 } from "recharts";
 import type { FlaggedMove } from "@/lib/endpoints";
+import { useMoves } from "@/lib/MotionProvider";
 import type { Severity } from "@/lib/vocab";
 import { chartMove, graphLabel } from "./labels";
 import { EASE } from "./motion";
 import { positionBefore } from "./position";
 import { useNarrow } from "./useNarrow";
-import { useReducedMotion } from "./useReducedMotion";
 
 const MARGIN = { top: 8, right: 12, bottom: 0, left: 0 };
 const AXIS_WIDTH = 48;
@@ -118,7 +118,7 @@ function CurrentMarker({
   axis: number;
   plotHeight: number;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = !useMoves();
   const left = `${fraction * 100}%`;
   return (
     <span

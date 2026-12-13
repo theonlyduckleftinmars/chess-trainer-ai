@@ -1,13 +1,13 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { PuzzleMotion } from "./motion";
+import { MotionProvider } from "@/lib/MotionProvider";
 import { Progress } from "./Progress";
 
 function show(index: number, solved: readonly number[], focus = false) {
   return render(
-    <PuzzleMotion>
+    <MotionProvider>
       <Progress index={index} total={5} solved={solved} focus={focus} />
-    </PuzzleMotion>,
+    </MotionProvider>,
   );
 }
 

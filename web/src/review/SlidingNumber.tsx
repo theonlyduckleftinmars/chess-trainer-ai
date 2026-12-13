@@ -1,5 +1,5 @@
 import { m } from "motion/react";
-import { useReducedMotion } from "./useReducedMotion";
+import { useMoves } from "@/lib/MotionProvider";
 
 const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 const SPRING = { type: "spring", stiffness: 280, damping: 30 } as const;
@@ -27,7 +27,7 @@ function Column({ digit }: { digit: number }) {
 }
 
 export function SlidingNumber({ value }: { value: number }) {
-  const reduced = useReducedMotion();
+  const reduced = !useMoves();
   const text = String(Math.max(0, Math.round(value)));
   if (reduced) return <span data-sliding-number="">{text}</span>;
 

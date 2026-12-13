@@ -1,8 +1,9 @@
 import { m } from "motion/react";
 import { useRef } from "react";
 import { Mono } from "@/components/Mono";
+import { useMoves } from "@/lib/MotionProvider";
 import { cn } from "@/lib/utils";
-import { EASE, SNAP, useMoves } from "./motion";
+import { EASE, SNAP } from "./motion";
 import { Stage } from "./Stage";
 
 const FILL = { duration: 0.45, ease: EASE } as const;
