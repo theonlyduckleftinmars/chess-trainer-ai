@@ -77,6 +77,7 @@ export async function openAt(page: Page, path: string, size: Size) {
   await answerEverything(page);
   await page.goto(path);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByText(/^Loading/)).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
 }
 
