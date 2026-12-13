@@ -91,7 +91,7 @@ function SignedOutActions({ loading }: { loading: boolean }) {
 
 const band = (wide: boolean) =>
   cn(
-    "flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:min-h-18 sm:gap-x-4 lg:gap-x-8",
+    "flex min-h-(--top-bar-height) flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:gap-x-4 lg:gap-x-8",
     frame(wide),
     "lg:max-w-5xl",
   );

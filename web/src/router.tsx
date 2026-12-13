@@ -62,7 +62,10 @@ function RootLayout() {
     <>
       <TopBar wide={wide} />
       <main
-        className={cn("min-h-[calc(100lvh-3.5rem)]", !bleed && pageFrame(wide))}
+        className={cn(
+          "min-h-[calc(100lvh-var(--top-bar-height))]",
+          !bleed && pageFrame(wide),
+        )}
       >
         <Outlet />
       </main>
