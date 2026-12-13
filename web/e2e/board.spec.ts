@@ -9,6 +9,7 @@ import { answerAuth, seed, signInAs } from "./signedIn";
 
 const MIN_CONTRAST = 3;
 const MIN_COORDINATE_PX = 11;
+const NORMAL_TEXT = 4.5;
 const OWN_COLOUR_TOLERANCE = 12;
 const TINT_TOLERANCE = 12;
 
@@ -324,4 +325,49 @@ test("coordinates are at least 11 px, and the caption and key read at AA", async
   await expectReadable(
     page.getByRole("img", { name: /^Chess board\./ }).locator("xpath=../.."),
   );
+});
+
+test("every coordinate reads at 4.5:1 on its own square, on both colours of square", async ({
+  page,
+}) => {
+  await openBoard(page, contrastScene);
+
+  const readings = await page.evaluate(() => {
+    const rgb = (css: string) =>
+      (css.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    const luminance = (colour: number[]) => {
+      const [r, g, b] = colour.map((channel) => {
+        const value = channel / 255;
+        return value <= 0.04045
+          ? value / 12.92
+          : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    return [...document.querySelectorAll("[data-square] > span span")].map(
+      (letter) => {
+        const square = letter.closest("[data-square]");
+        if (!square) throw new Error("a coordinate outside a square");
+        const ground = rgb(getComputedStyle(square).backgroundColor);
+        const [high, low] = [
+          luminance(rgb(getComputedStyle(letter).color)),
+          luminance(ground),
+        ].sort((a, b) => b - a);
+        return {
+          square: square.getAttribute("data-square"),
+          ground: ground.join(),
+          ratio: (high + 0.05) / (low + 0.05),
+        };
+      },
+    );
+  });
+
+  expect(readings).toHaveLength(16);
+  expect(new Set(readings.map((reading) => reading.ground)).size).toBe(2);
+  for (const reading of readings) {
+    expect(
+      reading.ratio,
+      `coordinate on ${reading.square}`,
+    ).toBeGreaterThanOrEqual(NORMAL_TEXT);
+  }
 });

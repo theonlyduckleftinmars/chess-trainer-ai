@@ -354,6 +354,20 @@ test("marks each kind of square by its own shape, and keeps the last-move tint u
   expect(await readFile("src/index.css", "utf8")).toContain("--mark-select:");
 });
 
+test("draws each coordinate in the token for the colour of its square", () => {
+  render(<Board view={plain} label="x" caption="x" orientation="white" />);
+
+  const options = lastOptions();
+  expect(options?.lightSquareStyle?.backgroundColor).toBe("var(--sq-light)");
+  expect(options?.lightSquareNotationStyle?.color).toBe(
+    "var(--sq-coord-on-light)",
+  );
+  expect(options?.darkSquareStyle?.backgroundColor).toBe("var(--sq-dark)");
+  expect(options?.darkSquareNotationStyle?.color).toBe(
+    "var(--sq-coord-on-dark)",
+  );
+});
+
 test("takes every board colour from a token that index.css defines", async () => {
   const tokens = await readFile("src/index.css", "utf8");
   render(
