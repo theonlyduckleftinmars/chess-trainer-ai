@@ -89,7 +89,6 @@ export function SeverityMark({
         <span
           className={cn(
             "font-mono font-medium tracking-[-0.04em]",
-            dense && "max-[359px]:hidden",
             !inherit && severityText[severity],
           )}
         >

@@ -50,12 +50,28 @@ test("a done step shows a Check and the word Done, and a skipped step shows neit
   expect(done.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
 });
 
-test("uses the spot colour on the current step only", () => {
+test("uses the cobalt accent on the current step only", () => {
   const container = drawn(["done", "current", "later"]);
 
   expect(
-    items(container).map((item) => item.querySelector(".text-spot") !== null),
+    items(container).map((item) => item.querySelector(".text-cobalt") !== null),
   ).toEqual([false, true, false]);
+});
+
+test("the step numbers are mono at title size, and nothing in the list is heavier than 600 or condensed", () => {
+  const container = drawn(["done", "current", "later"]);
+
+  for (const number of container.querySelectorAll(
+    "ol > li > span:first-child",
+  )) {
+    expect(number.className).toContain("font-mono");
+    expect(number.className).toContain("text-title");
+  }
+  const classes = container.querySelector("ol")?.innerHTML ?? "";
+  expect(classes).not.toMatch(
+    /font-(?:bold|extrabold|black|\[\d+\])|font-stretch/,
+  );
+  expect(container.querySelector("ol")?.getAttribute("role")).toBe("list");
 });
 
 test("the heading's step count is the number of steps shown", () => {

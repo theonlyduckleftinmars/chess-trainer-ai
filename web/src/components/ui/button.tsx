@@ -7,14 +7,16 @@ import { Slot } from "radix-ui";
 const motion =
   "transition-[background-color,color,border-color,text-decoration-color,translate,scale] duration-120 ease-[cubic-bezier(0.2,0.8,0.2,1)] hover:duration-150 active:duration-90 motion-reduce:transition-none";
 
-const press = "active:translate-y-px active:scale-[0.985]";
+const press =
+  "not-disabled:not-aria-disabled:active:translate-y-px not-disabled:not-aria-disabled:active:scale-[0.985]";
 
-const rise = "motion-safe:pointer-fine:hover:-translate-y-px";
+const rise =
+  "motion-safe:pointer-fine:not-disabled:not-aria-disabled:hover:-translate-y-px";
 
 const filled = cn("rounded-sm px-6", press, rise);
 
 const secondary =
-  "rounded-sm px-2 text-ink underline decoration-line-strong underline-offset-4 hover:decoration-current";
+  "rounded-sm px-2 text-ink underline decoration-line-strong underline-offset-4 not-disabled:not-aria-disabled:hover:decoration-current";
 
 const buttonVariants = cva(
   cn(
@@ -26,14 +28,20 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: cn(filled, "bg-cobalt text-on-cobalt hover:bg-cobalt-hover"),
+        default: cn(
+          filled,
+          "bg-cobalt text-on-cobalt not-disabled:not-aria-disabled:hover:bg-cobalt-hover",
+        ),
         destructive: cn(
           filled,
-          "bg-error-ink text-paper hover:bg-error-ink/90",
+          "bg-error-ink text-paper not-disabled:not-aria-disabled:hover:bg-error-ink/90",
         ),
         outline: cn(secondary, press),
         secondary: cn(secondary, press),
-        ghost: cn("rounded-sm px-3 text-ink hover:bg-accent", press),
+        ghost: cn(
+          "rounded-sm px-3 text-ink not-disabled:not-aria-disabled:hover:bg-accent",
+          press,
+        ),
         link: "text-cobalt underline decoration-cobalt/45 underline-offset-4 hover:decoration-current",
       },
       size: {

@@ -1,4 +1,5 @@
 import { Check } from "lucide-react";
+import { Mono } from "@/components/Mono";
 import { cn } from "@/lib/utils";
 
 export const STEPS = [
@@ -20,28 +21,31 @@ export const stepHeading = (step: number) =>
 
 export function Steps({ states }: { states: readonly StepState[] }) {
   return (
-    <ol className="mb-6 grid border-t-2 border-foreground sm:grid-cols-3">
+    <ol
+      role="list"
+      className="mb-6 grid border-t border-line-strong sm:grid-cols-3"
+    >
       {STEPS.map(({ title, line }, index) => {
         const state = states[index];
         return (
           <li
             key={title}
             aria-current={state === "current" ? "step" : undefined}
-            className="grid grid-cols-[2rem_1fr] gap-x-2 border-b py-3 sm:border-b-0 sm:border-l sm:px-3 sm:first:border-l-0 sm:first:pl-0"
+            className="grid grid-cols-[2rem_1fr] gap-x-2 border-b border-line py-3 sm:border-b-0 sm:border-l sm:px-3 sm:first:border-l-0 sm:first:pl-0"
           >
-            <span
+            <Mono
               aria-hidden="true"
               className={cn(
-                "row-span-3 text-3xl leading-none font-[850] font-stretch-[68%]",
-                state === "current" ? "text-spot" : "text-muted-foreground",
+                "row-span-3 text-title leading-none",
+                state === "current" ? "text-cobalt" : "text-muted",
               )}
             >
               {index + 1}
-            </span>
-            <span className="font-bold">{title}</span>
-            <span className="text-sm text-muted-foreground">{line}</span>
+            </Mono>
+            <span className="font-medium">{title}</span>
+            <span className="text-small text-muted">{line}</span>
             {(state === "done" || state === "skipped") && (
-              <span className="mt-1 inline-flex items-center gap-1 text-sm font-semibold">
+              <span className="mt-1 inline-flex items-center gap-1 text-small font-medium">
                 {state === "done" && (
                   <Check
                     aria-hidden="true"

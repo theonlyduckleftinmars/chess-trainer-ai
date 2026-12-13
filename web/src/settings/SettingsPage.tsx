@@ -9,7 +9,7 @@ export function SettingsPage() {
   return (
     <div className="max-w-xl">
       <PageHeading>Settings</PageHeading>
-      <div className="grid gap-10">
+      <div className="grid gap-6">
         <ChessAccountsSection />
         <GoalsSection />
         <PasswordSection />

@@ -50,7 +50,7 @@ export function Closing() {
             <Button
               asChild
               className={cn(
-                "bg-(color:--on-band) text-inverse-ground hover:bg-(color:--on-band)/90 max-sm:w-full",
+                "bg-(color:--on-band) text-inverse-ground not-disabled:not-aria-disabled:hover:bg-(color:--on-band)/90 max-sm:w-full",
                 inverseRing,
               )}
             >

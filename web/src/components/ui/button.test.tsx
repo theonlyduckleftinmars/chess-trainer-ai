@@ -155,12 +155,94 @@ test("a small primary keeps 16 px of padding and the 14 px text", () => {
 test("the primary rises 1 px on a pointer and presses down, and neither moves with reduced motion", () => {
   const classes = buttonVariants();
 
-  expect(classes).toContain("motion-safe:pointer-fine:hover:-translate-y-px");
-  expect(classes).toContain("active:translate-y-px");
+  expect(classes).toContain(
+    "motion-safe:pointer-fine:not-disabled:not-aria-disabled:hover:-translate-y-px",
+  );
+  expect(classes).toContain(
+    "not-disabled:not-aria-disabled:active:translate-y-px",
+  );
   expect(classes).toContain("motion-reduce:transition-none");
   expect(buttonVariants({ variant: "secondary" })).not.toContain(
     "-translate-y",
   );
+});
+
+test("a disabled button never darkens, rises or presses: those states belong to an enabled button alone", () => {
+  const bare =
+    /(?:^|\s)(?:hover:bg-|active:(?:translate|scale)|motion-safe:pointer-fine:hover:)/;
+
+  for (const variant of [
+    "default",
+    "destructive",
+    "secondary",
+    "ghost",
+  ] as const) {
+    expect(buttonVariants({ variant })).not.toMatch(bare);
+  }
+  expect(buttonVariants()).toContain(
+    "not-disabled:not-aria-disabled:hover:bg-cobalt-hover",
+  );
+  expect(buttonVariants({ variant: "destructive" })).toContain(
+    "not-disabled:not-aria-disabled:hover:bg-error-ink/90",
+  );
+  expect(buttonVariants({ variant: "ghost" })).toContain(
+    "not-disabled:not-aria-disabled:hover:bg-accent",
+  );
+  expect(buttonVariants({ variant: "secondary" })).toContain(
+    "not-disabled:not-aria-disabled:hover:decoration-current",
+  );
+});
+
+test("no hover state is gated on :enabled, which never matches a link, so a primary link keeps its hover background", () => {
+  for (const variant of [
+    "default",
+    "destructive",
+    "secondary",
+    "ghost",
+    "link",
+  ] as const) {
+    expect(buttonVariants({ variant })).not.toMatch(/(?:^|[\s:])enabled:/);
+  }
+  render(
+    <Button asChild>
+      <a href="/games">Open the review</a>
+    </Button>,
+  );
+
+  const link = screen.getByRole("link", { name: "Open the review" });
+  expect(link.className).toContain(
+    "not-disabled:not-aria-disabled:hover:bg-cobalt-hover",
+  );
+  expect(link.className).toContain(
+    "motion-safe:pointer-fine:not-disabled:not-aria-disabled:hover:-translate-y-px",
+  );
+});
+
+test("a caller's own hover background replaces the primary's, so the landing's white button keeps its hover", () => {
+  const classes = cn(
+    buttonVariants(),
+    "bg-(color:--on-band) not-disabled:not-aria-disabled:hover:bg-(color:--on-band)/90",
+  );
+
+  expect(classes).toContain(
+    "not-disabled:not-aria-disabled:hover:bg-(color:--on-band)/90",
+  );
+  expect(classes).not.toContain("hover:bg-cobalt-hover");
+});
+
+test("a disabled button gets no hover background and no rise, even while it holds the focus", () => {
+  const { rerender } = render(<Button disabled>Sync</Button>);
+  const classes = button().className;
+
+  expect(button().disabled).toBe(true);
+  expect(classes).not.toMatch(/(?:^|\s)hover:bg-/);
+  expect(classes).toContain("not-disabled:not-aria-disabled:hover:bg-");
+
+  rerender(<Button>Sync</Button>);
+  act(() => button().focus());
+  rerender(<Button disabled>Sync</Button>);
+  expect(button().getAttribute("aria-disabled")).toBe("true");
+  expect(button().className).toContain("not-aria-disabled:hover:bg-");
 });
 
 test("every button shows the 2 px focus outline with a 2 px offset", () => {

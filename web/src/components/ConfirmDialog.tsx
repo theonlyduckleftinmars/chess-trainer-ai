@@ -47,7 +47,7 @@ export function ConfirmDialog({
         if (pending) ref.current?.showModal();
         else onClose();
       }}
-      className="m-auto w-full max-w-[min(28rem,calc(100%_-_3rem))] border border-t-3 border-input border-t-foreground bg-paper p-6 text-foreground outline-none backdrop:bg-scrim"
+      className="m-auto w-full max-w-[min(28rem,calc(100%_-_3rem))] rounded-lg border border-line-strong bg-paper p-6 text-ink outline-none backdrop:bg-scrim"
     >
       {open && (
         <div className="grid gap-4">

@@ -1,5 +1,5 @@
+import { Mono } from "@/components/Mono";
 import { SideMark } from "@/components/SideMark";
-import { Strip } from "@/games/GoalLine";
 import type { BotGame } from "@/lib/botGames";
 import { colorNames, type Color } from "@/lib/vocab";
 import { yourBotText } from "./describe";
@@ -19,23 +19,23 @@ function Side({ color }: { color: Color }) {
 export function Bots({ game }: { game: BotGame }) {
   const goalColor = game.your_color === "white" ? "black" : "white";
   return (
-    <Strip>
+    <div className="rounded-sm border border-line bg-paper px-4 py-3">
       <div className="grid gap-1">
         <p>
-          <span className="font-semibold">Your bot</span> (
+          <span className="font-medium">Your bot</span> (
           <Side color={game.your_color} />
           ): {yourBotText(game)}.
         </p>
         <p>
-          <span className="font-semibold">Goal bot</span> (
+          <span className="font-medium">Goal bot</span> (
           <Side color={goalColor} />
           ): a typical{" "}
-          <span className="text-[1.75rem] leading-none font-extrabold text-spot font-stretch-[68%]">
+          <Mono className="font-medium text-cobalt">
             {game.goal_rating}
-          </span>{" "}
+          </Mono>{" "}
           player.
         </p>
-        <div className="grid gap-1 text-sm text-muted-foreground">
+        <div className="grid gap-1 text-small text-muted">
           {game.your_source === "rating" && (
             <p>
               Your bot is plain Maia-2 at your rating. It isn&apos;t fitted to
@@ -51,6 +51,6 @@ export function Bots({ game }: { game: BotGame }) {
           <p>{OPENING_NOTE}</p>
         </div>
       </div>
-    </Strip>
+    </div>
   );
 }

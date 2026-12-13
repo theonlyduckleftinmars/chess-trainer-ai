@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
+import { Mono } from "@/components/Mono";
 import { rowLink, sectionTitle } from "@/components/printStyles";
 import {
   Table,
@@ -46,7 +47,7 @@ export function TypeTable({
           {rows.map((row) => (
             <TableRow key={row.type}>
               <TableCell className={topCell}>
-                <span className={cn(firstLine, "font-[650]")}>
+                <span className={cn(firstLine, "font-medium")}>
                   {typeNames[row.type]}
                 </span>
                 <ul aria-label="Examples" className="flex flex-wrap gap-x-4">
@@ -55,10 +56,7 @@ export function TypeTable({
                       <Link
                         to="/games/$gameId"
                         params={{ gameId: example.game_id }}
-                        className={cn(
-                          rowLink,
-                          "whitespace-nowrap max-md:text-sm",
-                        )}
+                        className={cn(rowLink, "whitespace-nowrap")}
                       >
                         Move {moveNumber(example.half_move)}
                       </Link>
@@ -84,13 +82,13 @@ export function TypeTable({
                       <li
                         key={word}
                         className={cn(
-                          "flex min-h-6 items-center",
+                          "min-h-6",
                           word === "rare"
-                            ? "font-semibold"
+                            ? "font-medium"
                             : "text-muted-foreground",
                         )}
                       >
-                        {count} {word}
+                        <Mono>{count}</Mono> {word}
                       </li>
                     ))}
                   </ul>

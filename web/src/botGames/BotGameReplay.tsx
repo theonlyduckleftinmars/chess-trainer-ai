@@ -1,7 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
+import { Card } from "@/components/Card";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ErrorLine } from "@/components/ErrorLine";
 import { FailureNotice } from "@/components/FailureNotice";
 import { FormButton } from "@/components/FormButton";
 import { PageHeading } from "@/components/PageHeading";
@@ -17,14 +19,12 @@ import {
 } from "@/lib/botGames";
 import { useEnded } from "@/lib/useEnded";
 import { useUserMutation } from "@/lib/userMutation";
-import { cn } from "@/lib/utils";
 import { BackLink } from "@/review/BackLink";
 import { Board } from "@/review/Board";
 import { Controls } from "@/review/Controls";
 import { unplayedMessage } from "@/review/labels";
 import { MoveList } from "@/review/MoveList";
 import { clampPosition, lastPosition, replay } from "@/review/position";
-import { panel } from "@/review/styles";
 import { useArrowKeys } from "@/review/useArrowKeys";
 import { Bots } from "./Bots";
 import { describeBotGame, positionText, resultText } from "./describe";
@@ -51,15 +51,15 @@ function useDeleteBotGame(botGameId: string) {
 function Waiting({ game }: { game: BotGameDetail }) {
   if (game.status === "failed" || game.status === "done") {
     return (
-      <p role="alert" className={cn(panel, "font-semibold text-destructive")}>
+      <ErrorLine>
         {game.status === "failed"
           ? `The game failed. ${botGameFailureMessage(game.error_code)}`
           : "We couldn't read this game's moves."}
-      </p>
+      </ErrorLine>
     );
   }
   return (
-    <p className={panel}>
+    <p className={notice}>
       {game.status === "queued"
         ? "Waiting for a turn to play. This page updates when the game is ready."
         : "Playing the game. This takes a few seconds."}
@@ -118,14 +118,7 @@ export function BotGameReplay({
         <PageHeading>{describeBotGame(game)}</PageHeading>
       </div>
       <Bots game={game} />
-      {problem && (
-        <p
-          role="alert"
-          className={cn(notice, "font-semibold text-destructive")}
-        >
-          {problem}
-        </p>
-      )}
+      {problem && <ErrorLine>{problem}</ErrorLine>}
       {failure && <FailureNotice error={failure} onRetry={onRetry} />}
       {watchable ? (
         <div className="grid items-start gap-4 md:grid-cols-2 md:grid-rows-[auto_1fr] md:gap-x-6">
@@ -149,10 +142,10 @@ export function BotGameReplay({
               onFlip={() => setFlipped(!flipped)}
             />
           </div>
-          <div className={cn(panel, "md:col-start-2 md:row-start-1")}>
+          <Card className="md:col-start-2 md:row-start-1">
             <h2 className={sectionTitle}>Result</h2>
-            <p className="mt-2 text-lg">{resultText(game)}</p>
-          </div>
+            <p className="mt-2">{resultText(game)}</p>
+          </Card>
           <div className="min-w-0 md:col-start-2 md:row-start-2">
             <MoveList
               replayed={replayed}

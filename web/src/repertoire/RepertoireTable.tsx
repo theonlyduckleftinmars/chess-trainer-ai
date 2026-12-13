@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
+import { mono } from "@/components/Mono";
 import { rowLink, sectionTitle } from "@/components/printStyles";
 import { SideMark } from "@/components/SideMark";
 import {
@@ -20,8 +21,8 @@ import { exitMove, percent } from "./format";
 const NOT_AVAILABLE = "n/a";
 const wrapped = "whitespace-normal";
 const aligned = "text-right";
-const figure = cn(aligned, "max-sm:text-xs");
-const absent = "text-muted-foreground";
+const figure = (value: number | null = 0) =>
+  cn(aligned, value === null ? "text-muted-foreground" : mono);
 const columns = [
   "Opening",
   "Games",
@@ -57,10 +58,7 @@ export function RepertoireTable({
         <SideMark black={side === "black"} className="size-4" />
         As {colorNames[side]}
       </h2>
-      <Table
-        aria-labelledby={headingId}
-        className="tabular-nums max-[359px]:[&_td:not(:first-child)]:px-0.5 max-[359px]:[&_th:not(:first-child)]:px-0.5"
-      >
+      <Table aria-labelledby={headingId} className="tabular-nums">
         <TableHeader>
           <TableRow>
             {columns.map((name, index) => (
@@ -80,28 +78,21 @@ export function RepertoireTable({
                 <Link
                   to="/games"
                   search={{ opening: row.opening, color: side, ...filter }}
-                  className={cn(
-                    rowLink,
-                    "max-sm:leading-tight max-[359px]:text-xs",
-                  )}
+                  className={cn(rowLink, "max-sm:leading-tight")}
                 >
                   {row.opening}
                 </Link>
               </TableCell>
-              <TableCell className={figure}>{row.games}</TableCell>
-              <TableCell className={figure}>
+              <TableCell className={figure()}>{row.games}</TableCell>
+              <TableCell className={figure()}>
                 {percent(row.wins / row.games)}
               </TableCell>
-              <TableCell
-                className={cn(figure, row.left_book_first === null && absent)}
-              >
+              <TableCell className={figure(row.left_book_first)}>
                 {row.left_book_first === null
                   ? NOT_AVAILABLE
                   : percent(row.left_book_first)}
               </TableCell>
-              <TableCell
-                className={cn(figure, row.average_exit_ply === null && absent)}
-              >
+              <TableCell className={figure(row.average_exit_ply)}>
                 {row.average_exit_ply === null
                   ? NOT_AVAILABLE
                   : exitMove(row.average_exit_ply)}

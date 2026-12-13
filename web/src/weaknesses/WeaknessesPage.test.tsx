@@ -63,6 +63,40 @@ test("the phase table gives each phase's moves, its mistakes by severity in word
   ]);
 });
 
+test("the counted figures of the phase table are mono, and its words are not", async () => {
+  weaknessesBackend();
+  await openWeaknesses();
+
+  const row = within(screen.getByRole("table", { name: "By phase" })).getByRole(
+    "row",
+    { name: /^Opening/ },
+  );
+  const [phase, moves, found, rate] = Array.from(
+    (row as HTMLTableRowElement).cells,
+  );
+  expect(moves.className).toContain("font-mono");
+  expect(rate.className).toContain("font-mono");
+  expect(phase.className).not.toContain("font-mono");
+  expect(found.className).not.toContain("font-mono");
+});
+
+test("the counts at your goal are mono figures followed by a word", async () => {
+  weaknessesBackend();
+  await openWeaknesses();
+
+  const row = within(
+    screen.getByRole("table", { name: "By type" }),
+  ).getAllByRole("row")[1];
+  const tags = within(row)
+    .getAllByRole("listitem")
+    .filter((item) => /rare|also played|unknown/.test(item.textContent ?? ""));
+  expect(tags.map((item) => item.firstElementChild?.className)).toEqual([
+    expect.stringContaining("font-mono"),
+    expect.stringContaining("font-mono"),
+    expect.stringContaining("font-mono"),
+  ]);
+});
+
 test("every severity has a shape hidden from screen readers and a word that is read", async () => {
   weaknessesBackend();
   await openWeaknesses();
@@ -213,7 +247,11 @@ test("a type with only one goal tag shows only that tag", async () => {
   const row = within(
     screen.getByRole("table", { name: "By type" }),
   ).getAllByRole("row")[1];
-  expect(within(row).getByText("13 also played")).toBeDefined();
+  expect(
+    within(row)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toContain("13 also played");
   expect(within(row).queryByText(/rare|unknown/)).toBeNull();
 });
 

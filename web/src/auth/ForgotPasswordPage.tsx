@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { Card } from "@/components/Card";
 import { ErrorLine } from "@/components/ErrorLine";
 import { FormButton } from "@/components/FormButton";
 import { PageHeading } from "@/components/PageHeading";
@@ -39,12 +40,14 @@ export function ForgotPasswordPage() {
     return (
       <div className="max-w-md">
         <PageHeading>Check your email</PageHeading>
-        <p>{forgotPasswordSent}</p>
-        <p className="mt-4">
-          <Link to="/sign-in" className={rowLink}>
-            Back to sign in
-          </Link>
-        </p>
+        <Card>
+          <p>{forgotPasswordSent}</p>
+          <p className="mt-4">
+            <Link to="/sign-in" className={rowLink}>
+              Back to sign in
+            </Link>
+          </p>
+        </Card>
       </div>
     );
   }
@@ -52,26 +55,32 @@ export function ForgotPasswordPage() {
   return (
     <div className="max-w-md">
       <PageHeading>Forgot your password?</PageHeading>
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-4">
-        <TextField
-          label="Email"
-          type="email"
-          autoComplete="email"
-          error={errors.email?.message}
-          {...register("email")}
-        />
-        {formError && <ErrorLine>{formError}</ErrorLine>}
-        <FormButton type="submit" busy={isSubmitting} busyLabel="Sending...">
-          Email me a link
-        </FormButton>
-      </form>
-      <div className="mt-6 border-t pt-2">
-        <p>
-          <Link to="/sign-in" className={rowLink}>
-            Back to sign in
-          </Link>
-        </p>
-      </div>
+      <Card>
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+          className="grid gap-4"
+        >
+          <TextField
+            label="Email"
+            type="email"
+            autoComplete="email"
+            error={errors.email?.message}
+            {...register("email")}
+          />
+          {formError && <ErrorLine>{formError}</ErrorLine>}
+          <FormButton type="submit" busy={isSubmitting} busyLabel="Sending...">
+            Email me a link
+          </FormButton>
+        </form>
+        <div className="mt-6 border-t pt-2">
+          <p>
+            <Link to="/sign-in" className={rowLink}>
+              Back to sign in
+            </Link>
+          </p>
+        </div>
+      </Card>
     </div>
   );
 }

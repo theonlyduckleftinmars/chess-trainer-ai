@@ -5,6 +5,7 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { Card } from "@/components/Card";
 import { ErrorLine } from "@/components/ErrorLine";
 import { FormButton } from "@/components/FormButton";
 import { PageHeading } from "@/components/PageHeading";
@@ -76,8 +77,10 @@ function PendingLink({ link }: { link: EmailLink }) {
     return (
       <div className="max-w-md">
         <PageHeading>Email confirmed</PageHeading>
-        <p>{emailConfirmed}</p>
-        {signInLink}
+        <Card>
+          <p>{emailConfirmed}</p>
+          {signInLink}
+        </Card>
       </div>
     );
   }
@@ -86,7 +89,7 @@ function PendingLink({ link }: { link: EmailLink }) {
     return (
       <div className="max-w-md">
         <PageHeading>Link expired</PageHeading>
-        <div className="grid gap-4">
+        <Card className="grid gap-4">
           <ErrorLine>{messageFor(code)}</ErrorLine>
           {signInLink}
           {signUp ? (
@@ -98,7 +101,7 @@ function PendingLink({ link }: { link: EmailLink }) {
               </Link>
             </p>
           )}
-        </div>
+        </Card>
       </div>
     );
   }
@@ -108,13 +111,13 @@ function PendingLink({ link }: { link: EmailLink }) {
       <PageHeading>
         {signUp ? "Confirm your email" : "Reset your password"}
       </PageHeading>
-      <div className="grid gap-4">
+      <Card className="grid gap-4">
         {code !== undefined && <ErrorLine>{linkMessageFor(code)}</ErrorLine>}
         <FormButton onClick={press} busy={pending}>
           {signUp ? "Confirm my email" : "Choose a new password"}
         </FormButton>
         <p className="text-muted-foreground">{notAskedFor}</p>
-      </div>
+      </Card>
     </div>
   );
 }
@@ -134,8 +137,10 @@ export function CallbackPage() {
     return (
       <div className="max-w-md">
         <PageHeading>Open the link again</PageHeading>
-        <p className="mb-4">{openLinkAgain}</p>
-        {signInLink}
+        <Card>
+          <p className="mb-4">{openLinkAgain}</p>
+          {signInLink}
+        </Card>
       </div>
     );
   }

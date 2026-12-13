@@ -56,7 +56,7 @@ function Welcome() {
   const navigate = useNavigate();
   const accounts = useQuery(accountsQuery);
   const [skipped, setSkipped] = useState(false);
-  const [carried] = useState(takeLandingLink);
+  const [carried, setCarried] = useState(takeLandingLink);
   const [unlinking, setUnlinking] = useState<Account | null>(null);
   const account = accounts.data?.[0];
   const sync = useQuery({
@@ -136,7 +136,10 @@ function Welcome() {
           pendingLabel="Linking..."
           pending={begin.isPending}
           error={begin.error}
-          onLink={(values) => begin.mutate(values)}
+          onLink={(values) => {
+            setCarried(null);
+            begin.mutate(values);
+          }}
         >
           <FormButton
             type="button"
