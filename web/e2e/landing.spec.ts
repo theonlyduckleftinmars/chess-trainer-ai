@@ -336,6 +336,35 @@ for (const chunk of ["Board", "DemoBoard"]) {
   }
 }
 
+for (const width of [375, 1280]) {
+  test(`the page is as tall with both boards still loading as with them drawn, at ${width} pixels`, async ({
+    page,
+    context,
+  }) => {
+    const height = (target: Page) =>
+      target.evaluate(() => document.documentElement.scrollHeight);
+
+    const drawn = await context.newPage();
+    await drawn.setViewportSize({ width, height: 800 });
+    await drawn.goto("/");
+    await expect(
+      drawn.getByRole("img", { name: /^The puzzle position\./ }),
+    ).toBeVisible();
+    await expect(
+      drawn.getByRole("img", { name: /^Chess board\./ }),
+    ).toBeVisible();
+    const expected = await height(drawn);
+    await drawn.close();
+
+    await page.route("**/assets/Board-*.js", (route) => route.abort());
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    await expect(page.getByText("The board did not load.")).toBeVisible();
+
+    expect(await height(page)).toBe(expected);
+  });
+}
+
 test("an error page on the landing route keeps the gutter and top padding of the other routes", async ({
   page,
 }) => {

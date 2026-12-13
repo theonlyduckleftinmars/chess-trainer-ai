@@ -6,6 +6,8 @@ import { SeverityMark } from "@/components/SeverityMark";
 import { cn } from "@/lib/utils";
 import type { Severity } from "@/lib/vocab";
 import { BoardBoundary } from "./BoardBoundary";
+import { BoardRoom } from "./BoardRoom";
+import { PUZZLE_CAPTION } from "./puzzleData";
 import { grid12, lead, sandFrame, screen, wrap } from "./styles";
 
 const PuzzleBoard = lazy(() => import("./PuzzleBoard"));
@@ -19,15 +21,6 @@ const UP_NEXT: readonly [string, Severity][] = [
 const fact = "border-b border-line py-3";
 const quiet =
   "inline-flex items-center gap-1.5 px-2 text-small font-medium text-ink underline decoration-line-strong underline-offset-4";
-
-function BoardRoom() {
-  return (
-    <div
-      aria-hidden="true"
-      className="aspect-square rounded-board border-2 border-board-frame bg-sq-light"
-    />
-  );
-}
 
 function PuzzlePanel() {
   return (
@@ -43,8 +36,8 @@ function PuzzlePanel() {
         </span>
       </div>
       <div className="grid gap-4 p-4 sm:grid-cols-[minmax(0,42fr)_minmax(0,58fr)] sm:gap-5 lg:grid-cols-[288px_minmax(0,1fr)]">
-        <BoardBoundary fallback={<BoardRoom />}>
-          <Suspense fallback={<BoardRoom />}>
+        <BoardBoundary fallback={<BoardRoom caption={PUZZLE_CAPTION} />}>
+          <Suspense fallback={<BoardRoom caption={PUZZLE_CAPTION} />}>
             <PuzzleBoard />
           </Suspense>
         </BoardBoundary>
