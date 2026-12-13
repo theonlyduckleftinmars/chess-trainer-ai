@@ -81,12 +81,12 @@ export function Progress({
       <div className="flex items-baseline justify-between gap-4 text-small">
         <Label index={index} total={total} focus={focus} />
         <span className="text-muted">
-          <Mono>{count}</Mono> solved today
+          <Mono>{count}</Mono> solved in this set
         </span>
       </div>
       <div
         role="progressbar"
-        aria-label="Today's puzzles"
+        aria-label="Puzzles in this set"
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={count}

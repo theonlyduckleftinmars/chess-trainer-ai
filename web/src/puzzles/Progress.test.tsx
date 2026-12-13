@@ -11,7 +11,8 @@ function show(index: number, solved: readonly number[], focus = false) {
   );
 }
 
-const bar = () => screen.getByRole("progressbar", { name: "Today's puzzles" });
+const bar = () =>
+  screen.getByRole("progressbar", { name: "Puzzles in this set" });
 const segments = () =>
   [...bar().children].map((segment) => segment.getAttribute("data-segment"));
 
@@ -22,7 +23,9 @@ test("the bar says how many are solved out of the batch, and where the player is
   expect(bar().getAttribute("aria-valuemax")).toBe("5");
   expect(bar().getAttribute("aria-valuenow")).toBe("1");
   expect(bar().getAttribute("aria-valuetext")).toBe("Puzzle 2 of 5, 1 solved");
-  expect(screen.getByText(/solved today$/).textContent).toBe("1 solved today");
+  expect(screen.getByText(/solved in this set$/).textContent).toBe(
+    "1 solved in this set",
+  );
 });
 
 test("with nothing solved yet the spoken value says so", () => {

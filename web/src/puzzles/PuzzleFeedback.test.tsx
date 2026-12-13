@@ -20,7 +20,8 @@ const play = (move: string) => {
   fireEvent.change(select(), { target: { value: move } });
   fireEvent.click(screen.getByRole("button", { name: "Play" }));
 };
-const bar = () => screen.getByRole("progressbar", { name: "Today's puzzles" });
+const bar = () =>
+  screen.getByRole("progressbar", { name: "Puzzles in this set" });
 const segments = () =>
   [...bar().children].map((segment) => segment.getAttribute("data-segment"));
 const answerHeading = () =>
@@ -81,7 +82,9 @@ test("a solved puzzle fills its segment and counts in today's solved, and the ne
   expect(segments()).toEqual(["solved", "open"]);
   expect(bar().getAttribute("aria-valuenow")).toBe("1");
   expect(bar().getAttribute("aria-valuetext")).toBe("Puzzle 1 of 2, 1 solved");
-  expect(screen.getByText(/solved today$/).textContent).toBe("1 solved today");
+  expect(screen.getByText(/solved in this set$/).textContent).toBe(
+    "1 solved in this set",
+  );
 
   fireEvent.click(screen.getByRole("button", { name: "Next puzzle" }));
   await screen.findByRole("heading", { level: 2, name: "Puzzle 2 of 2" });
