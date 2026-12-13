@@ -108,9 +108,9 @@ export function PuzzlesPage() {
 
   return (
     <div>
-      <PageHeading className="mb-4">Practice puzzles</PageHeading>
+      <PageHeading className="mb-2 lg:mb-4">Practice puzzles</PageHeading>
       <PuzzleFilters filter={filter} onChange={change} />
-      <div className="mt-8 grid gap-6">
+      <div className="mt-4 grid gap-6">
         {dropped && (
           <p role="status" className={notice}>
             That puzzle isn&apos;t available any more, so here are fresh ones.

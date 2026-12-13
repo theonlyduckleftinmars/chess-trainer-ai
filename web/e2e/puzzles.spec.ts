@@ -6,6 +6,7 @@ import { ALL_EDGES, expectFocusRing } from "./ringProbe";
 import {
   aBatch,
   aBlackPuzzle,
+  animationsDone,
   answer,
   aPuzzle,
   attemptBodies,
@@ -269,6 +270,7 @@ for (const width of [320, 1280]) {
 
     await play(page, "d2d3");
     await expect(theAnswer(page)).toBeVisible();
+    await animationsDone(page);
     await expectFocusRing(
       page,
       page.getByRole("button", { name: "Next puzzle" }),

@@ -187,3 +187,16 @@ export const attemptBodies = (calls: { key: string; body: unknown }[]) =>
   calls
     .filter((call) => call.key === "POST /puzzles/attempts")
     .map((call) => call.body as { move: string | null; wrong_tries: number });
+
+export const animationsDone = (page: Page) =>
+  page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation.effect?.getComputedTiming().endTime !== Infinity,
+        )
+        .map((animation) => animation.finished),
+    ),
+  );

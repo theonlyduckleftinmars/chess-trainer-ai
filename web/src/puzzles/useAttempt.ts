@@ -16,7 +16,7 @@ const STALE = new Set([
 
 export function useAttempt(
   puzzle: Puzzle,
-  onChecked: (checked: Checked) => void,
+  onChecked: (checked: Checked, attempt: Attempt) => void,
   onStale: () => void,
 ) {
   return useUserMutation({
