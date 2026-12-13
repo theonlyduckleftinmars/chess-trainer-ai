@@ -104,6 +104,49 @@ test("a footer link brings its section into view", async ({ page }) => {
   await expect(page).toHaveURL(/#weak-spots$/);
 });
 
+for (const width of [375, 820, 1440]) {
+  test(`the top bar sits on the landing's frame, left and right, at ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+
+    const bar = page.getByRole("banner");
+    const logo = await bar
+      .getByRole("link", { name: "Chess Coach" })
+      .boundingBox();
+    const signIn = await bar
+      .getByRole("link", { name: "Sign in" })
+      .boundingBox();
+    const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
+
+    expect(logo?.x).toBeCloseTo(heading?.x ?? -1, 0);
+    expect((signIn?.x ?? 0) + (signIn?.width ?? 0)).toBeCloseTo(
+      width - (logo?.x ?? 0),
+      0,
+    );
+  });
+}
+
+test("the landing ends on its own closing band, with no shell footer under it, and the other pages keep theirs", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("main")
+      .getByText(
+        "Reviews by Stockfish, human moves and bots by Maia-2, opening names from Lichess (CC0).",
+      ),
+  ).toBeVisible();
+
+  await page.goto("/sign-in");
+
+  await expect(page.getByRole("contentinfo")).toHaveCount(1);
+});
+
 test("the closing button takes the visitor back to the import form", async ({
   page,
 }) => {
@@ -144,6 +187,9 @@ test("the import form refuses a bad username in words, then goes on to sign-up",
     page.getByRole("heading", { level: 1, name: "Create your account" }),
   ).toBeVisible();
   await expect(page).toHaveURL("http://localhost:4173/sign-up");
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("cc-landing-link")),
+  ).toBe(JSON.stringify({ site: "chesscom", username: "rook_roller" }));
   await expectNoViolations(page, violations);
 });
 

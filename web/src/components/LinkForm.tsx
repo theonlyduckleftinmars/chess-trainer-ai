@@ -1,31 +1,18 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { ReactNode } from "react";
 import { useForm } from "react-hook-form";
-import { z } from "zod";
 import { FailureNotice } from "@/components/FailureNotice";
 import { FormButton } from "@/components/FormButton";
 import { fieldLabel } from "@/components/printStyles";
 import { TextField } from "@/auth/TextField";
 import type { ApiError } from "@/lib/api";
+import { linkSchema, type LinkValues } from "@/lib/linkSchema";
 import { cn } from "@/lib/utils";
 import { siteNames, sites, type Site } from "@/lib/vocab";
 
-export const linkSchema = z.object({
-  site: z.enum(sites),
-  username: z
-    .string()
-    .trim()
-    .regex(
-      /^[A-Za-z0-9_-]{2,30}$/,
-      "Use 2 to 30 letters, numbers, hyphens or underscores.",
-    ),
-});
-
-type Values = z.infer<typeof linkSchema>;
-export type { Values as LinkValues };
-
 export function LinkForm({
   fixedSite,
+  defaults,
   submitLabel,
   pendingLabel,
   pending,
@@ -34,20 +21,24 @@ export function LinkForm({
   children,
 }: {
   fixedSite?: Site;
+  defaults?: Partial<LinkValues>;
   submitLabel: string;
   pendingLabel: string;
   pending: boolean;
   error: ApiError | null;
-  onLink: (values: Values) => void;
+  onLink: (values: LinkValues) => void;
   children?: ReactNode;
 }) {
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<Values>({
+  } = useForm<LinkValues>({
     resolver: zodResolver(linkSchema),
-    defaultValues: { site: fixedSite ?? "chesscom" },
+    defaultValues: {
+      site: fixedSite ?? defaults?.site ?? "chesscom",
+      username: defaults?.username,
+    },
   });
 
   return (

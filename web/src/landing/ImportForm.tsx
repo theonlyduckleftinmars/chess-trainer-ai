@@ -7,7 +7,8 @@ import { errorText, fieldLabel } from "@/components/printStyles";
 import { ArrowGlyph, Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { linkSchema, type LinkValues } from "@/components/LinkForm";
+import { saveLandingLink } from "@/lib/landingLink";
+import { linkSchema, type LinkValues } from "@/lib/linkSchema";
 import { cn, focusRing } from "@/lib/utils";
 import { siteNames, type Site } from "@/lib/vocab";
 import { SiteMark } from "./Marks";
@@ -37,7 +38,8 @@ export function ImportForm() {
   const site = watch("site");
   const error = errors.username?.message;
 
-  function begin() {
+  function begin(values: LinkValues) {
+    saveLandingLink(values);
     setStatus(NEXT_STEP);
     void navigate({ to: "/sign-up" });
   }
