@@ -4,7 +4,7 @@ import { useState } from "react";
 import { generalMessage } from "@/auth/messages";
 import { signOutHere, useUserId } from "@/auth/session";
 import { APP_NAME } from "@/lib/appName";
-import { cn, frame, wideFrame } from "@/lib/utils";
+import { cn, wideFrame } from "@/lib/utils";
 import { CurrentBar } from "./CurrentBar";
 import { destinations } from "./destinations";
 import { errorText } from "./printStyles";
@@ -92,21 +92,12 @@ function SignedOutActions({
   );
 }
 
-const band = (wide: boolean, bleed: boolean) =>
-  cn(
-    "flex min-h-(--top-bar-height) flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:gap-x-4 lg:gap-x-8",
-    bleed ? wideFrame : cn(frame(wide), "lg:max-w-5xl"),
-  );
+const band = cn(
+  "flex min-h-(--top-bar-height) flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:gap-x-4 lg:gap-x-8",
+  wideFrame,
+);
 
-export function TopBar({
-  wide = false,
-  bleed = false,
-  hideSignIn = false,
-}: {
-  wide?: boolean;
-  bleed?: boolean;
-  hideSignIn?: boolean;
-}) {
+export function TopBar({ hideSignIn = false }: { hideSignIn?: boolean }) {
   const loading = useUserId() === undefined;
   const tabBar = useTabBarShown();
 
@@ -114,7 +105,7 @@ export function TopBar({
     <>
       <header className="border-b border-line bg-paper text-ink">
         {tabBar ? (
-          <div className={band(wide, bleed)}>
+          <div className={band}>
             <Wordmark />
             <nav aria-label="Main" className="hidden lg:flex">
               {destinations.map(({ to, label }) => (
@@ -136,7 +127,7 @@ export function TopBar({
             <SignOutButton />
           </div>
         ) : (
-          <nav aria-label="Main" className={band(wide, bleed)}>
+          <nav aria-label="Main" className={band}>
             <Wordmark />
             <SignedOutActions loading={loading} hideSignIn={hideSignIn} />
           </nav>

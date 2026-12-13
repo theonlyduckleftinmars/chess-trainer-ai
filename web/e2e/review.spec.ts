@@ -594,16 +594,16 @@ test.describe("on a wide screen", () => {
 test.describe("the board's size", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
-  test("is about 568 pixels on a 1280 pixel screen, while other pages keep their width", async ({
+  test("is 600 pixels on a 1280 pixel screen, while other pages keep their width", async ({
     page,
   }) => {
     await openReview(page);
 
     const boardBox = await board(page).boundingBox();
-    expect(boardBox?.width).toBeGreaterThanOrEqual(560);
-    expect(boardBox?.width).toBeLessThanOrEqual(576);
+    expect(boardBox?.width).toBeGreaterThanOrEqual(592);
+    expect(boardBox?.width).toBeLessThanOrEqual(600);
     const band = page.locator("header > div");
-    expect((await band.boundingBox())?.width).toBe(1024);
+    expect((await band.boundingBox())?.width).toBe(1120);
 
     await answerApi(page, {
       "GET /chess-accounts": { data: [] },
@@ -614,9 +614,25 @@ test.describe("the board's size", () => {
       "Settings",
     );
     const main = await page.locator("main").boundingBox();
-    expect(main?.width).toBe(672);
-    expect((await band.boundingBox())?.width).toBe(1024);
+    expect(main?.width).toBe(624);
+    expect((await band.boundingBox())?.width).toBe(1120);
   });
+
+  for (const width of [1440, 1920]) {
+    test(`is never more than 600 pixels, at ${width} pixels, with the frame at its 1280 pixel limit`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openReview(page);
+
+      const boardBox = await board(page).boundingBox();
+      expect(boardBox?.width).toBeGreaterThanOrEqual(592);
+      expect(boardBox?.width).toBeLessThanOrEqual(600);
+      expect((await page.locator("header > div").boundingBox())?.width).toBe(
+        1280,
+      );
+    });
+  }
 
   for (const width of [320, 375, 600, 767, 768, 900, 1024, 1100, 1280, 1920]) {
     test(`the review page does not scroll sideways at ${width} pixels`, async ({

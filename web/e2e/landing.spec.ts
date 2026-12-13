@@ -417,9 +417,9 @@ test("the landing route runs edge to edge while the other routes keep their fram
     width: 1280,
   });
   expect(await frame("/sign-in")).toEqual({
-    paddingLeft: "24px",
-    maxWidth: "672px",
-    x: 304,
-    width: 672,
+    paddingLeft: "0px",
+    maxWidth: "624px",
+    x: 328,
+    width: 624,
   });
 });

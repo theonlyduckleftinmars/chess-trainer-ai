@@ -64,7 +64,7 @@ function RootLayout() {
   const tabBar = useTabBarShown();
   return (
     <>
-      <TopBar wide={wide} bleed={bleed} hideSignIn={hideSignIn} />
+      <TopBar hideSignIn={hideSignIn} />
       <main
         className={cn(
           "min-h-[calc(100lvh-var(--top-bar-height))]",
