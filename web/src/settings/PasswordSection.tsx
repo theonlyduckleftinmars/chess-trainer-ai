@@ -39,7 +39,7 @@ export function PasswordSection() {
         variant="outline"
         disabled={email === undefined}
         busy={sending}
-        className="-ml-2 justify-self-start"
+        className="-ml-2 justify-self-start text-left"
         onClick={send}
       >
         Email me a link to change my password

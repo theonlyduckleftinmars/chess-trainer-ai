@@ -6,7 +6,7 @@ export function NotFoundPage() {
   return (
     <>
       <PageHeading>Page not found</PageHeading>
-      <Button asChild variant="secondary">
+      <Button asChild variant="secondary" className="-ml-2">
         <Link to="/">
           Go to the home page
           <ArrowGlyph />
