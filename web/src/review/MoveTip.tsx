@@ -64,13 +64,18 @@ export function useTip(text: string) {
     const follow = () => {
       if (anchor.current && tip.current) place(anchor.current, tip.current);
     };
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === "Escape") hide();
+    };
     window.addEventListener("scroll", follow, { passive: true });
     window.addEventListener("resize", follow);
+    document.addEventListener("keydown", dismiss);
     return () => {
       window.removeEventListener("scroll", follow);
       window.removeEventListener("resize", follow);
+      document.removeEventListener("keydown", dismiss);
     };
-  }, [open]);
+  }, [open, hide]);
 
   useEffect(() => stopGrace, [stopGrace]);
 
@@ -81,9 +86,6 @@ export function useTip(text: string) {
     onPointerLeave: hideSoon,
     onFocus: show,
     onBlur: hide,
-    onKeyDown: (event: { key: string }) => {
-      if (event.key === "Escape") hide();
-    },
   };
   const hover = { onPointerEnter: show, onPointerLeave: hideSoon };
 

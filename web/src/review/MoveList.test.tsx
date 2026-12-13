@@ -149,6 +149,21 @@ test("lets the pointer cross the gap from the button onto the tooltip, which sta
   expect(tip.hidden).toBe(true);
 });
 
+test("closes on Escape pressed anywhere in the page, even when the tooltip was opened by hover alone", () => {
+  render(show(0));
+  const button = flaggedButton();
+  const tip = tipOf(button) as HTMLElement;
+  expect(document.activeElement).toBe(document.body);
+
+  fireEvent.pointerEnter(button);
+  expect(tip.hidden).toBe(false);
+  fireEvent.keyDown(document, { key: "a" });
+  expect(tip.hidden).toBe(false);
+  fireEvent.keyDown(document, { key: "Escape" });
+
+  expect(tip.hidden).toBe(true);
+});
+
 test("takes no pointer events away from the tooltip, so a pointer can rest on it", () => {
   render(show(0));
 
