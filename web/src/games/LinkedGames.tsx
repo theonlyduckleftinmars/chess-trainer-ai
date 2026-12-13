@@ -10,6 +10,7 @@ import {
 import type { GameFilter } from "@/lib/gameFilter";
 import type { BeginImport } from "@/lib/useBeginImport";
 import { useEnded } from "@/lib/useEnded";
+import { cn } from "@/lib/utils";
 import { AccountLines } from "./AccountLines";
 import { hasFilter } from "./FilterLine";
 import { GameList } from "./GameList";
@@ -62,7 +63,10 @@ export function LinkedGames({
       </div>
       <aside
         aria-label="Goals, accounts and puzzles"
-        className="grid gap-6 sm:max-lg:grid-cols-3 sm:max-lg:items-start lg:col-span-5"
+        className={cn(
+          "grid gap-6 sm:max-lg:grid-cols-3 sm:max-lg:items-start lg:col-span-5",
+          list.pending && "max-lg:hidden",
+        )}
       >
         <GoalsCard />
         <div className="grid gap-6">

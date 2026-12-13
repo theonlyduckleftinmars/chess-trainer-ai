@@ -113,3 +113,25 @@ test("a new filter swaps the rows for the stand-in without reading the goals aga
   );
   expect(server.count("GET /goals")).toBe(before);
 });
+
+test("on a phone the side cards wait for the first list answer, so the rows arriving do not push them down", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  gamesBackend({
+    "GET /games": async () => {
+      await held;
+      return page([aGame()]);
+    },
+  });
+  const opened = openGames();
+
+  const side = await screen.findByRole("complementary", {
+    name: "Goals, accounts and puzzles",
+  });
+  expect(side.classList.contains("max-lg:hidden")).toBe(true);
+
+  release();
+  await opened;
+  await screen.findByRole("region", { name: "Games" });
+  expect(side.classList.contains("max-lg:hidden")).toBe(false);
+});
