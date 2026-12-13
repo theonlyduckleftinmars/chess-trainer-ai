@@ -1,4 +1,4 @@
-import { LazyMotion, m } from "motion/react";
+import { m } from "motion/react";
 import {
   createContext,
   Fragment,
@@ -9,9 +9,6 @@ import {
   type ReactNode,
 } from "react";
 import { useReducedMotion } from "@/review/useReducedMotion";
-
-const loadFeatures = () =>
-  import("@/lib/motionFeatures").then((module) => module.default);
 
 const WORD_EASE = [0.22, 0.7, 0.2, 1] as const;
 const SETTLE_EASE = [0.22, 1, 0.36, 1] as const;
@@ -54,11 +51,7 @@ export function Entrance({ children }: { children: ReactNode }) {
     },
   };
 
-  return (
-    <LazyMotion features={loadFeatures}>
-      <EnteringContext value={value}>{children}</EnteringContext>
-    </LazyMotion>
-  );
+  return <EnteringContext value={value}>{children}</EnteringContext>;
 }
 
 export function RiseWords({ text }: { text: string }) {

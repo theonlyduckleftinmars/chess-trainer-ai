@@ -59,7 +59,7 @@ export function ResendButton({
         Send it again
       </FormButton>
       {locked && (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted">
           You can send it again in {Math.ceil((readyAt - now) / 1000)} seconds.
         </p>
       )}

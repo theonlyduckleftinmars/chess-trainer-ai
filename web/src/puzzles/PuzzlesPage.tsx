@@ -79,7 +79,7 @@ function Loading({ focus }: { focus: boolean }) {
   return focus ? (
     <Stage focus>Loading your next puzzles...</Stage>
   ) : (
-    <p role="status" className="text-muted-foreground">
+    <p role="status" className="text-muted">
       Loading your puzzles...
     </p>
   );

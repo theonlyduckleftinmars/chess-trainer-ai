@@ -1,9 +1,9 @@
 import { AnimatePresence, m } from "motion/react";
 import { useId, type ReactNode } from "react";
 import { Mono } from "@/components/Mono";
+import { useMoves } from "@/lib/MotionProvider";
 import { cn, focusRing } from "@/lib/utils";
 import { CLOSE_SECONDS, EASE, OPEN_SECONDS } from "./motion";
-import { useReducedMotion } from "./useReducedMotion";
 
 const SHUT = { height: 0, opacity: 0 } as const;
 const OPENED = { height: "auto", opacity: 1 } as const;
@@ -19,7 +19,7 @@ function Region({
   labelledBy: string;
   children: ReactNode;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = !useMoves();
   const body = <div className="px-1.5 pt-1 pb-4">{children}</div>;
 
   if (reduced) {

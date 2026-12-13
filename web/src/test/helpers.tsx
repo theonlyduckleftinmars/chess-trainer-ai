@@ -7,6 +7,7 @@ import { act } from "react";
 import { vi } from "vitest";
 import { auth, storageKey } from "@/auth/client";
 import { watchSession } from "@/auth/session";
+import { MotionProvider } from "@/lib/MotionProvider";
 import { createQueryClient } from "@/lib/queryClient";
 import { createAppRouter } from "@/router";
 
@@ -79,9 +80,11 @@ export function withSession(current: Session | null) {
 export function mountRouter() {
   const router = createAppRouter(client);
   render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
+    <MotionProvider>
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </MotionProvider>,
   );
   return router;
 }

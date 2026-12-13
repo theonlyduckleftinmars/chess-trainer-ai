@@ -116,7 +116,7 @@ function PendingLink({ link }: { link: EmailLink }) {
         <FormButton onClick={press} busy={pending}>
           {signUp ? "Confirm my email" : "Choose a new password"}
         </FormButton>
-        <p className="text-muted-foreground">{notAskedFor}</p>
+        <p className="text-muted">{notAskedFor}</p>
       </Card>
     </div>
   );

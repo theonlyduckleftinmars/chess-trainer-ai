@@ -102,7 +102,7 @@ function Welcome() {
     return (
       <>
         <PageHeading>Welcome</PageHeading>
-        <p role="status" className="text-muted-foreground">
+        <p role="status" className="text-muted">
           Loading...
         </p>
       </>

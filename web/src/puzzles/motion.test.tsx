@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { PuzzleMotion, Settle, useMoves } from "./motion";
+import { MotionProvider, useMoves } from "@/lib/MotionProvider";
+import { Settle } from "./motion";
 
 const original = window.matchMedia;
 
@@ -22,7 +23,7 @@ function Probe() {
 }
 
 function later(content: React.ReactNode) {
-  return <PuzzleMotion>{content}</PuzzleMotion>;
+  return <MotionProvider>{content}</MotionProvider>;
 }
 
 test("before Motion has loaded nothing starts hidden, so a failed load can never hide a panel", () => {

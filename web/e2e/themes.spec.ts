@@ -138,7 +138,7 @@ test("the shipped stylesheet holds no rule that only a test file asked for", asy
 
   const css = await response.text();
 
-  expect(css).toContain("--background");
+  expect(css).toContain("--ground");
   expect(css).not.toMatch(/--color-(?:white|black|[a-z]+-\d{2,3})\b/);
   expect(css).not.toContain("bg-\\[red\\]");
 });

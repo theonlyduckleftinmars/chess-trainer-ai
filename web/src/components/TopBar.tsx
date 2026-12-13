@@ -1,18 +1,14 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { LazyMotion } from "motion/react";
 import { useState } from "react";
 import { generalMessage } from "@/auth/messages";
 import { signOutHere, useUserId } from "@/auth/session";
 import { APP_NAME } from "@/lib/appName";
-import { cn, frame, wideFrame } from "@/lib/utils";
+import { cn, wideFrame } from "@/lib/utils";
 import { CurrentBar } from "./CurrentBar";
 import { destinations } from "./destinations";
 import { errorText } from "./printStyles";
 import { TabBar, useTabBarShown } from "./TabBar";
-
-const loadFeatures = () =>
-  import("@/lib/motionFeatures").then((module) => module.default);
 
 const ring = "focus-visible:outline-2 focus-visible:outline-offset-2";
 const navLink = cn(
@@ -77,10 +73,17 @@ function SignOutButton() {
   );
 }
 
-function SignedOutActions({ loading }: { loading: boolean }) {
+function SignedOutActions({
+  loading,
+  hideSignIn,
+}: {
+  loading: boolean;
+  hideSignIn: boolean;
+}) {
   if (loading) {
     return <span className="ml-auto text-small text-muted">Loading...</span>;
   }
+  if (hideSignIn) return null;
   return (
     <Link to="/sign-in" className={cn(secondary, "ml-auto")}>
       Sign in
@@ -89,27 +92,20 @@ function SignedOutActions({ loading }: { loading: boolean }) {
   );
 }
 
-const band = (wide: boolean, bleed: boolean) =>
-  cn(
-    "flex min-h-(--top-bar-height) flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:gap-x-4 lg:gap-x-8",
-    bleed ? wideFrame : cn(frame(wide), "lg:max-w-5xl"),
-  );
+const band = cn(
+  "flex min-h-(--top-bar-height) flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:gap-x-4 lg:gap-x-8",
+  wideFrame,
+);
 
-export function TopBar({
-  wide = false,
-  bleed = false,
-}: {
-  wide?: boolean;
-  bleed?: boolean;
-}) {
+export function TopBar({ hideSignIn = false }: { hideSignIn?: boolean }) {
   const loading = useUserId() === undefined;
   const tabBar = useTabBarShown();
 
   return (
-    <LazyMotion features={loadFeatures}>
+    <>
       <header className="border-b border-line bg-paper text-ink">
         {tabBar ? (
-          <div className={band(wide, bleed)}>
+          <div className={band}>
             <Wordmark />
             <nav aria-label="Main" className="hidden lg:flex">
               {destinations.map(({ to, label }) => (
@@ -131,13 +127,13 @@ export function TopBar({
             <SignOutButton />
           </div>
         ) : (
-          <nav aria-label="Main" className={band(wide, bleed)}>
+          <nav aria-label="Main" className={band}>
             <Wordmark />
-            <SignedOutActions loading={loading} />
+            <SignedOutActions loading={loading} hideSignIn={hideSignIn} />
           </nav>
         )}
       </header>
       {tabBar && <TabBar />}
-    </LazyMotion>
+    </>
   );
 }

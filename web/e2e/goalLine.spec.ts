@@ -16,20 +16,15 @@ const FIRST_WIDTH = 320;
 const LAST_WIDTH = 1023;
 const HEIGHT = 800;
 const SAME_SPOT_PX = 0.5;
-const ONE_LINE_FROM_PX = 480;
-const BORDER_PX = 3;
-const PADDING_PX = 24;
-const HEADER_PX = 44;
-const TWO_LINES_PX = 52;
-const RULE_PX = 1;
-const ONE_LINE_PX = 36;
 const TEXT_SCALES = [0.95, 1.05];
-const GAMES_CARD_FRAME_PX = 2 + 48 + 44 + 12;
-const GAMES_PAGE_INSET_PX = 98;
+const CARD_FRAME_PX = 2 + 48 + 44 + 12;
 const ROW_OF_THREE_FROM_PX = 928;
-const ROW_OF_THREE_INSET_PX = 96;
+const ROW_GAPS_PX = 48;
 const CARD_INSET_PX = 50;
 const GAMES_NO_GOAL_PX = 24 + 12 + 44;
+const WEAKNESSES_NO_GOAL_PX = 2 + 48 + 44;
+const WEAKNESSES_COLUMN_PX = 624;
+const gutterAt = (width: number) => (width < 640 ? 24 : width < 1024 ? 48 : 80);
 const GAMES_ROW_PX = { one: 44, two: 64 };
 const LONG_NAME_CHARS = 18;
 const STACKS_BELOW_PX = { short: 280, long: 336 };
@@ -59,14 +54,6 @@ type Place = { y: number; height: number };
 type Change =
   { kind: "scale"; factor: number } | { kind: "spacing" } | { kind: "none" };
 type Report = { top: number; height: number; passing: string[] };
-
-function heightOf(width: number, count: number) {
-  const rows =
-    width < ONE_LINE_FROM_PX
-      ? count * TWO_LINES_PX + Math.max(count - 1, 0) * RULE_PX
-      : count * ONE_LINE_PX;
-  return BORDER_PX + PADDING_PX + HEADER_PX + rows;
-}
 
 async function open(
   page: Page,
@@ -100,7 +87,7 @@ async function open(
   const strip =
     surface === "games"
       ? page.getByRole("region", { name: "Review goals" })
-      : page.locator("main .border-spot");
+      : page.locator("main [data-slot='card']").first();
   await expect(strip.getByRole("link")).toBeVisible();
   await page.waitForFunction(
     (wanted) =>
@@ -138,27 +125,30 @@ function faceDrift([fallback, onest]: Place[], width: number) {
     );
 }
 
-function gamesCardHeight(width: number, goals: Goal[]) {
+function innerWidth(surface: Surface, width: number) {
+  const column = Math.min(
+    width - 2 * gutterAt(width),
+    surface === "games" ? Infinity : WEAKNESSES_COLUMN_PX,
+  );
+  return surface === "games" && width >= ROW_OF_THREE_FROM_PX
+    ? (column - ROW_GAPS_PX) / 3 - CARD_INSET_PX
+    : column - CARD_INSET_PX;
+}
+
+function expectedHeight(surface: Surface, width: number, goals: Goal[]) {
   if (goals.length === 0) {
-    return GAMES_CARD_FRAME_PX + GAMES_NO_GOAL_PX;
+    return surface === "games"
+      ? CARD_FRAME_PX + GAMES_NO_GOAL_PX
+      : WEAKNESSES_NO_GOAL_PX;
   }
-  const inner =
-    width >= ROW_OF_THREE_FROM_PX
-      ? (width - ROW_OF_THREE_INSET_PX) / 3 - CARD_INSET_PX
-      : width - GAMES_PAGE_INSET_PX;
+  const inner = innerWidth(surface, width);
   const rows = goals.map((goal) => {
     const name = `${siteNames[goal.site as Site]} ${timeClassLabel(goal.site as Site, goal.time_class as never)}`;
     const limit =
       STACKS_BELOW_PX[name.length > LONG_NAME_CHARS ? "long" : "short"];
     return inner < limit ? GAMES_ROW_PX.two : GAMES_ROW_PX.one;
   });
-  return GAMES_CARD_FRAME_PX + rows.reduce((sum, row) => sum + row, 0);
-}
-
-function expectedHeight(surface: Surface, width: number, goals: Goal[]) {
-  return surface === "games"
-    ? gamesCardHeight(width, goals)
-    : heightOf(width, goals.length);
+  return CARD_FRAME_PX + rows.reduce((sum, row) => sum + row, 0);
 }
 
 function formulaDrift(boxes: Place[], width: number, expected: number) {
@@ -231,8 +221,13 @@ const pins: [Surface, number, Goal[]][] = [
   ["games", 928, GOALS.slice(0, 3)],
   ["games", 1023, GOALS.slice(0, 3)],
   ["weaknesses", 320, pick(0, 1)],
-  ["weaknesses", 479, pick(5, 2, 3)],
-  ["weaknesses", 480, pick(8, 9, 3, 1, 4, 2, 0, 7, 6)],
+  ["weaknesses", 377, pick(5, 2, 3)],
+  ["weaknesses", 378, pick(5, 2, 3)],
+  ["weaknesses", 433, pick(5, 2, 3)],
+  ["weaknesses", 434, pick(5, 2, 3)],
+  ["weaknesses", 639, pick(8, 9, 3, 1, 4, 2, 0, 7, 6)],
+  ["weaknesses", 640, pick(8, 9, 3, 1, 4, 2, 0, 7, 6)],
+  ["weaknesses", 720, pick(8, 9, 3, 1, 4, 2, 0, 7, 6)],
 ];
 
 for (const [surface, width, goals] of pins) {
@@ -421,11 +416,7 @@ for (const surface of ["games", "weaknesses"] as const) {
         ["chess.com Rapid", "850 to 1000"],
         ["Lichess Blitz", "900 to 1100"],
         ["Lichess Correspondence", "1200 to 1400"],
-      ].map(([name, figure]) =>
-        surface === "games"
-          ? new RegExp(`^${name}\\s*${figure}`)
-          : `${name} ${figure}`,
-      ),
+      ].map(([name, figure]) => new RegExp(`^${name}\\s*${figure}`)),
     );
   });
 }

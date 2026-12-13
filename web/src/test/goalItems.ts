@@ -4,7 +4,7 @@ import { readText } from "./lineText";
 export const goalItems = (label: "Goal" | "Goals" = "Goal") =>
   within(screen.getByRole("list", { name: label }))
     .getAllByRole("listitem")
-    .map((item) => item.textContent);
+    .map(readText);
 
 export const reviewGoals = () =>
   within(screen.getByRole("list", { name: "Review goals" }))

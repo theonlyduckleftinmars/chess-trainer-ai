@@ -11,7 +11,7 @@ import {
 import { severityShape } from "@/components/SeverityMark";
 import { textLink } from "@/lib/utils";
 import { severityMark, severityName } from "@/review/labels";
-import { iconButton, insetRing, panel } from "@/review/styles";
+import { iconButton, insetRing } from "@/review/styles";
 
 const sources = Object.entries(
   import.meta.glob<string>("./**/*.{ts,tsx}", {
@@ -35,7 +35,6 @@ const SHARED = {
   errorText,
   fieldLabel,
   textLink,
-  panel,
   insetRing,
 };
 const SHARED_TARGETS = { linkRow, rowLink, iconButton };
@@ -64,7 +63,6 @@ test("the shared style helpers are written in the DESIGN.md token names", () => 
   expect(textLink).toContain("text-cobalt");
   expect(sectionHead).toContain("border-line-strong");
   expect(sectionTitle).toContain("text-card-title");
-  expect(panel).toContain("border-ink");
 });
 
 test("the shared targets are 44 px", () => {

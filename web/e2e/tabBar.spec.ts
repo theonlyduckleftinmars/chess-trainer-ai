@@ -173,7 +173,7 @@ for (const width of [320, 1280]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto("/sign-in");
+    await page.goto("/forgot-password");
 
     await expect(mainNav(page)).toHaveCount(1);
     await expect(

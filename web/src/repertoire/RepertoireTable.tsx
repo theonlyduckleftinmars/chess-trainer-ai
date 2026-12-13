@@ -22,7 +22,7 @@ const NOT_AVAILABLE = "n/a";
 const wrapped = "whitespace-normal";
 const aligned = "text-right";
 const figure = (value: number | null = 0) =>
-  cn(aligned, value === null ? "text-muted-foreground" : mono);
+  cn(aligned, value === null ? "text-muted" : mono);
 const columns = [
   "Opening",
   "Games",
@@ -45,9 +45,7 @@ export function RepertoireTable({
   const headingId = useId();
 
   if (rows.length === 0) {
-    return (
-      <p className="text-muted-foreground">No games as {colorNames[side]}.</p>
-    );
+    return <p className="text-muted">No games as {colorNames[side]}.</p>;
   }
   return (
     <section className="grid min-w-0 gap-3">
@@ -102,7 +100,7 @@ export function RepertoireTable({
         </TableBody>
       </Table>
       {leftOut > 0 && (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted">
           {`${unit(leftOut, "more opening")} with fewer games ${leftOut === 1 ? "isn't" : "aren't"} shown.`}
         </p>
       )}

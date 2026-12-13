@@ -19,9 +19,7 @@ export function OpeningLine({ game }: { game: GameDetail }) {
       <p>
         Opening: {game.opening.name}. {exitText(game.book_exit)}
       </p>
-      <p className="max-w-[65ch] text-sm text-muted-foreground">
-        {namedLinesMeaning}
-      </p>
+      <p className="max-w-[65ch] text-sm text-muted">{namedLinesMeaning}</p>
     </>
   );
 }

@@ -42,7 +42,7 @@ export function GamesPage() {
         onRetry={() => void accounts.refetch()}
       />
     ) : (
-      <p role="status" className="py-3 text-muted-foreground">
+      <p role="status" className="py-3 text-muted">
         Loading...
       </p>
     );

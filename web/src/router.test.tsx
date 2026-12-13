@@ -228,8 +228,20 @@ test.each(["wide", "phone"] as const)(
   },
 );
 
+test.each(["/sign-in", "/sign-up"])(
+  "the top bar leaves out its Sign in link on %s, where the page has its own",
+  async (path) => {
+    await renderAt(path);
+
+    const banner = within(screen.getByRole("banner"));
+    expect(banner.getByRole("link", { name: "Chess Coach" })).toBeDefined();
+    expect(banner.queryByRole("link", { name: "Sign in" })).toBeNull();
+    expect(screen.getAllByRole("navigation", { name: "Main" })).toHaveLength(1);
+  },
+);
+
 test("signed-out pages and the loading band keep one Main navigation and no bottom bar", async () => {
-  await renderAt("/sign-in");
+  await renderAt("/forgot-password");
 
   expect(screen.getAllByRole("navigation", { name: "Main" })).toHaveLength(1);
   expect(
@@ -277,16 +289,18 @@ test("the landing has no shell footer: its closing carries the same credit, so n
   ).toBeDefined();
 });
 
-test.each([
-  ["/", "lg:w-[min(100%-10rem,80rem)]", "lg:max-w-5xl"],
-  ["/sign-in", "lg:max-w-5xl", "lg:w-[min(100%-10rem,80rem)]"],
-])("the top bar on %s uses %s and not %s", async (path, shown, hidden) => {
-  await renderAt(path);
+test.each(["/", "/sign-in"])(
+  "the top bar on %s sits on the DESIGN.md wrap, with no page width of its own",
+  async (path) => {
+    await renderAt(path);
 
-  const classes = screen.getByRole("banner").querySelector("nav")?.className;
-  expect(classes).toContain(shown);
-  expect(classes).not.toContain(hidden);
-});
+    const classes = screen.getByRole("banner").querySelector("nav")?.className;
+    expect(classes).toContain("w-[min(100%-3rem,80rem)]");
+    expect(classes).toContain("sm:w-[min(100%-6rem,80rem)]");
+    expect(classes).toContain("lg:w-[min(100%-10rem,80rem)]");
+    expect(classes).not.toContain("max-w-");
+  },
+);
 
 test.each([
   ["/repertoire", "Your repertoire"],

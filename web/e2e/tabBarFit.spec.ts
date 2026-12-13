@@ -196,32 +196,40 @@ for (const face of FACES) {
   });
 }
 
-test("the band's inner frame is wide from 1024 pixels on every page, and keeps each page's own frame below", async ({
+test("the band's inner frame is the DESIGN.md wrap on every page, and each page keeps its own width inside it", async ({
   page,
 }) => {
   const frames: Record<string, number[]> = {};
   for (const [path, width] of [
+    ["/games", 639],
+    ["/games", 1023],
     ["/games", LG],
     ["/games", 1280],
+    ["/games", 1440],
+    ["/settings", 639],
     ["/settings", LG],
-    ["/settings", 1023],
+    ["/settings", 1280],
+    ["/settings", 1440],
   ] as const) {
     await openAt(page, path, { width, height: HEIGHT });
     const frame = await page.evaluate(() => {
       const inner = document.querySelector("header")!.firstElementChild!;
       const box = inner.getBoundingClientRect();
-      return [
-        box.width,
-        document.querySelector("main")!.getBoundingClientRect().width,
-      ];
+      const main = document.querySelector("main")!.getBoundingClientRect();
+      return [box.width, box.x, main.width];
     });
     frames[`${path} ${width}`] = frame;
   }
 
-  expect(frames["/games 1024"]).toEqual([1024, 1024]);
-  expect(frames["/games 1280"]).toEqual([1024, 1024]);
-  expect(frames["/settings 1024"]).toEqual([1024, 672]);
-  expect(frames["/settings 1023"][0]).toBe(672);
+  expect(frames["/games 639"]).toEqual([591, 24, 591]);
+  expect(frames["/games 1023"]).toEqual([927, 48, 927]);
+  expect(frames["/games 1024"]).toEqual([864, 80, 864]);
+  expect(frames["/games 1280"]).toEqual([1120, 80, 1120]);
+  expect(frames["/games 1440"]).toEqual([1280, 80, 1280]);
+  expect(frames["/settings 639"]).toEqual([591, 24, 591]);
+  expect(frames["/settings 1024"]).toEqual([864, 80, 624]);
+  expect(frames["/settings 1280"]).toEqual([1120, 80, 624]);
+  expect(frames["/settings 1440"]).toEqual([1280, 80, 624]);
 });
 
 for (const width of [...PHONE_WIDTHS, ...WIDE_WIDTHS]) {

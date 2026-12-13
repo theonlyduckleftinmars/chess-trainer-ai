@@ -18,7 +18,7 @@ const LIGHT = {
   orange: "#e35d0b",
   "orange-text": "#b04400",
   sun: "#ffc93c",
-  "sun-ring": "#b48700",
+  "sun-ring": "#b08400",
   "sun-text": "#876200",
   "sun-ink": "#1d1600",
   "error-ink": "#b42318",
@@ -145,8 +145,12 @@ test("every palette token is a Tailwind colour, so utilities and components take
   }
 });
 
-test("the shadcn names still resolve, each to a token of the palette", () => {
-  const legacy = [
+test("the two shadcn names still in use resolve, each to a token of the palette, and no other shadcn name is left", () => {
+  for (const name of ["border", "accent"]) {
+    expect(light[name]).toBeTruthy();
+    expect(themeInline[`color-${name}`]).toBe(`var(--${name})`);
+  }
+  for (const name of [
     "background",
     "foreground",
     "primary",
@@ -155,20 +159,16 @@ test("the shadcn names still resolve, each to a token of the palette", () => {
     "secondary",
     "secondary-foreground",
     "muted-foreground",
-    "accent",
     "accent-foreground",
     "destructive",
     "destructive-foreground",
-    "border",
     "input",
     "ring",
     "spot",
     "on-spot-2",
-  ];
-
-  for (const name of legacy) {
-    expect(light[name]).toBeTruthy();
-    expect(themeInline[`color-${name}`]).toBe(`var(--${name})`);
+  ]) {
+    expect({ name, light: light[name] }).toEqual({ name, light: undefined });
+    expect(themeInline[`color-${name}`]).toBeUndefined();
   }
 });
 
@@ -243,9 +243,39 @@ test.each(["light", "dark"] as const)(
         ratio: contrast(pick(foreground), pick(background)) >= NORMAL_TEXT,
       }).toEqual({ pair: `${foreground} on ${background}`, ratio: true });
     }
-    expect(contrast(pick("sun-ring"), pick("paper"))).toBeGreaterThanOrEqual(
-      GRAPHIC,
+    for (const ground of ["paper", "ground"] as const) {
+      expect(contrast(pick("sun-ring"), pick(ground))).toBeGreaterThanOrEqual(
+        GRAPHIC,
+      );
+    }
+  },
+);
+
+function inkOver(ink: string, share: number, base: string) {
+  const mixed = [1, 3, 5].map((at) =>
+    Math.round(
+      parseInt(ink.slice(at, at + 2), 16) * share +
+        parseInt(base.slice(at, at + 2), 16) * (1 - share),
+    )
+      .toString(16)
+      .padStart(2, "0"),
+  );
+  return `#${mixed.join("")}`;
+}
+
+test.each(["light", "dark"] as const)(
+  "the %s scheme draws a field's border at 3:1 against the paper and the ground",
+  (scheme) => {
+    const pick = (name: keyof typeof LIGHT) => colourIn(scheme, name);
+    const share = Number(/ink\) (\d+)%/.exec(light.field)?.[1]) / 100;
+
+    expect(light.field).toMatch(
+      /^color-mix\(in oklab, var\(--ink\) \d+%, transparent\)$/,
     );
+    for (const ground of ["paper", "ground"] as const) {
+      const border = inkOver(pick("ink"), share, pick(ground));
+      expect(contrast(border, pick(ground))).toBeGreaterThanOrEqual(GRAPHIC);
+    }
   },
 );
 

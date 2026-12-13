@@ -70,7 +70,7 @@ test("a move that could not be checked is no try: it gets no number and no panel
   expect(screen.queryByText(/^Try \d+:/)).toBeNull();
 });
 
-test("a solved puzzle fills its segment and counts in today's solved, and the next one is the current segment", async () => {
+test("a solved puzzle fills its segment and counts in this set, and the next one is the current segment", async () => {
   puzzlesBackend();
   await openPuzzles();
   expect(segments()).toEqual(["current", "open"]);

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { Card } from "@/components/Card";
 import { FormButton } from "@/components/FormButton";
+import { Mono } from "@/components/Mono";
 import { ArrowGlyph, Button } from "@/components/ui/button";
 import type { PuzzleAnswer } from "@/lib/puzzles";
 import { HumanLine } from "@/review/HumanLine";
@@ -31,11 +32,7 @@ export function Answer({
 
   return (
     <Settle rise={SOLVED_RISE}>
-      <Card
-        as="section"
-        aria-labelledby="puzzle-answer"
-        className="grid gap-3 p-4 lg:p-6"
-      >
+      <Card as="section" aria-labelledby="puzzle-answer" className="grid gap-3">
         <Stage
           focus
           level="h3"
@@ -44,14 +41,14 @@ export function Answer({
         >
           The answer
         </Stage>
-        <p>
-          <strong className="font-semibold">The better move:</strong>{" "}
-          {say(answer.best_move, answer.best_san)}.
-        </p>
-        <p>
+        <p className="text-muted">
           <strong className="font-semibold">In the game you played:</strong>{" "}
           {say(answer.game_move, answer.game_san)}.{" "}
           {chancesText(before, answer.game_chance_after)}
+        </p>
+        <p className="rounded-sm bg-ground px-3 py-2">
+          <strong className="font-semibold">The better move:</strong>{" "}
+          <Mono>{say(answer.best_move, answer.best_san)}</Mono>.
         </p>
         <p>{answer.explanation}</p>
         <HumanLine moves={answer.human_moves} rating={answer.human_rating} />

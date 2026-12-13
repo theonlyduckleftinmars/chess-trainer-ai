@@ -1,4 +1,3 @@
-import { LazyMotion } from "motion/react";
 import { useCallback, useMemo, useState } from "react";
 import { Card } from "@/components/Card";
 import { FailureNotice } from "@/components/FailureNotice";
@@ -17,7 +16,6 @@ import {
   shortCaption,
   unplayedMessage,
 } from "./labels";
-import { loadFeatures } from "./motion";
 import { MoveList } from "./MoveList";
 import {
   boardView,
@@ -74,93 +72,88 @@ export function GameReview({
   const problem = unplayedMessage(replayed);
 
   return (
-    <LazyMotion features={loadFeatures}>
-      <div className="grid gap-4">
-        <ReviewHeader game={game} reviewed={reviewed} />
-        {problem && (
-          <p
-            role="alert"
-            className={cn(notice, "font-semibold text-destructive")}
-          >
-            {problem}
-          </p>
-        )}
-        {failure && <FailureNotice error={failure} onRetry={onRetry} />}
-        <div className="mt-2 grid items-start gap-6 lg:mt-4 lg:grid-cols-[minmax(0,600px)_minmax(360px,1fr)] lg:grid-rows-[auto_auto_1fr_auto] lg:gap-x-12">
-          <div className="grid min-w-0 gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-            <Board
-              view={view}
-              label={`Chess board. ${label}${view.human ? ` ${humanArrowText(view.human.san)}` : ""}`}
-              caption=""
-              orientation={orientation}
-              keyRows={[]}
-            />
-            <Controls
-              position={position}
-              last={last}
-              caption={shortCaption(replayed, mistakes, position)}
-              onSelect={select}
-              onFlip={() => setFlipped(!flipped)}
-            />
-          </div>
-          <div className="min-w-0 lg:col-start-2 lg:row-start-1">
-            {!reviewed ? (
-              <ReviewStatus game={game} />
-            ) : game.flagged.length === 0 ? (
-              <Card>
-                <p>No mistakes at your goal level</p>
-              </Card>
-            ) : (
-              <div className="grid gap-4">
-                <FlaggedMoves
-                  gameId={game.id}
-                  explainable={game.llm_available}
-                  mistakes={mistakes}
-                  replayed={replayed}
-                  position={position}
-                  rating={game.human_rating}
-                  onSelect={select}
-                />
-                {game.review_outdated && game.goal && (
-                  <ReviewAgain gameId={game.id} />
-                )}
-              </div>
-            )}
-          </div>
-          <ReviewKey
-            mistakes={mistakes}
-            className="min-w-0 lg:col-start-1 lg:row-start-3"
+    <div className="grid gap-4">
+      <ReviewHeader game={game} reviewed={reviewed} />
+      {problem && (
+        <p role="alert" className={cn(notice, "font-semibold text-error-ink")}>
+          {problem}
+        </p>
+      )}
+      {failure && <FailureNotice error={failure} onRetry={onRetry} />}
+      <div className="mt-2 grid items-start gap-6 lg:mt-4 lg:grid-cols-[minmax(0,600px)_minmax(360px,1fr)] lg:grid-rows-[auto_auto_1fr_auto] lg:gap-x-12">
+        <div className="grid min-w-0 gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <Board
+            view={view}
+            label={`Chess board. ${label}${view.human ? ` ${humanArrowText(view.human.san)}` : ""}`}
+            caption=""
+            orientation={orientation}
+            keyRows={[]}
           />
-          {reviewed && (
-            <div className="min-w-0 lg:col-span-2 lg:row-start-4">
-              <ChancesCard
-                chances={game.win_chances.slice(0, last + 1)}
+          <Controls
+            position={position}
+            last={last}
+            caption={shortCaption(replayed, mistakes, position)}
+            onSelect={select}
+            onFlip={() => setFlipped(!flipped)}
+          />
+        </div>
+        <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+          {!reviewed ? (
+            <ReviewStatus game={game} />
+          ) : game.flagged.length === 0 ? (
+            <Card>
+              <p>No mistakes at your goal level</p>
+            </Card>
+          ) : (
+            <div className="grid gap-4">
+              <FlaggedMoves
+                gameId={game.id}
+                explainable={game.llm_available}
                 mistakes={mistakes}
+                replayed={replayed}
                 position={position}
+                rating={game.human_rating}
                 onSelect={select}
               />
+              {game.review_outdated && game.goal && (
+                <ReviewAgain gameId={game.id} />
+              )}
             </div>
           )}
-          <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-2">
-            <MoveList
-              replayed={replayed}
+        </div>
+        <ReviewKey
+          mistakes={mistakes}
+          className="min-w-0 lg:col-start-1 lg:row-start-3"
+        />
+        {reviewed && (
+          <div className="min-w-0 lg:col-span-2 lg:row-start-4">
+            <ChancesCard
+              chances={game.win_chances.slice(0, last + 1)}
               mistakes={mistakes}
               position={position}
               onSelect={select}
             />
           </div>
+        )}
+        <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-2">
+          <MoveList
+            replayed={replayed}
+            mistakes={mistakes}
+            position={position}
+            onSelect={select}
+          />
         </div>
-        <p role="status" className="sr-only">
-          {label}
-        </p>
-        <p role="status" className="sr-only">
-          {isReviewing(game)
-            ? "Reviewing this game."
-            : reviewEnded > 0 && reviewed
-              ? "Review finished."
-              : ""}
-        </p>
       </div>
-    </LazyMotion>
+      <p role="status" className="sr-only">
+        {label}
+      </p>
+      <p role="status" className="sr-only">
+        {isReviewing(game)
+          ? "Reviewing this game."
+          : reviewEnded > 0 && reviewed
+            ? "Review finished."
+            : ""}
+      </p>
+    </div>
   );
 }

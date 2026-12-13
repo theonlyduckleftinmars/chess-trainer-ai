@@ -50,7 +50,10 @@ export function TypeTable({
                 <span className={cn(firstLine, "font-medium")}>
                   {typeNames[row.type]}
                 </span>
-                <ul aria-label="Examples" className="flex flex-wrap gap-x-4">
+                <ul
+                  aria-label="Examples"
+                  className="mt-2 flex flex-wrap gap-x-4"
+                >
                   {row.examples.map((example) => (
                     <li key={`${example.game_id}-${example.half_move}`}>
                       <Link
@@ -83,9 +86,7 @@ export function TypeTable({
                         key={word}
                         className={cn(
                           "min-h-6",
-                          word === "rare"
-                            ? "font-medium"
-                            : "text-muted-foreground",
+                          word === "rare" ? "font-medium" : "text-muted",
                         )}
                       >
                         <Mono>{count}</Mono> {word}
@@ -98,7 +99,7 @@ export function TypeTable({
           ))}
         </TableBody>
       </Table>
-      <p className="max-w-[65ch] text-sm text-muted-foreground">
+      <p className="max-w-[65ch] text-sm text-muted">
         Each move opens that game&apos;s review.
         {hasGoal &&
           " Rare means players near your goal seldom play that move. Also played means they often do. Unknown means we can't tell from the moves we have."}
