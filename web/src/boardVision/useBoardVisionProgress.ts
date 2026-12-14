@@ -1,0 +1,33 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
+import {
+  applyAnswer,
+  dayNumber,
+  newProgress,
+  type Progress,
+  type StepId,
+} from "./mastery";
+
+const KEY = ["board-vision", "progress"] as const;
+
+export function useBoardVisionProgress() {
+  const queryClient = useQueryClient();
+  const today = dayNumber(new Date());
+  const { data: progress } = useQuery({
+    queryKey: KEY,
+    queryFn: () => newProgress(today),
+    initialData: () => newProgress(today),
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
+
+  const answer = useCallback(
+    (id: StepId, item: string, ok: boolean, ms: number) =>
+      queryClient.setQueryData<Progress>(KEY, (current) =>
+        applyAnswer(current ?? newProgress(today), id, item, ok, ms, today),
+      ),
+    [queryClient, today],
+  );
+
+  return { progress, today, answer };
+}
