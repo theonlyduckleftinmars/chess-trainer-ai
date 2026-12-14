@@ -164,6 +164,33 @@ def test_nothing_in_public_is_granted_to_anon_or_public(admin_engine: Engine) ->
     assert grants == []
 
 
+def test_service_role_and_anon_and_public_hold_nothing_on_the_board_vision_table(
+    admin_engine: Engine,
+) -> None:
+    with admin_engine.connect() as connection:
+        grants = connection.execute(
+            GRANTS_IN_SCHEMA,
+            {"schema": "public", "roles": ["anon", "service_role"]},
+        ).all()
+        held = (
+            connection.execute(
+                text("""
+                select has_table_privilege(r.rolname, 'public.board_vision_progress',
+                        'select, insert, update, delete, truncate, references, trigger')
+                    or has_any_column_privilege(r.rolname,
+                        'public.board_vision_progress',
+                        'select, insert, update, references')
+                from pg_roles r where r.rolname in ('anon', 'service_role')
+            """)
+            )
+            .scalars()
+            .all()
+        )
+
+    assert [g for g in grants if g.name.startswith("board_vision_progress")] == []
+    assert held == [False, False]
+
+
 def test_authenticated_holds_exactly_the_planned_grants(admin_engine: Engine) -> None:
     with admin_engine.connect() as connection:
         rows = connection.execute(AUTHENTICATED_PRIVILEGES).all()
