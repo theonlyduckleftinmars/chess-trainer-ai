@@ -9,3 +9,4 @@ AnalysisStatus = Literal["none", "queued", "running", "done", "failed"]
 ExitBy = Literal["user", "opponent"]
 BotGameStatus = Literal["queued", "running", "done", "failed"]
 BotSource = Literal["rating", "shadow"]
+GATED_SITE: Site = "lichess"

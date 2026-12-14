@@ -145,6 +145,11 @@ def test_access_token_has_the_expected_issuer_and_audience(
         ("GET", "/rest/v1/", None),
         ("GET", "/rest/v1/chess_accounts?select=auto_sync_until", None),
         ("POST", "/rest/v1/rpc/due_auto_syncs", {"max_rows": 5}),
+        (
+            "POST",
+            "/rest/v1/rpc/verify_chess_account",
+            {"site": "lichess", "username": "someone"},
+        ),
         ("POST", "/graphql/v1", GRAPHQL_PING),
     ],
 )

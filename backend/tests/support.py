@@ -22,9 +22,11 @@ from app.deps import UserId, UserSession
 from app.envelope import Envelope, ok
 from app.explainer import Explainer
 from app.jobs import AnalysisQueue, PlayQueue, SyncQueue
+from app.lichess_verify import VerifyStates
 from app.main import create_app
 from app.ratelimit import Counter
 from app.settings import Settings, load_settings
+from app.vocab import Site
 
 WEB_ORIGIN = "http://localhost:5173"
 LEAKY_EMAIL = "someone@example.com"
@@ -184,6 +186,33 @@ class FakeQueue:
         self.queued.append((sync_id, user_id))
 
 
+class FakeVerifyStates:
+    def __init__(self) -> None:
+        self.held: dict[str, tuple[UUID, str]] = {}
+        self.failure: Exception | None = None
+
+    def put(self, state: str, user_id: UUID, verifier: str) -> None:
+        if self.failure is not None:
+            raise self.failure
+        self.held[state] = (user_id, verifier)
+
+    def take(self, state: str) -> tuple[UUID, str] | None:
+        if self.failure is not None:
+            raise self.failure
+        return self.held.pop(state, None)
+
+
+class FakeBackoff:
+    def __init__(self) -> None:
+        self.resting: set[Site] = set()
+
+    def active(self, site: Site) -> bool:
+        return site in self.resting
+
+    def start(self, site: Site) -> None:
+        self.resting.add(site)
+
+
 class FakeDatabase:
     def __init__(self, session: Any, events: list[str] | None = None) -> None:
         self.session = session
@@ -209,6 +238,7 @@ def build_app(
     analysis: AnalysisQueue | None = None,
     play: PlayQueue | None = None,
     explainer: Explainer | None = None,
+    verify_states: VerifyStates | None = None,
 ) -> FastAPI:
     app = create_app(
         settings,
@@ -217,6 +247,8 @@ def build_app(
         analysis or FakeQueue(),
         play or FakeQueue(),
         explainer,
+        verify_states or FakeVerifyStates(),
+        FakeBackoff(),
     )
 
     @app.get("/test/whoami")

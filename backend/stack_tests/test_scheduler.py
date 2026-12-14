@@ -33,6 +33,7 @@ from stack_tests.sync_helpers import forget_jobs, games_of
 
 pytestmark = pytest.mark.usefixtures("clean_limits", "saved_worker")
 LICHESS_USER = "bishop_bender"
+SECOND_LICHESS_USER = "second_bender"
 CHESSCOM_USER = "rook_roller"
 UNKNOWN_USER = "nobody_saved"
 WAIT_SECONDS = 60.0
@@ -116,7 +117,7 @@ def test_the_real_entry_point_syncs_a_due_account_as_its_user_and_touches_nobody
 ) -> None:
     a, b = team(2)
     link(admin_engine, a, SECOND_SITE, username=LICHESS_USER, days_left=10)
-    link(admin_engine, b, SECOND_SITE, username=LICHESS_USER, days_left=None)
+    link(admin_engine, b, SECOND_SITE, username=SECOND_LICHESS_USER, days_left=None)
     before = counts(admin_engine, b)
 
     done = subprocess.run(  # noqa: S603 - fixed arguments
@@ -151,7 +152,7 @@ def test_two_users_that_are_both_on_each_get_only_their_own_games_and_job(
 ) -> None:
     a, b = team(2)
     link(admin_engine, a, SECOND_SITE, username=LICHESS_USER)
-    link(admin_engine, b, SECOND_SITE, username=LICHESS_USER)
+    link(admin_engine, b, SECOND_SITE, username=SECOND_LICHESS_USER)
 
     assert tick(settings, database) == 0
 

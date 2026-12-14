@@ -1,18 +1,19 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import Engine, insert, select, update
+from sqlalchemy import Engine, func, insert, select, update
 
 from app.db import Database
 from app.game_check import ImportedGame
 from app.openings import tag_game
-from app.sync_store import AccountGone, SyncGone, SyncStore
+from app.sync_store import AccountGone, AccountNotVerified, SyncGone, SyncStore
 from app.vocab import Site
 from stack_tests.data import table, valid_values
+from stack_tests.people import wipe
 from stack_tests.sync_helpers import (
     add_sync,
     games_of,
@@ -31,15 +32,19 @@ def store(database: Database) -> SyncStore:
 
 
 @pytest.fixture
-def user(new_user: Callable[[], UUID], admin_engine: Engine) -> UUID:
+def user(new_user: Callable[[], UUID], admin_engine: Engine) -> Iterator[UUID]:
     user_id = new_user()
     with admin_engine.begin() as connection:
         connection.execute(
             insert(table("chess_accounts")).values(
-                user_id=user_id, site=SITE, username="some_player"
+                user_id=user_id,
+                site=SITE,
+                username="some_player",
+                verified_at=func.now(),
             )
         )
-    return user_id
+    yield user_id
+    wipe(admin_engine, user_id)
 
 
 def new_games(
@@ -100,6 +105,27 @@ def test_the_username_is_the_users_own_link(
     assert store.username(user, SITE) == "some_player"
     assert store.username(user, "chesscom") is None
     assert store.username(new_user(), SITE) is None
+
+
+def test_an_unverified_lichess_link_is_refused_and_an_unverified_chesscom_link_is_not(
+    store: SyncStore, user: UUID, admin_engine: Engine
+) -> None:
+    accounts = table("chess_accounts")
+    with admin_engine.begin() as connection:
+        connection.execute(
+            insert(accounts).values(
+                user_id=user, site="chesscom", username="some_player"
+            )
+        )
+        connection.execute(
+            update(accounts)
+            .where(accounts.c.user_id == user, accounts.c.site == SITE)
+            .values(verified_at=None)
+        )
+
+    with pytest.raises(AccountNotVerified):
+        store.username(user, SITE)
+    assert store.username(user, "chesscom") == "some_player"
 
 
 def test_the_last_sync_is_the_users_own_and_never_another_users(

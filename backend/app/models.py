@@ -30,6 +30,7 @@ class ChessAccount(Base):
     username: Mapped[str]
     last_synced_at: Mapped[datetime | None]
     auto_sync_until: Mapped[datetime | None]
+    verified_at: Mapped[datetime | None]
 
 
 class RatingGoal(Base):

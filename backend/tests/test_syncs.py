@@ -154,6 +154,51 @@ def test_the_row_is_for_this_user_and_site_and_queued_and_never_from_the_client(
     assert {user_of(token), "chesscom"} <= set(params(linked).values())
 
 
+def test_an_unverified_lichess_account_is_a_409_and_nothing_is_inserted_or_queued(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    database: FakeDatabase,
+    queue: FakeQueue,
+) -> None:
+    starts_cleanly(session, linked=False)
+
+    response = post(client, token)
+
+    assert_error(response, 409, "account_not_verified")
+    assert queue.queued == []
+    assert session.execute.call_count == 1
+
+
+def test_an_unverified_chesscom_account_still_syncs(
+    client: TestClient,
+    token: str,
+    session: MagicMock,
+    database: FakeDatabase,
+    queue: FakeQueue,
+) -> None:
+    starts_cleanly(session, linked=False)
+
+    response = post(client, token, {"site": "chesscom"})
+
+    assert response.status_code == 202
+    assert len(queue.queued) == 1
+
+
+@pytest.mark.parametrize("scheduled", [False, True])
+def test_a_scheduled_begin_of_an_unverified_lichess_account_is_refused(
+    session: MagicMock, scheduled: bool
+) -> None:
+    starts_cleanly(session, linked=False)
+    queue = FakeQueue()
+
+    with pytest.raises(ApiError) as refused:
+        begin_sync(FakeDatabase(session), queue, uuid4(), "lichess", scheduled)  # type: ignore[arg-type]
+
+    assert refused.value.code == "account_not_verified"
+    assert queue.queued == []
+
+
 def test_a_dead_row_is_marked_failed_before_a_new_sync_starts(
     client: TestClient, token: str, session: MagicMock, database: FakeDatabase
 ) -> None:

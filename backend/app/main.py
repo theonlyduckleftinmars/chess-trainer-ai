@@ -18,6 +18,7 @@ from app import (
     explanations,
     games,
     goals,
+    lichess_verify,
     puzzle_engine,
     puzzles,
     repertoire,
@@ -40,6 +41,7 @@ from app.jobs import (
     play_queue,
     sync_queue,
 )
+from app.lichess_oauth import LichessOAuth
 from app.live_session import SessionCheck
 from app.logs import configure_logging
 from app.middleware import (
@@ -56,6 +58,7 @@ from app.ratelimit import (
     connect_redis,
 )
 from app.settings import Settings, SettingsError, load_settings
+from app.sync_job import Backoff, RedisBackoff
 
 CORS_METHODS = ("GET", "POST", "PUT", "DELETE")
 CORS_HEADERS = ("authorization", "content-type")
@@ -77,6 +80,8 @@ def create_app(
     analysis: AnalysisQueue | None = None,
     play: PlayQueue | None = None,
     explainer: Explainer | None = None,
+    verify_states: lichess_verify.VerifyStates | None = None,
+    backoff: Backoff | None = None,
 ) -> FastAPI:
     configure_logging()
     database = Database(
@@ -88,11 +93,13 @@ def create_app(
         counter = RedisCounter(redis_client)
     limiter = RateLimiter(counter)
     queue_redis: SyncRedis | None = None
-    if queue is None or analysis is None or play is None:
+    if None in (queue, analysis, play, verify_states, backoff):
         queue_redis = api_connection(settings.redis_url.get_secret_value())
         queue = queue or RqSyncQueue(sync_queue(queue_redis))
         analysis = analysis or RqAnalysisQueue(analysis_queue(queue_redis))
         play = play or RqPlayQueue(play_queue(queue_redis))
+        verify_states = verify_states or lichess_verify.RedisVerifyStates(queue_redis)
+        backoff = backoff or RedisBackoff(queue_redis)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -142,6 +149,9 @@ def create_app(
     app.state.analysis_queue = analysis
     app.state.play_queue = play
     app.state.explainer = explainer
+    app.state.verify_states = verify_states
+    app.state.backoff = backoff
+    app.state.lichess_oauth = LichessOAuth(settings.import_user_agent)
     app.state.llm_gate = explanations.ProviderGate()
     app.state.puzzle_engine = puzzle_engine.EngineSlot()
     install_error_handlers(app)
@@ -152,6 +162,7 @@ def create_app(
     app.include_router(explanations.router)
     app.include_router(games.router)
     app.include_router(goals.router)
+    app.include_router(lichess_verify.router)
     app.include_router(puzzles.router)
     app.include_router(repertoire.router)
     app.include_router(syncs.router)

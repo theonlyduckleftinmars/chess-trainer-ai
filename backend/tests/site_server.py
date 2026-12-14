@@ -76,9 +76,15 @@ class SiteServer:
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
-            def do_GET(self) -> None:  # noqa: N802
+            def answer(self) -> None:
+                size = int(self.headers.get("Content-Length") or 0)
                 outer.requests.append(
-                    {"path": self.path, "headers": dict(self.headers.items())}
+                    {
+                        "method": self.command,
+                        "path": self.path,
+                        "headers": dict(self.headers.items()),
+                        "body": self.rfile.read(size).decode(),
+                    }
                 )
                 script = outer.routes.get(self.path.split("?")[0])
                 try:
@@ -88,6 +94,8 @@ class SiteServer:
                         script(self)
                 except OSError:
                     pass
+
+            do_GET = do_POST = do_DELETE = answer  # noqa: N815
 
             def log_message(self, format: str, *args: Any) -> None:
                 pass

@@ -11,7 +11,13 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 
 from app.game_check import ImportedGame
-from app.sync_store import AccountGone, NewGame, SyncGone, SyncStore
+from app.sync_store import (
+    AccountGone,
+    AccountNotVerified,
+    NewGame,
+    SyncGone,
+    SyncStore,
+)
 from tests.support import FakeDatabase
 
 USER = uuid4()
@@ -91,16 +97,44 @@ def test_a_sync_that_is_not_queued_cannot_be_claimed(
     assert store.claim(USER, SYNC) is None
 
 
+def linked_row(session: MagicMock, verified_at: datetime | None) -> None:
+    row = SimpleNamespace(username="alice", verified_at=verified_at)
+    session.execute.return_value.one_or_none.return_value = row
+
+
 def test_the_username_is_the_one_linked_for_that_user_and_site(
     store: SyncStore, session: MagicMock
 ) -> None:
-    session.scalar.return_value = "alice"
+    linked_row(session, datetime(2026, 12, 9, tzinfo=UTC))
 
     assert store.username(USER, "lichess") == "alice"
 
-    statement = session.scalar.call_args.args[0]
+    statement = session.execute.call_args.args[0]
     assert {USER, "lichess"} <= set(params(statement).values())
     assert "chess_accounts.username" in sql(statement)
+
+
+def test_an_unlinked_site_has_no_username(store: SyncStore, session: MagicMock) -> None:
+    session.execute.return_value.one_or_none.return_value = None
+
+    assert store.username(USER, "lichess") is None
+
+
+def test_an_unverified_lichess_account_is_refused(
+    store: SyncStore, session: MagicMock
+) -> None:
+    linked_row(session, None)
+
+    with pytest.raises(AccountNotVerified):
+        store.username(USER, "lichess")
+
+
+def test_an_unverified_chesscom_account_still_gives_its_username(
+    store: SyncStore, session: MagicMock
+) -> None:
+    linked_row(session, None)
+
+    assert store.username(USER, "chesscom") == "alice"
 
 
 def test_the_last_sync_is_the_one_stored_on_that_users_account_for_that_site(

@@ -211,6 +211,7 @@ def test_a_site_in_its_rest_period_is_left_for_the_next_tick(
     "refusal",
     [
         ApiError(409, "account_not_linked"),
+        ApiError(409, "account_not_verified"),
         ApiError(409, "sync_already_running"),
         ApiError(401),
     ],
