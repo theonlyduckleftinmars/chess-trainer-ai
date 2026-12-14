@@ -26,13 +26,21 @@ const chesscomRapid = (syncedAt: string | null) => ({
   rating_synced_at: syncedAt,
 });
 
-async function openSettings(page: Page, width: number, goals: unknown[]) {
+async function openSettings(
+  page: Page,
+  width: number,
+  goals: unknown[] | (() => unknown[]),
+  more: Parameters<typeof answerApi>[1] = {},
+) {
   const violations = await watchForViolations(page);
   await page.clock.setFixedTime(NOW);
   await page.setViewportSize({ width, height: 900 });
   await answerApi(page, {
     "GET /chess-accounts": { data: [] },
-    "GET /goals": { data: goals },
+    "GET /goals": () => ({
+      data: typeof goals === "function" ? goals() : goals,
+    }),
+    ...more,
   });
   await answerAuth(page, signInAs("a"));
   await seed(page, "a");
@@ -64,8 +72,10 @@ for (const width of WIDTHS) {
       .getByRole("button", { name: "Change Lichess Rapid goal" })
       .click();
 
-    const text = page.getByText("1512 on Lichess, updated 5 min ago");
-    await expect(text).toBeVisible();
+    const note = page.getByText("Synced from Lichess 5 min ago");
+    const text = note.locator("..");
+    await expect(note).toBeVisible();
+    await expect(text.getByText("1512", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Rating now")).toHaveCount(0);
     expect(await heightOf(text)).toBeGreaterThanOrEqual(TARGET);
     expect(
@@ -97,7 +107,7 @@ for (const width of WIDTHS) {
 
     const field = page.getByLabel("Rating now");
     await expect(field).toHaveValue("1512");
-    await expect(page.getByText(/updated/)).toHaveCount(0);
+    await expect(page.getByText(/^Synced from/)).toHaveCount(0);
     expect(await heightOf(field)).toBeGreaterThanOrEqual(TARGET);
     expect(await noSideScroll(page)).toBe(true);
     await expectFocusRing(page, field);
@@ -107,7 +117,7 @@ for (const width of WIDTHS) {
       .click();
 
     await expect(
-      page.getByText("850 on chess.com, updated 5 min ago"),
+      page.getByText("Synced from chess.com 5 min ago"),
     ).toBeVisible();
     await expect(page.getByLabel("Rating now")).toHaveCount(0);
     await expectNoViolations(page, violations);
@@ -119,7 +129,7 @@ for (const width of WIDTHS) {
     await openSettings(page, width, [chesscomRapid(FIVE_MINUTES_AGO)]);
 
     await expect(
-      page.getByText("850 on chess.com, updated 5 min ago"),
+      page.getByText("Synced from chess.com 5 min ago"),
     ).toBeVisible();
     await expectLittleShift(page);
   });
@@ -137,10 +147,57 @@ test("the goal form is as tall with a synced rating as with a field, at 1280 pix
 
   await page.getByLabel("Time control").selectOption("rapid");
 
-  await expect(
-    page.getByText("1512 on Lichess, updated 5 min ago"),
-  ).toBeVisible();
+  await expect(page.getByText("Synced from Lichess 5 min ago")).toBeVisible();
   expect(Math.abs((await heightOf(form)) - withField)).toBeLessThanOrEqual(
     SAME_SPOT_PX,
   );
+});
+
+for (const width of WIDTHS) {
+  test(`a new goal shows the rating the server stored, not the one typed, at ${width} pixels`, async ({
+    page,
+  }) => {
+    let stored: unknown[] = [];
+    const violations = await openSettings(page, width, () => stored, {
+      "PUT /goals/lichess/bullet": () => {
+        const saved = {
+          ...lichessRapid(FIVE_MINUTES_AGO),
+          time_class: "bullet",
+        };
+        stored = [saved];
+        return { data: saved };
+      },
+    });
+    await page.getByLabel("Site").selectOption("lichess");
+    await page.getByLabel("Time control").selectOption("bullet");
+    await page.getByLabel("Rating now").fill("1200");
+    await page.getByLabel("Goal rating").fill("1700");
+
+    await page.getByRole("button", { name: "Save goal" }).click();
+
+    await expect(
+      page.getByRole("status").filter({ hasText: "Saved" }),
+    ).toHaveText(
+      "Saved the Lichess Bullet goal: 1512 to 1700. Your Lichess rating is synced, so we used 1512 instead of 1200.",
+    );
+    await expect(page.getByText("Lichess Bullet: 1512 to 1700")).toBeVisible();
+    expect(await noSideScroll(page)).toBe(true);
+    await expectNoViolations(page, violations);
+  });
+}
+
+test("a synced rating at or above the goal shows and saves with no complaint", async ({
+  page,
+}) => {
+  const violations = await openSettings(page, 1280, [
+    { ...lichessRapid(FIVE_MINUTES_AGO), current_rating: 1800 },
+  ]);
+
+  await page.getByRole("button", { name: "Change Lichess Rapid goal" }).click();
+
+  await expect(page.getByText("Synced from Lichess 5 min ago")).toBeVisible();
+  await expect(page.getByText("1800", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Goal rating")).toHaveValue("1700");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expectNoViolations(page, violations);
 });

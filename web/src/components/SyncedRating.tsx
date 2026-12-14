@@ -1,3 +1,4 @@
+import { mono } from "@/components/Mono";
 import { fieldLabel } from "@/components/printStyles";
 import { ago } from "@/games/describe";
 import type { SyncedGoal } from "@/lib/endpoints";
@@ -26,9 +27,12 @@ export function SyncedRating({ site, synced }: { site: Site; synced: Synced }) {
   return (
     <div className="grid gap-2">
       <p className={cn("text-sm", fieldLabel)}>Rating now</p>
-      <p className="flex min-h-11 items-center">
-        {synced.rating} on {siteNames[site]}, updated {ago(synced.at)}
-      </p>
+      <div className="flex min-h-11 flex-col justify-center">
+        <p className={mono}>{synced.rating}</p>
+        <p className="text-small leading-5 text-muted">
+          Synced from {siteNames[site]} {ago(synced.at)}
+        </p>
+      </div>
     </div>
   );
 }
