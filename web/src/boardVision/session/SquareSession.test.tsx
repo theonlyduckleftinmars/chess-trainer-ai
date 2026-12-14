@@ -438,13 +438,14 @@ test("a practice session does not move the check", async () => {
   );
 });
 
-test("Play the move still shows its placeholder until its own session arrives", async () => {
+test("the play step opens the Play the move session, not a square session", async () => {
   await open("play");
 
   expect(
-    screen.getByRole("heading", { level: 1, name: "Play the move, openings" }),
+    screen.getByRole("heading", { level: 1, name: "Play the move" }),
   ).toBeDefined();
   expect(screen.queryAllByRole("button", { name: "Square" })).toHaveLength(0);
+  expect(screen.getAllByRole("button", { name: "White pawn" })).toHaveLength(8);
 });
 
 test("leaving a session leaves nothing running", async () => {
