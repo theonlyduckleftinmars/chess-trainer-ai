@@ -21,13 +21,13 @@ export function SessionFrame({
   ref?: Ref<HTMLDivElement>;
 }) {
   return (
-    <div ref={ref} className="grid gap-2 max-sm:-mx-2 max-sm:-mt-3">
+    <div ref={ref} className="grid max-sm:-mx-2 max-sm:-mt-5 sm:gap-2">
       <div>
         <BackLink to="/board-vision" className="text-ink">
           Board vision
         </BackLink>
       </div>
-      <div className="grid gap-6 max-lg:max-w-140 max-sm:gap-3 lg:grid-cols-[minmax(0,35rem)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:items-start lg:gap-x-12">
+      <div className="grid gap-6 max-lg:max-w-140 max-sm:gap-2 lg:grid-cols-[minmax(0,35rem)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:items-start lg:gap-x-12">
         <div className="lg:col-start-2 lg:row-start-1">
           <PageHeading className="mb-0" title={documentTitle}>
             {title}

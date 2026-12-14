@@ -12,7 +12,7 @@ import { SESSION_SIZE, stepOf } from "../mastery";
 import { choicesFor } from "./choices";
 import { cleanName, NameChoices, NameTyping } from "./NameAnswer";
 import { isMixed, type SquareSessionId } from "./queues";
-import { titleOf } from "./result";
+import { headingOf, titleOf } from "./result";
 import { SessionBoard, type Marks } from "./SessionBoard";
 import { SessionFrame } from "./SessionFrame";
 import { SessionHud } from "./SessionHud";
@@ -29,12 +29,6 @@ const NOTES = {
   type: "Type the letter, then the number.",
   pick: "Pick its name below.",
 };
-
-function headingOf(session: SquareSessionId) {
-  if (session === "check") return "2-minute check";
-  if (session === "mix") return "Practice";
-  return stepOf(session).title;
-}
 
 function marksFor(
   mode: "find" | "name",
@@ -97,7 +91,7 @@ export function SquareSession({ session }: { session: SquareSessionId }) {
         data-testid="prompt"
         className={cn(
           mono,
-          "mt-1.5 text-[6rem] leading-none font-medium tracking-[-0.05em] max-sm:mt-0.5 max-sm:text-[3.75rem]",
+          "mt-1.5 text-[6rem] leading-none font-medium tracking-[-0.05em] max-sm:mt-0.5 max-sm:text-[3.25rem]",
         )}
       >
         {shown.item}

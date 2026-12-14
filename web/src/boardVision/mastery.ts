@@ -174,6 +174,28 @@ export function stepStatus(progress: Progress, id: StepId): StepStatus {
   return id === current ? "current" : "locked";
 }
 
+export function sessionOpen(progress: Progress, id: SessionId, today: number) {
+  if (id === "check") {
+    return allMastered(progress) && progress.checkAt - today <= 0;
+  }
+  if (id === "mix") return allMastered(progress);
+  return stepStatus(progress, id) !== "locked";
+}
+
+export function sessionAfter(
+  progress: Progress,
+  id: SessionId,
+  today: number,
+): SessionId | null {
+  return sessionOpen(progress, id, today) ? id : currentStep(progress);
+}
+
+export function stepBefore(id: SessionId) {
+  const at = STEP_IDS.findIndex((stepId) => stepId === id);
+  const number = at < 0 ? STEPS.length : at;
+  return { number, step: STEPS[number - 1]! };
+}
+
 export function dueItems(progress: Progress, id: StepId, today: number) {
   const table = progress.steps[id];
   return itemsOf(id).filter((key) => {

@@ -7,6 +7,8 @@ import { act } from "react";
 import { vi } from "vitest";
 import { auth, storageKey } from "@/auth/client";
 import { watchSession } from "@/auth/session";
+import type { Progress } from "@/boardVision/mastery";
+import { PROGRESS_KEY } from "@/boardVision/useBoardVisionProgress";
 import { MotionProvider } from "@/lib/MotionProvider";
 import { createQueryClient } from "@/lib/queryClient";
 import { createAppRouter } from "@/router";
@@ -89,7 +91,11 @@ export function mountRouter() {
   return router;
 }
 
-export async function renderAt(path: string, current: Session | null = null) {
+export async function renderAt(
+  path: string,
+  current: Session | null = null,
+  progress?: Progress,
+) {
   listeners.clear();
   latest = current;
   storeSession(current);
@@ -108,6 +114,7 @@ export async function renderAt(path: string, current: Session | null = null) {
   });
   client = createQueryClient();
   await watchSession(client);
+  if (progress) client.setQueryData(PROGRESS_KEY, progress);
   window.history.pushState(null, "", path);
   const router = mountRouter();
   await waitFor(() => {

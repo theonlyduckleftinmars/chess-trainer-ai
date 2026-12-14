@@ -69,33 +69,37 @@ function arrowsOf(state: PlayState): readonly BoardArrow[] {
 }
 
 function Ask({ state }: { state: PlayState }) {
-  const { asked, line, side } = state;
+  const { asked, line } = state;
   const san = asked === null ? "…" : line.moves[asked]!.san;
   return (
-    <>
-      <p
-        data-testid="prompt"
-        className={cn(
-          mono,
-          "mt-1.5 text-[6rem] leading-none font-medium tracking-[-0.05em] max-sm:mt-0.5 max-sm:text-[3.75rem]",
-        )}
-      >
-        {san}
-      </p>
-      <p
-        data-testid="prompt-line"
-        className="mt-2.5 text-small text-muted max-sm:mt-1.5"
-      >
-        {asked === null ? (
-          `${line.name}, as ${colour(side)}. White moves first.`
-        ) : (
-          <>
-            {line.name}, move <Mono>{Math.floor(asked / 2) + 1}</Mono>, as{" "}
-            {colour(side)}
-          </>
-        )}
-      </p>
-    </>
+    <p
+      data-testid="prompt"
+      className={cn(
+        mono,
+        "mt-1.5 text-[6rem] leading-none font-medium tracking-[-0.05em] max-sm:mt-0.5 max-sm:text-[3.25rem]",
+      )}
+    >
+      {san}
+    </p>
+  );
+}
+
+function Context({ state }: { state: PlayState }) {
+  const { asked, line, side } = state;
+  return (
+    <p
+      data-testid="prompt-line"
+      className="text-small text-muted max-sm:order-first max-sm:min-h-[2.275rem] max-sm:leading-[1.3] sm:-mt-1.5"
+    >
+      {asked === null ? (
+        `${line.name}, as ${colour(side)}. White moves first.`
+      ) : (
+        <>
+          {line.name}, move <Mono>{Math.floor(asked / 2) + 1}</Mono>, as{" "}
+          {colour(side)}
+        </>
+      )}
+    </p>
   );
 }
 
@@ -112,11 +116,12 @@ export function PlaySession() {
       meta={`Openings, both sides. ${SESSION_SIZE} moves, no clock.`}
       hud={
         <SessionHud
-          label="Play"
+          label={<span className="max-sm:sr-only">Play</span>}
           at={shownCount(state)}
           total={SESSION_SIZE}
           feedback={state.feedback}
           say={state.say}
+          context={<Context state={state} />}
         >
           <Ask state={state} />
         </SessionHud>

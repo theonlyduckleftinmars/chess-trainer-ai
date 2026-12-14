@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { auth } from "@/auth/client";
+import { unlocking } from "@/test/boardVisionProgress";
 import { fakeServer, reply } from "@/test/fakeServer";
 import {
   click,
@@ -503,7 +504,7 @@ test.each([
 });
 
 test("a signed-in visitor to a board vision address sees its page with its own title", async () => {
-  await renderAt("/board-vision/session/play", session);
+  await renderAt("/board-vision/session/play", session, unlocking("play"));
 
   expect(
     screen.getByRole("heading", { level: 1, name: "Play the move" }),

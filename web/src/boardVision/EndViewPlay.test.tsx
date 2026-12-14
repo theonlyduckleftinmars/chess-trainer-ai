@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
+import { unlocking } from "@/test/boardVisionProgress";
 import { getQueryClient, renderAt, session } from "@/test/helpers";
 import { RESULT_KEY, type SessionResult } from "./session/result";
 
@@ -16,7 +17,7 @@ const result: SessionResult = {
 };
 
 async function showing(shown: Partial<SessionResult> = {}) {
-  await renderAt("/board-vision/done", session);
+  await renderAt("/board-vision/done", session, unlocking("play"));
   act(() => {
     getQueryClient().setQueryData(RESULT_KEY, { ...result, ...shown });
   });

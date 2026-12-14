@@ -1,9 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { goToSession } from "./boardVisionProgress";
 import { answerApi } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { aBatch } from "./puzzlesData";
 import { expectReadable } from "./readable";
 import { answerAuth, seed, signInAs } from "./signedIn";
+import { barTop } from "./tabBarPages";
 
 const TARGET = 44;
 const FILES = "abcdefgh";
@@ -19,7 +21,7 @@ async function open(page: Page, path: string, width = 1280, height = 900) {
   });
   await answerAuth(page, signInAs("a"));
   await seed(page, "a");
-  await page.goto(path);
+  await goToSession(page, path);
   await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
 }
@@ -231,6 +233,61 @@ test("on a phone the Find squares are at least 44 pixels, and the page does not 
   ).toBe("h1");
 });
 
+const PHONES = [
+  [360, 800],
+  [375, 812],
+  [390, 844],
+] as const;
+
+const boardOf = (page: Page) =>
+  page
+    .locator("[data-square]")
+    .first()
+    .evaluate((square) => {
+      const frame =
+        square.parentElement!.parentElement!.getBoundingClientRect();
+      return { left: frame.left, right: frame.right, bottom: frame.bottom };
+    });
+
+for (const step of ["fw", "nw", "play"] as const) {
+  for (const [width, height] of PHONES) {
+    test(`the ${step} board has squares of at least 44 pixels and fits the width, at ${width} by ${height}`, async ({
+      page,
+    }) => {
+      await open(page, `/board-vision/session/${step}`, width, height);
+
+      const squares = page.locator("[data-square]");
+      await expect(squares).toHaveCount(64);
+      await expectTarget(squares.first());
+      await expectTarget(squares.last());
+      const board = await boardOf(page);
+      expect(board.left).toBeGreaterThanOrEqual(0);
+      expect(board.right).toBeLessThanOrEqual(width);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+    });
+  }
+}
+
+for (const step of ["fw", "nw"] as const) {
+  for (const [width, height] of PHONES) {
+    test(`the ${step} board is above the tab bar on the first screen, at ${width} by ${height}`, async ({
+      page,
+    }) => {
+      await open(page, `/board-vision/session/${step}`, width, height);
+      await expect(page.locator("[data-square]")).toHaveCount(64);
+
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+      expect((await boardOf(page)).bottom).toBeLessThanOrEqual(
+        await barTop(page),
+      );
+    });
+  }
+}
+
 test("the check and the practice mix squares from both sides, and a miss in a check goes back into practice", async ({
   page,
 }) => {
@@ -256,6 +313,34 @@ test("the check and the practice mix squares from both sides, and a miss in a ch
   ).toHaveAttribute("href", "/board-vision/session/mix");
   await expectReadable(page.getByRole("main"));
 });
+
+for (const kind of ["check", "mix"] as const) {
+  test(`after a miss in the ${kind}, Another session starts the step that needs the work`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Math.random = () => 0;
+    });
+    await open(page, `/board-vision/session/${kind}`);
+    await squareAt(page, wrongFor(await asked(page))).click();
+
+    await page.getByRole("button", { name: "End session" }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Session ended." }),
+    ).toBeFocused();
+    await page.getByRole("link", { name: "Another session" }).click();
+
+    await expect(page).toHaveURL(/\/board-vision\/session\/fw$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Find the square" }),
+    ).toBeFocused();
+    await expect(page.getByText(/^This step opens after/)).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "End session" }),
+    ).toBeVisible();
+    await expect(squareAt(page, "e2")).toBeVisible();
+  });
+}
 
 test("the end view reads clearly and its actions are 44 pixel targets on a phone", async ({
   page,

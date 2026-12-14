@@ -1,7 +1,9 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { APP_NAME } from "@/lib/appName";
+import { progressWith, unlocking } from "@/test/boardVisionProgress";
 import { getQueryClient, renderAt, session } from "@/test/helpers";
+import { type Progress } from "./mastery";
 import { RESULT_KEY, type SessionResult } from "./session/result";
 
 const result: SessionResult = {
@@ -20,8 +22,11 @@ const result: SessionResult = {
   why: "Mastery needs a second day. A square you got to known today can be mastered tomorrow at the earliest.",
 };
 
-async function showing(shown: Partial<SessionResult> = {}) {
-  await renderAt("/board-vision/done", session);
+async function showing(
+  shown: Partial<SessionResult> = {},
+  progress: Progress = unlocking(shown.session ?? "fw"),
+) {
+  await renderAt("/board-vision/done", session, progress);
   act(() => {
     getQueryClient().setQueryData(RESULT_KEY, { ...result, ...shown });
   });
@@ -179,6 +184,35 @@ test("the actions are Back to Board vision, then Another session for the same st
 
 test("another session after a check is a practice, not a second check", async () => {
   await showing({ session: "check" });
+
+  expect(
+    screen.getByRole("link", { name: "Another session" }).getAttribute("href"),
+  ).toBe("/board-vision/session/mix");
+});
+
+test.each(["check", "mix"] as const)(
+  "after a %s with a miss, another session is the step that needs the work, never a locked practice",
+  async (kind) => {
+    await showing({ session: kind }, unlocking("play"));
+
+    expect(
+      screen
+        .getByRole("link", { name: "Another session" })
+        .getAttribute("href"),
+    ).toBe("/board-vision/session/play");
+  },
+);
+
+test("after a miss in the first step, another session is the first step", async () => {
+  await showing({ session: "mix" }, progressWith({}));
+
+  expect(
+    screen.getByRole("link", { name: "Another session" }).getAttribute("href"),
+  ).toBe("/board-vision/session/fw");
+});
+
+test("after a mix with nothing missed, another session is another practice", async () => {
+  await showing({ session: "mix" }, unlocking("mix"));
 
   expect(
     screen.getByRole("link", { name: "Another session" }).getAttribute("href"),

@@ -6,8 +6,10 @@ import { ArrowGlyph, Button } from "@/components/ui/button";
 import { APP_NAME } from "@/lib/appName";
 import { BackLink } from "@/review/BackLink";
 import { StateChip } from "./Glyphs";
+import { sessionAfter } from "./mastery";
 import { isMixed } from "./session/queues";
 import { plural, type SessionResult } from "./session/result";
+import { useBoardVisionProgress } from "./useBoardVisionProgress";
 
 const cardTitle = "text-card-title lg:text-[1.25rem]";
 const MOVES = [
@@ -111,7 +113,12 @@ function NextSession({ result }: { result: SessionResult }) {
 
 export function EndView({ result }: { result: SessionResult }) {
   const heading = headingOf(result);
-  const again = result.session === "check" ? "mix" : result.session;
+  const { progress, today } = useBoardVisionProgress();
+  const again = sessionAfter(
+    progress,
+    result.session === "check" ? "mix" : result.session,
+    today,
+  );
   return (
     <div>
       <BackLink to="/board-vision" className="text-ink">
@@ -136,16 +143,18 @@ export function EndView({ result }: { result: SessionResult }) {
             <ArrowGlyph />
           </Link>
         </Button>
-        <Button
-          asChild
-          variant="secondary"
-          className="max-sm:-ml-2 max-sm:self-start"
-        >
-          <Link to="/board-vision/session/$step" params={{ step: again }}>
-            Another session
-            <ArrowGlyph />
-          </Link>
-        </Button>
+        {again && (
+          <Button
+            asChild
+            variant="secondary"
+            className="max-sm:-ml-2 max-sm:self-start"
+          >
+            <Link to="/board-vision/session/$step" params={{ step: again }}>
+              Another session
+              <ArrowGlyph />
+            </Link>
+          </Button>
+        )}
       </div>
       <p className="mt-4 text-small text-muted">
         Saving progress is coming soon.

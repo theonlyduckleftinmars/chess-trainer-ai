@@ -15,8 +15,12 @@ import {
   QUICK_MS,
   requeue,
   rescheduleCheck,
+  sessionAfter,
   SESSION_SIZE,
+  SESSION_IDS,
+  sessionOpen,
   SQUARES,
+  stepBefore,
   stepDone,
   stepStatus,
   STEP_IDS,
@@ -295,6 +299,97 @@ describe("the path", () => {
     expect(STEP_IDS.map((id) => stepStatus(everything, id))).toEqual(
       STEP_IDS.map(() => "done"),
     );
+  });
+});
+
+describe("sessionOpen", () => {
+  const fwOnly = withTable(newProgress(0), "fw", masteredAll("fw"));
+  const everything = STEP_IDS.reduce(
+    (progress, id) => withTable(progress, id, masteredAll(id)),
+    newProgress(0),
+  );
+  const open = (progress: Progress, today = 0) =>
+    SESSION_IDS.filter((id) => sessionOpen(progress, id, today));
+
+  test("a new learner can open only the first step", () => {
+    expect(open(newProgress(0))).toEqual(["fw"]);
+  });
+
+  test("a step opens with the ones before it, and never the ones after", () => {
+    expect(open(fwOnly)).toEqual(["fw", "nw"]);
+  });
+
+  test("mastering a later step first opens nothing past the current one", () => {
+    const backwards = withTable(newProgress(0), "nb", masteredAll("nb"));
+
+    expect(sessionOpen(backwards, "nb", 0)).toBe(false);
+    expect(open(backwards)).toEqual(["fw"]);
+  });
+
+  test("the practice mix opens with everything mastered, and the check only once it is due", () => {
+    const early = { ...everything, checkAt: 5 };
+
+    expect(open(early, 4)).toEqual([...STEP_IDS, "mix"]);
+    expect(open(early, 5)).toEqual(SESSION_IDS);
+    expect(open(early, 6)).toEqual(SESSION_IDS);
+  });
+
+  test("the mix and the check stay shut until the last step is mastered", () => {
+    const almost = withTable(everything, "play", {
+      ...masteredAll("play"),
+      pawn: newItem,
+    });
+
+    expect(open({ ...almost, checkAt: 0 }, 9)).toEqual([
+      "fw",
+      "nw",
+      "fb",
+      "nb",
+      "play",
+    ]);
+  });
+});
+
+describe("sessionAfter", () => {
+  const fwOnly = withTable(newProgress(0), "fw", masteredAll("fw"));
+  const everything = STEP_IDS.reduce(
+    (progress, id) => withTable(progress, id, masteredAll(id)),
+    newProgress(0),
+  );
+
+  test("a session that is open stays what it is", () => {
+    expect(sessionAfter(fwOnly, "nw", 0)).toBe("nw");
+    expect(sessionAfter(fwOnly, "fw", 0)).toBe("fw");
+    expect(sessionAfter(everything, "mix", 0)).toBe("mix");
+  });
+
+  test("a practice that a miss has just closed leads to the step that is current", () => {
+    const missed = withTable(everything, "fb", {
+      ...masteredAll("fb"),
+      c4: item("learning", 0, []),
+    });
+
+    expect(sessionAfter(missed, "mix", 0)).toBe("fb");
+    expect(sessionAfter(newProgress(0), "mix", 0)).toBe("fw");
+  });
+});
+
+describe("stepBefore", () => {
+  test("a step opens after the one before it, counted from 1", () => {
+    expect(stepBefore("nw")).toMatchObject({ number: 1, step: { id: "fw" } });
+    expect(stepBefore("nb")).toMatchObject({ number: 3, step: { id: "fb" } });
+    expect(stepBefore("play")).toMatchObject({ number: 4, step: { id: "nb" } });
+  });
+
+  test("the practice mix and the check open after the last step", () => {
+    expect(stepBefore("mix")).toMatchObject({
+      number: 5,
+      step: { id: "play" },
+    });
+    expect(stepBefore("check")).toMatchObject({
+      number: 5,
+      step: { id: "play" },
+    });
   });
 });
 

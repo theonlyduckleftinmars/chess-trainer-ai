@@ -84,7 +84,7 @@ export function SessionBoard({
   }
 
   return (
-    <div className="relative aspect-square w-full overflow-hidden rounded-board border-2 border-board-frame bg-square-light">
+    <div className="relative aspect-square w-full overflow-hidden rounded-board border-2 border-board-frame bg-square-light max-sm:-mx-4 max-sm:w-[calc(100%+2rem)]">
       <div
         ref={grid}
         role={interactive ? "group" : "img"}

@@ -8,6 +8,7 @@ import {
   other,
   typeName,
 } from "@/test/boardVisionSession";
+import { unlocking } from "@/test/boardVisionProgress";
 import { renderAt, session } from "@/test/helpers";
 import { SESSION_SIZE, type Prompt } from "../mastery";
 
@@ -25,7 +26,7 @@ const cursor = () => document.querySelector("button[tabindex='0']");
 
 test("a check moves between a Name prompt and a Find prompt from Black's side, naming each", async () => {
   clock();
-  await renderAt("/board-vision/session/check", session);
+  await renderAt("/board-vision/session/check", session, unlocking("check"));
 
   expect(
     within(hud()).getByText("Name the marked square, White's side"),
@@ -47,7 +48,7 @@ test("a check moves between a Name prompt and a Find prompt from Black's side, n
 
 test("when the focus was in the answer, it follows the answer to the next board", async () => {
   clock();
-  await renderAt("/board-vision/session/check", session);
+  await renderAt("/board-vision/session/check", session, unlocking("check"));
   const input = screen.getByLabelText(
     "The square's name: its letter, then its number",
   );
@@ -72,7 +73,7 @@ test("when the focus was in the answer, it follows the answer to the next board"
 
 test("when the focus was elsewhere, the answer does not take it", async () => {
   clock();
-  await renderAt("/board-vision/session/check", session);
+  await renderAt("/board-vision/session/check", session, unlocking("check"));
   const end = screen.getByRole("button", { name: "End session" });
   end.focus();
 
@@ -83,7 +84,7 @@ test("when the focus was elsewhere, the answer does not take it", async () => {
 
 test("the board's cursor stays one tab stop after the board changes", async () => {
   clock();
-  await renderAt("/board-vision/session/check", session);
+  await renderAt("/board-vision/session/check", session, unlocking("check"));
   typeName(marked());
 
   fireEvent.keyDown(cursor()!, { key: "ArrowUp" });

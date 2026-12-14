@@ -8,6 +8,7 @@ import {
   type Item,
   type MasteryState,
   type Progress,
+  type SessionId,
   type StepId,
 } from "@/boardVision/mastery";
 import { PROGRESS_KEY } from "@/boardVision/useBoardVisionProgress";
@@ -53,6 +54,15 @@ export function progressWith(
       STEP_IDS.map((id) => [id, { ...fresh.steps[id], ...steps[id] }]),
     ) as Progress["steps"],
   };
+}
+
+export function unlocking(id: SessionId): Progress {
+  const at = STEP_IDS.findIndex((stepId) => stepId === id);
+  const before = at < 0 ? STEP_IDS : STEP_IDS.slice(0, at);
+  return progressWith(
+    Object.fromEntries(before.map((stepId) => [stepId, allMastered(stepId)])),
+    id === "check" ? 0 : 21,
+  );
 }
 
 export function showProgress(progress: Progress) {

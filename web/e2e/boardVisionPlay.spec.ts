@@ -1,10 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import lines from "../src/boardVision/play/lines.json" with { type: "json" };
+import { goToSession } from "./boardVisionProgress";
 import { answerApi } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { aBatch } from "./puzzlesData";
 import { expectReadable } from "./readable";
 import { answerAuth, seed, signInAs } from "./signedIn";
+import { barTop } from "./tabBarPages";
 
 const TARGET = 44;
 const FILES = "abcdefgh";
@@ -13,10 +15,10 @@ const PLAY = "/board-vision/session/play";
 
 type Side = "white" | "black";
 
-async function open(page: Page, width = 1280, height = 900) {
+async function open(page: Page, width = 1280, height = 900, roll = 0) {
   await page.setViewportSize({ width, height });
-  await page.addInitScript(() => {
-    Math.random = () => 0;
+  await page.addInitScript((value) => {
+    Math.random = () => value;
     const slides: number[] = [];
     (window as unknown as { slides: number[] }).slides = slides;
     const animate = Element.prototype.animate;
@@ -27,7 +29,7 @@ async function open(page: Page, width = 1280, height = 900) {
       }
       return animate.apply(this, args);
     };
-  });
+  }, roll);
   await answerApi(page, {
     "GET /puzzles": { data: aBatch() },
     "GET /chess-accounts": { data: [] },
@@ -35,7 +37,7 @@ async function open(page: Page, width = 1280, height = 900) {
   });
   await answerAuth(page, signInAs("a"));
   await seed(page, "a");
-  await page.goto(PLAY);
+  await goToSession(page, PLAY);
   await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
 }
@@ -101,6 +103,41 @@ async function expectTarget(locator: Locator) {
   const box = await locator.boundingBox();
   expect(box?.width).toBeGreaterThanOrEqual(TARGET);
   expect(box?.height).toBeGreaterThanOrEqual(TARGET);
+}
+
+const FOLDS = [
+  [375, 812],
+  [390, 844],
+] as const;
+const weightOf = (at: number) => 1 + Math.ceil(lines[at]!.moves.length / 2);
+const total = lines.reduce((sum, _, at) => sum + weightOf(at), 0);
+const LONGEST = lines.reduce(
+  (best, line, at) => (line.name.length > lines[best]!.name.length ? at : best),
+  0,
+);
+const rollFor = (at: number) =>
+  (lines.slice(0, at).reduce((sum, _, i) => sum + weightOf(i), 0) +
+    weightOf(at) / 2) /
+  total;
+
+for (const [width, height] of FOLDS) {
+  for (const [what, at] of [
+    ["the first line", 0],
+    ["the longest line name", LONGEST],
+  ] as const) {
+    test(`the whole board is above the tab bar on the first screen with ${what}, at ${width} by ${height}`, async ({
+      page,
+    }) => {
+      await open(page, width, height, rollFor(at));
+      await expect(promptLine(page)).toContainText(lines[at]!.name);
+
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+      const frame = await board(page).evaluate(
+        (grid) => grid.parentElement!.getBoundingClientRect().bottom,
+      );
+      expect(frame).toBeLessThanOrEqual(await barTop(page));
+    });
+  }
 }
 
 test("the keyboard plays the first line as White, then the next line starts as Black", async ({

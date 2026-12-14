@@ -22,12 +22,18 @@ import {
   status,
   typeName,
 } from "@/test/boardVisionSession";
-import { CHECK_EVERY_DAYS, dayNumber, type Progress } from "../mastery";
+import { unlocking } from "@/test/boardVisionProgress";
+import {
+  CHECK_EVERY_DAYS,
+  dayNumber,
+  type Progress,
+  type SessionId,
+} from "../mastery";
 import { PROGRESS_KEY } from "../useBoardVisionProgress";
 import { FLASH_MS } from "./useSquareSession";
 
-const open = (step: string) =>
-  renderAt(`/board-vision/session/${step}`, session);
+const open = (step: SessionId) =>
+  renderAt(`/board-vision/session/${step}`, session, unlocking(step));
 const hud = () => screen.getByRole("region", { name: "This session" });
 const count = () => within(hud()).getByText(/^\d+ of 20$/).textContent;
 
@@ -422,6 +428,25 @@ test("ending a check early still sets the next check three weeks away, and a for
     screen.getByRole("heading", { level: 2, name: "Back into practice" }),
   ).toBeDefined();
 });
+
+test.each(["check", "mix"] as const)(
+  "after a miss in a %s, Another session starts the step that needs the work instead of a closed practice",
+  async (kind) => {
+    clock();
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    await open(kind);
+    find(other(asked()));
+    fireEvent.click(screen.getByRole("button", { name: "End session" }));
+    await screen.findByRole("heading", { level: 1, name: "Session ended." });
+
+    fireEvent.click(screen.getByRole("link", { name: "Another session" }));
+
+    await screen.findByRole("heading", { level: 1, name: "Find the square" });
+    expect(screen.queryByText(/^This step opens after/)).toBeNull();
+    expect(screen.getByRole("button", { name: "End session" })).toBeDefined();
+    expect(asked()).toMatch(/^[a-h][1-8]$/);
+  },
+);
 
 test("a practice session does not move the check", async () => {
   clock();
