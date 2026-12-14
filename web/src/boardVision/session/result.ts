@@ -19,7 +19,7 @@ export type MovedUp = {
 };
 
 export type SessionResult = {
-  readonly session: SquareSessionId;
+  readonly session: SquareSessionId | "play";
   readonly early: boolean;
   readonly right: number;
   readonly answered: number;

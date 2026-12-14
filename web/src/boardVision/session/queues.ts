@@ -16,7 +16,7 @@ export function isSquareSession(id: SessionId): id is SquareSessionId {
   return id !== "play";
 }
 
-export function isMixed(id: SquareSessionId): id is "check" | "mix" {
+export function isMixed(id: SessionId): id is "check" | "mix" {
   return id === "check" || id === "mix";
 }
 

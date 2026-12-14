@@ -23,6 +23,7 @@ function headingOf(result: SessionResult) {
 
 function MovedUp({ result }: { result: SessionResult }) {
   const rows = MOVES.filter(([state]) => result.up[state].length > 0);
+  const play = result.session === "play";
   return (
     <Card as="section" aria-labelledby="moved-up" className="mt-8">
       <h2 id="moved-up" className={cardTitle}>
@@ -40,15 +41,22 @@ function MovedUp({ result }: { result: SessionResult }) {
               <span className="text-small text-muted">
                 {result.up[state].length}
               </span>
-              <Mono className="col-span-2 col-start-2 text-[0.9375rem] leading-normal [overflow-wrap:anywhere]">
-                {result.up[state].join(", ")}
-              </Mono>
+              {play ? (
+                <span className="col-span-2 col-start-2 leading-normal [overflow-wrap:anywhere]">
+                  {result.up[state].join(", ")}
+                </span>
+              ) : (
+                <Mono className="col-span-2 col-start-2 text-[0.9375rem] leading-normal [overflow-wrap:anywhere]">
+                  {result.up[state].join(", ")}
+                </Mono>
+              )}
             </li>
           ))}
         </ul>
       ) : (
         <p className="mt-3 text-muted">
-          Nothing moved up this time. Quick right answers move a square up.
+          Nothing moved up this time. Quick right answers move a{" "}
+          {play ? "kind of move" : "square"} up.
         </p>
       )}
     </Card>
@@ -58,6 +66,7 @@ function MovedUp({ result }: { result: SessionResult }) {
 function Review({ result }: { result: SessionResult }) {
   const mixed = isMixed(result.session);
   const { review } = result;
+  const play = result.session === "play";
   return (
     <Card as="section" aria-labelledby="review" className="mt-6">
       <div className="flex items-baseline justify-between gap-4">
@@ -66,7 +75,9 @@ function Review({ result }: { result: SessionResult }) {
         </h2>
         {review.length > 0 && (
           <span className="text-small whitespace-nowrap text-muted">
-            {plural(review.length, "square", "squares")}
+            {play
+              ? plural(review.length, "move", "moves")
+              : plural(review.length, "square", "squares")}
           </span>
         )}
       </div>
