@@ -13,8 +13,11 @@ import {
   chesscomAccount,
   failure,
   fakeServer,
+  lichessAccount,
   page,
   reply,
+  unverifiedLichessAccount,
+  verifiedAt,
 } from "@/test/fakeServer";
 import { click, mainNav, renderAt, session, type } from "@/test/helpers";
 import { reviewGoals } from "@/test/goalItems";
@@ -106,7 +109,12 @@ test.each([
   "links %s with the trimmed username, asks for a sync and moves to step 2",
   async (site, name) => {
     let linked: unknown[] = [];
-    const account = { site, username: "rook_roller", last_synced_at: null };
+    const account = {
+      site,
+      username: "rook_roller",
+      last_synced_at: null,
+      verified_at: verifiedAt,
+    };
     const server = fakeServer({
       "GET /chess-accounts": () => reply(linked),
       "GET /goals": () => reply([]),
@@ -754,4 +762,97 @@ test("leaving after step 1 for the games page keeps the import going", async () 
   within(mainNav("wide")).getByRole("link", { name: "Games" }).click();
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/games"));
+});
+
+test("a new Lichess link waits for verifying: no import starts and step 2 offers Verify", async () => {
+  let linked: unknown[] = [];
+  const server = fakeServer({
+    "GET /chess-accounts": () => reply(linked),
+    "GET /goals": () => reply([]),
+    "GET /syncs/latest": () => reply(null),
+    "PUT /chess-accounts/lichess": () => {
+      linked = [unverifiedLichessAccount];
+      return reply(unverifiedLichessAccount);
+    },
+    "POST /syncs": () => reply(aSync({ site: "lichess" }), 202),
+  });
+  await openWelcome();
+  fireEvent.click(screen.getByRole("radio", { name: "Lichess" }));
+
+  linkFrom("Rook_Roller");
+
+  await screen.findByText("Verify your Lichess account to start the import.");
+  expect(
+    screen.getByRole("button", { name: "Verify with Lichess" }),
+  ).toBeDefined();
+  expect(
+    screen.getByRole("heading", { level: 2, name: "Step 2 of 3: Set a goal" }),
+  ).toBeDefined();
+  expect(screen.queryByText("The import hasn't started.")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Start the import" })).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(server.count("POST /syncs")).toBe(0);
+});
+
+test("a verified Lichess account on step 2 still offers to start the import", async () => {
+  fakeServer({
+    "GET /chess-accounts": () => reply([lichessAccount]),
+    "GET /goals": () => reply([]),
+    "GET /syncs/latest": () => reply(null),
+  });
+  await openWelcome();
+
+  expect(
+    screen.getByRole("button", { name: "Start the import" }),
+  ).toBeDefined();
+  expect(screen.queryByText(/Verify your Lichess account/)).toBeNull();
+});
+
+test("an unverified Lichess account on step 2 asks to verify even after a sync failed as not verified", async () => {
+  const server = fakeServer({
+    "GET /chess-accounts": () => reply([unverifiedLichessAccount]),
+    "GET /goals": () => reply([]),
+    "GET /syncs/latest": () =>
+      reply(
+        aSync({
+          site: "lichess",
+          status: "failed",
+          error_code: "account_not_verified",
+        }),
+      ),
+  });
+  await openWelcome();
+
+  expect(
+    screen.getByText("Verify your Lichess account to start the import."),
+  ).toBeDefined();
+  expect(
+    screen.getByRole("button", { name: "Verify with Lichess" }),
+  ).toBeDefined();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(server.count("POST /syncs")).toBe(0);
+});
+
+test("step 2 with Verify to press has one primary button, the goal form's, and Verify is a secondary", async () => {
+  fakeServer({
+    "GET /chess-accounts": () => reply([unverifiedLichessAccount]),
+    "GET /goals": () => reply([]),
+    "GET /syncs/latest": () => reply(null),
+  });
+  await openWelcome();
+
+  const primaries = [
+    ...document.querySelectorAll<HTMLElement>(
+      'main button[data-variant="default"]',
+    ),
+  ];
+  expect(primaries.map((button) => button.textContent)).toEqual([
+    "Save and see my games",
+  ]);
+  expect(
+    screen
+      .getByRole("button", { name: "Verify with Lichess" })
+      .getAttribute("data-variant"),
+  ).toBe("secondary");
 });

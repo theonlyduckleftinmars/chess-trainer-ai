@@ -1,11 +1,13 @@
+import { Link } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Card, CardInset } from "@/components/Card";
 import { FailureNotice } from "@/components/FailureNotice";
 import { FormButton } from "@/components/FormButton";
 import { sectionTitle } from "@/components/printStyles";
+import { ArrowGlyph, Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
-import type { Account, Sync } from "@/lib/endpoints";
+import { needsVerifying, type Account, type Sync } from "@/lib/endpoints";
 import type { BeginImport } from "@/lib/useBeginImport";
 import { cn } from "@/lib/utils";
 import { siteNames } from "@/lib/vocab";
@@ -15,6 +17,8 @@ import { SiteTile } from "./SiteTile";
 import { syncText } from "./syncText";
 
 const NOTE_INDENT = "ml-9 min-[58rem]:max-lg:ml-0";
+const ROW_ACTION =
+  "text-sm min-[58rem]:max-lg:col-start-2 min-[58rem]:max-lg:justify-self-start";
 
 function statusLine(
   account: Account,
@@ -26,6 +30,9 @@ function statusLine(
   if (asked && begin.isPending) return <Note>Waiting to start.</Note>;
   if (asked && begin.error) {
     return <FailureNotice error={begin.error} className={inCard} />;
+  }
+  if (needsVerifying(account)) {
+    return <Note>Not verified, so syncing is paused.</Note>;
   }
   if (sync?.site !== account.site) return null;
   if (sync.status === "failed") {
@@ -153,16 +160,28 @@ export function AccountLines({
                     : "Not imported yet"}
                 </span>
               </p>
-              <FormButton
-                variant="secondary"
-                className="text-sm min-[58rem]:max-lg:col-start-2 min-[58rem]:max-lg:justify-self-start"
-                aria-label={`Sync ${siteNames[account.site]}`}
-                disabled={busy}
-                onClick={() => begin.mutate({ site: account.site })}
-              >
-                <RefreshCw aria-hidden="true" />
-                Sync
-              </FormButton>
+              {needsVerifying(account) ? (
+                <Button asChild variant="secondary" className={ROW_ACTION}>
+                  <Link
+                    to="/settings"
+                    aria-label={`Verify ${siteNames[account.site]}`}
+                  >
+                    Verify
+                    <ArrowGlyph />
+                  </Link>
+                </Button>
+              ) : (
+                <FormButton
+                  variant="secondary"
+                  className={ROW_ACTION}
+                  aria-label={`Sync ${siteNames[account.site]}`}
+                  disabled={busy}
+                  onClick={() => begin.mutate({ site: account.site })}
+                >
+                  <RefreshCw aria-hidden="true" />
+                  Sync
+                </FormButton>
+              )}
             </div>
             <Detail
               account={account}

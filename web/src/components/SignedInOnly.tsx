@@ -3,10 +3,11 @@ import { useUserId } from "@/auth/session";
 import { PageHeading } from "@/components/PageHeading";
 import { rowLink } from "@/components/printStyles";
 import { UserChanging } from "@/components/UserChanging";
+import { signInReturnAddress } from "@/settings/lichessReturn";
 
 export function SignedInOnly() {
   const userId = useUserId();
-  const href = useLocation({ select: (location) => location.href });
+  const href = useLocation({ select: signInReturnAddress });
 
   if (userId === undefined) return <UserChanging />;
   if (userId === null) {

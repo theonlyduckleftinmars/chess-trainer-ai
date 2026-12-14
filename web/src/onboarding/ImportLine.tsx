@@ -2,10 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { FailureNotice } from "@/components/FailureNotice";
 import { FormButton } from "@/components/FormButton";
 import { notice } from "@/components/printStyles";
+import { VerifyButton } from "@/components/VerifyButton";
 import { ApiError } from "@/lib/api";
 import {
   isRunning,
   latestSyncQuery,
+  needsVerifying,
   type Account,
   type Sync,
 } from "@/lib/endpoints";
@@ -61,6 +63,14 @@ export function ImportLine({
 }) {
   const latest = useQuery(latestSyncQuery);
 
+  if (needsVerifying(account)) {
+    return (
+      <div className={cn(notice, "grid justify-items-start gap-3")}>
+        <p>Verify your Lichess account to start the import.</p>
+        <VerifyButton variant="secondary" />
+      </div>
+    );
+  }
   if (latest.isError) {
     return (
       <FailureNotice

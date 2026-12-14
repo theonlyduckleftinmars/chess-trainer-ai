@@ -25,6 +25,13 @@ const accountSchema = z.object({
   username: z.string(),
   last_synced_at: timestamp.nullable(),
   auto_sync_until: timestamp.nullable().default(null),
+  verified_at: timestamp.nullable().default(null),
+});
+
+const LICHESS_AUTHORIZE = "https://lichess.org/oauth?";
+
+const authorizeSchema = z.object({
+  authorize_url: z.string().startsWith(LICHESS_AUTHORIZE),
 });
 
 const goalSchema = z.object({
@@ -322,6 +329,31 @@ export const setAutoSync = (site: Site, on: boolean, owner: string) =>
     { on },
     owner,
   );
+
+export const startLichessVerify = (owner: string) =>
+  request(
+    "POST",
+    "/chess-accounts/lichess/verify/start",
+    authorizeSchema,
+    undefined,
+    owner,
+  );
+
+export const finishLichessVerify = (
+  code: string,
+  state: string,
+  owner: string,
+) =>
+  request(
+    "POST",
+    "/chess-accounts/lichess/verify/finish",
+    accountSchema,
+    { code, state },
+    owner,
+  );
+
+export const needsVerifying = (account: Account) =>
+  account.site === "lichess" && account.verified_at === null;
 
 export const unlinkAccount = (site: Site, owner: string) =>
   request("DELETE", `/chess-accounts/${site}`, z.null(), undefined, owner);

@@ -93,10 +93,18 @@ export const chesscomAccount = {
   last_synced_at: null,
 };
 
+export const verifiedAt = "2026-12-11T10:00:00Z";
+
 export const lichessAccount = {
   site: "lichess",
   username: "rook_roller",
   last_synced_at: null,
+  verified_at: verifiedAt,
+};
+
+export const unverifiedLichessAccount = {
+  ...lichessAccount,
+  verified_at: null,
 };
 
 export function aSync(overrides: Record<string, unknown> = {}) {

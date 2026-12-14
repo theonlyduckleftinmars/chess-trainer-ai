@@ -13,6 +13,7 @@ import {
   chesscomAccount,
   failure,
   fakeServer,
+  lichessAccount,
   page,
   reply,
 } from "@/test/fakeServer";
@@ -161,11 +162,7 @@ test("linking an account says what happens next and links to the games page", as
 
 test("the games page the note points to has a Sync button that starts the import", async () => {
   let linked: unknown[] = [];
-  const lichess = {
-    site: "lichess",
-    username: "rook_roller",
-    last_synced_at: null,
-  };
+  const lichess = lichessAccount;
   const { server } = await openSettings({
     "GET /chess-accounts": () => reply(linked),
     "PUT /chess-accounts/lichess": () => {

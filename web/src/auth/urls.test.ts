@@ -11,6 +11,8 @@ const routes = [
   "/bot-games",
   "/bot-games/$botGameId",
   "/auth/callback",
+  "/settings",
+  "/settings/lichess",
 ];
 const id = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 
@@ -31,6 +33,8 @@ test.each([
   "/auth/callback#type=recovery&token_hash=placeholder",
   "/auth/./callback",
   "/auth/callback?next=/games",
+  "/settings/lichess",
+  "/settings/lichess?code=liu_abc&state=abc",
   "games",
   "",
   "/games/",
@@ -82,6 +86,10 @@ test.each([
   `/\t/evil.example/games/${id}`,
 ])("drops the return address %j", (value) => {
   expect(safeReturnAddress(value, routes)).toBeUndefined();
+});
+
+test("keeps Settings but never the Lichess return page with a pair in it", () => {
+  expect(safeReturnAddress("/settings", routes)).toBe("/settings");
 });
 
 test("keeps a single-slash address that matches a route", () => {
