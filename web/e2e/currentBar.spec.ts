@@ -52,17 +52,17 @@ const tabLink = (page: Page, name: string) =>
   page.locator(BAR).getByRole("link", { name, exact: true });
 
 test.describe("the top bar", () => {
-  test("the bar slides from Games to Puzzles through places in between, staying solid", async ({
+  test("the bar slides from Games to Train through places in between, staying solid", async ({
     page,
   }) => {
     await open(page, WIDE, false);
     const from = (await page.locator(`header ${BAR_PIXELS}`).boundingBox())!;
     const watching = watchBar(page, `header ${BAR_PIXELS}`);
 
-    await topLink(page, "Puzzles").click();
+    await topLink(page, "Train").click();
     const frames = await watching;
 
-    const target = (await topLink(page, "Puzzles").boundingBox())!;
+    const target = (await topLink(page, "Train").boundingBox())!;
     const last = frames.at(-1)!;
     expect(last.left).toBeCloseTo(target.x + 12, 0);
     expect(last.left).toBeGreaterThan(from.x + 10);
@@ -70,16 +70,16 @@ test.describe("the top bar", () => {
     expect(Math.min(...frames.map((frame) => frame.opacity))).toBe(1);
   });
 
-  test("with reduced motion the bar is at Puzzles at once, with nothing in between", async ({
+  test("with reduced motion the bar is at Train at once, with nothing in between", async ({
     page,
   }) => {
     await open(page, WIDE, true);
     const watching = watchBar(page, `header ${BAR_PIXELS}`);
 
-    await topLink(page, "Puzzles").click();
+    await topLink(page, "Train").click();
     const frames = await watching;
 
-    const target = (await topLink(page, "Puzzles").boundingBox())!;
+    const target = (await topLink(page, "Train").boundingBox())!;
     expect(frames.at(-1)!.left).toBeCloseTo(target.x + 12, 0);
     expect(distinct(frames, "left")).toBeLessThanOrEqual(2);
     expect(Math.min(...frames.map((frame) => frame.opacity))).toBe(1);

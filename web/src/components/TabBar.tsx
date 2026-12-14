@@ -12,7 +12,7 @@ import { m } from "motion/react";
 import { useUserId } from "@/auth/session";
 import { cn } from "@/lib/utils";
 import { CurrentBar } from "./CurrentBar";
-import { more, tabs } from "./destinations";
+import { more, tabs, useIsCurrent } from "./destinations";
 
 const BAR_HEIGHT =
   "h-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom))]";
@@ -125,6 +125,7 @@ function MoreTab() {
 }
 
 export function TabBar() {
+  const isCurrent = useIsCurrent();
   return (
     <m.nav
       layoutScroll
@@ -135,19 +136,24 @@ export function TabBar() {
         BAR_HEIGHT,
       )}
     >
-      {tabs.map(({ to, label, icon: Icon }) => (
-        <Link key={to} to={to} className={tab}>
-          {({ isActive }) => (
-            <>
-              <Icon aria-hidden="true" className="size-[22px] shrink-0" />
-              <Label>{label}</Label>
-              {isActive && (
-                <CurrentBar group="tab-bar-current" className={currentBar} />
-              )}
-            </>
-          )}
-        </Link>
-      ))}
+      {tabs.map((destination) => {
+        const { to, label, icon: Icon } = destination;
+        const current = isCurrent(destination);
+        return (
+          <Link
+            key={to}
+            to={to}
+            aria-current={current ? "page" : undefined}
+            className={tab}
+          >
+            <Icon aria-hidden="true" className="size-[22px] shrink-0" />
+            <Label>{label}</Label>
+            {current && (
+              <CurrentBar group="tab-bar-current" className={currentBar} />
+            )}
+          </Link>
+        );
+      })}
       <MoreTab />
     </m.nav>
   );

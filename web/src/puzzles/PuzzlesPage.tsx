@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { PageHeading } from "@/components/PageHeading";
 import { notice, rowLink, sectionHead } from "@/components/printStyles";
 import { ReadFailure } from "@/components/ReadFailure";
+import { TrainHeader } from "@/components/TrainHeader";
 import { dayOf } from "@/games/describe";
 import { puzzlesQuery, type PuzzleFilter, type Puzzles } from "@/lib/puzzles";
 import { Practice } from "./Practice";
@@ -108,7 +108,7 @@ export function PuzzlesPage() {
 
   return (
     <div>
-      <PageHeading className="mb-2 lg:mb-4">Practice puzzles</PageHeading>
+      <TrainHeader title="Practice puzzles" />
       <PuzzleFilters filter={filter} onChange={change} />
       <div className="mt-4 grid gap-6">
         {dropped && (

@@ -53,7 +53,7 @@ test("the games home does not read the puzzles, so a solved puzzle is not shown 
   await expect(card).not.toContainText("to repeat");
   expect(puzzleReads()).toBe(0);
 
-  await nav(page, "Puzzles").click();
+  await nav(page, "Train").click();
   await expect(
     page.getByRole("heading", { level: 2, name: "Puzzle 1 of 3" }),
   ).toBeVisible();
@@ -68,7 +68,7 @@ test("the games home does not read the puzzles, so a solved puzzle is not shown 
   await expect(card.getByRole("link", { name: "Start puzzles" })).toBeVisible();
   expect(puzzleReads()).toBe(1);
 
-  await nav(page, "Puzzles").click();
+  await nav(page, "Train").click();
   await expect(
     page.getByRole("heading", { level: 2, name: "Puzzle 1 of 1" }),
   ).toBeVisible();
