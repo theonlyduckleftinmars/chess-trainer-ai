@@ -7,6 +7,7 @@ import {
   type MasteryState,
   type Progress,
   type Prompt,
+  type SessionId,
 } from "../mastery";
 import { isMixed, type SquareSessionId } from "./queues";
 
@@ -53,6 +54,12 @@ const stateIn = (progress: Progress, { step, item }: Prompt) =>
 
 export function plural(count: number, one: string, many: string) {
   return `${count} ${count === 1 ? one : many}`;
+}
+
+export function headingOf(session: SessionId) {
+  if (session === "check") return "2-minute check";
+  if (session === "mix") return "Practice";
+  return stepOf(session).title;
 }
 
 export function titleOf(session: SquareSessionId) {

@@ -22,12 +22,18 @@ import {
   status,
   typeName,
 } from "@/test/boardVisionSession";
-import { CHECK_EVERY_DAYS, dayNumber, type Progress } from "../mastery";
+import { unlocking } from "@/test/boardVisionProgress";
+import {
+  CHECK_EVERY_DAYS,
+  dayNumber,
+  type Progress,
+  type SessionId,
+} from "../mastery";
 import { PROGRESS_KEY } from "../useBoardVisionProgress";
 import { FLASH_MS } from "./useSquareSession";
 
-const open = (step: string) =>
-  renderAt(`/board-vision/session/${step}`, session);
+const open = (step: SessionId) =>
+  renderAt(`/board-vision/session/${step}`, session, unlocking(step));
 const hud = () => screen.getByRole("region", { name: "This session" });
 const count = () => within(hud()).getByText(/^\d+ of 20$/).textContent;
 
