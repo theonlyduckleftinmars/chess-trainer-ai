@@ -149,7 +149,9 @@ test("a move is made with the keyboard alone, and focus is never left on the pag
       .filter((element) => element.tabIndex >= 0 && !element.closest("[inert]"))
       .map((element) => element.localName),
   );
-  expect(stops.slice(0, 5)).toEqual([
+  expect(stops.slice(0, 7)).toEqual([
+    "a",
+    "a",
     "summary",
     "select",
     "select",
