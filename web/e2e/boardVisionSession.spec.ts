@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { goToSession } from "./boardVisionProgress";
+import { answerBoardVision, unlockingFor } from "./boardVisionProgress";
 import { answerApi } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { aBatch } from "./puzzlesData";
@@ -18,10 +18,11 @@ async function open(page: Page, path: string, width = 1280, height = 900) {
     "GET /puzzles": { data: aBatch() },
     "GET /chess-accounts": { data: [] },
     "GET /goals": { data: [] },
+    ...answerBoardVision(unlockingFor(path)).answers,
   });
   await answerAuth(page, signInAs("a"));
   await seed(page, "a");
-  await goToSession(page, path);
+  await page.goto(path);
   await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
 }
@@ -91,8 +92,8 @@ test("the keyboard plays a Find session from the first prompt to the done page",
   await expect(
     page.getByRole("region", { name: "Next session" }),
   ).toContainText(/^Next sessionTomorrow, \d+ squares? due\./);
-  await expect(page.getByText("Saving progress is coming soon.")).toBeVisible();
-  await expect(page.getByText(/saved to your account/i)).toHaveCount(0);
+  await expect(page.getByText("Progress saved.")).toBeVisible();
+  await expect(page.getByText(/coming soon/i)).toHaveCount(0);
 
   await page.getByRole("link", { name: "Another session" }).click();
   await expect(page).toHaveURL(/\/board-vision\/session\/fw$/);
