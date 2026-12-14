@@ -4,6 +4,7 @@ import {
   applyAnswer,
   dayNumber,
   newProgress,
+  rescheduleCheck,
   type Progress,
   type StepId,
 } from "./mastery";
@@ -29,5 +30,13 @@ export function useBoardVisionProgress() {
     [queryClient, today],
   );
 
-  return { progress, today, answer };
+  const scheduleCheck = useCallback(
+    () =>
+      queryClient.setQueryData<Progress>(PROGRESS_KEY, (current) =>
+        rescheduleCheck(current ?? newProgress(today), today),
+      ),
+    [queryClient, today],
+  );
+
+  return { progress, today, answer, scheduleCheck };
 }
