@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { APP_NAME } from "@/lib/appName";
+import { fakeServer } from "@/test/fakeServer";
 import { session } from "@/test/helpers";
 import { getQueryClient, renderAt } from "@/test/helpers";
 import {
@@ -23,12 +24,8 @@ import {
   typeName,
 } from "@/test/boardVisionSession";
 import { unlocking } from "@/test/boardVisionProgress";
-import {
-  CHECK_EVERY_DAYS,
-  dayNumber,
-  type Progress,
-  type SessionId,
-} from "../mastery";
+import { CHECK_EVERY_DAYS, dayNumber, type SessionId } from "../mastery";
+import { currentProgress } from "../saving";
 import { PROGRESS_KEY } from "../useBoardVisionProgress";
 import { FLASH_MS } from "./useSquareSession";
 
@@ -111,8 +108,7 @@ test("a slow right answer shows the time and says quick answers count", async ()
 
   expect(feedback()).toBe("Right, 4.2 s. Quick answers count toward mastery.");
   expect(count()).toBe("2 of 20");
-  const item =
-    getQueryClient().getQueryData<Progress>(PROGRESS_KEY)!.steps.fw[first]!;
+  const item = currentProgress(getQueryClient())!.steps.fw[first]!;
   expect(item.run).toBe(0);
 });
 
@@ -406,27 +402,39 @@ test("a mixed session calls each prompt by its step and does not promise a misse
   expect(feedback()).toBe(`Missed. That was ${target}.`);
 });
 
-test("ending a check early still sets the next check three weeks away, and a forgotten square goes back to learning", async () => {
+test("ending a check early after a miss sends a forgotten square back to learning, and the next check waits for the server", async () => {
   clock();
   vi.spyOn(Math, "random").mockReturnValue(0);
   await open("check");
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
     "2-minute check",
   );
-  const before = getQueryClient().getQueryData<Progress>(PROGRESS_KEY);
-  expect(before).toBeDefined();
+  const before = currentProgress(getQueryClient())!;
   const target = asked();
   find(other(target));
 
   fireEvent.click(screen.getByRole("button", { name: "End session" }));
 
   await screen.findByRole("heading", { level: 1, name: "Session ended." });
-  const after = getQueryClient().getQueryData<Progress>(PROGRESS_KEY)!;
-  expect(after.checkAt).toBe(dayNumber(new Date()) + CHECK_EVERY_DAYS);
+  const after = currentProgress(getQueryClient())!;
+  expect(after.checkAt).toBe(before.checkAt);
   expect(after.steps.fw[target]!.state).toBe("learning");
   expect(
     screen.getByRole("heading", { level: 2, name: "Back into practice" }),
   ).toBeDefined();
+});
+
+test("a check ended before any answer changes nothing and sends nothing", async () => {
+  clock();
+  const server = fakeServer({});
+  await open("check");
+  const before = currentProgress(getQueryClient())!;
+
+  fireEvent.click(screen.getByRole("button", { name: "End session" }));
+
+  await screen.findByRole("heading", { level: 1, name: "Session ended." });
+  expect(currentProgress(getQueryClient())).toBe(before);
+  expect(server.calls).toHaveLength(0);
 });
 
 test.each(["check", "mix"] as const)(
@@ -448,18 +456,22 @@ test.each(["check", "mix"] as const)(
   },
 );
 
-test("a practice session does not move the check", async () => {
+test("a practice answer moves the check a full interval from today, as the server will", async () => {
   clock();
   vi.spyOn(Math, "random").mockReturnValue(0);
   await open("mix");
-  const before = getQueryClient().getQueryData<Progress>(PROGRESS_KEY)!.checkAt;
+  const today = dayNumber(new Date());
+  expect(currentProgress(getQueryClient())!.checkAt).toBe(
+    today + CHECK_EVERY_DAYS,
+  );
+  getQueryClient().setQueryData(PROGRESS_KEY, {
+    ...currentProgress(getQueryClient())!,
+    checkAt: today + 3,
+  });
   find(asked());
 
-  fireEvent.click(screen.getByRole("button", { name: "End session" }));
-
-  await screen.findByRole("heading", { level: 1, name: "Session ended." });
-  expect(getQueryClient().getQueryData<Progress>(PROGRESS_KEY)!.checkAt).toBe(
-    before,
+  expect(currentProgress(getQueryClient())!.checkAt).toBe(
+    today + CHECK_EVERY_DAYS,
   );
 });
 

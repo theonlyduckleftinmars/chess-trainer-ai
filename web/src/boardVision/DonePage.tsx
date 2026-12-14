@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { PageHeading } from "@/components/PageHeading";
 import { ArrowGlyph, Button } from "@/components/ui/button";
 import { EndView } from "./EndView";
+import { ProgressGate } from "./ProgressGate";
 import { RESULT_KEY, type SessionResult } from "./session/result";
 
 export function DonePage() {
@@ -14,7 +15,13 @@ export function DonePage() {
     gcTime: Infinity,
   });
 
-  if (result) return <EndView result={result} />;
+  if (result) {
+    return (
+      <ProgressGate>
+        <EndView result={result} />
+      </ProgressGate>
+    );
+  }
   return (
     <div className="grid justify-items-start gap-3">
       <PageHeading className="mb-0">Session done</PageHeading>

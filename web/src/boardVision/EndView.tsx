@@ -9,6 +9,7 @@ import { StateChip } from "./Glyphs";
 import { sessionAfter } from "./mastery";
 import { isMixed } from "./session/queues";
 import { plural, type SessionResult } from "./session/result";
+import { SaveStatus } from "./SaveStatus";
 import { useBoardVisionProgress } from "./useBoardVisionProgress";
 
 const cardTitle = "text-card-title lg:text-[1.25rem]";
@@ -156,9 +157,9 @@ export function EndView({ result }: { result: SessionResult }) {
           </Button>
         )}
       </div>
-      <p className="mt-4 text-small text-muted">
-        Saving progress is coming soon.
-      </p>
+      <div className="mt-4 empty:hidden">
+        <SaveStatus showSaved />
+      </div>
     </div>
   );
 }

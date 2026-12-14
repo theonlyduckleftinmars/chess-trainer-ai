@@ -16,7 +16,7 @@ import {
 } from "@/test/boardVisionProgress";
 import { getQueryClient, renderAt, session } from "@/test/helpers";
 import type { Progress } from "../mastery";
-import { PROGRESS_KEY } from "../useBoardVisionProgress";
+import { currentProgress } from "../saving";
 import { MISS_MS, REPLY_MS } from "./usePlaySession";
 
 const hud = () => screen.getByRole("region", { name: "This session" });
@@ -24,8 +24,7 @@ const count = () => within(hud()).getByText(/^\d+ of 20$/).textContent;
 const prompt = () => screen.getByTestId("prompt").textContent;
 const promptLine = () => screen.getByTestId("prompt-line").textContent;
 const named = (name: string) => square(name).getAttribute("aria-label");
-const progress = () =>
-  getQueryClient().getQueryData<Progress>(PROGRESS_KEY)!.steps.play;
+const progress = () => currentProgress(getQueryClient())!.steps.play;
 
 function unlocked(play: Progress["steps"]["play"] = {}) {
   return progressWith({
@@ -251,7 +250,8 @@ test("a miss puts a kind back to learning and starts its run again", async () =>
       pawn: {
         state: "known",
         run: 3,
-        days: [today() - 1, today()],
+        runDays: 2,
+        lastDay: today() - 1,
         due: today(),
       },
     }),
@@ -262,7 +262,8 @@ test("a miss puts a kind back to learning and starts its run again", async () =>
   expect(progress().pawn).toMatchObject({
     state: "learning",
     run: 0,
-    days: [],
+    runDays: 0,
+    lastDay: null,
   });
 });
 
@@ -287,7 +288,13 @@ test("a quick right move that completes a run moves a kind up, in the words of t
   clock();
   await open(
     unlocked({
-      pawn: { state: "learning", run: 2, days: [today() - 1], due: today() },
+      pawn: {
+        state: "learning",
+        run: 2,
+        runDays: 1,
+        lastDay: today() - 1,
+        due: today(),
+      },
     }),
   );
 

@@ -25,7 +25,7 @@ function delayOf({ phase, ply }: PlayState) {
 }
 
 export function usePlaySession() {
-  const { progress, today, answer } = useBoardVisionProgress();
+  const { progress, today, answer, flush } = useBoardVisionProgress();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [state, dispatch] = useReducer(playReducer, undefined, () =>
@@ -38,6 +38,8 @@ export function usePlaySession() {
   useEffect(() => {
     if (state.phase === "user") shownAt.current = performance.now();
   }, [state.phase, state.ply, state.lineNo]);
+
+  useEffect(() => flush, [flush]);
 
   function finish(early: boolean) {
     if (ended.current) return;
@@ -55,6 +57,7 @@ export function usePlaySession() {
         today,
       }),
     );
+    flush();
     void navigate({ to: "/board-vision/done" });
   }
 

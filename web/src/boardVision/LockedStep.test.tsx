@@ -83,13 +83,20 @@ test("a mastered step can be opened again", async () => {
 });
 
 test("a step stays locked when only a later one is mastered", async () => {
-  await open("nb", progressWith({ nb: allMastered("nb") }));
+  await open("fb", progressWith({ nb: allMastered("nb") }));
 
   expect(
     screen.getByText(
-      "This step opens after step 3: Find the square, Black's side.",
+      "This step opens after step 2: Name the square, White's side.",
     ),
   ).toBeDefined();
+});
+
+test("a step that already has answers stays open, as on the server, even when an earlier one is not mastered", async () => {
+  await open("nb", progressWith({ nb: allMastered("nb") }));
+
+  expect(screen.queryByText(/^This step opens after/)).toBeNull();
+  expect(screen.getByRole("button", { name: "End session" })).toBeDefined();
 });
 
 test("the check waits for its day, and says when", async () => {

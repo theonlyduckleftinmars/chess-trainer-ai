@@ -44,6 +44,10 @@ const byCode = new Map([
     "daily_review_limit_reached",
     "You've reached today's review limit. Reviews start again tomorrow (UTC).",
   ],
+  [
+    "stage_locked",
+    "That step isn't open yet, so those answers were not counted.",
+  ],
   ["goal_needed", "Set a rating goal for that site and time control first."],
   [
     "bot_game_running",

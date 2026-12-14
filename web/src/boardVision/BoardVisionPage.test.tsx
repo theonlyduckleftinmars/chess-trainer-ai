@@ -1,15 +1,21 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { renderAt, session } from "@/test/helpers";
+import { failure, fakeServer, reply } from "@/test/fakeServer";
+import { getQueryClient, renderAt, session } from "@/test/helpers";
 import {
   allMastered,
   item,
   progressWith,
   showProgress,
   squares,
+  today,
+  unlocking,
 } from "@/test/boardVisionProgress";
+import { boardVisionHandlers } from "@/test/boardVisionServer";
+import { boardVisionStore } from "@/test/boardVisionStore";
 import { checkLine } from "./MasteredCard";
 import { STEP_IDS } from "./mastery";
+import { flushUnsaved, recordAnswer } from "./saving";
 
 const path = () => screen.getByRole("region", { name: "Your path" });
 const stepRows = () => within(path()).getAllByRole("listitem");
@@ -44,11 +50,7 @@ test("a new learner sees step 1, a map with every square new, and the way ahead 
       .getByRole("link", { name: "Start session" })
       .getAttribute("href"),
   ).toBe("/board-vision/session/fw");
-  expect(
-    screen.getByText(
-      "Saving progress is coming soon. For now, progress lasts until you close the page.",
-    ),
-  ).toBeDefined();
+  expect(document.body.textContent).not.toMatch(/coming soon/i);
 });
 
 test("the path lists five steps, the first current and the rest locked, with step numbers for a screen reader", async () => {
@@ -144,7 +146,7 @@ test("with White's squares mastered the path moves on to Black's side, and the m
   expect(within(path()).getByText("2 of 5 mastered")).toBeDefined();
 });
 
-test("strict order: a later step mastered early does not open it", async () => {
+test("a later step that was mastered shows as mastered, and the hub stays on the first step that is not", async () => {
   await renderAt("/board-vision", session);
   showProgress(progressWith({ nb: allMastered("nb") }));
 
@@ -153,7 +155,21 @@ test("strict order: a later step mastered early does not open it", async () => {
       name: "Find the square, White's side",
     }),
   ).toBeDefined();
-  expect(stepRows()[3]!.textContent).toContain("Locked");
+  expect(stepRows()[3]!.textContent).toContain("Mastered");
+  expect(stepRows()[2]!.textContent).toContain("Opens after step 2.");
+  expect(stepRows()[2]!.textContent).toContain("Locked");
+});
+
+test("a step with answers in it that comes after the current one shows its count and no lock", async () => {
+  await renderAt("/board-vision", session);
+  showProgress(progressWith({ fb: squares({ learning: 3 }) }));
+
+  await screen.findByRole("region", { name: "Find the square, White's side" });
+  const row = stepRows()[2]!;
+  expect(row.textContent).toContain("0 of 64");
+  expect(row.textContent).not.toContain("Locked");
+  expect(row.textContent).not.toContain("Opens after");
+  expect(row.getAttribute("aria-current")).toBeNull();
 });
 
 test("the play step lists the five kinds of move with their states, and counts moves not prompts", async () => {
@@ -253,7 +269,7 @@ test("when the check is due the mastered card leads with Start the check", async
   expect(done.textContent).toContain("Your 2-minute check is due.");
 });
 
-test("the hub keeps its progress in memory and writes nothing to storage", async () => {
+test("the hub writes nothing to storage", async () => {
   await renderAt("/board-vision", session);
   const stored = { ...localStorage };
 
@@ -295,4 +311,141 @@ test.each([
   ],
 ])("the check line for %i days is %s", (days, line) => {
   expect(checkLine(days)).toBe(line);
+});
+
+test("the hub loads the saved progress from the server with the account's token and shows it", async () => {
+  const store = boardVisionStore(
+    progressWith({
+      fw: squares({ mastered: 41, known: 9, learning: 8 }, ["a6", "b4"]),
+    }),
+  );
+  const server = fakeServer(boardVisionHandlers(store));
+
+  await renderAt("/board-vision", session, null);
+
+  const current = await screen.findByRole("region", {
+    name: "Find the square, White's side",
+  });
+  expect(current.textContent).toContain("41 of 64 squares mastered");
+  expect(current.textContent).toContain("Due for review: 2 squares");
+  expect(server.keys()).toEqual(["GET /board-vision/progress"]);
+  expect(server.calls[0]!.headers.get("authorization")).toBe("Bearer access");
+  expect(document.body.textContent).not.toMatch(/coming soon/i);
+});
+
+test("a learner with nothing saved yet gets the first step with every square new", async () => {
+  fakeServer({
+    "GET /board-vision/progress": () =>
+      reply({ items: [], next_check_at: null }),
+  });
+
+  await renderAt("/board-vision", session, null);
+
+  const current = await screen.findByRole("region", {
+    name: "Find the square, White's side",
+  });
+  expect(current.textContent).toContain("0 of 64 squares mastered");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("until the progress arrives the page says it is loading, under its own heading and tabs", async () => {
+  fakeServer({
+    "GET /board-vision/progress": () => new Promise<Response>(() => {}),
+  });
+
+  await renderAt("/board-vision", session, null);
+
+  expect(screen.getByRole("status").textContent).toBe(
+    "Loading your progress...",
+  );
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Board vision" }),
+  ).toBeDefined();
+  expect(
+    screen.getByRole("navigation", { name: "Train sections" }),
+  ).toBeDefined();
+  expect(screen.queryByRole("region", { name: "Your path" })).toBeNull();
+});
+
+test("a progress that cannot be loaded shows the house notice, with a way to try again", async () => {
+  fakeServer({
+    "GET /board-vision/progress": () => failure(500, "internal_error", "req-4"),
+  });
+
+  await renderAt("/board-vision", session, null);
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Request ID: req-4");
+  expect(screen.getByRole("button", { name: "Try again" })).toBeDefined();
+  expect(screen.queryByRole("region", { name: "Your path" })).toBeNull();
+});
+
+test("the mastered card takes the next check from the server's date, as the player's own day", async () => {
+  const everything = { ...unlocking("mix"), checkAt: today() + 14 };
+  fakeServer(boardVisionHandlers(boardVisionStore(everything)));
+
+  await renderAt("/board-vision", session, null);
+
+  const done = await screen.findByRole("region", {
+    name: "Board vision mastered",
+  });
+  expect(done.textContent).toContain("Next check in about 2 weeks.");
+  expect(
+    within(done).queryByRole("link", { name: "Start the check" }),
+  ).toBeNull();
+});
+
+test("a save that did not go through is told on the hub as well, in words", async () => {
+  fakeServer({
+    ...boardVisionHandlers(boardVisionStore()),
+    "POST /board-vision/answers": () => failure(422, "stage_locked", "req-8"),
+  });
+  await renderAt("/board-vision", session);
+
+  act(() => {
+    recordAnswer(
+      getQueryClient(),
+      { step: "fw", item: "e4", ok: true, ms: 900 },
+      today(),
+    );
+    flushUnsaved(getQueryClient());
+  });
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain(
+    "Couldn't save this session. That step isn't open yet, so those answers were not counted.",
+  );
+  expect(alert.textContent).not.toContain("stage_locked");
+  expect(
+    screen.getByRole("region", { name: "Find the square, White's side" }),
+  ).toBeDefined();
+});
+
+test("a quiet saving line shows on the hub while a save is out, and goes when it is done", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const store = boardVisionStore();
+  fakeServer({
+    ...boardVisionHandlers(store),
+    "POST /board-vision/answers": async (call) => {
+      await held;
+      return reply(store.answer(call.body as never));
+    },
+  });
+  await renderAt("/board-vision", session);
+
+  act(() => {
+    recordAnswer(
+      getQueryClient(),
+      { step: "fw", item: "e4", ok: true, ms: 900 },
+      today(),
+    );
+    flushUnsaved(getQueryClient());
+  });
+
+  expect((await screen.findByRole("status")).textContent).toBe(
+    "Saving your progress...",
+  );
+  release();
+  await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
 });

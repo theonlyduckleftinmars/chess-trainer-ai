@@ -38,7 +38,7 @@ jobs:
               .github/workflows/ci.yml) web=true backend=true image=true supabase=true ;;
             esac
             case "$file" in
-              web/*) web=true ;;
+              web/*|backend/tests/fixtures/board_vision_rules.json) web=true ;;
             esac
             # The backend tests also read the migrations and the README.
             case "$file" in
