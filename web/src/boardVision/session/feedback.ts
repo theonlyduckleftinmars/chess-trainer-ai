@@ -1,6 +1,9 @@
 import { QUICK_MS, STATES, type MasteryState } from "../mastery";
 
-export type FeedbackPart = string | { readonly square: string };
+export type FeedbackPart =
+  | string
+  | { readonly square: string }
+  | { readonly strong: string };
 export type Feedback = {
   readonly ok: boolean;
   readonly parts: readonly FeedbackPart[];
@@ -17,7 +20,13 @@ const rank = (state: MasteryState) => STATES.indexOf(state);
 
 export function plain(feedback: Feedback) {
   return feedback.parts
-    .map((part) => (typeof part === "string" ? part : part.square))
+    .map((part) =>
+      typeof part === "string"
+        ? part
+        : "square" in part
+          ? part.square
+          : part.strong,
+    )
     .join("");
 }
 

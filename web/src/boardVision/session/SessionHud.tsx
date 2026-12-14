@@ -45,9 +45,13 @@ function FeedbackLine({ feedback }: { feedback: Feedback }) {
         {feedback.parts.map((part, index) =>
           typeof part === "string" ? (
             part
-          ) : (
+          ) : "square" in part ? (
             <b key={index} className={cn(mono, "font-medium text-ink")}>
               {part.square}
+            </b>
+          ) : (
+            <b key={index} className="font-medium text-ink">
+              {part.strong}
             </b>
           ),
         )}
