@@ -213,6 +213,10 @@ test("a wrong move draws a dashed red arrow for the try and a blue one for the r
     "try",
     "answer",
   ]);
+  expect(
+    document.querySelector('[data-tone="try"] [data-halo]'),
+  ).not.toBeNull();
+  expect(document.querySelector('[data-tone="answer"] [data-halo]')).toBeNull();
   expect(named("e2")).toBe("White pawn");
   expect(progress().pawn).toMatchObject({ state: "learning", run: 0 });
 
