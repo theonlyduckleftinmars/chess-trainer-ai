@@ -1,4 +1,5 @@
 export const POLL_MS = 3000;
+export const RATINGS_LAND_MS = 5000;
 
 type Polled<T> = { state: { status: string; data: T | undefined } };
 

@@ -9,6 +9,7 @@ import { sectionTitle } from "@/components/printStyles";
 import { UnlinkDialog } from "@/components/UnlinkDialog";
 import {
   accountsQuery,
+  goalsQuery,
   linkAccount,
   unlinkAccount,
   type Account,
@@ -40,7 +41,10 @@ export function ChessAccountsSection() {
     onSettled: async () => {
       setUnlinking(null);
       link.reset();
-      await refresh();
+      await Promise.all([
+        refresh(),
+        queryClient.invalidateQueries({ queryKey: goalsQuery.queryKey }),
+      ]);
     },
   });
 

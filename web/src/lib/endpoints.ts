@@ -34,6 +34,10 @@ const goalSchema = z.object({
   goal_rating: z.number().int(),
 });
 
+export const syncedGoalSchema = goalSchema.extend({
+  rating_synced_at: timestamp.nullable().optional(),
+});
+
 const syncSchema = z.object({
   id: z.uuid(),
   site: z.enum(sites),
@@ -175,6 +179,7 @@ const exportSchema = z.record(
 
 export type Account = z.infer<typeof accountSchema>;
 export type Goal = z.infer<typeof goalSchema>;
+export type SyncedGoal = z.infer<typeof syncedGoalSchema>;
 export type Sync = z.infer<typeof syncSchema>;
 export type Game = z.infer<typeof gameSchema>;
 export type GameDetail = z.infer<typeof gameDetailSchema>;
@@ -202,7 +207,7 @@ export const accountsQuery = queryOptions({
 
 export const goalsQuery = queryOptions({
   queryKey: ["goals"],
-  queryFn: ({ signal }) => get("/goals", z.array(goalSchema), signal),
+  queryFn: ({ signal }) => get("/goals", z.array(syncedGoalSchema), signal),
 });
 
 export function isRunning(sync: Sync | null | undefined) {
@@ -325,7 +330,7 @@ export const saveGoal = (goal: Goal, owner: string) =>
   request(
     "PUT",
     `/goals/${goal.site}/${goal.time_class}`,
-    goalSchema,
+    syncedGoalSchema,
     { current_rating: goal.current_rating, goal_rating: goal.goal_rating },
     owner,
   );
