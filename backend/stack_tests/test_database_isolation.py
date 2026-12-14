@@ -36,6 +36,7 @@ CHANGES: dict[str, dict[str, Any]] = {
         "opening_name": "Changed by B",
     },
     "puzzle_progress": {"step": 4, "last_result": "missed"},
+    "board_vision_progress": {"state": "mastered", "run": 3, "run_days": 3},
     "sync_jobs": {"imported_count": 7},
     "bot_games": {"error_code": "changed_by_b"},
 }
@@ -47,6 +48,7 @@ NEW_ROW_FOR_A: dict[str, dict[str, Any]] = {
     "analyses": {},
     "explanations": {},
     "puzzle_progress": {},
+    "board_vision_progress": {"item": "a1"},
     "sync_jobs": {},
     "bot_games": {},
 }

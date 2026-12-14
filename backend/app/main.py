@@ -13,6 +13,7 @@ from starlette.middleware.cors import CORSMiddleware
 
 from app import (
     account,
+    board_vision,
     bot_games,
     chess_accounts,
     explanations,
@@ -157,6 +158,7 @@ def create_app(
     install_error_handlers(app)
     app.add_api_route("/health", health, response_model=Envelope[Health])
     app.include_router(account.router)
+    app.include_router(board_vision.router)
     app.include_router(bot_games.router)
     app.include_router(chess_accounts.router)
     app.include_router(explanations.router)

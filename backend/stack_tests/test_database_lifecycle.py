@@ -97,6 +97,7 @@ def test_unlinking_an_account_removes_that_sites_games_and_reviews_only(
     assert game_ids == {second.game_id, second.spare_game_id}
     assert analysis_ids == explanation_ids == puzzle_ids == {second.game_id}
     assert first.game_id not in game_ids | analysis_ids | explanation_ids | puzzle_ids
+    assert count(admin_engine, "board_vision_progress", user_id) == 2
     bystander_after = {name: count(admin_engine, name, bystander) for name in TABLES}
     assert bystander_after == bystander_before
 

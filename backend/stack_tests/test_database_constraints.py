@@ -34,6 +34,8 @@ BOT_ENDINGS = (
     "move_cap",
 )
 PUZZLE_RESULTS = ("clean", "helped", "missed")
+NOT_NULL_VIOLATION = "23502"
+VISION = "board_vision_progress"
 BOT_GAME_HALF_MOVES = 300
 ONE_MOVE = "e2e4"
 MAX_HALF_MOVES = 600
@@ -667,3 +669,171 @@ def test_a_move_has_at_most_one_puzzle_row_and_a_game_may_have_one_per_move(
         "puzzle_progress",
         row("puzzle_progress", context, half_move=5),
     )
+
+
+NO_RUN = {"state": "learning", "run": 0, "run_days": 0, "last_day": None}
+VISION_ACCEPTED = {
+    "a miss": NO_RUN,
+    "learning with a run of 1": {},
+    "learning with a run of 2 on one day": {"run": 2},
+    "learning with a run of 2 on two days": {"run": 2, "run_days": 2},
+    "known": {"state": "known", "run": 3},
+    "mastered on two days": {"state": "mastered", "run": 3, "run_days": 2},
+    "mastered on three days": {"state": "mastered", "run": 3, "run_days": 3},
+    "find for black": {"side": "black", "item": "a1"},
+    "name for white": {"skill": "name", "item": "h8"},
+    "name for black": {"skill": "name", "side": "black", "item": "d5"},
+    "the last square": {"item": "h8"},
+    "pawn moves": {"skill": "move", "item": "pawn"},
+    "piece moves": {"skill": "move", "item": "piece"},
+    "captures": {"skill": "move", "item": "capture"},
+    "castling": {"skill": "move", "item": "castle"},
+    "checks": {"skill": "move", "item": "check"},
+}
+ITEM_FOR_SKILL = "board_vision_progress_item_for_skill"
+STATE_MATCHES_RUN = "board_vision_progress_state_matches_run"
+VISION_REFUSED = {
+    "an unknown skill": ({"skill": "other"}, ITEM_FOR_SKILL),
+    "a skill in capitals": ({"skill": "FIND"}, ITEM_FOR_SKILL),
+    "an empty skill": ({"skill": ""}, ITEM_FOR_SKILL),
+    "an unknown side": ({"side": "grey"}, "board_vision_progress_side_check"),
+    "an empty side": ({"side": ""}, "board_vision_progress_side_check"),
+    "a side in capitals": ({"side": "White"}, "board_vision_progress_side_check"),
+    "the stored state new": ({"state": "new"}, "board_vision_progress_state_check"),
+    "an unknown state": ({"state": "other"}, "board_vision_progress_state_check"),
+    "a file off the board": ({"item": "i1"}, ITEM_FOR_SKILL),
+    "a rank of 9": ({"item": "a9"}, ITEM_FOR_SKILL),
+    "a rank of 0": ({"item": "a0"}, ITEM_FOR_SKILL),
+    "a square in capitals": ({"item": "E4"}, ITEM_FOR_SKILL),
+    "three characters": ({"item": "e44"}, ITEM_FOR_SKILL),
+    "one character": ({"item": "e"}, ITEM_FOR_SKILL),
+    "an empty item": ({"item": ""}, ITEM_FOR_SKILL),
+    "a square and a newline": ({"item": "e4\n"}, ITEM_FOR_SKILL),
+    "a kind for find": ({"item": "pawn"}, ITEM_FOR_SKILL),
+    "a kind for name": ({"skill": "name", "item": "check"}, ITEM_FOR_SKILL),
+    "a square for play the move": ({"skill": "move", "item": "e4"}, ITEM_FOR_SKILL),
+    "an unknown kind": ({"skill": "move", "item": "knight"}, ITEM_FOR_SKILL),
+    "a kind in capitals": ({"skill": "move", "item": "Pawn"}, ITEM_FOR_SKILL),
+    "play the move for black": (
+        {"skill": "move", "side": "black", "item": "pawn"},
+        ITEM_FOR_SKILL,
+    ),
+    "a run below 0": ({"run": -1}, "board_vision_progress_run_check"),
+    "a run above 3": ({"run": 4}, "board_vision_progress_run_check"),
+    "days below 0": ({"run_days": -1}, "board_vision_progress_run_days_check"),
+    "days above 3": (
+        {"state": "mastered", "run": 3, "run_days": 4},
+        "board_vision_progress_run_days_check",
+    ),
+    "more days than the run": (
+        {"run": 1, "run_days": 2},
+        "board_vision_progress_run_days_within_run",
+    ),
+    "a run with no day": (
+        {"last_day": None},
+        "board_vision_progress_last_day_with_run",
+    ),
+    "a day with no run": (
+        {"state": "learning", "run": 0, "run_days": 0},
+        "board_vision_progress_last_day_with_run",
+    ),
+    "learning with a run of 3": ({"run": 3}, STATE_MATCHES_RUN),
+    "known with a run of 2": ({"state": "known", "run": 2}, STATE_MATCHES_RUN),
+    "known on two days": (
+        {"state": "known", "run": 3, "run_days": 2},
+        STATE_MATCHES_RUN,
+    ),
+    "known with no run": ({**NO_RUN, "state": "known"}, STATE_MATCHES_RUN),
+    "mastered on one day": ({"state": "mastered", "run": 3}, STATE_MATCHES_RUN),
+    "mastered with a run of 2": (
+        {"state": "mastered", "run": 2, "run_days": 2},
+        STATE_MATCHES_RUN,
+    ),
+}
+
+
+@pytest.mark.parametrize("changes", VISION_ACCEPTED.values(), ids=VISION_ACCEPTED)
+def test_a_board_vision_row_that_follows_the_rules_is_accepted(
+    database: Database, bare_user: Context, changes: dict[str, Any]
+) -> None:
+    insert_row(database, bare_user.user_id, VISION, row(VISION, bare_user, **changes))
+
+
+@pytest.mark.parametrize(
+    ("changes", "constraint"), VISION_REFUSED.values(), ids=VISION_REFUSED
+)
+def test_a_board_vision_row_that_breaks_a_rule_is_refused_by_the_database(
+    database: Database, bare_user: Context, changes: dict[str, Any], constraint: str
+) -> None:
+    assert_rejected(
+        database,
+        bare_user.user_id,
+        VISION,
+        row(VISION, bare_user, **changes),
+        CHECK_VIOLATION,
+        constraint,
+    )
+
+
+@pytest.mark.parametrize("column", ["skill", "side", "item", "state", "due_on"])
+def test_a_board_vision_row_needs_its_key_its_state_and_its_due_day(
+    database: Database, bare_user: Context, column: str
+) -> None:
+    with pytest.raises(DBAPIError) as caught:
+        insert_row(
+            database,
+            bare_user.user_id,
+            VISION,
+            row(VISION, bare_user, **{column: None}),
+        )
+
+    assert pg_error(caught.value)["C"] == NOT_NULL_VIOLATION
+
+
+@pytest.mark.parametrize(
+    ("changes", "constraint"),
+    [
+        ({"state": "mastered"}, STATE_MATCHES_RUN),
+        ({"run": 3}, STATE_MATCHES_RUN),
+        ({"run_days": 2}, "board_vision_progress_run_days_within_run"),
+        ({"last_day": None}, "board_vision_progress_last_day_with_run"),
+        ({"run": 4}, "board_vision_progress_run_check"),
+    ],
+)
+def test_an_update_cannot_break_a_board_vision_rule_either(
+    database: Database,
+    bare_user: Context,
+    changes: dict[str, Any],
+    constraint: str,
+) -> None:
+    insert_row(database, bare_user.user_id, VISION, row(VISION, bare_user))
+    progress = table(VISION)
+
+    with (
+        pytest.raises(DBAPIError) as caught,
+        database.transaction(bare_user.user_id) as session,
+    ):
+        session.execute(update(progress).values(**changes))
+
+    error = pg_error(caught.value)
+    assert (error["C"], error["n"]) == (CHECK_VIOLATION, constraint)
+
+
+def test_an_item_has_one_row_per_user_skill_and_side_and_others_may_share_its_name(
+    database: Database, bare_user: Context, new_user: Callable[[], UUID]
+) -> None:
+    user_id = bare_user.user_id
+    insert_row(database, user_id, VISION, row(VISION, bare_user))
+
+    assert_rejected(
+        database,
+        user_id,
+        VISION,
+        row(VISION, bare_user, run=2, run_days=2),
+        UNIQUE_VIOLATION,
+        "board_vision_progress_pkey",
+    )
+    insert_row(database, user_id, VISION, row(VISION, bare_user, skill="name"))
+    insert_row(database, user_id, VISION, row(VISION, bare_user, side="black"))
+    other = new_user()
+    insert_row(database, other, VISION, valid_values(VISION, other))

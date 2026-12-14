@@ -1,6 +1,6 @@
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -12,6 +12,7 @@ from app.models import (
     AccountRating,
     Analysis,
     Base,
+    BoardVisionProgress,
     BotGame,
     ChessAccount,
     Explanation,
@@ -29,10 +30,16 @@ TABLES = (
     "analyses",
     "explanations",
     "puzzle_progress",
+    "board_vision_progress",
     "sync_jobs",
     "bot_games",
 )
-DELETABLE = frozenset(TABLES) - {"puzzle_progress", "account_ratings"}
+SHARED_KEYS = frozenset({"account_ratings", "board_vision_progress"})
+DELETABLE = frozenset(TABLES) - {
+    "puzzle_progress",
+    "account_ratings",
+    "board_vision_progress",
+}
 GAME_KEYED = ("analyses", "explanations", "puzzle_progress")
 UPDATABLE_COLUMNS = {
     "chess_accounts": frozenset({"last_synced_at", "auto_sync_until"}),
@@ -52,6 +59,9 @@ UPDATABLE_COLUMNS = {
     "analyses": frozenset[str](),
     "explanations": frozenset[str](),
     "puzzle_progress": frozenset({"step", "due_at", "last_result", "updated_at"}),
+    "board_vision_progress": frozenset(
+        {"state", "run", "run_days", "last_day", "due_on", "updated_at"}
+    ),
     "sync_jobs": frozenset(
         {"status", "imported_count", "skipped_count", "error_code", "updated_at"}
     ),
@@ -64,6 +74,9 @@ FIRST_SITE = "chesscom"
 SECOND_SITE = "lichess"
 SOME_MOVES = "e2e4 e7e5 g1f3"
 SOME_DAY = datetime(2024, 1, 1, tzinfo=UTC)
+SOME_DATE = date(2024, 1, 1)
+FIRST_SQUARE = "e4"
+SECOND_SQUARE = "d5"
 
 INSUFFICIENT_PRIVILEGE = "42501"
 QUERY_CANCELED = "57014"
@@ -79,6 +92,8 @@ def table(name: str) -> Table:
 def key_column(name: str) -> Column[Any]:
     if name == "account_ratings":
         return table(name).c["site"]
+    if name == "board_vision_progress":
+        return table(name).c["item"]
     return table(name).c["game_id" if name in GAME_KEYED else "id"]
 
 
@@ -135,6 +150,16 @@ def valid_values(table: str, user_id: UUID, **overrides: Any) -> dict[str, Any]:
             "due_at": SOME_DAY,
             "last_result": "clean",
         },
+        "board_vision_progress": {
+            "skill": "find",
+            "side": "white",
+            "item": FIRST_SQUARE,
+            "state": "learning",
+            "run": 1,
+            "run_days": 1,
+            "last_day": SOME_DATE,
+            "due_on": SOME_DATE,
+        },
         "sync_jobs": {"site": FIRST_SITE, "status": "done"},
         "bot_games": {
             "site": FIRST_SITE,
@@ -164,6 +189,7 @@ class Seeded:
     spare_game_id: UUID
     sync_id: UUID
     bot_game_id: UUID
+    square: str
 
     def ids(self) -> dict[str, UUID | str]:
         return {
@@ -174,6 +200,7 @@ class Seeded:
             "analyses": self.game_id,
             "explanations": self.game_id,
             "puzzle_progress": self.game_id,
+            "board_vision_progress": self.square,
             "sync_jobs": self.sync_id,
             "bot_games": self.bot_game_id,
         }
@@ -207,7 +234,11 @@ def seed(database: Database, user_id: UUID, site: str = FIRST_SITE) -> Seeded:
         puzzle = PuzzleProgress(
             **valid_values("puzzle_progress", user_id, game_id=game.id)
         )
-        session.add_all([analysis, explanation, puzzle])
+        square = FIRST_SQUARE if site == FIRST_SITE else SECOND_SQUARE
+        vision = BoardVisionProgress(
+            **valid_values("board_vision_progress", user_id, item=square)
+        )
+        session.add_all([analysis, explanation, puzzle, vision])
         session.flush()
         return Seeded(
             user_id,
@@ -218,4 +249,5 @@ def seed(database: Database, user_id: UUID, site: str = FIRST_SITE) -> Seeded:
             spare_game.id,
             sync.id,
             bot_game.id,
+            square,
         )

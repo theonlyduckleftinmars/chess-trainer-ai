@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -148,6 +148,21 @@ class PuzzleProgress(Base):
     step: Mapped[int] = mapped_column(SmallInteger)
     due_at: Mapped[datetime]
     last_result: Mapped[str]
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class BoardVisionProgress(Base):
+    __tablename__ = "board_vision_progress"
+
+    user_id: Mapped[UUID] = mapped_column(primary_key=True)
+    skill: Mapped[str] = mapped_column(primary_key=True)
+    side: Mapped[str] = mapped_column(primary_key=True)
+    item: Mapped[str] = mapped_column(primary_key=True)
+    state: Mapped[str]
+    run: Mapped[int] = mapped_column(SmallInteger)
+    run_days: Mapped[int] = mapped_column(SmallInteger)
+    last_day: Mapped[date | None]
+    due_on: Mapped[date]
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

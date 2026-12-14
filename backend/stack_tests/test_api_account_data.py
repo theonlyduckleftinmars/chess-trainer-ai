@@ -10,7 +10,15 @@ from sqlalchemy import Engine, select, text, update
 from app.db import Database
 from app.ratelimit import USER_WRITE_LIMIT
 from stack_tests.api import ApiProcess
-from stack_tests.data import FIRST_SITE, SECOND_SITE, TABLES, key_column, seed, table
+from stack_tests.data import (
+    FIRST_SITE,
+    SECOND_SITE,
+    SHARED_KEYS,
+    TABLES,
+    key_column,
+    seed,
+    table,
+)
 from stack_tests.people import Person, call, counts, wipe
 from stack_tests.stack import Stack
 
@@ -98,7 +106,7 @@ def test_the_export_holds_all_of_one_users_data_and_nothing_of_anyone_elses(
             set(row) == {c.name for c in table(name).c if c.name != "user_id"}
             for row in rows
         )
-    for name in set(TABLES) - {"account_ratings"}:
+    for name in sorted(set(TABLES) - SHARED_KEYS):
         for other in keys_in_database(admin_engine, name, person_b.user_id):
             assert other not in response.text
     assert str(person_b.user_id) not in response.text

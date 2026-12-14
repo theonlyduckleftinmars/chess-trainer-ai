@@ -1,0 +1,261 @@
+{
+ "cases": [
+  {
+   "name": "a quick right answer on a new item starts a run",
+   "answers": [
+    {"day": 0, "right": true, "ms": 1200}
+   ],
+   "after": [
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0}
+   ]
+  },
+  {
+   "name": "three quick answers on one day make the item known, due the next day",
+   "answers": [
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 0, "right": true, "ms": 2000},
+    {"day": 0, "right": true, "ms": 3000}
+   ],
+   "after": [
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 2, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "known", "run": 3, "run_days": 1, "last_day": 0, "due_on": 1}
+   ]
+  },
+  {
+   "name": "three quick answers on three days master the item, due in 21 days",
+   "answers": [
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 1, "right": true, "ms": 1000},
+    {"day": 2, "right": true, "ms": 1000}
+   ],
+   "after": [
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 2, "run_days": 2, "last_day": 1, "due_on": 1},
+    {"state": "mastered", "run": 3, "run_days": 3, "last_day": 2, "due_on": 23}
+   ]
+  },
+  {
+   "name": "a known item answered quickly on a later day is mastered",
+   "answers": [
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 1, "right": true, "ms": 1000}
+   ],
+   "after": [
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 2, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "known", "run": 3, "run_days": 1, "last_day": 0, "due_on": 1},
+    {"state": "mastered", "run": 3, "run_days": 2, "last_day": 1, "due_on": 22}
+   ]
+  },
+  {
+   "name": "a fourth and a fifth quick answer keep run and run_days at 3",
+   "answers": [
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 1, "right": true, "ms": 1000},
+    {"day": 2, "right": true, "ms": 1000},
+    {"day": 3, "right": true, "ms": 1000},
+    {"day": 4, "right": true, "ms": 1000}
+   ],
+   "after": [
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 2, "run_days": 2, "last_day": 1, "due_on": 1},
+    {"state": "mastered", "run": 3, "run_days": 3, "last_day": 2, "due_on": 23},
+    {"state": "mastered", "run": 3, "run_days": 3, "last_day": 3, "due_on": 24},
+    {"state": "mastered", "run": 3, "run_days": 3, "last_day": 4, "due_on": 25}
+   ]
+  },
+  {
+   "name": "a quick answer on a mastered item keeps it mastered and moves its due day",
+   "answers": [
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 1, "right": true, "ms": 1000},
+    {"day": 2, "right": true, "ms": 1000},
+    {"day": 2, "right": true, "ms": 1000},
+    {"day": 10, "right": true, "ms": 1000}
+   ],
+   "after": [
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 2, "run_days": 2, "last_day": 1, "due_on": 1},
+    {"state": "mastered", "run": 3, "run_days": 3, "last_day": 2, "due_on": 23},
+    {"state": "mastered", "run": 3, "run_days": 3, "last_day": 2, "due_on": 23},
+    {"state": "mastered", "run": 3, "run_days": 3, "last_day": 10, "due_on": 31}
+   ]
+  },
+  {
+   "name": "a miss resets the run and the days, and the run starts again",
+   "answers": [
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 1, "right": true, "ms": 1000},
+    {"day": 1, "right": false, "ms": 1000},
+    {"day": 2, "right": true, "ms": 1000}
+   ],
+   "after": [
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 2, "run_days": 2, "last_day": 1, "due_on": 1},
+    {"state": "learning", "run": 0, "run_days": 0, "last_day": null, "due_on": 1},
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 2, "due_on": 2}
+   ]
+  },
+  {
+   "name": "a miss on a new item makes it learning, due that day",
+   "answers": [
+    {"day": 3, "right": false, "ms": 800}
+   ],
+   "after": [
+    {"state": "learning", "run": 0, "run_days": 0, "last_day": null, "due_on": 3}
+   ]
+  },
+  {
+   "name": "a miss on a mastered item sends it back to learning, due that day",
+   "answers": [
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 1, "right": true, "ms": 1000},
+    {"day": 2, "right": true, "ms": 1000},
+    {"day": 5, "right": false, "ms": 1000}
+   ],
+   "after": [
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 2, "run_days": 2, "last_day": 1, "due_on": 1},
+    {"state": "mastered", "run": 3, "run_days": 3, "last_day": 2, "due_on": 23},
+    {"state": "learning", "run": 0, "run_days": 0, "last_day": null, "due_on": 5}
+   ]
+  },
+  {
+   "name": "a miss on a known item sends it back to learning, due that day",
+   "answers": [
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 1, "right": false, "ms": 1000}
+   ],
+   "after": [
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 2, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "known", "run": 3, "run_days": 1, "last_day": 0, "due_on": 1},
+    {"state": "learning", "run": 0, "run_days": 0, "last_day": null, "due_on": 1}
+   ]
+  },
+  {
+   "name": "a slow right answer on a new item makes it learning with no run",
+   "answers": [
+    {"day": 0, "right": true, "ms": 3001}
+   ],
+   "after": [
+    {"state": "learning", "run": 0, "run_days": 0, "last_day": null, "due_on": 0}
+   ]
+  },
+  {
+   "name": "a slow right answer on an item with a run changes nothing",
+   "answers": [
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 0, "right": true, "ms": 3001},
+    {"day": 1, "right": true, "ms": 9000},
+    {"day": 1, "right": true, "ms": 1000}
+   ],
+   "after": [
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 2, "run_days": 2, "last_day": 1, "due_on": 1}
+   ]
+  },
+  {
+   "name": "a slow right answer on a known item changes nothing",
+   "answers": [
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 1, "right": true, "ms": 9000}
+   ],
+   "after": [
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 2, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "known", "run": 3, "run_days": 1, "last_day": 0, "due_on": 1},
+    {"state": "known", "run": 3, "run_days": 1, "last_day": 0, "due_on": 1}
+   ]
+  },
+  {
+   "name": "3000 ms is quick, 3001 ms is slow and 0 ms is quick",
+   "answers": [
+    {"day": 0, "right": true, "ms": 3000},
+    {"day": 0, "right": true, "ms": 3001},
+    {"day": 0, "right": true, "ms": 0}
+   ],
+   "after": [
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 2, "run_days": 1, "last_day": 0, "due_on": 0}
+   ]
+  },
+  {
+   "name": "an answer for an earlier day adds no day",
+   "answers": [
+    {"day": 2, "right": true, "ms": 1000},
+    {"day": 1, "right": true, "ms": 1000},
+    {"day": 2, "right": true, "ms": 1000},
+    {"day": 3, "right": true, "ms": 1000}
+   ],
+   "after": [
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 2, "due_on": 2},
+    {"state": "learning", "run": 2, "run_days": 1, "last_day": 2, "due_on": 1},
+    {"state": "known", "run": 3, "run_days": 1, "last_day": 2, "due_on": 3},
+    {"state": "mastered", "run": 3, "run_days": 2, "last_day": 3, "due_on": 24}
+   ]
+  },
+  {
+   "name": "gaps between days do not break a run",
+   "answers": [
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 9, "right": true, "ms": 1000},
+    {"day": 20, "right": true, "ms": 1000}
+   ],
+   "after": [
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 2, "run_days": 2, "last_day": 9, "due_on": 9},
+    {"state": "mastered", "run": 3, "run_days": 3, "last_day": 20, "due_on": 41}
+   ]
+  },
+  {
+   "name": "a miss in the middle of a run starts the count over",
+   "answers": [
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 0, "right": false, "ms": 1000},
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 0, "right": true, "ms": 1000},
+    {"day": 0, "right": true, "ms": 1000}
+   ],
+   "after": [
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 0, "run_days": 0, "last_day": null, "due_on": 0},
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "learning", "run": 2, "run_days": 1, "last_day": 0, "due_on": 0},
+    {"state": "known", "run": 3, "run_days": 1, "last_day": 0, "due_on": 1}
+   ]
+  },
+  {
+   "name": "a slow right answer after a miss leaves the item as the miss left it",
+   "answers": [
+    {"day": 0, "right": false, "ms": 1000},
+    {"day": 1, "right": true, "ms": 4000}
+   ],
+   "after": [
+    {"state": "learning", "run": 0, "run_days": 0, "last_day": null, "due_on": 0},
+    {"state": "learning", "run": 0, "run_days": 0, "last_day": null, "due_on": 0}
+   ]
+  },
+  {
+   "name": "a quick answer after a slow first answer starts the run",
+   "answers": [
+    {"day": 0, "right": true, "ms": 4000},
+    {"day": 0, "right": true, "ms": 1000}
+   ],
+   "after": [
+    {"state": "learning", "run": 0, "run_days": 0, "last_day": null, "due_on": 0},
+    {"state": "learning", "run": 1, "run_days": 1, "last_day": 0, "due_on": 0}
+   ]
+  }
+ ]
+}

@@ -29,6 +29,7 @@ FOUND_BEFORE = {
     "public.analyses.user_id",
     "public.explanations.user_id",
     "public.puzzle_progress.user_id",
+    "public.board_vision_progress.user_id",
     "public.sync_jobs.user_id",
     "public.bot_games.user_id",
 }

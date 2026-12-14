@@ -10,6 +10,7 @@ from stack_tests.data import TABLES, table
 
 WIPE_ORDER = (
     "puzzle_progress",
+    "board_vision_progress",
     "explanations",
     "analyses",
     "games",
