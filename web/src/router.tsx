@@ -37,6 +37,7 @@ import {
   LICHESS_RETURN_PATH,
   signInReturnAddress,
   takeLichessReturn,
+  type LichessResult,
 } from "@/settings/lichessReturn";
 import { SettingsPage } from "@/settings/SettingsPage";
 import { WeaknessesPage } from "@/weaknesses/WeaknessesPage";
@@ -280,7 +281,7 @@ const settingsRoute = createRoute({
 const lichessReturnRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: LICHESS_RETURN_PATH,
-  loader: ({ location }) => takeLichessReturn(location.searchStr),
+  loader: () => takeLichessReturn(window.location.search),
   gcTime: 0,
   component: LichessReturnPage,
 });
@@ -322,7 +323,7 @@ declare module "@tanstack/history" {
   interface HistoryState {
     passwordChanged?: boolean;
     accountDeleted?: boolean;
-    lichessVerify?: string | false;
+    lichessVerify?: LichessResult | false;
   }
 }
 

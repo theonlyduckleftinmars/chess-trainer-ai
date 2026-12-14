@@ -67,7 +67,7 @@ export function ImportLine({
     return (
       <div className={cn(notice, "grid justify-items-start gap-3")}>
         <p>Verify your Lichess account to start the import.</p>
-        <VerifyButton />
+        <VerifyButton variant="secondary" />
       </div>
     );
   }

@@ -5,9 +5,8 @@ import { FailureNotice } from "@/components/FailureNotice";
 import { LinkForm } from "@/components/LinkForm";
 import { FormButton } from "@/components/FormButton";
 import { Card } from "@/components/Card";
-import { notice, sectionTitle } from "@/components/printStyles";
+import { sectionTitle } from "@/components/printStyles";
 import { UnlinkDialog } from "@/components/UnlinkDialog";
-import { ApiError } from "@/lib/api";
 import {
   accountsQuery,
   linkAccount,
@@ -19,8 +18,8 @@ import { useUserMutation } from "@/lib/userMutation";
 import { cn, textLink } from "@/lib/utils";
 import { siteNames, sites, type Site } from "@/lib/vocab";
 import { AutoSyncLine } from "./AutoSyncLine";
-import { VERIFIED } from "./lichessReturn";
 import { VerifyLine } from "./VerifyLine";
+import { VerifyResult } from "./VerifyResult";
 
 export function ChessAccountsSection() {
   const queryClient = useQueryClient();
@@ -133,18 +132,15 @@ export function ChessAccountsSection() {
       >
         Chess accounts
       </h2>
-      {verifyResult === VERIFIED && (
-        <p role="status" className={cn(notice, "mb-4")}>
-          Your Lichess account is verified.{" "}
-          <Link to="/games" className={textLink}>
-            Go to Games
-          </Link>{" "}
-          and press Sync to import.
-        </p>
-      )}
-      {verifyResult && verifyResult !== VERIFIED && (
+      {verifyResult && (
         <div className="mb-4">
-          <FailureNotice error={new ApiError(verifyResult)} />
+          <VerifyResult result={verifyResult}>
+            {" "}
+            <Link to="/games" className={textLink}>
+              Go to Games
+            </Link>{" "}
+            and press Sync to import.
+          </VerifyResult>
         </div>
       )}
       {content}

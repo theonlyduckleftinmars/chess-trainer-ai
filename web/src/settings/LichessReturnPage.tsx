@@ -3,8 +3,7 @@ import { useLoaderData, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { currentUserId } from "@/auth/session";
 import { PageHeading } from "@/components/PageHeading";
-import { accountsQuery } from "@/lib/endpoints";
-import { finishOnce, VERIFIED } from "./lichessReturn";
+import { onboardingUnfinished, settleReturn } from "./lichessReturn";
 
 export function LichessReturnPage() {
   const first = useLoaderData({ from: "/signed-in/settings/lichess" });
@@ -16,14 +15,12 @@ export function LichessReturnPage() {
     const owner = currentUserId();
     if (typeof owner !== "string") return;
     let active = true;
-    void finishOnce(returned, owner).then(async (result) => {
+    void settleReturn(returned, owner, queryClient).then(async (result) => {
       if (!active) return;
-      if (result === VERIFIED) {
-        await queryClient.refetchQueries({ queryKey: accountsQuery.queryKey });
-      }
+      const onboarding = await onboardingUnfinished(queryClient);
       if (!active) return;
       await navigate({
-        to: "/settings",
+        to: onboarding ? "/welcome" : "/settings",
         replace: true,
         state: { lichessVerify: result },
       });

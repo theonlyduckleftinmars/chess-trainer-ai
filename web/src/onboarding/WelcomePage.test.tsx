@@ -833,3 +833,26 @@ test("an unverified Lichess account on step 2 asks to verify even after a sync f
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   expect(server.count("POST /syncs")).toBe(0);
 });
+
+test("step 2 with Verify to press has one primary button, the goal form's, and Verify is a secondary", async () => {
+  fakeServer({
+    "GET /chess-accounts": () => reply([unverifiedLichessAccount]),
+    "GET /goals": () => reply([]),
+    "GET /syncs/latest": () => reply(null),
+  });
+  await openWelcome();
+
+  const primaries = [
+    ...document.querySelectorAll<HTMLElement>(
+      'main button[data-variant="default"]',
+    ),
+  ];
+  expect(primaries.map((button) => button.textContent)).toEqual([
+    "Save and see my games",
+  ]);
+  expect(
+    screen
+      .getByRole("button", { name: "Verify with Lichess" })
+      .getAttribute("data-variant"),
+  ).toBe("secondary");
+});

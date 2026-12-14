@@ -1,7 +1,10 @@
 import { useLocation } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import type { LichessResult } from "@/settings/lichessReturn";
 
-export function useShownOnce(key: "lichessVerify"): string | false | undefined;
+export function useShownOnce(
+  key: "lichessVerify",
+): LichessResult | false | undefined;
 export function useShownOnce(
   key: "passwordChanged" | "accountDeleted",
 ): boolean | undefined;

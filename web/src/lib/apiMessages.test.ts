@@ -38,7 +38,7 @@ test.each([
   ],
   [
     "lichess_state_invalid",
-    "That Lichess sign-in expired or wasn't recognised. Start again from Settings.",
+    "That Lichess sign-in expired or wasn't recognised. Start again.",
   ],
   [
     "account_claimed",

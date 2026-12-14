@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import {
+  aGoal,
   failure,
   fakeServer,
   lichessAccount,
@@ -29,12 +30,14 @@ function gate() {
 function backend(
   finish: Parameters<typeof fakeServer>[0][string],
   verified = false,
+  goals: Parameters<typeof fakeServer>[0][string] = () => reply([aGoal()]),
 ) {
   let done = false;
   return fakeServer({
     "GET /chess-accounts": () =>
       reply([done || verified ? lichessAccount : unverifiedLichessAccount]),
-    "GET /goals": () => reply([]),
+    "GET /goals": goals,
+    "GET /syncs/latest": () => reply(null),
     [FINISH]: async (call) => {
       const answer = await finish(call);
       done = answer.ok;
@@ -134,8 +137,9 @@ test("a replayed state the API no longer knows gives our own words and nothing t
 
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain(
-    "That Lichess sign-in expired or wasn't recognised. Start again from Settings.",
+    "That Lichess sign-in expired or wasn't recognised. Start again.",
   );
+  expect(alert.textContent).toContain("Request ID: req-replay");
   expect(pageText()).not.toContain("The server says");
   expect(screen.queryByText(/is verified/)).toBeNull();
   expect(server.count(FINISH)).toBe(1);
@@ -218,7 +222,7 @@ test.each([
 
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain(
-    "That Lichess sign-in expired or wasn't recognised. Start again from Settings.",
+    "That Lichess sign-in expired or wasn't recognised. Start again.",
   );
   expect(server.count(FINISH)).toBe(0);
   expect(window.location.search).toBe("");
@@ -231,7 +235,7 @@ test("a refusal from Lichess shows our words and none of its own", async () => {
   await renderAt(`/settings/lichess?${refusal}`, session);
 
   const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain("Start again from Settings.");
+  expect(alert.textContent).toContain("Start again.");
   for (const secret of SECRETS) expect(pageText()).not.toContain(secret);
   expect(window.location.href).not.toContain("evil");
   expect(server.count(FINISH)).toBe(0);
@@ -273,4 +277,148 @@ test("a signed-out visit goes to sign-in with the query dropped and posts nothin
   expect(window.location.href).not.toContain(CODE);
   expect(window.location.href).not.toContain(state);
   expect(server.count(FINISH)).toBe(0);
+});
+
+test.each([
+  ["the API refuses a state it already used", addressOf(stateOf("used"))],
+  ["a reload has no pair left in the address", "/settings/lichess"],
+])(
+  "%s, and the account is verified by then: success, no alert",
+  async (_name, address) => {
+    const server = backend(
+      async () => failure(400, "lichess_state_invalid"),
+      true,
+    );
+
+    await renderAt(address, session);
+
+    await settings();
+    await screen.findByText(/Your Lichess account is verified\./);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(server.count("GET /chess-accounts")).toBeGreaterThan(1);
+  },
+);
+
+test("an expired state with the account still unverified keeps the failure", async () => {
+  backend(async () => failure(400, "lichess_state_invalid"));
+
+  await renderAt("/settings/lichess", session);
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Start again.");
+  expect(screen.queryByText(/is verified/)).toBeNull();
+});
+
+test("an expired state keeps the failure when the accounts cannot be read", async () => {
+  fakeServer({
+    "GET /chess-accounts": () => failure(500, "internal_error"),
+    "GET /goals": () => reply([aGoal()]),
+  });
+
+  await renderAt("/settings/lichess", session);
+
+  await settings();
+  const alerts = await screen.findAllByRole("alert");
+  expect(
+    alerts.some((alert) => alert.textContent?.includes("Start again.")),
+  ).toBe(true);
+  expect(screen.queryByText(/is verified/)).toBeNull();
+});
+
+test("only an expired state is read as success: a mismatch stays a failure on a verified account", async () => {
+  backend(async () => failure(409, "lichess_account_mismatch"), true);
+
+  await renderAt(addressOf(stateOf("mismatch")), session);
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain(
+    "You signed in to a different Lichess account",
+  );
+  expect(screen.queryByText(/Your Lichess account is verified\./)).toBeNull();
+});
+
+async function welcome() {
+  return screen.findByRole("heading", { level: 1, name: "Welcome" });
+}
+
+test("with no goal saved yet, a good return lands on the welcome page with a verified line and no import started", async () => {
+  const server = backend(
+    async () => reply(lichessAccount),
+    false,
+    () => reply([]),
+  );
+
+  const router = await renderAt(addressOf(stateOf("onboard")), session);
+
+  await welcome();
+  expect(router.state.location.pathname).toBe("/welcome");
+  await screen.findByText("Your Lichess account is verified.");
+  expect(
+    screen.getByRole("button", { name: "Start the import" }),
+  ).toBeDefined();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(server.count("POST /syncs")).toBe(0);
+  expect(window.location.href).not.toContain(CODE);
+});
+
+test("with no goal saved yet, a refused return lands on the welcome page with our words above the Verify button", async () => {
+  backend(
+    async () => failure(409, "lichess_account_mismatch", "req-onboard"),
+    false,
+    () => reply([]),
+  );
+
+  const router = await renderAt(addressOf(stateOf("onboardfail")), session);
+
+  await welcome();
+  expect(router.state.location.pathname).toBe("/welcome");
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain(
+    "You signed in to a different Lichess account",
+  );
+  expect(alert.textContent).toContain("Request ID: req-onboard");
+  const verify = screen.getByRole("button", { name: "Verify with Lichess" });
+  expect(
+    alert.compareDocumentPosition(verify) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(pageText()).not.toContain("The server says");
+});
+
+test("the welcome page says the result once", async () => {
+  backend(
+    async () => reply(lichessAccount),
+    false,
+    () => reply([]),
+  );
+  await renderAt(addressOf(stateOf("welcomeonce")), session);
+  await screen.findByText("Your Lichess account is verified.");
+
+  await waitFor(() => expect(window.history.state.lichessVerify).toBe(false));
+});
+
+test("when the goals cannot be read, the return goes to Settings as before", async () => {
+  backend(
+    async () => reply(lichessAccount),
+    false,
+    () => failure(500, "internal_error"),
+  );
+
+  const router = await renderAt(addressOf(stateOf("nogoals")), session);
+
+  await settings();
+  expect(router.state.location.pathname).toBe("/settings");
+  await screen.findByText(/Your Lichess account is verified\./);
+});
+
+test("a code and state that look like numbers reach the API exactly as sent", async () => {
+  const server = backend(async () => reply(lichessAccount));
+  const state = "7".repeat(43);
+
+  await renderAt(`/settings/lichess?code=1e5&state=${state}`, session);
+
+  await screen.findByText(/Your Lichess account is verified\./);
+  expect(server.calls.find((c) => c.key === FINISH)?.body).toEqual({
+    code: "1e5",
+    state,
+  });
 });
