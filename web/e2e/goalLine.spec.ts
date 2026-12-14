@@ -7,24 +7,29 @@ import {
 } from "@playwright/test";
 import { answerApi, gamesMeta } from "./fakeApi";
 import { GOALS, LONGEST_FIRST } from "./goalLineData";
+import { siteNames, timeClassLabel, type Site } from "../src/lib/vocab.ts";
 import { answerAuth, seed, signInAs } from "./signedIn";
 import { answerWeaknesses, weaknesses } from "./weaknessesData";
 
 const NOW = new Date("2026-12-10T10:00:30Z");
 const FIRST_WIDTH = 320;
-const LAST_WIDTH = 720;
+const LAST_WIDTH = 1023;
 const HEIGHT = 800;
 const SAME_SPOT_PX = 0.5;
-const ONE_LINE_FROM_PX = 480;
-const BORDER_PX = 3;
-const PADDING_PX = 24;
-const HEADER_PX = 44;
-const TWO_LINES_PX = 52;
-const RULE_PX = 1;
-const ONE_LINE_PX = 36;
 const TEXT_SCALES = [0.95, 1.05];
-const SCALE_WIDTHS = [320, 479, 480, 720];
-const SPACING_WIDTHS = [320, 480];
+const CARD_FRAME_PX = 2 + 48 + 44 + 12;
+const ROW_OF_THREE_FROM_PX = 928;
+const ROW_GAPS_PX = 48;
+const CARD_INSET_PX = 50;
+const GAMES_NO_GOAL_PX = 24 + 12 + 44;
+const WEAKNESSES_NO_GOAL_PX = 2 + 48 + 44;
+const WEAKNESSES_COLUMN_PX = 624;
+const gutterAt = (width: number) => (width < 640 ? 24 : width < 1024 ? 48 : 80);
+const GAMES_ROW_PX = { one: 44, two: 64 };
+const LONG_NAME_CHARS = 18;
+const STACKS_BELOW_PX = { short: 280, long: 336 };
+const SCALE_WIDTHS = [320, 377, 378, 433, 434, 639, 640, 927, 928, 1023];
+const SPACING_WIDTHS = [320, 378, 434, 640, 928, 1023];
 const SCROLL_WIDTHS = [320, 360, 479, 480, 640, 720, 1280, 1920];
 const goalsIn = (n: number) => `${n} goal${n === 1 ? "" : "s"}`;
 const widths = Array.from(
@@ -49,14 +54,6 @@ type Place = { y: number; height: number };
 type Change =
   { kind: "scale"; factor: number } | { kind: "spacing" } | { kind: "none" };
 type Report = { top: number; height: number; passing: string[] };
-
-function heightOf(width: number, count: number) {
-  const rows =
-    width < ONE_LINE_FROM_PX
-      ? count * TWO_LINES_PX + Math.max(count - 1, 0) * RULE_PX
-      : count * ONE_LINE_PX;
-  return BORDER_PX + PADDING_PX + HEADER_PX + rows;
-}
 
 async function open(
   page: Page,
@@ -87,12 +84,15 @@ async function open(
   await seed(page, "a");
   await page.setViewportSize({ width: FIRST_WIDTH, height: HEIGHT });
   await page.goto(`/${surface}`);
-  const strip = page.locator("main .border-spot");
+  const strip =
+    surface === "games"
+      ? page.getByRole("region", { name: "Review goals" })
+      : page.locator("main [data-slot='card']").first();
   await expect(strip.getByRole("link")).toBeVisible();
   await page.waitForFunction(
     (wanted) =>
       [...document.fonts].some(
-        (face) => /^"?Archivo"?$/.test(face.family) && face.status === wanted,
+        (face) => /^"?Onest"?$/.test(face.family) && face.status === wanted,
       ),
     fonts === "blocked" ? "error" : "loaded",
   );
@@ -100,12 +100,12 @@ async function open(
 }
 
 async function openBoth(page: Page, context: BrowserContext, setup: Setup) {
-  const archivoPage = await context.newPage();
+  const onestPage = await context.newPage();
   const strips = await Promise.all([
     open(page, setup, "blocked"),
-    open(archivoPage, setup, "loaded"),
+    open(onestPage, setup, "loaded"),
   ]);
-  return { pages: [page, archivoPage], strips };
+  return { pages: [page, onestPage], strips };
 }
 
 function placeOf(strip: Locator, belowTheElementAbove: boolean) {
@@ -116,28 +116,53 @@ function placeOf(strip: Locator, belowTheElementAbove: boolean) {
   }, belowTheElementAbove);
 }
 
-function faceDrift([fallback, archivo]: Place[], width: number) {
+function faceDrift([fallback, onest]: Place[], width: number) {
   return (["y", "height"] as const)
-    .filter((key) => Math.abs(fallback[key] - archivo[key]) > SAME_SPOT_PX)
+    .filter((key) => Math.abs(fallback[key] - onest[key]) > SAME_SPOT_PX)
     .map(
       (key) =>
-        `${width} px: ${key} ${fallback[key]} with the fallback font vs ${archivo[key]} with Archivo`,
+        `${width} px: ${key} ${fallback[key]} with the fallback font vs ${onest[key]} with Onest`,
     );
 }
 
-function formulaDrift(boxes: Place[], width: number, count: number) {
+function innerWidth(surface: Surface, width: number) {
+  const column = Math.min(
+    width - 2 * gutterAt(width),
+    surface === "games" ? Infinity : WEAKNESSES_COLUMN_PX,
+  );
+  return surface === "games" && width >= ROW_OF_THREE_FROM_PX
+    ? (column - ROW_GAPS_PX) / 3 - CARD_INSET_PX
+    : column - CARD_INSET_PX;
+}
+
+function expectedHeight(surface: Surface, width: number, goals: Goal[]) {
+  if (goals.length === 0) {
+    return surface === "games"
+      ? CARD_FRAME_PX + GAMES_NO_GOAL_PX
+      : WEAKNESSES_NO_GOAL_PX;
+  }
+  const inner = innerWidth(surface, width);
+  const rows = goals.map((goal) => {
+    const name = `${siteNames[goal.site as Site]} ${timeClassLabel(goal.site as Site, goal.time_class as never)}`;
+    const limit =
+      STACKS_BELOW_PX[name.length > LONG_NAME_CHARS ? "long" : "short"];
+    return inner < limit ? GAMES_ROW_PX.two : GAMES_ROW_PX.one;
+  });
+  return CARD_FRAME_PX + rows.reduce((sum, row) => sum + row, 0);
+}
+
+function formulaDrift(boxes: Place[], width: number, expected: number) {
   return boxes
-    .filter(({ height }) => Math.abs(height - heightOf(width, count)) > 0.5)
+    .filter(({ height }) => Math.abs(height - expected) > 0.5)
     .map(
-      ({ height }) =>
-        `${width} px: height ${height} vs ${heightOf(width, count)} expected`,
+      ({ height }) => `${width} px: height ${height} vs ${expected} expected`,
     );
 }
 
 async function driftsAt(
   { pages, strips }: Awaited<ReturnType<typeof openBoth>>,
   at: number[],
-  count: number,
+  setup: Pick<Setup, "surface" | "goals">,
   belowTheElementAbove = false,
 ) {
   const faceDrifts: string[] = [];
@@ -150,7 +175,13 @@ async function driftsAt(
       strips.map((strip) => placeOf(strip, belowTheElementAbove)),
     );
     faceDrifts.push(...faceDrift(boxes, width));
-    formula.push(...formulaDrift(boxes, width, count));
+    formula.push(
+      ...formulaDrift(
+        boxes,
+        width,
+        expectedHeight(setup.surface, width, setup.goals),
+      ),
+    );
   }
   return { faceDrifts, formula };
 }
@@ -160,22 +191,18 @@ const sweeps = [false, true].flatMap((imported) =>
 );
 
 for (const { imported, count } of sweeps) {
-  test(`the goal strip of ${goalsIn(count)}${imported ? " under an import line" : ""} is as high and as tall with the fallback font as with Archivo, at every width from ${FIRST_WIDTH} to ${LAST_WIDTH} pixels`, async ({
+  test(`the goal strip of ${goalsIn(count)}${imported ? " under an import line" : ""} is as high and as tall with the fallback font as with Onest, at every width from ${FIRST_WIDTH} to ${LAST_WIDTH} pixels`, async ({
     page,
     context,
   }) => {
-    const both = await openBoth(page, context, {
+    const setup = {
       surface: "games",
       goals: LONGEST_FIRST.slice(0, count),
       imported,
-    });
+    } as const;
+    const both = await openBoth(page, context, setup);
 
-    const { faceDrifts, formula } = await driftsAt(
-      both,
-      widths,
-      count,
-      imported,
-    );
+    const { faceDrifts, formula } = await driftsAt(both, widths, setup);
     expect(faceDrifts).toEqual([]);
     expect(formula).toEqual([]);
   });
@@ -184,24 +211,36 @@ for (const { imported, count } of sweeps) {
 const pick = (...at: number[]) => at.map((n) => LONGEST_FIRST[n]);
 
 const pins: [Surface, number, Goal[]][] = [
-  ["games", 361, GOALS.slice(0, 1)],
-  ["games", 376, GOALS.slice(0, 2)],
-  ["games", 376, GOALS.slice(0, 3)],
+  ["games", 377, GOALS.slice(0, 3)],
+  ["games", 378, GOALS.slice(0, 3)],
+  ["games", 433, GOALS.slice(0, 3)],
+  ["games", 434, GOALS.slice(0, 3)],
   ["games", 639, GOALS.slice(1, 3)],
-  ["games", 640, GOALS.slice(1, 3)],
+  ["games", 640, GOALS.slice(0, 3)],
+  ["games", 927, GOALS.slice(0, 3)],
+  ["games", 928, GOALS.slice(0, 3)],
+  ["games", 1023, GOALS.slice(0, 3)],
   ["weaknesses", 320, pick(0, 1)],
-  ["weaknesses", 479, pick(5, 2, 3)],
-  ["weaknesses", 480, pick(8, 9, 3, 1, 4, 2, 0, 7, 6)],
+  ["weaknesses", 377, pick(5, 2, 3)],
+  ["weaknesses", 378, pick(5, 2, 3)],
+  ["weaknesses", 433, pick(5, 2, 3)],
+  ["weaknesses", 434, pick(5, 2, 3)],
+  ["weaknesses", 639, pick(8, 9, 3, 1, 4, 2, 0, 7, 6)],
+  ["weaknesses", 640, pick(8, 9, 3, 1, 4, 2, 0, 7, 6)],
+  ["weaknesses", 720, pick(8, 9, 3, 1, 4, 2, 0, 7, 6)],
 ];
 
 for (const [surface, width, goals] of pins) {
-  test(`the goal strip of ${goalsIn(goals.length)} on the ${surface} page is as high and as tall with the fallback font as with Archivo, at ${width} pixels`, async ({
+  test(`the goal strip of ${goalsIn(goals.length)} on the ${surface} page is as high and as tall with the fallback font as with Onest, at ${width} pixels`, async ({
     page,
     context,
   }) => {
     const both = await openBoth(page, context, { surface, goals });
 
-    const { faceDrifts, formula } = await driftsAt(both, [width], goals.length);
+    const { faceDrifts, formula } = await driftsAt(both, [width], {
+      surface,
+      goals,
+    });
     expect(faceDrifts).toEqual([]);
     expect(formula).toEqual([]);
   });
@@ -243,7 +282,7 @@ function measure(strip: Locator, change: Change): Promise<Report> {
         (child) =>
           child.nodeType === Node.TEXT_NODE && child.textContent?.trim(),
       );
-      if (!writes) continue;
+      if (!writes || el.closest(".sr-only")) continue;
       const range = document.createRange();
       range.selectNodeContents(el);
       const text = range.getBoundingClientRect();
@@ -264,11 +303,11 @@ function measure(strip: Locator, change: Change): Promise<Report> {
 
 const fontRuns: [string, Fonts][] = [
   ["the fallback font", "blocked"],
-  ["Archivo", "loaded"],
+  ["Onest", "loaded"],
 ];
 
 for (const [name, fonts] of fontRuns) {
-  test(`the goal strip of ten goals keeps its place and its text inside when the text is 5% smaller or larger, with ${name}, at 320, 479, 480 and 720 pixels`, async ({
+  test(`the goal strip of ten goals keeps its place and its text inside when the text is 5% smaller or larger, with ${name}, at 320, 377, 378, 433, 434, 639, 640, 927, 928 and 1023 pixels`, async ({
     page,
   }) => {
     const strip = await open(
@@ -299,7 +338,7 @@ for (const [name, fonts] of fontRuns) {
     expect(problems).toEqual([]);
   });
 
-  test(`the goal strip of ten goals keeps its place and its text inside under WCAG text spacing, with ${name}, at 320 and 480 pixels`, async ({
+  test(`the goal strip of ten goals keeps its place and its text inside under WCAG text spacing, with ${name}, at 320, 378, 434, 640, 928 and 1023 pixels`, async ({
     page,
   }) => {
     const strip = await open(
@@ -336,7 +375,7 @@ test("the text check notices text that is too wide for the strip", async ({
     "loaded",
   );
 
-  const { passing } = await measure(strip, { kind: "scale", factor: 1.6 });
+  const { passing } = await measure(strip, { kind: "scale", factor: 3 });
 
   expect(passing.length).toBeGreaterThan(0);
 });
@@ -369,11 +408,15 @@ for (const surface of ["games", "weaknesses"] as const) {
       "loaded",
     );
 
-    const list = strip.getByRole("list", { name: "Goals" });
-    await expect(list.getByRole("listitem")).toHaveText([
-      "chess.com Rapid 850 to 1000",
-      "Lichess Blitz 900 to 1100",
-      "Lichess Correspondence 1200 to 1400",
-    ]);
+    const list = strip.getByRole("list", {
+      name: surface === "games" ? "Review goals" : "Goals",
+    });
+    await expect(list.getByRole("listitem")).toHaveText(
+      [
+        ["chess.com Rapid", "850 to 1000"],
+        ["Lichess Blitz", "900 to 1100"],
+        ["Lichess Correspondence", "1200 to 1400"],
+      ].map(([name, figure]) => new RegExp(`^${name}\\s*${figure}`)),
+    );
   });
 }

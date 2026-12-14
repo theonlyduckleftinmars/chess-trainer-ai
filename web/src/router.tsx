@@ -4,6 +4,7 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
+  notFound,
   Outlet,
   redirect,
   useMatches,
@@ -16,10 +17,12 @@ import { ResetPasswordPage } from "@/auth/ResetPasswordPage";
 import { isSignedIn } from "@/auth/session";
 import { SignInPage } from "@/auth/SignInPage";
 import { SignUpPage } from "@/auth/SignUpPage";
+import { SESSION_IDS } from "@/boardVision/mastery";
 import { BotGamesPage } from "@/botGames/BotGamesPage";
 import { Footer } from "@/components/Footer";
 import { ErrorPage, NotFoundPage } from "@/components/StatusPages";
 import { SignedInOnly } from "@/components/SignedInOnly";
+import { useTabBarShown } from "@/components/TabBar";
 import { TopBar } from "@/components/TopBar";
 import { GamesPage } from "@/games/GamesPage";
 import { LandingPage } from "@/landing/LandingPage";
@@ -36,6 +39,7 @@ declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
     wide?: boolean;
     bleed?: boolean;
+    hideSignIn?: boolean;
   }
 }
 
@@ -56,15 +60,22 @@ function RootLayout() {
   const bleed = useMatches({
     select: (matches) => matches.some((match) => match.staticData.bleed),
   });
+  const hideSignIn = useMatches({
+    select: (matches) => matches.some((match) => match.staticData.hideSignIn),
+  });
+  const tabBar = useTabBarShown();
   return (
     <>
-      <TopBar wide={wide} />
+      <TopBar hideSignIn={hideSignIn} />
       <main
-        className={cn("min-h-[calc(100lvh-3.5rem)]", !bleed && pageFrame(wide))}
+        className={cn(
+          "min-h-[calc(100lvh-var(--top-bar-height))]",
+          !bleed && pageFrame(wide),
+        )}
       >
         <Outlet />
       </main>
-      <Footer wide={wide} />
+      {!bleed && <Footer wide={wide} clearTabBar={tabBar} />}
     </>
   );
 }
@@ -100,6 +111,7 @@ const indexRoute = createRoute({
 const signUpRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/sign-up",
+  staticData: { hideSignIn: true },
   beforeLoad: sendSignedInToGames,
   component: SignUpPage,
 });
@@ -107,6 +119,7 @@ const signUpRoute = createRoute({
 const signInRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/sign-in",
+  staticData: { hideSignIn: true },
   validateSearch: z.object({
     redirect: z.string().optional().catch(undefined),
   }),
@@ -138,6 +151,7 @@ const gamesRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: "/games",
   validateSearch: gamesSearchSchema,
+  staticData: { wide: true },
   component: GamesPage,
 });
 
@@ -174,6 +188,48 @@ const puzzlesRoute = createRoute({
   component: lazyRouteComponent(
     () => import("@/puzzles/PuzzlesPage"),
     "PuzzlesPage",
+  ),
+  pendingComponent: () => <p role="status">Loading...</p>,
+});
+
+const sessionParams = z.object({ step: z.enum(SESSION_IDS) });
+
+const boardVisionRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/board-vision",
+  staticData: { wide: true },
+  component: lazyRouteComponent(
+    () => import("@/boardVision/BoardVisionPage"),
+    "BoardVisionPage",
+  ),
+  pendingComponent: () => <p role="status">Loading...</p>,
+});
+
+const boardVisionSessionRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/board-vision/session/$step",
+  params: {
+    parse: (raw) => {
+      const parsed = sessionParams.safeParse(raw);
+      if (!parsed.success) throw notFound();
+      return parsed.data;
+    },
+    stringify: (params) => params,
+  },
+  staticData: { wide: true },
+  component: lazyRouteComponent(
+    () => import("@/boardVision/SessionPage"),
+    "SessionPage",
+  ),
+  pendingComponent: () => <p role="status">Loading...</p>,
+});
+
+const boardVisionDoneRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: "/board-vision/done",
+  component: lazyRouteComponent(
+    () => import("@/boardVision/DonePage"),
+    "DonePage",
   ),
   pendingComponent: () => <p role="status">Loading...</p>,
 });
@@ -225,6 +281,9 @@ const routeTree = rootRoute.addChildren([
     repertoireRoute,
     weaknessesRoute,
     puzzlesRoute,
+    boardVisionRoute,
+    boardVisionSessionRoute,
+    boardVisionDoneRoute,
     botGamesRoute,
     botGameRoute,
     welcomeRoute,

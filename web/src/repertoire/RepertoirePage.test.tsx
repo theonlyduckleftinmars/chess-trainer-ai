@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { namedLinesMeaning } from "@/lib/vocab";
 import { failure, reply } from "@/test/fakeServer";
 import { click, renderAt, session } from "@/test/helpers";
+import { skeletonAfter } from "@/test/skeleton";
 import {
   aRepertoire,
   askedFor,
@@ -53,6 +54,22 @@ test("two tables, as White and as Black, give each opening's games, win rate, le
   ).toBeDefined();
 });
 
+test("the figures of a repertoire table are mono, a missing one is not", async () => {
+  repertoireBackend();
+  await openRepertoire();
+
+  const rows = within(
+    screen.getByRole("table", { name: "As White" }),
+  ).getAllByRole("row");
+  const [opening, games, , leftFirst] = Array.from(
+    (rows[2] as HTMLTableRowElement).cells,
+  );
+  expect(games.className).toContain("font-mono");
+  expect(opening.className).not.toContain("font-mono");
+  expect(leftFirst.textContent).toBe("n/a");
+  expect(leftFirst.className).not.toContain("font-mono");
+});
+
 test("each side's heading names its table, and the mark beside it is hidden from screen readers", async () => {
   repertoireBackend();
   await openRepertoire();
@@ -72,6 +89,25 @@ test("while it loads the page says so, and the filters are already there", async
     "Loading your repertoire...",
   );
   expect(screen.getByLabelText("Site")).toBeDefined();
+});
+
+test("while it loads the words keep their place and one static table stands in until the answer comes", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  repertoireBackend({
+    "GET /repertoire": async () => {
+      await held;
+      return reply(aRepertoire());
+    },
+  });
+  await renderAt("/repertoire", session);
+
+  const skeleton = skeletonAfter(screen.getByRole("status"));
+  expect(skeleton.children).toHaveLength(1);
+
+  release();
+  await screen.findByRole("table", { name: "As White" });
+  expect(skeleton.isConnected).toBe(false);
 });
 
 test("a failed read says what to do, shows the request ID, and Try again reads it again", async () => {
@@ -341,6 +377,7 @@ test("a row opens the game list for that opening, color, site and time control",
         site: "chesscom",
         time_class: "rapid",
         page: "1",
+        limit: "7",
       },
     ]),
   );

@@ -5,8 +5,8 @@ import { expectNoViolations, watchForViolations } from "./policy";
 import { expectReadable } from "./readable";
 import { answerAuth, seed, signInAs } from "./signedIn";
 
-const PAGE_SIZE = 20;
-const TOTAL = 500;
+const PAGE_SIZE = 7;
+const TOTAL = 175;
 const LAST = TOTAL / PAGE_SIZE;
 const MIN_TARGET = 44;
 const SLOW_ANSWER_MS = 700;
@@ -256,7 +256,7 @@ for (const width of [375, 1280]) {
     await expectPageOf(page, 2);
     await page.waitForFunction(() =>
       [...document.fonts].some(
-        (face) => /^"?Archivo"?$/.test(face.family) && face.status === "loaded",
+        (face) => /^"?Onest"?$/.test(face.family) && face.status === "loaded",
       ),
     );
     await expectLittleShift(page);

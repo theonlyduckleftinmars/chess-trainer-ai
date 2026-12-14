@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { generalMessage } from "@/auth/messages";
 import { failure, reply } from "@/test/fakeServer";
 import { click } from "@/test/helpers";
-import { panel } from "@/test/reviewDom";
+import { PANEL, panel, showMistake } from "@/test/reviewDom";
 import {
   aReviewedGame,
   callsTo,
@@ -13,12 +13,14 @@ import {
 } from "@/test/reviewServer";
 import { reviewedGame } from "@/test/reviewedGame";
 import { AI_LABEL, AI_SENDS } from "./Explain";
+import { splitExplanation } from "./labels";
 
 const GET = `GET /games/${REVIEWED_ID}`;
 const POST = `POST /games/${REVIEWED_ID}/explanations`;
 const BUTTON = "Explain in plain words";
 const FIRST = reviewedGame.flagged[0];
 const SECOND = reviewedGame.flagged[1];
+const lead = (move: typeof FIRST) => splitExplanation(move.explanation).lead;
 const TEXT = "Moving the knight to d5 gave your opponent a free capture.";
 
 const available = aReviewedGame({ llm_available: true });
@@ -62,7 +64,7 @@ test("offers the button on a flagged move, with the line about what it sends rea
   expect(document.getElementById(id ?? "")?.textContent).toBe(AI_SENDS);
   expect(button().disabled).toBe(false);
   expect(button().getAttribute("aria-busy")).toBeNull();
-  expect(panel().getByText(FIRST.explanation)).toBeDefined();
+  expect(panel().getByText(lead(FIRST))).toBeDefined();
 });
 
 test("asks for this move, shows the button as pending while it waits, and then the answer as plain text with its label", async () => {
@@ -102,7 +104,7 @@ test("shows an answer that looks like markup letter for letter, and makes no ele
   const text = await screen.findByText(markup);
   expect(text.tagName).toBe("P");
   expect(text.children).toHaveLength(0);
-  const region = screen.getByRole("region", { name: /^Your mistakes/ });
+  const region = screen.getByRole("region", { name: PANEL });
   expect(region.querySelector("b, img, script, a")).toBeNull();
   expect(region.innerHTML).toContain("&lt;b&gt;Nd5&lt;/b&gt;");
 });
@@ -152,7 +154,7 @@ test.each([
     expect(note.closest("[aria-live]")?.getAttribute("aria-live")).toBe(
       "polite",
     );
-    expect(panel().getAllByText(FIRST.explanation)).toHaveLength(1);
+    expect(panel().getAllByText(lead(FIRST))).toHaveLength(1);
     expect(screen.queryByText(AI_LABEL)).toBeNull();
     expect(button().disabled).toBe(false);
     expect(callsTo(server, GET)).toHaveLength(1);
@@ -245,12 +247,12 @@ test("keeps each answer with its own move: another mistake offers its own button
   click(BUTTON);
   await screen.findByText(TEXT);
 
-  click("Next mistake");
+  showMistake(1);
 
-  await screen.findByText(SECOND.explanation);
+  await screen.findByText(lead(SECOND));
   expect(screen.queryByText(TEXT)).toBeNull();
   expect(button().disabled).toBe(false);
-  click("Previous mistake");
+  showMistake(0);
   await screen.findByText(TEXT);
   expect(screen.queryByRole("button", { name: BUTTON })).toBeNull();
   expect(callsTo(server, POST)).toHaveLength(1);
@@ -264,9 +266,9 @@ test("clears a failure when you move to another mistake", async () => {
   click(BUTTON);
   await screen.findByRole("alert");
 
-  click("Next mistake");
+  showMistake(1);
 
-  await screen.findByText(SECOND.explanation);
+  await screen.findByText(lead(SECOND));
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -282,13 +284,13 @@ test("keeps the button pending when you leave the mistake and come back before t
   click(BUTTON);
   await waitFor(() => expect(button().disabled).toBe(true));
 
-  click("Next mistake");
-  await screen.findByText(SECOND.explanation);
+  showMistake(1);
+  await screen.findByText(lead(SECOND));
   expect(button().disabled).toBe(false);
   expect(button().getAttribute("aria-busy")).toBeNull();
-  click("Previous mistake");
+  showMistake(0);
 
-  await screen.findByText(FIRST.explanation);
+  await screen.findByText(lead(FIRST));
   expect(button().disabled).toBe(true);
   expect(button().getAttribute("aria-busy")).toBe("true");
   expect(document.querySelectorAll("[aria-busy]")).toHaveLength(1);
@@ -312,12 +314,12 @@ test("writes an answer that lands while you are on another mistake to the move t
   await openReview();
   click(BUTTON);
   await waitFor(() => expect(button().disabled).toBe(true));
-  click("Next mistake");
-  await screen.findByText(SECOND.explanation);
+  showMistake(1);
+  await screen.findByText(lead(SECOND));
 
   release?.();
   await waitFor(() => expect(callsTo(server, POST)).toHaveLength(1));
-  click("Previous mistake");
+  showMistake(0);
 
   await screen.findByText(TEXT);
   expect(screen.queryByRole("button", { name: BUTTON })).toBeNull();
@@ -335,8 +337,8 @@ test("refuses an answer that names another move, shows the general message, and 
   expect(alert.textContent).toContain(generalMessage);
   expect(screen.queryByText(TEXT)).toBeNull();
   expect(button().disabled).toBe(false);
-  click("Next mistake");
-  await screen.findByText(SECOND.explanation);
+  showMistake(1);
+  await screen.findByText(lead(SECOND));
   expect(screen.queryByText(TEXT)).toBeNull();
   expect(button().disabled).toBe(false);
 });

@@ -71,7 +71,7 @@ export function ImportLine({
   }
   if (latest.isPending) {
     return (
-      <p role="status" className="text-muted-foreground">
+      <p role="status" className="text-muted">
         Checking your import...
       </p>
     );

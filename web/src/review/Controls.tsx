@@ -1,6 +1,4 @@
 import {
-  ArrowLeft,
-  ArrowRight,
   ArrowUpDown,
   ChevronFirst,
   ChevronLast,
@@ -11,8 +9,7 @@ import {
 import { FormButton } from "@/components/FormButton";
 import { ICON_STROKE, iconButton } from "./styles";
 
-const KBD =
-  "inline-grid h-[1.375rem] min-w-6 place-items-center rounded-md border border-input bg-paper px-1.5 text-foreground";
+const GLYPH = 18;
 
 function Step({
   icon: Glyph,
@@ -33,7 +30,12 @@ function Step({
       disabled={disabled}
       onClick={onClick}
     >
-      <Glyph aria-hidden="true" className="size-5" strokeWidth={ICON_STROKE} />
+      <Glyph
+        aria-hidden="true"
+        size={GLYPH}
+        className="size-[18px]"
+        strokeWidth={ICON_STROKE}
+      />
     </FormButton>
   );
 }
@@ -41,68 +43,57 @@ function Step({
 export function Controls({
   position,
   last,
+  caption,
   onSelect,
   onFlip,
 }: {
   position: number;
   last: number;
+  caption?: string;
   onSelect: (position: number) => void;
   onFlip: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Step
-        icon={ChevronFirst}
-        label="Go to the start"
-        disabled={position === 0}
-        onClick={() => onSelect(0)}
-      />
-      <Step
-        icon={ChevronLeft}
-        label="Previous move"
-        disabled={position === 0}
-        onClick={() => onSelect(position - 1)}
-      />
-      <Step
-        icon={ChevronRight}
-        label="Next move"
-        disabled={position === last}
-        onClick={() => onSelect(position + 1)}
-      />
-      <Step
-        icon={ChevronLast}
-        label="Go to the end"
-        disabled={position === last}
-        onClick={() => onSelect(last)}
-      />
-      <FormButton variant="outline" onClick={onFlip}>
-        <ArrowUpDown
-          aria-hidden="true"
-          className="size-5"
-          strokeWidth={ICON_STROKE}
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div
+        role="group"
+        aria-label="Step through the moves"
+        className="flex gap-2"
+      >
+        <Step
+          icon={ChevronFirst}
+          label="Go to the start"
+          disabled={position === 0}
+          onClick={() => onSelect(0)}
         />
+        <Step
+          icon={ChevronLeft}
+          label="Previous move"
+          disabled={position === 0}
+          onClick={() => onSelect(position - 1)}
+        />
+        <Step
+          icon={ChevronRight}
+          label="Next move"
+          disabled={position === last}
+          onClick={() => onSelect(position + 1)}
+        />
+        <Step
+          icon={ChevronLast}
+          label="Go to the end"
+          disabled={position === last}
+          onClick={() => onSelect(last)}
+        />
+      </div>
+      <FormButton variant="outline" onClick={onFlip}>
+        <ArrowUpDown aria-hidden="true" strokeWidth={ICON_STROKE} />
         Flip
       </FormButton>
-      <p
-        aria-hidden="true"
-        className="ml-auto hidden items-center gap-1 text-xs text-muted-foreground sm:inline-flex"
-      >
-        <kbd className={KBD}>
-          <ArrowLeft
-            aria-hidden="true"
-            className="size-3.5"
-            strokeWidth={ICON_STROKE}
-          />
-        </kbd>
-        <kbd className={KBD}>
-          <ArrowRight
-            aria-hidden="true"
-            className="size-3.5"
-            strokeWidth={ICON_STROKE}
-          />
-        </kbd>
-        step through moves
-      </p>
+      {caption && (
+        <p aria-hidden="true" className="text-small font-medium">
+          {caption}
+        </p>
+      )}
     </div>
   );
 }

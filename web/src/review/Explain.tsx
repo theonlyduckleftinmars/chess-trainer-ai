@@ -15,7 +15,7 @@ function Answer({ text }: { text: string }) {
   return (
     <div className="grid gap-1 border-t pt-3">
       <p className="wrap-anywhere">{text}</p>
-      <p className="text-sm text-muted-foreground">{AI_LABEL}</p>
+      <p className="text-sm text-muted">{AI_LABEL}</p>
     </div>
   );
 }
@@ -47,14 +47,13 @@ export function Explain({
           <>
             <FormButton
               variant="outline"
-              className="focus-visible:ring-offset-paper"
               aria-describedby={sendsId}
               busy={ask.isPending}
               onClick={() => ask.mutate()}
             >
               Explain in plain words
             </FormButton>
-            <p id={sendsId} className="text-sm text-muted-foreground">
+            <p id={sendsId} className="text-sm text-muted">
               {AI_SENDS}
             </p>
             {fallback && <p className="text-sm">{fallback}</p>}

@@ -30,7 +30,7 @@ export function TextField({
         {...input}
       />
       {hint && (
-        <p id={`${id}-hint`} className="text-sm text-muted-foreground">
+        <p id={`${id}-hint`} className="text-sm text-muted">
           {hint}
         </p>
       )}

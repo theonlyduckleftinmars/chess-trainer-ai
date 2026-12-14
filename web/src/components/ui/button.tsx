@@ -1,41 +1,86 @@
 import * as React from "react";
 import { useState } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "@/lib/utils";
+import { cn, focusRing } from "@/lib/utils";
 import { Slot } from "radix-ui";
 
+const motion =
+  "transition-[background-color,color,border-color,text-decoration-color,translate,scale] duration-120 ease-[cubic-bezier(0.2,0.8,0.2,1)] hover:duration-150 active:duration-90 motion-reduce:transition-none";
+
+const press =
+  "not-disabled:not-aria-disabled:active:translate-y-px not-disabled:not-aria-disabled:active:scale-[0.985]";
+
+const rise =
+  "motion-safe:pointer-fine:not-disabled:not-aria-disabled:hover:-translate-y-px";
+
+const filled = cn("rounded-sm px-6", press, rise);
+
+const secondary =
+  "rounded-sm px-2 text-ink underline decoration-line-strong underline-offset-4 not-disabled:not-aria-disabled:hover:decoration-current";
+
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  cn(
+    "group/btn inline-flex shrink-0 items-center justify-center gap-2 font-semibold whitespace-nowrap select-none",
+    focusRing,
+    motion,
+    "disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[15px]",
+  ),
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        destructive:
-          "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-        outline:
-          "border border-input bg-background shadow-xs hover:bg-accent hover:text-accent-foreground",
-        secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
-        link: "text-spot underline-offset-4 hover:underline",
+        default: cn(
+          filled,
+          "bg-cobalt text-on-cobalt not-disabled:not-aria-disabled:hover:bg-cobalt-hover",
+        ),
+        destructive: cn(
+          filled,
+          "bg-error-ink text-paper not-disabled:not-aria-disabled:hover:bg-error-ink/90",
+        ),
+        outline: cn(secondary, press),
+        secondary: cn(secondary, press),
+        ghost: cn(
+          "rounded-sm px-3 text-ink not-disabled:not-aria-disabled:hover:bg-accent",
+          press,
+        ),
+        link: "text-cobalt underline decoration-cobalt/45 underline-offset-4 hover:decoration-current",
       },
       size: {
-        default: "h-9 px-4 py-2 has-[>svg]:px-3",
-        xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5",
-        lg: "h-10 rounded-md px-6 has-[>svg]:px-4",
-        icon: "size-9",
-        "icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm": "size-8",
-        "icon-lg": "size-10",
+        default: "h-11 text-base",
+        sm: "h-11 text-sm",
+        lg: "h-12 text-base",
+        icon: "size-11 px-0",
       },
     },
+    compoundVariants: [
+      { variant: ["default", "destructive"], size: "sm", className: "px-4" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",
     },
   },
 );
+
+function ArrowGlyph({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={cn(
+        "-mr-0.5 size-3 shrink-0 overflow-visible motion-safe:transition-transform motion-safe:duration-150 motion-safe:pointer-fine:group-hover/btn:translate-x-[3px]",
+        className,
+      )}
+    >
+      <path d="M1 6h8" />
+      <path d="M4.5 2.5 8 6l-3.5 3.5" />
+    </svg>
+  );
+}
 
 function Button({
   className,
@@ -78,4 +123,4 @@ function Button({
   );
 }
 
-export { Button, buttonVariants };
+export { ArrowGlyph, Button, buttonVariants };

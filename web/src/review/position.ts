@@ -1,5 +1,6 @@
 import { Chess } from "chess.js";
 import type { FlaggedMove } from "@/lib/endpoints";
+import { severities, type Severity } from "@/lib/vocab";
 
 export type Squares = { from: string; to: string };
 
@@ -17,6 +18,7 @@ export type BoardView = {
   played: Squares | null;
   better: Squares | null;
   human: HumanArrow | null;
+  flag?: Severity;
 };
 
 export type KeyKind = "better" | "goal" | "played";
@@ -26,6 +28,11 @@ export function keyRowsFor(mistakes: readonly FlaggedMove[]): KeyKind[] {
   const goal = mistakes.some((m) => (m.human_moves?.length ?? 0) > 0);
   return goal ? ["better", "goal", "played"] : ["better", "played"];
 }
+
+export const severitiesIn = (mistakes: readonly FlaggedMove[]) =>
+  severities.filter((severity) =>
+    mistakes.some((mistake) => mistake.severity === severity),
+  );
 
 const UCI = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/;
 
@@ -87,22 +94,6 @@ export function currentMistake(
   return mistakes.findLastIndex((m) => positionBefore(m) <= position);
 }
 
-export function nextMistake(
-  mistakes: readonly FlaggedMove[],
-  position: number,
-) {
-  const found = mistakes.find((m) => positionBefore(m) > position);
-  return found && positionBefore(found);
-}
-
-export function previousMistake(
-  mistakes: readonly FlaggedMove[],
-  position: number,
-) {
-  const found = mistakes.findLast((m) => positionBefore(m) < position);
-  return found && positionBefore(found);
-}
-
 const sameSquares = (a: Squares | null, b: Squares) =>
   a !== null && a.from === b.from && a.to === b.to;
 
@@ -157,5 +148,6 @@ export function boardView(
       [betterSquares, played],
       betterSquares,
     ),
+    flag: mistake.severity,
   };
 }

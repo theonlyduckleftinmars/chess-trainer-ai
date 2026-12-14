@@ -1,4 +1,5 @@
 import type { MouseEvent } from "react";
+import { Mono } from "@/components/Mono";
 import {
   Pagination,
   PaginationContent,
@@ -34,21 +35,26 @@ export function pageLink(
 export function GamePager({ list }: { list: GameList }) {
   const { page, lastPage, focusOnArrival } = list;
   return (
-    <Pagination aria-label="Pages of your games">
-      <PaginationContent>
+    <Pagination
+      aria-label="Pages of your games"
+      className="border-t border-line px-4 py-3 sm:px-6 sm:py-4"
+    >
+      <PaginationContent className="min-[22rem]:grid-cols-[auto_1fr_auto]">
         <PaginationItem className="col-start-1 row-start-1">
           <PaginationPrevious
+            className="text-sm"
             disabled={page <= 1}
             {...pageLink(Math.max(1, page - 1), focusOnArrival)}
           />
         </PaginationItem>
-        <PaginationItem className="col-span-2 row-start-2 text-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
-          <p className="text-sm tabular-nums">
-            Page {page} of {lastPage}
+        <PaginationItem className="col-span-2 row-start-2 text-center min-[22rem]:col-span-1 min-[22rem]:col-start-2 min-[22rem]:row-start-1">
+          <p className="text-small text-muted">
+            Page <Mono>{page}</Mono> of <Mono>{lastPage}</Mono>
           </p>
         </PaginationItem>
-        <PaginationItem className="col-start-2 row-start-1 justify-self-end sm:col-start-3">
+        <PaginationItem className="col-start-2 row-start-1 justify-self-end min-[22rem]:col-start-3">
           <PaginationNext
+            className="text-sm"
             disabled={page >= lastPage}
             {...pageLink(Math.min(lastPage, page + 1), focusOnArrival)}
           />

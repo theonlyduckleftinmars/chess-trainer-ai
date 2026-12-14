@@ -11,10 +11,7 @@ export function ErrorMark() {
 
 export function ErrorLine({ children }: { children: ReactNode }) {
   return (
-    <p
-      role="alert"
-      className={cn(notice, errorText, "border-destructive py-2")}
-    >
+    <p role="alert" className={cn(notice, errorText, "border-error-ink py-2")}>
       <ErrorMark />
       {children}
     </p>

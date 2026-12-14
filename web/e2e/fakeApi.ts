@@ -9,7 +9,7 @@ export const gamesMeta = (
     total: number;
     reviewing: number;
   }> = {},
-) => ({ limit: 20, page: 1, total: 1, reviewing: 0, ...meta });
+) => ({ limit: 7, page: 1, total: 1, reviewing: 0, ...meta });
 
 type Answer = {
   status?: number;

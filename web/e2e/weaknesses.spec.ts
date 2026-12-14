@@ -3,6 +3,7 @@ import { answerApi, API_ORIGIN } from "./fakeApi";
 import { expectLittleShift } from "./layoutShift";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { expectReadable } from "./readable";
+import { shellFits, shownControls, targetsOf } from "./shell";
 import { answerAuth, seed, signInAs } from "./signedIn";
 import {
   answerWeaknesses,
@@ -84,7 +85,7 @@ for (const [state, data, text] of [
 
       await expect(page.getByText(text).first()).toBeVisible();
       await expectReadable(page.locator("body"));
-      const targets = page.locator("header, main").locator("a, button, select");
+      const targets = targetsOf(page, "a, button, select");
       for (const target of await targets.all()) {
         expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(
           TARGET,
@@ -159,7 +160,7 @@ for (const [state, answer, text, retry] of [
       if (state !== "401") expect(asked).toBe(1);
       await expect(page.getByRole("table")).toHaveCount(0);
       await expectReadable(page.locator("body"));
-      const targets = page.locator("header, main").locator("a, button, select");
+      const targets = targetsOf(page, "a, button, select");
       for (const target of await targets.all()) {
         expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(
           TARGET,
@@ -186,16 +187,12 @@ for (const width of WIDTHS) {
         tables: [
           ...document.querySelectorAll('[data-slot="table-container"]'),
         ].map((table) => table.scrollWidth <= table.clientWidth),
-        header: [...document.querySelectorAll("header a, header button")].map(
-          (control) => {
-            const box = control.getBoundingClientRect();
-            return box.left >= 0 && box.right <= window.innerWidth;
-          },
-        ),
       }));
       expect(fits.page).toBe(true);
       expect(fits.tables).toEqual([true, true]);
-      expect(fits.header).toEqual(Array(6).fill(true));
+      expect(await shellFits(page)).toEqual(
+        Array(shownControls(width)).fill(true),
+      );
     });
   }
 }
@@ -220,7 +217,7 @@ for (const [width, height] of [
     await expect(page.getByRole("table", { name: "By type" })).toBeVisible();
     await page.waitForFunction(() =>
       [...document.fonts].some(
-        (face) => /^"?Archivo"?$/.test(face.family) && face.status === "loaded",
+        (face) => /^"?Onest"?$/.test(face.family) && face.status === "loaded",
       ),
     );
 
@@ -249,6 +246,12 @@ test("each table's scroll box is a named region that the keyboard reaches before
   await page.getByRole("link", { name: "Change your goals" }).focus();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("region", { name: "By phase" })).toBeFocused();
+  for (const row of ["Opening", "Middlegame"]) {
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("link", { name: `Practice these: ${row}` }),
+    ).toBeFocused();
+  }
   await page.keyboard.press("Tab");
   await expect(page.getByRole("region", { name: "By type" })).toBeFocused();
   await page.keyboard.press("Tab");
@@ -256,3 +259,21 @@ test("each table's scroll box is a named region that the keyboard reaches before
     page.getByRole("link", { name: "Move 14" }).first(),
   ).toBeFocused();
 });
+
+for (const [name, row, query] of [
+  ["a phase row", "Middlegame", "phase=middlegame"],
+  ["a type row", "Missed a checkmate", "type=missed_mate"],
+] as const) {
+  test(`the practice link of ${name} opens the puzzles filtered to that row alone`, async ({
+    page,
+  }) => {
+    await openWeaknesses(page);
+
+    await page.getByRole("link", { name: `Practice these: ${row}` }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/puzzles\\?${query}$`));
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Practice puzzles" }),
+    ).toBeVisible();
+  });
+}

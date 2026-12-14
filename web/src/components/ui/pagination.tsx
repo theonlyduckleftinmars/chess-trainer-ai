@@ -1,7 +1,7 @@
 import { Link, type LinkComponentProps } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import * as React from "react";
-import { buttonVariants } from "@/components/ui/button";
+import { ArrowGlyph, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 function Pagination({
@@ -38,9 +38,8 @@ function PaginationItem({ ...props }: React.ComponentProps<"li">) {
 }
 
 const linkLook = cn(
-  buttonVariants({ variant: "outline" }),
-  "h-auto min-h-11 gap-1 bg-paper px-4 font-semibold shadow-none hover:border-spot",
-  "aria-disabled:pointer-events-auto aria-disabled:cursor-not-allowed aria-disabled:border aria-disabled:border-border aria-disabled:bg-transparent aria-disabled:text-muted-foreground aria-disabled:opacity-100 aria-disabled:hover:border-border",
+  buttonVariants({ variant: "secondary" }),
+  "h-auto min-h-11 gap-1.5 aria-disabled:no-underline",
 );
 
 type PaginationLinkProps = Omit<LinkComponentProps<"a">, "children"> & {
@@ -95,7 +94,7 @@ function PaginationNext(props: EdgeLinkProps) {
   return (
     <PaginationLink aria-label="Go to next page" {...props}>
       <span>Next</span>
-      <ChevronRight aria-hidden="true" />
+      <ArrowGlyph />
     </PaginationLink>
   );
 }

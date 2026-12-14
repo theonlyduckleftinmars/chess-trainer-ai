@@ -5,11 +5,11 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FailureNotice } from "@/components/FailureNotice";
 import { TextField } from "@/auth/TextField";
 import { FormButton } from "@/components/FormButton";
-import { sectionHead, sectionTitle } from "@/components/printStyles";
+import { Card } from "@/components/Card";
+import { sectionTitle } from "@/components/printStyles";
 import { assertShown } from "@/lib/api";
 import { deleteAccount, exportData } from "@/lib/endpoints";
 import { useUserMutation } from "@/lib/userMutation";
-import { cn } from "@/lib/utils";
 import { exportFileName, saveJson } from "./download";
 
 const CONFIRMATION = "DELETE";
@@ -63,10 +63,7 @@ export function DataSection() {
   });
 
   return (
-    <section
-      aria-labelledby="data-heading"
-      className={cn(sectionHead, "grid gap-4")}
-    >
+    <Card as="section" aria-labelledby="data-heading" className="grid gap-4">
       <h2 id="data-heading" className={sectionTitle}>
         Your data
       </h2>
@@ -78,7 +75,7 @@ export function DataSection() {
         variant="outline"
         busy={download.isPending}
         busyLabel="Preparing..."
-        className="justify-self-start"
+        className="-ml-2 justify-self-start"
         onClick={() => download.mutate()}
       >
         Download my data
@@ -111,6 +108,6 @@ export function DataSection() {
       >
         <DeleteDialogBody typed={typed} onType={setTyped} />
       </ConfirmDialog>
-    </section>
+    </Card>
   );
 }

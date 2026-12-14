@@ -1,22 +1,25 @@
 import { Link, useNavigate } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { generalMessage } from "@/auth/messages";
 import { signOutHere, useUserId } from "@/auth/session";
-import { Button } from "@/components/ui/button";
 import { APP_NAME } from "@/lib/appName";
-import { cn, frame } from "@/lib/utils";
+import { cn, wideFrame } from "@/lib/utils";
+import { CurrentBar } from "./CurrentBar";
+import { destinations, useIsCurrent } from "./destinations";
+import { errorText } from "./printStyles";
+import { TabBar, useTabBarShown } from "./TabBar";
 
-const onBand =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground";
-const bandButton = cn(
-  "h-11 border-primary-foreground/55 bg-transparent px-4 font-semibold text-primary-foreground shadow-none",
-  "hover:bg-primary-foreground/12 hover:text-primary-foreground",
-  "focus-visible:border-primary-foreground focus-visible:ring-primary-foreground focus-visible:ring-offset-primary",
-);
+const ring = "focus-visible:outline-2 focus-visible:outline-offset-2";
 const navLink = cn(
-  onBand,
-  "inline-flex min-h-11 items-center border-y-3 border-transparent px-1.5 font-medium whitespace-nowrap text-on-spot-2 transition-colors hover:text-primary-foreground max-sm:text-sm",
-  "aria-[current=page]:border-b-primary-foreground aria-[current=page]:text-primary-foreground",
+  ring,
+  "relative inline-flex min-h-11 items-center px-2 text-[0.9375rem] font-medium whitespace-nowrap text-ink",
+  "before:absolute before:inset-x-2 before:bottom-1.5 before:h-0.5 before:origin-left before:scale-x-0 before:bg-current before:transition-transform before:duration-180 before:ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:before:transition-none",
+  "hover:before:scale-x-100 focus-visible:before:scale-x-100 aria-[current=page]:before:hidden",
+);
+const secondary = cn(
+  ring,
+  "inline-flex min-h-11 items-center gap-1.5 px-2 text-[0.9375rem] font-medium whitespace-nowrap text-ink underline decoration-1 decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink",
 );
 
 function Wordmark() {
@@ -24,13 +27,13 @@ function Wordmark() {
     <Link
       to="/"
       className={cn(
-        onBand,
-        "inline-flex min-h-11 items-center gap-2 text-[1.375rem] font-extrabold tracking-[-0.01em] font-stretch-[68%]",
+        ring,
+        "inline-flex min-h-11 items-center gap-2 text-xl font-medium tracking-[-0.02em]",
       )}
     >
       <span
         aria-hidden="true"
-        className="grid size-[1.375rem] grid-cols-2 grid-rows-2 border-[1.5px] border-current"
+        className="grid size-4 shrink-0 grid-cols-2 grid-rows-2 border-[1.5px] border-current"
       >
         <span className="bg-current" />
         <span />
@@ -58,77 +61,84 @@ function SignOutButton() {
   return (
     <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
       {failed && (
-        <span
-          role="alert"
-          className="rounded-sm bg-background px-2 py-1 text-sm text-destructive"
-        >
+        <span role="alert" className={errorText}>
           {generalMessage}
         </span>
       )}
-      <Button
-        variant="outline"
-        size="sm"
-        className={bandButton}
-        onClick={signOut}
-      >
+      <button type="button" className={secondary} onClick={signOut}>
         Sign out
-      </Button>
+        <ArrowRight aria-hidden="true" className="size-3 shrink-0" />
+      </button>
     </div>
   );
 }
 
-function Actions({ userId }: { userId: string | null | undefined }) {
-  if (userId === undefined) {
-    return <span className="ml-auto text-sm">Loading...</span>;
+function SignedOutActions({
+  loading,
+  hideSignIn,
+}: {
+  loading: boolean;
+  hideSignIn: boolean;
+}) {
+  if (loading) {
+    return <span className="ml-auto text-small text-muted">Loading...</span>;
   }
-  if (userId === null) {
-    return (
-      <Button
-        asChild
-        variant="outline"
-        size="sm"
-        className={cn(bandButton, "ml-auto")}
-      >
-        <Link to="/sign-in">Sign in</Link>
-      </Button>
-    );
-  }
+  if (hideSignIn) return null;
   return (
-    <>
-      <div className="flex gap-1 max-sm:order-3 max-sm:-mx-6 max-sm:grow max-sm:basis-full max-sm:flex-wrap max-sm:justify-between max-sm:gap-0 max-sm:border-t max-sm:border-primary-foreground/18 max-sm:px-4">
-        <Link to="/games" className={navLink}>
-          Games
-        </Link>
-        <Link to="/repertoire" className={navLink}>
-          Repertoire
-        </Link>
-        <Link to="/weaknesses" className={navLink}>
-          Weak spots
-        </Link>
-        <Link to="/settings" className={navLink}>
-          Settings
-        </Link>
-      </div>
-      <SignOutButton />
-    </>
+    <Link to="/sign-in" className={cn(secondary, "ml-auto")}>
+      Sign in
+      <ArrowRight aria-hidden="true" className="size-3 shrink-0" />
+    </Link>
   );
 }
 
-export function TopBar({ wide = false }: { wide?: boolean }) {
-  const userId = useUserId();
+const band = cn(
+  "flex min-h-(--top-bar-height) flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:gap-x-4 lg:gap-x-8",
+  wideFrame,
+);
+
+export function TopBar({ hideSignIn = false }: { hideSignIn?: boolean }) {
+  const loading = useUserId() === undefined;
+  const tabBar = useTabBarShown();
+  const isCurrent = useIsCurrent();
 
   return (
-    <header className="bg-primary text-primary-foreground">
-      <nav
-        aria-label="Main"
-        className={cn(
-          "flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:gap-x-4",
-          frame(wide),
+    <>
+      <header className="border-b border-line bg-paper text-ink">
+        {tabBar ? (
+          <div className={band}>
+            <Wordmark />
+            <nav aria-label="Main" className="hidden lg:flex">
+              {destinations.map((destination) => {
+                const current = isCurrent(destination);
+                return (
+                  <Link
+                    key={destination.to}
+                    to={destination.to}
+                    aria-current={current ? "page" : undefined}
+                    className={navLink}
+                  >
+                    {destination.label}
+                    {current && (
+                      <CurrentBar
+                        group="top-bar-current"
+                        className="inset-x-3 bottom-1.5"
+                      />
+                    )}
+                  </Link>
+                );
+              })}
+            </nav>
+            <SignOutButton />
+          </div>
+        ) : (
+          <nav aria-label="Main" className={band}>
+            <Wordmark />
+            <SignedOutActions loading={loading} hideSignIn={hideSignIn} />
+          </nav>
         )}
-      >
-        <Wordmark />
-        <Actions userId={userId} />
-      </nav>
-    </header>
+      </header>
+      {tabBar && <TabBar />}
+    </>
   );
 }

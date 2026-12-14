@@ -173,6 +173,13 @@ export async function showFirstPuzzle(page: Page) {
   await expect(plate).toBeVisible();
   await expect(page.locator("[data-tap]")).toHaveCount(64);
   await page.evaluate(() => document.fonts.ready);
+  await plate.evaluate((node) => {
+    const bar = document.querySelector("nav[data-tab-bar]");
+    if (!bar?.checkVisibility()) return;
+    const hidden =
+      node.getBoundingClientRect().bottom - bar.getBoundingClientRect().top;
+    if (hidden > 0) scrollBy(0, hidden);
+  });
   return plate;
 }
 
@@ -180,3 +187,16 @@ export const attemptBodies = (calls: { key: string; body: unknown }[]) =>
   calls
     .filter((call) => call.key === "POST /puzzles/attempts")
     .map((call) => call.body as { move: string | null; wrong_tries: number });
+
+export const animationsDone = (page: Page) =>
+  page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation.effect?.getComputedTiming().endTime !== Infinity,
+        )
+        .map((animation) => animation.finished),
+    ),
+  );

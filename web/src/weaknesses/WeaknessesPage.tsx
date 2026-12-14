@@ -4,7 +4,8 @@ import { PageHeading } from "@/components/PageHeading";
 import { notice, rowLink } from "@/components/printStyles";
 import { ReadFailure } from "@/components/ReadFailure";
 import { SiteFilters } from "@/components/SiteFilters";
-import { Goals, Strip } from "@/games/GoalLine";
+import { TablesSkeleton } from "@/components/Skeletons";
+import { Goals } from "@/games/GoalLine";
 import { weaknessesQuery, type Weaknesses } from "@/lib/endpoints";
 import { cn } from "@/lib/utils";
 import { PhaseTable } from "./PhaseTable";
@@ -41,11 +42,9 @@ function Results({ data, filtered }: { data: Weaknesses; filtered: boolean }) {
         .
       </p>
       <div className="grid gap-3">
-        <Strip>
-          <Goals goals={data.goals} />
-        </Strip>
+        <Goals goals={data.goals} />
         {!hasGoal && (
-          <p className="max-w-[65ch] text-sm text-muted-foreground">
+          <p className="max-w-[65ch] text-small text-muted">
             With no goal, your moves are judged at a middle level, and we
             can&apos;t compare them with players at your goal.
           </p>
@@ -72,7 +71,7 @@ export function WeaknessesPage() {
   return (
     <div>
       <PageHeading>Your weak spots</PageHeading>
-      <p className="mb-2 max-w-[65ch] text-muted-foreground">
+      <p className="mb-2 max-w-[65ch] text-muted">
         The moves we flagged in your reviewed games, grouped by when in the game
         they happened and by what went wrong.
       </p>
@@ -96,9 +95,12 @@ export function WeaknessesPage() {
           <Results data={weaknesses.data} filtered={filtered} />
         ) : (
           !weaknesses.isError && (
-            <p role="status" className="text-muted-foreground">
-              Loading your weak spots...
-            </p>
+            <>
+              <p role="status" className="text-muted">
+                Loading your weak spots...
+              </p>
+              <TablesSkeleton count={2} />
+            </>
           )
         )}
       </div>

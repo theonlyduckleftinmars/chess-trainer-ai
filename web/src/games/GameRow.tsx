@@ -1,56 +1,92 @@
 import { Link } from "@tanstack/react-router";
-import { RefreshCw } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { Check, Hourglass, RefreshCw, TriangleAlert } from "lucide-react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { FormButton } from "@/components/FormButton";
+import { Mono } from "@/components/Mono";
 import { SideMark } from "@/components/SideMark";
+import { ArrowGlyph } from "@/components/ui/button";
 import { apiMessage, reviewFailureMessage } from "@/lib/apiMessages";
 import { isReviewing, type Game } from "@/lib/endpoints";
 import { cn } from "@/lib/utils";
 import { reviewWords } from "@/lib/vocab";
 import { Counts } from "./Counts";
-import { countParts, countsText, describeGame, gameParts } from "./describe";
+import { inCard } from "./inCard";
+import { countParts, describeGame, gameParts } from "./describe";
 import { REVIEW_LIMIT_REACHED, useReview } from "./useReview";
 
-const reviewCell =
-  "col-span-2 col-start-1 row-start-3 mt-2 text-sm md:col-span-1 md:col-start-3 md:row-span-2 md:row-start-1 md:mt-0 md:max-w-52 md:self-center md:pl-4 md:text-right";
-const noteCell =
-  "col-span-full row-start-4 mt-1 text-sm md:col-span-3 md:col-start-2 md:row-start-3 md:mt-2";
+const endCell =
+  "col-start-2 flex min-h-6 flex-wrap items-center gap-x-4 gap-y-1 text-small @min-[44rem]/rows:col-start-3 @min-[44rem]/rows:min-h-11 @min-[44rem]/rows:row-start-1 @min-[44rem]/rows:justify-end @min-[44rem]/rows:text-right";
+const noteCell = "col-[2/-1] text-small";
 
-function ReviewLine({ game }: { game: Game }) {
+function Status({
+  icon,
+  className,
+  children,
+}: {
+  icon?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <p className={cn("inline-flex items-center gap-1.5", className)}>
+      {icon}
+      {children}
+    </p>
+  );
+}
+
+function ReviewStatus({ game }: { game: Game }) {
   const { analysis_status: status, counts } = game;
-  if (status === "queued" || status === "running") {
+  if (status === "queued") {
     return (
-      <p
-        className={cn(
-          reviewCell,
-          "flex items-center gap-2 text-muted-foreground md:justify-end",
-        )}
+      <Status
+        className="text-muted"
+        icon={<Hourglass aria-hidden="true" className="size-[15px]" />}
       >
-        {status === "running" && (
-          <RefreshCw aria-hidden="true" className="size-4" />
-        )}
-        {reviewWords[status]}
-      </p>
+        {reviewWords.queued}
+      </Status>
+    );
+  }
+  if (status === "running") {
+    return (
+      <Status
+        className="text-muted"
+        icon={<RefreshCw aria-hidden="true" className="size-[15px]" />}
+      >
+        {reviewWords.running}
+      </Status>
     );
   }
   if (status === "failed") {
     return (
-      <p className={cn(reviewCell, "font-semibold text-destructive")}>
-        Review failed. {reviewFailureMessage(game.analysis_error)}
-      </p>
+      <Status
+        className={cn("font-medium", "text-error-ink")}
+        icon={<TriangleAlert aria-hidden="true" className="size-[15px]" />}
+      >
+        Review failed.
+      </Status>
     );
   }
   if (counts && countParts(counts).length > 0) {
     return (
-      <Counts counts={counts} className={cn(reviewCell, "md:justify-end")} />
+      <Counts
+        counts={counts}
+        className="gap-x-4 @min-[44rem]/rows:justify-end"
+      />
     );
   }
-  return (
-    <p className={cn(reviewCell, "text-muted-foreground")}>
-      {counts ? countsText(counts) : "Not reviewed"}
-    </p>
-  );
+  if (counts) {
+    return (
+      <Status
+        className="text-muted"
+        icon={<Check aria-hidden="true" className="size-[15px]" />}
+      >
+        No mistakes
+      </Status>
+    );
+  }
+  return <Status className="text-muted">Not reviewed</Status>;
 }
 
 export function GameRow({
@@ -65,6 +101,7 @@ export function GameRow({
   onLimitReached: () => void;
 }) {
   const link = useRef<HTMLAnchorElement>(null);
+  const reason = useId();
   const review = useReview(game.id, onLimitReached);
   const summary = describeGame(game);
   const { result, side, timeClass, ratings, day } = gameParts(game);
@@ -78,65 +115,71 @@ export function GameRow({
   const label = failed ? "Try again" : "Review";
 
   return (
-    <li className="relative grid grid-cols-[3.75rem_minmax(0,1fr)_auto] gap-y-1 border-b bg-paper px-3 pt-1 pb-3 transition-colors hover:bg-accent md:grid-cols-[4.5rem_minmax(0,1fr)_auto_auto] md:px-2">
+    <li className="relative grid grid-cols-[3rem_minmax(0,1fr)] gap-x-4 gap-y-1 border-b border-line px-4 pt-2 pb-4 last:border-b-0 @min-[32rem]/rows:grid-cols-[3.5rem_minmax(0,1fr)] @min-[32rem]/rows:px-6 @min-[44rem]/rows:grid-cols-[3.5rem_minmax(0,1fr)_auto]">
       <span
         aria-hidden="true"
         className={cn(
-          "col-start-1 row-span-2 row-start-1 flex min-h-11 items-center self-start text-lg/[1.1] font-extrabold tracking-[0.005em] font-stretch-[68%] md:text-[1.375rem]/[1.1]",
-          game.result !== "win" && "text-muted-foreground",
+          "col-start-1 row-start-1 flex min-h-11 items-center font-medium leading-6",
+          game.result !== "win" && "text-muted",
         )}
       >
         {result}
       </span>
-      <Link
-        ref={link}
-        to="/games/$gameId"
-        params={{ gameId: game.id }}
-        className="col-span-2 col-start-2 row-start-1 flex min-h-11 items-center font-semibold outline-none after:absolute after:inset-0 focus-visible:after:-outline-offset-4 focus-visible:after:outline-2 focus-visible:after:outline-ring max-md:text-sm md:col-span-1"
-      >
-        <span className="sr-only">{summary}</span>
-        <span
-          aria-hidden="true"
-          className="flex flex-wrap items-center gap-x-4 max-md:gap-x-3"
+      <div className="col-start-2 row-start-1 min-w-0">
+        <Link
+          ref={link}
+          to="/games/$gameId"
+          params={{ gameId: game.id }}
+          className="flex min-h-11 flex-wrap content-center items-center gap-x-4 font-medium leading-6 text-ink outline-none after:absolute after:inset-0 hover:underline hover:decoration-line-strong hover:underline-offset-4 focus-visible:after:-outline-offset-4 focus-visible:after:outline-2 focus-visible:after:outline-cobalt"
         >
-          <span className="inline-flex items-center gap-1.5">
+          <span className="sr-only">{summary}</span>
+          <span aria-hidden="true" className="inline-flex items-center gap-1.5">
             <SideMark black={game.user_color === "black"} />
             {side}
           </span>
-          <span>{timeClass}</span>
-          <span>{ratings}</span>
-          <span className="font-medium text-muted-foreground">{day}</span>
-        </span>
-      </Link>
-      {game.opening && (
-        <p className="col-span-2 col-start-2 row-start-2 text-sm text-muted-foreground max-md:truncate md:col-span-1">
-          {game.opening.name}
+          <span aria-hidden="true">{timeClass}</span>
+          <Mono aria-hidden="true">{ratings}</Mono>
+          <span aria-hidden="true">{day}</span>
+        </Link>
+        {game.opening && (
+          <p className="-mt-1.5 text-small leading-5 text-muted">
+            {game.opening.name}
+          </p>
+        )}
+      </div>
+      <div className={endCell}>
+        <ReviewStatus game={game} />
+        {canReview && (
+          <FormButton
+            variant="secondary"
+            className="relative text-sm"
+            aria-label={`${label}: ${summary}`}
+            aria-describedby={failed ? reason : undefined}
+            disabled={paused}
+            busy={review.isPending}
+            onClick={() => {
+              link.current?.focus();
+              review.mutate();
+            }}
+          >
+            {label}
+            {!review.isPending && <ArrowGlyph />}
+          </FormButton>
+        )}
+      </div>
+      {failed && (
+        <p id={reason} className={cn(noteCell, "text-error-ink")}>
+          {reviewFailureMessage(game.analysis_error)}
         </p>
       )}
-      <ReviewLine game={game} />
-      {canReview && (
-        <FormButton
-          variant={failed ? "outline" : "default"}
-          className="relative col-start-3 row-start-3 mt-2 ml-3 self-center md:col-start-4 md:row-span-2 md:row-start-1 md:mt-0"
-          aria-label={`${label}: ${summary}`}
-          disabled={paused}
-          busy={review.isPending}
-          onClick={() => {
-            link.current?.focus();
-            review.mutate();
-          }}
-        >
-          {label}
-        </FormButton>
-      )}
       {paused && review.error?.code === REVIEW_LIMIT_REACHED && (
-        <p className={cn(noteCell, "text-muted-foreground")}>
+        <p className={cn(noteCell, "text-muted")}>
           {apiMessage(REVIEW_LIMIT_REACHED)}
         </p>
       )}
       {review.error && review.error.code !== REVIEW_LIMIT_REACHED && (
         <div className={noteCell}>
-          <FailureNotice error={review.error} />
+          <FailureNotice error={review.error} className={inCard} />
         </div>
       )}
     </li>

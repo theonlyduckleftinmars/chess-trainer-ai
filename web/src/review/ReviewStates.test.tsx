@@ -13,9 +13,14 @@ import {
   announcements,
   boardLabel,
   currentMove,
+  expandedRows,
+  flagRows,
   markedSquares,
+  openRows,
+  PANEL,
   panel,
   pieceOn,
+  showMistake,
 } from "@/test/reviewDom";
 import {
   aGameWithoutReview,
@@ -39,7 +44,7 @@ test("a game with no mistakes says so, still shows the graph, and opens on the f
   await openReview();
 
   expect(screen.getByText("No mistakes at your goal level")).toBeDefined();
-  expect(screen.queryByRole("region", { name: /^Your mistakes/ })).toBeNull();
+  expect(screen.queryByRole("region", { name: PANEL })).toBeNull();
   expect(boardLabel()).toBe("Chess board. After move 1: you played e4.");
   expect(currentMove()).toBe("e4");
   expect(markedSquares()).toEqual([]);
@@ -76,14 +81,15 @@ test("two mistakes in a row are two stops", async () => {
   reviewBackend(game);
   await openReview();
 
+  expect(expandedRows()).toEqual([true, false, false]);
   click("Next move");
-  expect(panel().getByText("1 of 3")).toBeDefined();
+  expect(expandedRows()).toEqual([true, false, false]);
   click("Next move");
-  expect(panel().getByText("2 of 3")).toBeDefined();
+  expect(expandedRows()).toEqual([false, true, false]);
   expect(boardLabel()).toContain("Your next move, Ba4, was a blunder.");
   expect(markedSquares().sort()).toEqual(["a4", "b5"]);
-  click("Previous mistake");
-  expect(panel().getByText("1 of 3")).toBeDefined();
+  showMistake(0);
+  expect(expandedRows()).toEqual([true, false, false]);
   expect(boardLabel()).toContain("Your next move, Nd5");
 });
 
@@ -96,7 +102,7 @@ test("a goal with no mistakes at its level and no goal at all say what to do", a
   expect(
     screen.getByRole("link", { name: "Set a goal" }).getAttribute("href"),
   ).toBe("/settings");
-  expect(panel().getByText("1 of 5")).toBeDefined();
+  expect(openRows()).toHaveLength(1);
 });
 
 test.each([
@@ -147,8 +153,9 @@ test("a move list it cannot play to the end shows what is valid, says so, and dr
   const list = within(screen.getByRole("region", { name: "Moves" }));
   expect(list.getAllByRole("button")).toHaveLength(10);
   expect(
-    screen.getByRole("heading", { name: "Your mistakes (1)" }),
+    screen.getByRole("heading", { name: "Moves to look at" }),
   ).toBeDefined();
+  expect(panel().getByText("flagged").textContent).toBe("1 flagged");
   expect(
     screen.getByRole("img", {
       name: /^Your winning chances, from 53% at the start to 54% at the end\. Inaccuracy at move 5\.$/,
@@ -167,9 +174,8 @@ test("moves that cannot be read do not turn a game with mistakes into one with n
 
   expect(screen.getByRole("alert").textContent).toContain("couldn't read");
   expect(screen.queryByText("No mistakes at your goal level")).toBeNull();
-  expect(
-    screen.getByRole("heading", { name: "Your mistakes (0)" }),
-  ).toBeDefined();
+  expect(panel().getByText("flagged").textContent).toBe("0 flagged");
+  expect(flagRows()).toHaveLength(0);
 });
 
 test("a game whose first move cannot be played still shows the starting position and a message", async () => {
@@ -214,8 +220,10 @@ test.each([
     expect(screen.getByRole("button", { name: button })).toBeDefined();
     expect(screen.queryByText(/^Judged against/)).toBeNull();
     expect(screen.queryByText(/^No goal set/)).toBeNull();
-    expect(screen.queryByRole("region", { name: /^Your mistakes/ })).toBeNull();
-    expect(screen.queryByText("Winning chances")).toBeNull();
+    expect(screen.queryByRole("region", { name: PANEL })).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Your winning chances" }),
+    ).toBeNull();
     expect(screen.queryByRole("img", { name: /winning chances/i })).toBeNull();
     expect(boardLabel()).toBe("Chess board. After move 1: you played e4.");
     expect(

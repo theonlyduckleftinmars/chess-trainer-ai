@@ -8,11 +8,10 @@ import {
   currentMistake,
   keyRowsFor,
   lastPosition,
-  nextMistake,
   openingPosition,
   playableMistakes,
-  previousMistake,
   replay,
+  severitiesIn,
 } from "./position";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -181,50 +180,37 @@ describe("opening and stepping", () => {
   });
 });
 
-describe("moving between mistakes", () => {
+describe("finding the current mistake", () => {
   const mistakes = [aMistake(9), aMistake(15), aMistake(17)];
 
   test.each([
-    [0, -1, 8, undefined],
-    [7, -1, 8, undefined],
-    [8, 0, 14, undefined],
-    [9, 0, 14, 8],
-    [13, 0, 14, 8],
-    [14, 1, 16, 8],
-    [15, 1, 16, 14],
-    [16, 2, undefined, 14],
-    [40, 2, undefined, 16],
-  ])(
-    "from position %i it is on mistake index %i, next at %s and previous at %s",
-    (position, index, next, previous) => {
-      expect(currentMistake(mistakes, position)).toBe(index);
-      expect(nextMistake(mistakes, position)).toBe(next);
-      expect(previousMistake(mistakes, position)).toBe(previous);
-    },
-  );
+    [0, -1],
+    [7, -1],
+    [8, 0],
+    [9, 0],
+    [13, 0],
+    [14, 1],
+    [15, 1],
+    [16, 2],
+    [40, 2],
+  ])("from position %i it is on mistake index %i", (position, index) => {
+    expect(currentMistake(mistakes, position)).toBe(index);
+  });
 
   test("two mistakes in a row are two stops, with the first one's aftermath between them", () => {
     const row = [aMistake(9), aMistake(11)];
 
-    expect(nextMistake(row, 8)).toBe(10);
+    expect(currentMistake(row, 8)).toBe(0);
     expect(currentMistake(row, 9)).toBe(0);
-    expect(previousMistake(row, 10)).toBe(8);
-    expect(previousMistake(row, 9)).toBe(8);
-    expect(nextMistake(row, 9)).toBe(10);
+    expect(currentMistake(row, 10)).toBe(1);
   });
 
   test("a mistake on the first move starts at position 0", () => {
-    const first = [aMistake(1), aMistake(5)];
-
-    expect(currentMistake(first, 0)).toBe(0);
-    expect(previousMistake(first, 0)).toBeUndefined();
-    expect(nextMistake(first, 0)).toBe(4);
+    expect(currentMistake([aMistake(1), aMistake(5)], 0)).toBe(0);
   });
 
   test("has no current mistake with none flagged", () => {
     expect(currentMistake([], 3)).toBe(-1);
-    expect(nextMistake([], 3)).toBeUndefined();
-    expect(previousMistake([], 3)).toBeUndefined();
   });
 });
 
@@ -453,5 +439,21 @@ describe("the rows of the board key", () => {
       "goal",
       "played",
     ]);
+  });
+});
+
+describe("the severities in a game", () => {
+  test("are none when there are no mistakes", () => {
+    expect(severitiesIn([])).toEqual([]);
+  });
+
+  test("are listed once each, mildest first, whatever order the mistakes come in", () => {
+    expect(
+      severitiesIn([
+        aMistake(3, { severity: "blunder" }),
+        aMistake(5, { severity: "inaccuracy" }),
+        aMistake(7, { severity: "blunder" }),
+      ]),
+    ).toEqual(["inaccuracy", "blunder"]);
   });
 });

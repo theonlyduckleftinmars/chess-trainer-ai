@@ -151,8 +151,8 @@ function gamesBackend(extra: Handlers = {}) {
     "GET /games": (call) => {
       if (bearer(call.headers) === "Bearer access-b") return page([gameOfB]);
       return call.url.searchParams.get("page") === "2"
-        ? page([secondGameOfA], { page: 2, total: 21 })
-        : page([gameOfA], { total: 21 });
+        ? page([secondGameOfA], { page: 2, total: 8 })
+        : page([gameOfA], { total: 8 });
     },
     ...extra,
   });
@@ -168,8 +168,8 @@ test("the games of one account are gone, with the page opened, when another tab 
         return page([gameOfB]);
       }
       return call.url.searchParams.get("page") === "2"
-        ? page([secondGameOfA], { page: 2, total: 21 })
-        : page([gameOfA], { total: 21 });
+        ? page([secondGameOfA], { page: 2, total: 8 })
+        : page([gameOfA], { total: 8 });
     },
   });
   await openAs("/games");
@@ -202,11 +202,11 @@ test("a reread of the page of one account goes no further when another tab signs
     "GET /games": async (call) => {
       if (bearer(call.headers) === "Bearer access-b") return page([gameOfB]);
       if (call.url.searchParams.get("page") !== "2") {
-        return page([gameOfA], { total: 21 });
+        return page([gameOfA], { total: 8 });
       }
       rereads += 1;
       if (rereads === 2) await held.opened;
-      return page([secondGameOfA], { page: 2, total: 21 });
+      return page([secondGameOfA], { page: 2, total: 8 });
     },
   });
   await openAs("/games");
@@ -379,12 +379,12 @@ test("a username typed on the welcome page for one account is not linked to anot
       reply(aSync({ site: "lichess", status: "done", imported_count: 4 })),
   });
   await openAs("/welcome");
-  await screen.findByRole("heading", { name: "Step 1 of 2: Link your games" });
+  await screen.findByRole("heading", { name: "Step 1 of 3: Link your games" });
   type("Username", "alice");
 
   await aDifferentAccountSignsInInTheSecondTab();
 
-  await screen.findByRole("heading", { name: "Step 2 of 2: Set a goal" });
+  await screen.findByRole("heading", { name: "Step 2 of 3: Set a goal" });
   await screen.findByText("Imported 4 games from bee on Lichess.");
   expect(puts(server)).toEqual([]);
   expect(screen.queryByDisplayValue("alice")).toBeNull();
@@ -419,11 +419,13 @@ test("signing out here leaves the page at once even when the Auth server never a
 
   await screen.findByRole("heading", {
     level: 1,
-    name: "Review your games against your own goal",
+    name: "Game review for chess.com and Lichess",
   });
   expect(router.state.location.pathname).toBe("/");
   expect(screen.queryByText("chess.com Rapid: 850 to 1000")).toBeNull();
-  expect(screen.getByRole("link", { name: "Sign in" })).toBeDefined();
+  expect(
+    within(screen.getByRole("banner")).getByRole("link", { name: "Sign in" }),
+  ).toBeDefined();
   expect(server.keys()).toContain("POST /auth/v1/logout");
   expect(localStorage.getItem(mainKey)).toBeNull();
 });
@@ -654,7 +656,7 @@ function bAlreadyLinkedLichess(extra: Handlers = {}) {
 
 async function linkAs(server: ReturnType<typeof backend>) {
   await openAs("/welcome");
-  await screen.findByRole("heading", { name: "Step 1 of 2: Link your games" });
+  await screen.findByRole("heading", { name: "Step 1 of 3: Link your games" });
   fireEvent.click(screen.getByLabelText("Lichess"));
   type("Username", "alice");
   click("Link and import");
@@ -888,7 +890,7 @@ test("a game of one account is gone from the page, and the next account is told 
   });
   await openReviewAs(`/games/${reviewedGame.id}`);
   expect(
-    screen.getByRole("heading", { name: "Your mistakes (5)" }),
+    screen.getByRole("heading", { name: "Moves to look at" }),
   ).toBeDefined();
   expect(screen.getByText(/most often play/)).toBeDefined();
 
@@ -897,7 +899,9 @@ test("a game of one account is gone from the page, and the next account is told 
   await screen.findByRole("heading", { level: 1, name: "Game not found" });
   expect(screen.queryByRole("img")).toBeNull();
   expect(screen.queryByText(/Won as White/)).toBeNull();
-  expect(screen.queryByRole("heading", { name: /Your mistakes/ })).toBeNull();
+  expect(
+    screen.queryByRole("heading", { name: "Moves to look at" }),
+  ).toBeNull();
   expect(screen.queryByRole("link", { name: /^View on/ })).toBeNull();
   expect(screen.queryByText(/Players near your goal/)).toBeNull();
   expect(screen.queryByText(/most often play/)).toBeNull();
@@ -1034,8 +1038,8 @@ test("a filtered game list of one account is gone when another tab signs in as s
     .filter((call) => call.key === "GET /games")
     .map((call) => [bearer(call.headers), call.url.search]);
   expect(asked).toEqual([
-    ["Bearer access-a", "?opening=Sicilian+Defense&color=white&page=1"],
-    ["Bearer access-b", "?opening=Sicilian+Defense&color=white&page=1"],
+    ["Bearer access-a", "?opening=Sicilian+Defense&color=white&page=1&limit=7"],
+    ["Bearer access-b", "?opening=Sicilian+Defense&color=white&page=1&limit=7"],
   ]);
   expect(puts(server)).toEqual([]);
 });

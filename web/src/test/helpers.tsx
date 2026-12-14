@@ -7,6 +7,9 @@ import { act } from "react";
 import { vi } from "vitest";
 import { auth, storageKey } from "@/auth/client";
 import { watchSession } from "@/auth/session";
+import type { Progress } from "@/boardVision/mastery";
+import { PROGRESS_KEY } from "@/boardVision/useBoardVisionProgress";
+import { MotionProvider } from "@/lib/MotionProvider";
 import { createQueryClient } from "@/lib/queryClient";
 import { createAppRouter } from "@/router";
 
@@ -79,14 +82,20 @@ export function withSession(current: Session | null) {
 export function mountRouter() {
   const router = createAppRouter(client);
   render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
+    <MotionProvider>
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </MotionProvider>,
   );
   return router;
 }
 
-export async function renderAt(path: string, current: Session | null = null) {
+export async function renderAt(
+  path: string,
+  current: Session | null = null,
+  progress?: Progress,
+) {
   listeners.clear();
   latest = current;
   storeSession(current);
@@ -105,6 +114,7 @@ export async function renderAt(path: string, current: Session | null = null) {
   });
   client = createQueryClient();
   await watchSession(client);
+  if (progress) client.setQueryData(PROGRESS_KEY, progress);
   window.history.pushState(null, "", path);
   const router = mountRouter();
   await waitFor(() => {
@@ -113,6 +123,15 @@ export async function renderAt(path: string, current: Session | null = null) {
     }
   });
   return router;
+}
+
+export function mainNav(layout: "wide" | "phone") {
+  const banner = screen.getByRole("banner");
+  const nav = screen
+    .getAllByRole("navigation", { name: "Main" })
+    .find((candidate) => banner.contains(candidate) === (layout === "wide"));
+  if (!nav) throw new Error(`no ${layout} main navigation`);
+  return nav;
 }
 
 export function type(label: string, value: string) {

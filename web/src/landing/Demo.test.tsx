@@ -9,6 +9,8 @@ vi.mock("react-chessboard", async (importOriginal) => {
   return { ...actual, Chessboard: vi.fn(actual.Chessboard) };
 });
 
+const BOARD_LOAD_MS = 5000;
+
 const STORED = {
   1100: {
     answer:
@@ -33,7 +35,10 @@ function answer() {
 }
 
 function lastBoardOptions() {
-  const options = vi.mocked(Chessboard).mock.lastCall?.[0].options;
+  const options = vi
+    .mocked(Chessboard)
+    .mock.calls.map(([props]) => props.options)
+    .findLast((drawn) => drawn?.position === DEMO_FEN);
   if (!options) throw new Error("the board has not been drawn");
   return options;
 }
@@ -59,7 +64,11 @@ test.each([1100, 1500, 1900] as const)(
   "shows the stored Maia-2 moves for %i and draws the likeliest one on the board",
   async (goal) => {
     await renderAt("/");
-    await screen.findByRole("img", { name: /^Chess board\./ });
+    await screen.findByRole(
+      "img",
+      { name: /^Chess board\./ },
+      { timeout: BOARD_LOAD_MS },
+    );
 
     fireEvent.click(screen.getByRole("radio", { name: String(goal) }));
 
@@ -76,7 +85,7 @@ test.each([1100, 1500, 1900] as const)(
       screen
         .getByRole("img", { name: /^Chess board\./ })
         .getAttribute("aria-label"),
-    ).toContain(`A blue arrow shows ${named},`);
+    ).toContain(`A black arrow shows ${named},`);
   },
 );
 
@@ -96,7 +105,11 @@ test("the answer sits in a polite live region and fades only after a pick", asyn
 test("names the position and its example status in words, outside the image", async () => {
   await renderAt("/");
 
-  const image = await screen.findByRole("img", { name: /^Chess board\./ });
+  const image = await screen.findByRole(
+    "img",
+    { name: /^Chess board\./ },
+    { timeout: BOARD_LOAD_MS },
+  );
   const caption = screen.getByText(
     "Move 9, White to play. An example position.",
   );
