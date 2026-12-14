@@ -168,11 +168,14 @@ for (const [where, width, height] of SIZES) {
 
     await expect(page).toHaveURL(/\/board-vision\/session\/fw$/);
     await expect(
-      page.getByRole("heading", {
-        level: 1,
-        name: "Find the square, White's side",
-      }),
+      page.getByRole("heading", { level: 1, name: "Find the square" }),
     ).toHaveCount(1);
+    await expect(page).toHaveTitle(
+      "Find the square, White's side | Chess Coach",
+    );
+    await expect(
+      page.getByText("White's side. 20 prompts, no clock."),
+    ).toBeVisible();
   });
 }
 

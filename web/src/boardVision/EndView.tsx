@@ -114,7 +114,9 @@ export function EndView({ result }: { result: SessionResult }) {
   const again = result.session === "check" ? "mix" : result.session;
   return (
     <div>
-      <BackLink to="/board-vision">Board vision</BackLink>
+      <BackLink to="/board-vision" className="text-ink">
+        Board vision
+      </BackLink>
       <p className="mt-4 text-muted">
         {result.title}. {result.right} of {result.answered} right.
       </p>

@@ -7,15 +7,17 @@ import { ICON_STROKE } from "./styles";
 export function BackLink({
   to = "/games",
   children = "Games",
+  className,
 }: {
   to?: "/games" | "/bot-games" | "/board-vision";
   children?: string;
+  className?: string;
 }) {
   return (
     <Link
       to={to}
       activeOptions={{ exact: true }}
-      className={cn(rowLink, "gap-2 no-underline hover:underline")}
+      className={cn(rowLink, "gap-2 no-underline hover:underline", className)}
     >
       <ArrowLeft
         aria-hidden="true"

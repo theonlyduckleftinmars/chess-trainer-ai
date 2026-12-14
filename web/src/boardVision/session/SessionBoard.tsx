@@ -20,7 +20,7 @@ const ARROW_STEPS: Readonly<Record<string, number>> = {
 const square = cn(
   "relative m-0 block min-h-0 min-w-0 touch-manipulation rounded-none border-0 p-0 [-webkit-tap-highlight-color:transparent]",
   "before:absolute before:inset-0 before:transition-colors before:duration-120 motion-reduce:before:transition-none",
-  "data-[mark=target]:before:bg-board-target data-[mark=flash]:before:bg-board-target",
+  "data-[mark=target]:before:bg-board-target",
   "data-[mark=wrong]:before:bg-board-wrong data-[mark=right]:before:bg-last-move",
   "data-[mark=selected]:before:bg-board-selected data-[mark=selected]:before:shadow-[inset_0_0_0_3px_var(--board-selected-ring)]",
 );
@@ -105,7 +105,7 @@ export function SessionBoard({
               {mark === "flash" && (
                 <span
                   aria-hidden="true"
-                  className="absolute inset-0 z-2 grid place-items-center font-mono text-[clamp(0.9375rem,2.4vw,1.5rem)] leading-none font-medium tracking-[-0.02em] text-board-label"
+                  className="absolute inset-0 z-2 grid place-items-center bg-board-target font-mono text-[clamp(0.9375rem,2.4vw,1.5rem)] leading-none font-medium tracking-[-0.02em] text-board-label"
                 >
                   {name}
                 </span>
