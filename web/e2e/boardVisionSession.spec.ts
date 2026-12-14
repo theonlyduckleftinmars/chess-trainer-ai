@@ -314,6 +314,34 @@ test("the check and the practice mix squares from both sides, and a miss in a ch
   await expectReadable(page.getByRole("main"));
 });
 
+for (const kind of ["check", "mix"] as const) {
+  test(`after a miss in the ${kind}, Another session starts the step that needs the work`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Math.random = () => 0;
+    });
+    await open(page, `/board-vision/session/${kind}`);
+    await squareAt(page, wrongFor(await asked(page))).click();
+
+    await page.getByRole("button", { name: "End session" }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Session ended." }),
+    ).toBeFocused();
+    await page.getByRole("link", { name: "Another session" }).click();
+
+    await expect(page).toHaveURL(/\/board-vision\/session\/fw$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Find the square" }),
+    ).toBeFocused();
+    await expect(page.getByText(/^This step opens after/)).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "End session" }),
+    ).toBeVisible();
+    await expect(squareAt(page, "e2")).toBeVisible();
+  });
+}
+
 test("the end view reads clearly and its actions are 44 pixel targets on a phone", async ({
   page,
 }) => {
