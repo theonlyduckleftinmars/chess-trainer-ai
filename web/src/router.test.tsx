@@ -506,7 +506,7 @@ test("a signed-in visitor to a board vision address sees its page with its own t
   await renderAt("/board-vision/session/play", session);
 
   expect(
-    screen.getByRole("heading", { level: 1, name: "Play the move, openings" }),
+    screen.getByRole("heading", { level: 1, name: "Play the move" }),
   ).toBeDefined();
   expect(document.title).toBe(`Play the move, openings | ${APP_NAME}`);
 });
