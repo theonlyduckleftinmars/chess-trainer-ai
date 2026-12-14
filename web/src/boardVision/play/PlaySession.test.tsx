@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { APP_NAME } from "@/lib/appName";
 import { clock, feedback, square, status } from "@/test/boardVisionSession";
@@ -32,8 +38,9 @@ function unlocked(play: Progress["steps"]["play"] = {}) {
 }
 
 async function open(start: Progress = unlocked()) {
-  await renderAt("/board-vision/session/play", session);
+  await renderAt("/board-vision", session);
   showProgress(start);
+  fireEvent.click(await screen.findByRole("link", { name: "Start session" }));
   await screen.findByRole("group", { name: /^Board seen from/ });
 }
 
@@ -365,28 +372,10 @@ test("a miss that ends the session early is listed by its move, in mono", async 
   expect(screen.getByText("Tomorrow, 1 kind due.")).toBeDefined();
 });
 
-test("while the step is still locked, the session does not start and says what opens it", async () => {
-  await renderAt("/board-vision/session/play", session);
-
-  expect(
-    screen.getByRole("heading", { level: 1, name: "Play the move, openings" }),
-  ).toBeDefined();
-  expect(
-    screen.getByText(
-      "This step opens when you have mastered Name the square, Black's side.",
-    ),
-  ).toBeDefined();
-  expect(screen.queryByTestId("prompt")).toBeNull();
-  expect(
-    screen
-      .getByRole("link", { name: "Back to Board vision" })
-      .getAttribute("href"),
-  ).toBe("/board-vision");
-});
-
-test("a mastered step can be practised again", async () => {
+test("a mastered step can be practised again, and a quick right move keeps the kind mastered", async () => {
   clock();
-  await open(
+  const router = await renderAt("/board-vision", session);
+  showProgress(
     progressWith({
       fw: allMastered("fw"),
       nw: allMastered("nw"),
@@ -395,6 +384,13 @@ test("a mastered step can be practised again", async () => {
       play: allMastered("play"),
     }),
   );
+  await act(() =>
+    router.navigate({
+      to: "/board-vision/session/$step",
+      params: { step: "play" },
+    }),
+  );
+  await screen.findByRole("group", { name: /^Board seen from/ });
 
   expect(prompt()).toBe("e4");
   move("e2", "e4");

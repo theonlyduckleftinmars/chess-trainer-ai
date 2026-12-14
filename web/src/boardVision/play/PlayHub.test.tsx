@@ -45,12 +45,13 @@ test("every example the hub lists for a kind of move is a move in the lines, of 
 test("what the session writes is what the hub shows when you go back", async () => {
   vi.spyOn(Math, "random").mockReturnValue(0);
   clock();
-  await renderAt("/board-vision/session/play", session);
+  await renderAt("/board-vision", session);
   showProgress(
     atPlay({
       pawn: { state: "learning", run: 2, days: [today() - 1], due: today() },
     }),
   );
+  fireEvent.click(await screen.findByRole("link", { name: "Start session" }));
   await screen.findByRole("group", { name: /^Board seen from/ });
 
   fireEvent.click(square("e2"));

@@ -1,18 +1,14 @@
-import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { mono, Mono } from "@/components/Mono";
-import { PageHeading } from "@/components/PageHeading";
-import { ArrowGlyph, Button } from "@/components/ui/button";
 import { APP_NAME } from "@/lib/appName";
 import { cn } from "@/lib/utils";
 import { useReducedMotion } from "@/review/useReducedMotion";
-import { SESSION_SIZE, stepStatus, type Side } from "../mastery";
+import { SESSION_SIZE, type Side } from "../mastery";
 import type { BoardArrow } from "../session/BoardArrows";
 import { centreOf } from "../session/boardGeometry";
 import { SessionBoard, type Marks } from "../session/SessionBoard";
 import { SessionFrame } from "../session/SessionFrame";
 import { SessionHud } from "../session/SessionHud";
-import { useBoardVisionProgress } from "../useBoardVisionProgress";
 import type { LineMove } from "./lines";
 import { PlayPiece, type Slide } from "./PlayPiece";
 import { shownCount, type PlayState } from "./playState";
@@ -103,7 +99,7 @@ function Ask({ state }: { state: PlayState }) {
   );
 }
 
-function PlayRun() {
+export function PlaySession() {
   const reduced = useReducedMotion();
   const { state, frame, pick, end } = usePlaySession();
   const { ply, side, selected } = state;
@@ -144,32 +140,5 @@ function PlayRun() {
       }
       onEnd={end}
     />
-  );
-}
-
-function PlayLocked() {
-  return (
-    <div className="grid justify-items-start gap-3">
-      <PageHeading className="mb-0">{`${TITLE}, openings`}</PageHeading>
-      <p>
-        This step opens when you have mastered Name the square, Black&apos;s
-        side.
-      </p>
-      <Button asChild>
-        <Link to="/board-vision">
-          Back to Board vision
-          <ArrowGlyph />
-        </Link>
-      </Button>
-    </div>
-  );
-}
-
-export function PlaySession() {
-  const { progress } = useBoardVisionProgress();
-  return stepStatus(progress, "play") === "locked" ? (
-    <PlayLocked />
-  ) : (
-    <PlayRun />
   );
 }
