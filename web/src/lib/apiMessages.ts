@@ -33,6 +33,26 @@ const byCode = new Map([
   ],
   ["account_not_linked", "Link an account for this site first."],
   [
+    "account_not_verified",
+    "Verify your Lichess account in Settings before you sync it.",
+  ],
+  [
+    "lichess_account_mismatch",
+    "You signed in to a different Lichess account than the one you linked. Sign in to Lichess as the linked account, or unlink it and link the other one.",
+  ],
+  [
+    "lichess_state_invalid",
+    "That Lichess sign-in expired or wasn't recognised. Start again.",
+  ],
+  [
+    "account_claimed",
+    "This Lichess account is already verified by another Chess Coach user.",
+  ],
+  [
+    "verify_limit_reached",
+    "You've tried to verify too many times this hour. Try again later.",
+  ],
+  [
     "analysis_in_progress",
     "This game is already waiting for a review or being reviewed. It updates here when it's done.",
   ],

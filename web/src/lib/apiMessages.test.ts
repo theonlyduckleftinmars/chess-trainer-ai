@@ -25,6 +25,29 @@ test.each([
     "You've reached today's limit for AI explanations. They start again tomorrow (UTC).",
   ],
   ["not_flagged", "That move is no longer one of this game's mistakes."],
+  ["account_not_linked", "Link an account for this site first."],
+  ["site_busy", "The site is busy right now. Try again in a minute."],
+  ["site_unavailable", "The site isn't answering. Try again later."],
+  [
+    "account_not_verified",
+    "Verify your Lichess account in Settings before you sync it.",
+  ],
+  [
+    "lichess_account_mismatch",
+    "You signed in to a different Lichess account than the one you linked.",
+  ],
+  [
+    "lichess_state_invalid",
+    "That Lichess sign-in expired or wasn't recognised. Start again.",
+  ],
+  [
+    "account_claimed",
+    "This Lichess account is already verified by another Chess Coach user.",
+  ],
+  [
+    "verify_limit_reached",
+    "You've tried to verify too many times this hour. Try again later.",
+  ],
   ["not_found", "That was already removed. Reload the page."],
   ["rate_limited", "Too many requests. Wait a moment and try again."],
   ["service_unavailable", "The service is unavailable. Try again in a minute."],
@@ -33,6 +56,29 @@ test.each([
 ])("the %s answer says what to do", (code, start) => {
   expect(apiMessage(code)).toContain(start);
 });
+
+const VERIFY_CODES = [
+  "account_not_verified",
+  "lichess_state_invalid",
+  "lichess_account_mismatch",
+  "account_claimed",
+  "account_not_linked",
+  "site_busy",
+  "site_unavailable",
+  "verify_limit_reached",
+];
+
+test.each(VERIFY_CODES)(
+  "the %s answer has its own plain words and never shows the code",
+  (code) => {
+    const message = apiMessage(code);
+
+    expect(message).not.toBe(generalMessage);
+    expect(message).not.toContain(code);
+    expect(message).not.toMatch(/_/);
+    expect(message.endsWith(".")).toBe(true);
+  },
+);
 
 test("an answer nobody planned for gets the general message", () => {
   expect(apiMessage("something_new")).toBe(generalMessage);

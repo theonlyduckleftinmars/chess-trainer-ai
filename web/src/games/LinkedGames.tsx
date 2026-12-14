@@ -3,11 +3,13 @@ import { useEffect } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import {
   accountsQuery,
+  goalsQuery,
   isRunning,
   latestSyncQuery,
   type Account,
 } from "@/lib/endpoints";
 import type { GameFilter } from "@/lib/gameFilter";
+import { RATINGS_LAND_MS } from "@/lib/polling";
 import type { BeginImport } from "@/lib/useBeginImport";
 import { useEnded } from "@/lib/useEnded";
 import { cn } from "@/lib/utils";
@@ -50,6 +52,11 @@ export function LinkedGames({
   useEffect(() => {
     if (syncEnded === 0) return;
     void queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey });
+    const refreshGoals = () =>
+      void queryClient.invalidateQueries({ queryKey: goalsQuery.queryKey });
+    refreshGoals();
+    const later = setTimeout(refreshGoals, RATINGS_LAND_MS);
+    return () => clearTimeout(later);
   }, [syncEnded, queryClient]);
 
   return (

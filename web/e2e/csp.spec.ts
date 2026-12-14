@@ -225,6 +225,91 @@ test("the welcome page links an account, shows the import and saves a goal under
   await expectNoViolations(page, violations);
 });
 
+test("the Lichess verify pages load under the content security policy and Lichess needs no new source", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await signInLocally(page);
+  let verified: string | null = null;
+  const state = "s".repeat(43);
+  const calls = await answerApi(page, {
+    "GET /chess-accounts": () => ({
+      data: [
+        {
+          site: "lichess",
+          username: "rook_roller",
+          last_synced_at: null,
+          auto_sync_until: null,
+          verified_at: verified,
+        },
+      ],
+    }),
+    "GET /goals": {
+      data: [
+        {
+          site: "lichess",
+          time_class: "rapid",
+          current_rating: 850,
+          goal_rating: 1000,
+        },
+      ],
+    },
+    "POST /chess-accounts/lichess/verify/start": {
+      data: {
+        authorize_url: `https://lichess.org/oauth?response_type=code&client_id=chess-coach&state=${state}`,
+      },
+    },
+    "POST /chess-accounts/lichess/verify/finish": () => {
+      verified = "2026-12-11T10:00:00Z";
+      return {
+        data: {
+          site: "lichess",
+          username: "rook_roller",
+          last_synced_at: null,
+          auto_sync_until: null,
+          verified_at: verified,
+        },
+      };
+    },
+  });
+  await page.route("https://lichess.org/**", async (route) => {
+    const asked = new URL(route.request().url());
+    await route.fulfill({
+      status: 302,
+      headers: {
+        location: new URL(
+          `/settings/lichess?code=liu_abc&state=${asked.searchParams.get("state")}`,
+          page.url(),
+        ).href,
+      },
+    });
+  });
+
+  await visit(page, "/settings", "Settings");
+  await expect(
+    page.getByText("Not verified, so syncing is paused."),
+  ).toBeVisible();
+  await expectReadable(page.getByRole("main"));
+  await page.getByRole("button", { name: "Verify with Lichess" }).click();
+  await expect(page.getByText("Verified", { exact: true })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/settings");
+  expect(page.url()).not.toContain("state");
+
+  await visit(
+    page,
+    `/settings/lichess?code=liu_abc&state=${state}`,
+    "Settings",
+  );
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await visit(page, "/settings/lichess", "Settings");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(
+    page.getByText(/Your Lichess account is verified\./),
+  ).toBeVisible();
+  expect(calls.filter((c) => c.key.endsWith("/verify/finish")).length).toBe(2);
+  await expectNoViolations(page, violations);
+});
+
 test("the settings page opens every dialog, downloads the data and deletes the account under the content security policy", async ({
   page,
 }) => {

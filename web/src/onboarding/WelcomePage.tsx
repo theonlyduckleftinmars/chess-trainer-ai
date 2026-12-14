@@ -20,9 +20,11 @@ import {
   type Account,
 } from "@/lib/endpoints";
 import { takeLandingLink } from "@/lib/landingLink";
+import { useShownOnce } from "@/lib/useShownOnce";
 import { useBeginImport } from "@/lib/useBeginImport";
 import { useUserMutation } from "@/lib/userMutation";
 import { cn } from "@/lib/utils";
+import { VerifyResult } from "@/settings/VerifyResult";
 import { ImportLine } from "./ImportLine";
 import { stepHeading, Steps } from "./Steps";
 
@@ -59,6 +61,7 @@ function Welcome() {
   const [skipped, setSkipped] = useState(false);
   const [carried, setCarried] = useState(takeLandingLink);
   const [unlinking, setUnlinking] = useState<Account | null>(null);
+  const verifyResult = useShownOnce("lichessVerify");
   const account = accounts.data?.[0];
   const sync = useQuery({
     ...latestSyncQuery,
@@ -124,11 +127,17 @@ function Welcome() {
     );
   }
 
+  const verified = verifyResult && (
+    <div className="mb-4">
+      <VerifyResult result={verifyResult} />
+    </div>
+  );
+
   if (!account && !skipped) {
     return (
       <>
         <PageHeading>Welcome</PageHeading>
-        {failed}
+        {failed || verified}
         <Steps states={["current", "later", "later"]} />
         <StepHeading>{stepHeading(1)}</StepHeading>
         <LinkForm
@@ -162,6 +171,7 @@ function Welcome() {
       <StepHeading>{stepHeading(2)}</StepHeading>
       {account && (
         <div className="mb-4">
+          {verified}
           <ImportLine
             account={account}
             starting={begin.isPending}

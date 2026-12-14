@@ -9,18 +9,23 @@ import { sectionTitle } from "@/components/printStyles";
 import { UnlinkDialog } from "@/components/UnlinkDialog";
 import {
   accountsQuery,
+  goalsQuery,
   linkAccount,
   unlinkAccount,
   type Account,
 } from "@/lib/endpoints";
+import { useShownOnce } from "@/lib/useShownOnce";
 import { useUserMutation } from "@/lib/userMutation";
 import { cn, textLink } from "@/lib/utils";
 import { siteNames, sites, type Site } from "@/lib/vocab";
 import { AutoSyncLine } from "./AutoSyncLine";
+import { VerifyLine } from "./VerifyLine";
+import { VerifyResult } from "./VerifyResult";
 
 export function ChessAccountsSection() {
   const queryClient = useQueryClient();
   const accounts = useQuery(accountsQuery);
+  const verifyResult = useShownOnce("lichessVerify");
   const [unlinking, setUnlinking] = useState<Account | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusLost = useRef(false);
@@ -40,7 +45,10 @@ export function ChessAccountsSection() {
     onSettled: async () => {
       setUnlinking(null);
       link.reset();
-      await refresh();
+      await Promise.all([
+        refresh(),
+        queryClient.invalidateQueries({ queryKey: goalsQuery.queryKey }),
+      ]);
     },
   });
 
@@ -54,7 +62,7 @@ export function ChessAccountsSection() {
   let content;
   if (accounts.isPending) {
     content = (
-      <p role="status" className="min-h-58 text-muted">
+      <p role="status" className="min-h-80 text-muted">
         Loading...
       </p>
     );
@@ -94,6 +102,7 @@ export function ChessAccountsSection() {
                       Unlink
                     </FormButton>
                   </div>
+                  {site === "lichess" && <VerifyLine account={account} />}
                   <AutoSyncLine account={account} />
                   {linkError && <FailureNotice error={linkError} />}
                 </>
@@ -127,6 +136,17 @@ export function ChessAccountsSection() {
       >
         Chess accounts
       </h2>
+      {verifyResult && (
+        <div className="mb-4">
+          <VerifyResult result={verifyResult}>
+            {" "}
+            <Link to="/games" className={textLink}>
+              Go to Games
+            </Link>{" "}
+            and press Sync to import.
+          </VerifyResult>
+        </div>
+      )}
       {content}
       <p role="status" className="mt-4 text-sm">
         {link.isSuccess && (

@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   aGame,
+  aGoal,
   aSync,
   chesscomAccount,
   failure,
@@ -16,9 +17,10 @@ import {
   openGames,
   shownIds,
 } from "@/test/gamesServer";
+import { reviewGoals } from "@/test/goalItems";
 import { click, clickLink } from "@/test/helpers";
 import { lineText } from "@/test/lineText";
-import { POLL_MS } from "@/lib/polling";
+import { POLL_MS, RATINGS_LAND_MS } from "@/lib/polling";
 
 const inList = () => within(screen.getByRole("region", { name: "Games" }));
 
@@ -492,6 +494,34 @@ test("a sync that finishes updates when the account was last imported", async ()
 
   await screen.findByText("Imported just now");
   expect(server.count("GET /chess-accounts")).toBe(asked + 1);
+});
+
+test("a sync that finishes reads the goals again, and once more after the ratings have landed", async () => {
+  let goal = aGoal({ current_rating: 850 });
+  let sync = runningSync();
+  const server = gamesBackend({
+    "GET /goals": () => reply([goal]),
+    "GET /syncs/latest": () => reply(sync),
+  });
+  await openGames();
+  const asked = server.count("GET /goals");
+  expect(reviewGoals()).toEqual(["chess.com Rapid 850 to 1000"]);
+
+  sync = aSync({ status: "done" });
+  await advance(POLL_MS);
+  await waitFor(() => expect(server.count("GET /goals")).toBe(asked + 1));
+  expect(reviewGoals()).toEqual(["chess.com Rapid 850 to 1000"]);
+
+  goal = aGoal({
+    current_rating: 1512,
+    rating_synced_at: new Date().toISOString(),
+  });
+  await advance(RATINGS_LAND_MS);
+
+  await waitFor(() =>
+    expect(reviewGoals()).toEqual(["chess.com Rapid 1512 to 1000"]),
+  );
+  expect(server.count("GET /goals")).toBe(asked + 2);
 });
 
 test("a sync that fails also reads the page shown again, because it may have brought in games", async () => {

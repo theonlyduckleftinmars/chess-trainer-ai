@@ -1,5 +1,5 @@
 const BASE = "http://return.invalid";
-const CALLBACK_PATH = "/auth/callback";
+const CALLBACK_PATHS = ["/auth/callback", "/settings/lichess"];
 const GAME_PATH =
   /^\/(?:games|bot-games)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -28,7 +28,7 @@ export function safeReturnAddress(
   if (
     !url ||
     url.origin !== BASE ||
-    url.pathname === CALLBACK_PATH ||
+    CALLBACK_PATHS.includes(url.pathname) ||
     !isRoute(url.pathname, routePaths)
   ) {
     return undefined;
