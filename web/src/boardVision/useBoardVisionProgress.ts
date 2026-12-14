@@ -8,13 +8,13 @@ import {
   type StepId,
 } from "./mastery";
 
-const KEY = ["board-vision", "progress"] as const;
+export const PROGRESS_KEY = ["board-vision", "progress"] as const;
 
 export function useBoardVisionProgress() {
   const queryClient = useQueryClient();
   const today = dayNumber(new Date());
   const { data: progress } = useQuery({
-    queryKey: KEY,
+    queryKey: PROGRESS_KEY,
     queryFn: () => newProgress(today),
     initialData: () => newProgress(today),
     staleTime: Infinity,
@@ -23,7 +23,7 @@ export function useBoardVisionProgress() {
 
   const answer = useCallback(
     (id: StepId, item: string, ok: boolean, ms: number) =>
-      queryClient.setQueryData<Progress>(KEY, (current) =>
+      queryClient.setQueryData<Progress>(PROGRESS_KEY, (current) =>
         applyAnswer(current ?? newProgress(today), id, item, ok, ms, today),
       ),
     [queryClient, today],
