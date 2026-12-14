@@ -14,6 +14,7 @@ import {
   next,
   QUICK_MS,
   requeue,
+  rescheduleCheck,
   SESSION_SIZE,
   SQUARES,
   stepDone,
@@ -376,6 +377,18 @@ describe("applyAnswer", () => {
 
     expect(currentStep(forgotten)).toBe("fw");
     expect(forgotten.steps.fw.d4).toMatchObject({ state: "learning", due: 30 });
+  });
+});
+
+describe("rescheduleCheck", () => {
+  test("the next check is a full interval after today, and nothing else changes", () => {
+    const before = { ...newProgress(0), checkAt: 3 };
+
+    const after = rescheduleCheck(before, 40);
+
+    expect(after.checkAt).toBe(40 + CHECK_EVERY_DAYS);
+    expect(after.steps).toBe(before.steps);
+    expect(before.checkAt).toBe(3);
   });
 });
 

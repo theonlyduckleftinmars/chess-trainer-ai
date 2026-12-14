@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { expect, test } from "vitest";
 import { createQueryClient } from "@/lib/queryClient";
+import { CHECK_EVERY_DAYS } from "./mastery";
 import { useBoardVisionProgress } from "./useBoardVisionProgress";
 
 const QUICK = 800;
@@ -69,4 +70,35 @@ test("a cleared cache, as on a change of user, starts again from new", () => {
   const after = renderHook(() => useBoardVisionProgress(), { wrapper });
 
   expect(after.result.current.progress.steps.fw.e4?.state).toBe("new");
+});
+
+test("scheduling the check moves it a full interval from today and keeps the answers", async () => {
+  const { result } = renderHook(() => useBoardVisionProgress(), {
+    wrapper: wrapperFor(),
+  });
+  act(() => {
+    result.current.answer("fw", "e4", true, QUICK);
+  });
+  act(() => {
+    result.current.scheduleCheck();
+  });
+
+  await waitFor(() => {
+    expect(result.current.progress.checkAt).toBe(
+      result.current.today + CHECK_EVERY_DAYS,
+    );
+  });
+  expect(result.current.progress.steps.fw.e4?.run).toBe(1);
+});
+
+test("an answer hands back the progress it produced", () => {
+  const { result } = renderHook(() => useBoardVisionProgress(), {
+    wrapper: wrapperFor(),
+  });
+  let after;
+  act(() => {
+    after = result.current.answer("fw", "e4", true, QUICK);
+  });
+
+  expect(after).toMatchObject({ steps: { fw: { e4: { state: "learning" } } } });
 });
