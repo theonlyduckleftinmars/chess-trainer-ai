@@ -43,7 +43,7 @@ function serve(extra: Parameters<typeof fakeServer>[0] = {}) {
 }
 
 function answer(item: string, ok = true, ms = 800, day = DAY) {
-  recordAnswer(client, { step: "fw", item, ok, ms }, day);
+  recordAnswer(client, { step: "fw", item, ok, ms }, day, 1);
 }
 
 function answers(count: number, from = 0) {
@@ -102,13 +102,15 @@ describe("batching", () => {
       client,
       { step: "nb", item: "h8", ok: false, ms: 4200.6 },
       DAY,
+      1,
     );
     recordAnswer(
       client,
       { step: "play", item: "check", ok: true, ms: 9e9 },
       DAY,
+      1,
     );
-    recordAnswer(client, { step: "fb", item: "a1", ok: true, ms: -3 }, DAY);
+    recordAnswer(client, { step: "fb", item: "a1", ok: true, ms: -3 }, DAY, 1);
 
     flushUnsaved(client);
 
@@ -156,9 +158,27 @@ describe("batching", () => {
     ]);
   });
 
+  test("answers of different sessions never share a batch", async () => {
+    const { posts } = serve();
+    recordAnswer(client, { step: "fw", item: "a1", ok: true, ms: 800 }, DAY, 1);
+    recordAnswer(client, { step: "fw", item: "a2", ok: true, ms: 800 }, DAY, 2);
+    flushUnsaved(client);
+
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(
+      posts().map((call) => (call.body as { answers: unknown[] }).answers),
+    ).toHaveLength(2);
+    expect(
+      posts().map(
+        (call) =>
+          (call.body as { answers: { item: string }[] }).answers[0]!.item,
+      ),
+    ).toEqual(["a1", "a2"]);
+  });
+
   test("an item that is not in its step is refused before anything is recorded", () => {
     expect(() =>
-      recordAnswer(client, { step: "fw", item: "z9", ok: true, ms: 1 }, DAY),
+      recordAnswer(client, { step: "fw", item: "z9", ok: true, ms: 1 }, DAY, 1),
     ).toThrow(RangeError);
     expect(client.getQueryData(UNSAVED_KEY)).toBeUndefined();
   });

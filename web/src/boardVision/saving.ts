@@ -24,11 +24,15 @@ export type Batch = {
   readonly id: number;
   readonly owner: string | null | undefined;
   readonly day: number;
+  readonly session: number;
   readonly entries: readonly Entry[];
   readonly sent: boolean;
 };
 
 let lastId = 0;
+let lastSession = 0;
+
+export const newSession = () => (lastSession += 1);
 
 export function retryable(error: ApiError) {
   if (error.status === undefined) return error.code === NETWORK_ERROR;
@@ -68,6 +72,7 @@ function send(client: QueryClient, batch: Batch) {
     client,
     {
       mutationKey: SAVE_KEY,
+      meta: { session: batch.session },
       scope: { id: SAVE_KEY.join("/") },
       networkMode: "always",
       retry: (failures, error) => failures < MAX_RETRIES && retryable(error),
@@ -113,13 +118,23 @@ export function currentProgress(client: QueryClient) {
   return saved && withUnsaved(saved, unsavedOf(client));
 }
 
-export function recordAnswer(client: QueryClient, entry: Entry, day: number) {
+export function recordAnswer(
+  client: QueryClient,
+  entry: Entry,
+  day: number,
+  session: number,
+) {
   if (!itemsOf(entry.step).includes(entry.item)) {
     throw new RangeError(`no item ${entry.item} in ${entry.step}`);
   }
   const owner = currentUserId();
   const open = unsavedOf(client).find((batch) => !batch.sent);
-  if (open && (open.day !== day || open.owner !== owner)) flushUnsaved(client);
+  if (
+    open &&
+    (open.day !== day || open.owner !== owner || open.session !== session)
+  ) {
+    flushUnsaved(client);
+  }
   const ms = Math.min(MAX_MS, Math.max(0, Math.round(entry.ms)));
   const added = { ...entry, ms };
   client.setQueryData<readonly Batch[]>(UNSAVED_KEY, (batches = []) => {
@@ -132,7 +147,14 @@ export function recordAnswer(client: QueryClient, entry: Entry, day: number) {
     }
     return [
       ...batches,
-      { id: (lastId += 1), owner, day, entries: [added], sent: false },
+      {
+        id: (lastId += 1),
+        owner,
+        day,
+        session,
+        entries: [added],
+        sent: false,
+      },
     ];
   });
   if (unsavedOf(client).at(-1)!.entries.length >= BATCH_SIZE) {

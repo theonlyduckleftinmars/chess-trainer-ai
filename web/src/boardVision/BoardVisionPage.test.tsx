@@ -407,6 +407,7 @@ test("a save that did not go through is told on the hub as well, in words", asyn
       getQueryClient(),
       { step: "fw", item: "e4", ok: true, ms: 900 },
       today(),
+      1,
     );
     flushUnsaved(getQueryClient());
   });
@@ -439,6 +440,7 @@ test("a quiet saving line shows on the hub while a save is out, and goes when it
       getQueryClient(),
       { step: "fw", item: "e4", ok: true, ms: 900 },
       today(),
+      1,
     );
     flushUnsaved(getQueryClient());
   });

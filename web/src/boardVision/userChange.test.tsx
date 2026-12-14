@@ -126,7 +126,7 @@ test("the saved progress and the answers waiting to be sent are cleared with the
   backend();
   const client = await openAsA();
   await mastered(41);
-  recordAnswer(client, { step: "fw", item: "e4", ok: true, ms: 800 }, DAY);
+  recordAnswer(client, { step: "fw", item: "e4", ok: true, ms: 800 }, DAY, 1);
   expect(client.getQueryData(UNSAVED_KEY)).toHaveLength(1);
 
   await bSignsInInTheSecondTab();
@@ -152,7 +152,7 @@ test("a save that was out when the account changed is never shown to the new acc
   });
   const client = await openAsA();
   await mastered(41);
-  recordAnswer(client, { step: "fw", item: "e4", ok: true, ms: 800 }, DAY);
+  recordAnswer(client, { step: "fw", item: "e4", ok: true, ms: 800 }, DAY, 1);
   flushUnsaved(client);
   await waitFor(() => expect(server.count(POST)).toBe(1));
 
@@ -181,7 +181,7 @@ test("a refused save stays the old account's business and does not clear the new
 
   await bSignsInInTheSecondTab();
   await mastered(5);
-  recordAnswer(client, { step: "fw", item: "e4", ok: true, ms: 800 }, DAY);
+  recordAnswer(client, { step: "fw", item: "e4", ok: true, ms: 800 }, DAY, 1);
 
   expect(client.getQueryData(UNSAVED_KEY)).toHaveLength(1);
   expect(screen.queryByRole("alert")).toBeNull();

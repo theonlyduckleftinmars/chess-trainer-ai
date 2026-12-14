@@ -7,7 +7,7 @@ import { SAVE_KEY } from "./saving";
 export function SaveStatus({ showSaved = false }: { showSaved?: boolean }) {
   const saves = useMutationState({
     filters: { mutationKey: SAVE_KEY },
-    select: (mutation) => mutation.state,
+    select: ({ state, meta }) => ({ ...state, session: meta?.session }),
   });
   const waiting = saves.filter((save) => save.status === "pending");
   if (waiting.some((save) => save.failureCount > 0)) {
@@ -24,16 +24,18 @@ export function SaveStatus({ showSaved = false }: { showSaved?: boolean }) {
       </p>
     );
   }
-  const last = saves.at(-1);
-  if (last?.status === "error" && last.error) {
+  const latest = saves.at(-1);
+  const ofSession = saves.filter((save) => save.session === latest?.session);
+  const dropped = ofSession.findLast((save) => save.status === "error");
+  if (dropped?.error) {
     return (
       <FailureNotice
-        error={last.error}
-        message={`Couldn't save this session. ${apiMessage(last.error.code)}`}
+        error={dropped.error}
+        message={`Couldn't save this session. ${apiMessage(dropped.error.code)}`}
       />
     );
   }
-  if (last?.status === "success" && showSaved) {
+  if (latest?.status === "success" && showSaved) {
     return (
       <p role="status" className="text-small text-muted">
         Progress saved.

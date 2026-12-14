@@ -23,14 +23,25 @@ function show(showSaved = false) {
   );
 }
 
-function saveSession() {
+function saveSession(session = 1, answers = 3) {
   act(() => {
-    SQUARES.slice(0, 3).forEach((item) =>
-      recordAnswer(client, { step: "fw", item, ok: true, ms: 800 }, DAY),
+    SQUARES.slice(0, answers).forEach((item) =>
+      recordAnswer(
+        client,
+        { step: "fw", item, ok: true, ms: 800 },
+        DAY,
+        session,
+      ),
     );
     flushUnsaved(client);
   });
 }
+
+const outcomes = () =>
+  client
+    .getMutationCache()
+    .getAll()
+    .map((mutation) => mutation.state.status);
 
 async function runOut() {
   for (let round = 0; round < 12; round += 1) {
@@ -195,7 +206,62 @@ test.each([
   },
 );
 
-test("a later save that works clears the notice of an earlier one that did not", async () => {
+test.each([true, false])(
+  "a batch refused in the middle of a session is still told when the next batch saves, with showSaved %s",
+  async (showSaved) => {
+    const store = boardVisionStore();
+    let calls = 0;
+    fakeServer({
+      [POST]: async (call) => {
+        calls += 1;
+        return calls === 1
+          ? failure(422, "stage_locked", "req-6")
+          : reply(store.answer(call.body as never));
+      },
+    });
+    show(showSaved);
+
+    saveSession(1, 20);
+
+    await waitFor(() => expect(outcomes()).toEqual(["error", "success"]));
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain(
+      "Couldn't save this session. That step isn't open yet, so those answers were not counted.",
+    );
+    expect(alert.textContent).toContain("Request ID: req-6");
+    expect(screen.queryByText("Progress saved.")).toBeNull();
+  },
+);
+
+test("a batch that ran out of retries is still told when the next batch saves once the server is back", async () => {
+  vi.useFakeTimers();
+  const store = boardVisionStore();
+  let calls = 0;
+  fakeServer({
+    [POST]: async (call) => {
+      calls += 1;
+      return calls <= MAX_RETRIES + 1
+        ? failure(503, "service_unavailable", "req-7")
+        : reply(store.answer(call.body as never));
+    },
+  });
+  show(true);
+
+  saveSession(1, 20);
+  await giveUp();
+  await runOut();
+
+  expect(outcomes()).toEqual(["error", "success"]);
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toContain(
+    "Couldn't save this session. The service is unavailable. Try again in a minute.",
+  );
+  expect(alert.textContent).toContain("Request ID: req-7");
+  expect(screen.queryByText("Progress saved.")).toBeNull();
+  expect(screen.queryByText("Not saved yet, retrying.")).toBeNull();
+});
+
+test("a later session that saves in full clears the notice of an earlier session that lost a batch", async () => {
   const store = boardVisionStore();
   let calls = 0;
   fakeServer({
@@ -207,11 +273,36 @@ test("a later save that works clears the notice of an earlier one that did not",
     },
   });
   show(true);
-  saveSession();
+  saveSession(1);
   await screen.findByRole("alert");
 
-  saveSession();
+  saveSession(2);
 
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   expect(screen.getByRole("status").textContent).toBe("Progress saved.");
+});
+
+test("a later session that loses a batch of its own shows its notice, not the saved line of a session before it", async () => {
+  const store = boardVisionStore();
+  let calls = 0;
+  fakeServer({
+    [POST]: async (call) => {
+      calls += 1;
+      return calls === 2
+        ? failure(422, "stage_locked")
+        : reply(store.answer(call.body as never));
+    },
+  });
+  show(true);
+  saveSession(1);
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toBe("Progress saved."),
+  );
+
+  saveSession(2);
+
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Couldn't save this session.",
+  );
+  expect(screen.queryByText("Progress saved.")).toBeNull();
 });

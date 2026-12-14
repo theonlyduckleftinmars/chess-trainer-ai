@@ -4,7 +4,7 @@ import { unlocking } from "@/test/boardVisionProgress";
 import { boardVisionHandlers } from "@/test/boardVisionServer";
 import { boardVisionStore } from "@/test/boardVisionStore";
 import { asked, clock, find } from "@/test/boardVisionSession";
-import { failure, fakeServer } from "@/test/fakeServer";
+import { failure, fakeServer, reply } from "@/test/fakeServer";
 import { renderAt, session } from "@/test/helpers";
 import type { SessionId } from "../mastery";
 
@@ -112,6 +112,40 @@ test("a refused save leaves the whole end page, and says in words that the sessi
   expect(
     screen.getByRole("link", { name: "Back to Board vision" }),
   ).toBeDefined();
+});
+
+test("a session whose first batch is refused and second is saved says on its end page and on the hub that it was not saved, and never that it was", async () => {
+  clock();
+  let calls = 0;
+  const store = boardVisionStore(unlocking("fw"));
+  const { posts } = serve("fw", {
+    [POST]: (call) => {
+      calls += 1;
+      return calls === 1
+        ? failure(422, "stage_locked", "req-6")
+        : reply(store.answer(call.body as never));
+    },
+  });
+  await open("fw");
+
+  answerRight(20);
+
+  await screen.findByRole("heading", { level: 1, name: "Session done." });
+  await waitFor(() => expect(posts()).toHaveLength(2));
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain(
+    "Couldn't save this session. That step isn't open yet, so those answers were not counted.",
+  );
+  expect(alert.textContent).toContain("Request ID: req-6");
+  await waitFor(() => expect(store.bodies).toHaveLength(1));
+  expect(screen.queryByText("Progress saved.")).toBeNull();
+
+  fireEvent.click(screen.getByRole("link", { name: "Back to Board vision" }));
+
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Couldn't save this session.",
+  );
+  expect(screen.queryByText("Progress saved.")).toBeNull();
 });
 
 test("a save that cannot be reached yet says it will try again, and the end page stays", async () => {

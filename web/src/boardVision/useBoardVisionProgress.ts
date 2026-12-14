@@ -1,11 +1,12 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { getBoardVision } from "@/lib/endpoints";
 import { dayNumber, type StepId } from "./mastery";
 import { PROGRESS_KEY, progressFromSaved } from "./saved";
 import {
   currentProgress,
   flushUnsaved,
+  newSession,
   recordAnswer,
   UNSAVED_KEY,
   withUnsaved,
@@ -36,6 +37,7 @@ const unsavedQuery = queryOptions({
 export function useBoardVisionProgress() {
   const queryClient = useQueryClient();
   const today = dayNumber(new Date());
+  const [session] = useState(newSession);
   const { data: saved } = useQuery(progressQuery);
   const { data: unsaved } = useQuery(unsavedQuery);
   const progress = useMemo(
@@ -45,10 +47,10 @@ export function useBoardVisionProgress() {
 
   const answer = useCallback(
     (id: StepId, item: string, ok: boolean, ms: number) => {
-      recordAnswer(queryClient, { step: id, item, ok, ms }, today);
+      recordAnswer(queryClient, { step: id, item, ok, ms }, today, session);
       return currentProgress(queryClient);
     },
-    [queryClient, today],
+    [queryClient, today, session],
   );
 
   const flush = useCallback(() => flushUnsaved(queryClient), [queryClient]);
