@@ -1,9 +1,7 @@
 import { QUICK_MS, STATES, type MasteryState } from "../mastery";
 
 export type FeedbackPart =
-  | string
-  | { readonly square: string }
-  | { readonly strong: string };
+  string | { readonly square: string } | { readonly strong: string };
 export type Feedback = {
   readonly ok: boolean;
   readonly parts: readonly FeedbackPart[];
