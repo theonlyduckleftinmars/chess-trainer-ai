@@ -302,7 +302,7 @@ test("the current tab is marked by ink text and a 2 pixel ink bar just above the
     };
   });
 
-  expect(looks.text).toBe("Puzzles");
+  expect(looks.text).toBe("Train");
   expect(looks.marks).toBe(1);
   expect(looks.otherMarks).toBe(0);
   expect(looks.line).toBe(looks.ink);

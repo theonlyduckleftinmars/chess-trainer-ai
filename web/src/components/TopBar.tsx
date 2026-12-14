@@ -6,7 +6,7 @@ import { signOutHere, useUserId } from "@/auth/session";
 import { APP_NAME } from "@/lib/appName";
 import { cn, wideFrame } from "@/lib/utils";
 import { CurrentBar } from "./CurrentBar";
-import { destinations } from "./destinations";
+import { destinations, useIsCurrent } from "./destinations";
 import { errorText } from "./printStyles";
 import { TabBar, useTabBarShown } from "./TabBar";
 
@@ -100,6 +100,7 @@ const band = cn(
 export function TopBar({ hideSignIn = false }: { hideSignIn?: boolean }) {
   const loading = useUserId() === undefined;
   const tabBar = useTabBarShown();
+  const isCurrent = useIsCurrent();
 
   return (
     <>
@@ -108,21 +109,25 @@ export function TopBar({ hideSignIn = false }: { hideSignIn?: boolean }) {
           <div className={band}>
             <Wordmark />
             <nav aria-label="Main" className="hidden lg:flex">
-              {destinations.map(({ to, label }) => (
-                <Link key={to} to={to} className={navLink}>
-                  {({ isActive }) => (
-                    <>
-                      {label}
-                      {isActive && (
-                        <CurrentBar
-                          group="top-bar-current"
-                          className="inset-x-3 bottom-1.5"
-                        />
-                      )}
-                    </>
-                  )}
-                </Link>
-              ))}
+              {destinations.map((destination) => {
+                const current = isCurrent(destination);
+                return (
+                  <Link
+                    key={destination.to}
+                    to={destination.to}
+                    aria-current={current ? "page" : undefined}
+                    className={navLink}
+                  >
+                    {destination.label}
+                    {current && (
+                      <CurrentBar
+                        group="top-bar-current"
+                        className="inset-x-3 bottom-1.5"
+                      />
+                    )}
+                  </Link>
+                );
+              })}
             </nav>
             <SignOutButton />
           </div>

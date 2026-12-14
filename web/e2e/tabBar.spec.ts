@@ -9,7 +9,7 @@ const WIDTHS = [320, 375, 414, 568, 768, 1023, 1024, 1280, 1920];
 
 const wideLinks = [
   ["Games", "/games", "Your games"],
-  ["Puzzles", "/puzzles", "Practice puzzles"],
+  ["Train", "/puzzles", "Practice puzzles"],
   ["Weak spots", "/weaknesses", "Your weak spots"],
   ["Bots", "/bot-games", "Bot games"],
   ["Repertoire", "/repertoire", "Your repertoire"],
@@ -159,7 +159,7 @@ test("the bottom bar is the sibling right after the banner and before the main r
   expect(names).toEqual([
     "Sign out",
     "Games",
-    "Puzzles",
+    "Train",
     "Weak spots",
     "Bots",
     "More",

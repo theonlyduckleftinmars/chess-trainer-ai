@@ -92,7 +92,7 @@ test.each(["/", "/sign-up", "/sign-in"])(
   },
 );
 
-test("the wide top bar links Games, Puzzles, Weak spots, Bots, Repertoire, Settings and Sign out, in that order", async () => {
+test("the wide top bar links Games, Train, Weak spots, Bots, Repertoire, Settings and Sign out, in that order", async () => {
   await renderAt("/games", session);
 
   const nav = mainNav("wide");
@@ -103,7 +103,7 @@ test("the wide top bar links Games, Puzzles, Weak spots, Bots, Repertoire, Setti
   ).toEqual([
     APP_NAME,
     "Games",
-    "Puzzles",
+    "Train",
     "Weak spots",
     "Bots",
     "Repertoire",
@@ -124,7 +124,7 @@ test("the wide top bar links Games, Puzzles, Weak spots, Bots, Repertoire, Setti
   ]);
 });
 
-test("the bottom bar links Games, Puzzles, Weak spots and Bots, then More with Repertoire and Settings after it", async () => {
+test("the bottom bar links Games, Train, Weak spots and Bots, then More with Repertoire and Settings after it", async () => {
   await renderAt("/games", session);
 
   const nav = mainNav("phone");
@@ -134,7 +134,7 @@ test("the bottom bar links Games, Puzzles, Weak spots and Bots, then More with R
     ),
   ).toEqual([
     "Games",
-    "Puzzles",
+    "Train",
     "Weak spots",
     "Bots",
     "More",
@@ -311,6 +311,8 @@ test.each([
   ["/games?page=3", "Your games"],
   ["/puzzles", "Practice puzzles"],
   ["/puzzles?type=left_piece&phase=endgame", "Practice puzzles"],
+  ["/board-vision", "Board vision"],
+  ["/board-vision/done", "Session done"],
   [
     "/games?opening=Sicilian+Defense&color=white&site=chesscom&time_class=rapid",
     "Your games",
@@ -469,6 +471,7 @@ test.each([
   "/auth/callback",
   "/auth/callback#type=recovery&token_hash=placeholder",
   "/auth/./callback",
+  "/board-vision/session/fb",
 ])(
   "sign-in drops the return address %s and goes to /games",
   async (redirect) => {
@@ -484,6 +487,28 @@ test("sign-in ignores a return address that is not text", async () => {
 
   expect(router.state.location.pathname).toBe("/sign-in");
   expect(screen.getByRole("heading", { name: "Sign in" })).toBeDefined();
+});
+
+test.each([
+  "/board-vision/session/zz",
+  "/board-vision/session/FW",
+  "/board-vision/session/fw%2Fnw",
+  "/board-vision/session",
+])("%s is not found, with no session page behind it", async (address) => {
+  await renderAt(address, session);
+
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Page not found" }),
+  ).toBeDefined();
+});
+
+test("a signed-in visitor to a board vision address sees its page with its own title", async () => {
+  await renderAt("/board-vision/session/play", session);
+
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Play the move, openings" }),
+  ).toBeDefined();
+  expect(document.title).toBe(`Play the move, openings | ${APP_NAME}`);
 });
 
 test("an unknown address shows Page not found with a link home", async () => {

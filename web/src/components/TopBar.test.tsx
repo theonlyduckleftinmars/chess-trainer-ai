@@ -10,12 +10,36 @@ const bars = (nav: HTMLElement) =>
 test("the top bar draws one bar, inside the link of the page you are on", async () => {
   await renderAt("/puzzles", session);
 
-  expect(bars(mainNav("wide"))).toEqual(["Puzzles"]);
+  expect(bars(mainNav("wide"))).toEqual(["Train"]);
   expect(
     within(mainNav("wide"))
-      .getByRole("link", { name: "Puzzles" })
+      .getByRole("link", { name: "Train" })
       .getAttribute("aria-current"),
   ).toBe("page");
+});
+
+test.each(["/board-vision", "/board-vision/session/fw", "/board-vision/done"])(
+  "on %s the bar is in Train, as on the Puzzles page",
+  async (path) => {
+    await renderAt(path, session);
+
+    expect(bars(mainNav("wide"))).toEqual(["Train"]);
+    expect(
+      within(mainNav("wide"))
+        .getByRole("link", { name: "Train" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+  },
+);
+
+test("the Train link goes to the Puzzles page from every page", async () => {
+  await renderAt("/board-vision", session);
+
+  expect(
+    within(mainNav("wide"))
+      .getByRole("link", { name: "Train" })
+      .getAttribute("href"),
+  ).toBe("/puzzles");
 });
 
 test("the bar moves to the link of the next page and the old link keeps no bar", async () => {
@@ -50,14 +74,7 @@ test("the bar is hidden from the accessibility tree and adds nothing to the link
     within(mainNav("wide"))
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual([
-    "Games",
-    "Puzzles",
-    "Weak spots",
-    "Bots",
-    "Repertoire",
-    "Settings",
-  ]);
+  ).toEqual(["Games", "Train", "Weak spots", "Bots", "Repertoire", "Settings"]);
 });
 
 test("Sign out is a button in the band, with a decorative arrow after its label", async () => {

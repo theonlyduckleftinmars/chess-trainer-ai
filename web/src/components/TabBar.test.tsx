@@ -160,11 +160,32 @@ const barsIn = () =>
 
 test("the bottom bar draws one bar, in the tab of the page you are on, and moves it on navigation", async () => {
   const router = await renderAt("/puzzles", session);
-  expect(barsIn()).toEqual(["Puzzles"]);
+  expect(barsIn()).toEqual(["Train"]);
 
   await act(() => router.navigate({ to: "/bot-games" }));
 
   expect(barsIn()).toEqual(["Bots"]);
+});
+
+test("the bar of Train follows you from the Puzzles page into Board vision and back out", async () => {
+  const router = await renderAt("/puzzles", session);
+
+  await act(() => router.navigate({ to: "/board-vision" }));
+  expect(barsIn()).toEqual(["Train"]);
+  expect(
+    within(mainNav("phone"))
+      .getByRole("link", { name: "Train" })
+      .getAttribute("aria-current"),
+  ).toBe("page");
+
+  await act(() => router.navigate({ to: "/games" }));
+  expect(barsIn()).toEqual(["Games"]);
+});
+
+test("on a board vision page More is not current", async () => {
+  await renderAt("/board-vision", session);
+
+  expect(more().getAttribute("data-current")).toBe("false");
 });
 
 test.each([
