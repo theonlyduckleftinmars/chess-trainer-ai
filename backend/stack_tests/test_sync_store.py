@@ -6,10 +6,13 @@ from uuid import UUID
 
 import pytest
 from sqlalchemy import Engine, func, insert, select, update
+from sqlalchemy.exc import DBAPIError
 
 from app.db import Database
 from app.game_check import ImportedGame
+from app.logs import FOREIGN_KEY_VIOLATION, sqlstate
 from app.openings import tag_game
+from app.ratings import SiteRating
 from app.sync_store import AccountGone, AccountNotVerified, SyncGone, SyncStore
 from app.vocab import Site
 from stack_tests.data import table, valid_values
@@ -581,3 +584,202 @@ def test_a_stored_game_that_cannot_be_replayed_is_skipped_every_time_and_blocks_
     assert stored["old-1"]["opening_name"] is None
     assert stored["good-0"]["opening_name"] is not None
     assert stored["good-1"]["opening_name"] is not None
+
+
+RATED = [
+    SiteRating("bullet", 1411, False),
+    SiteRating("blitz", 1522, True),
+    SiteRating("rapid", 1633, False),
+]
+
+
+def stored_ratings(
+    admin_engine: Engine, user_id: UUID
+) -> dict[tuple[str, str], tuple[int, bool]]:
+    ratings = table("account_ratings")
+    with admin_engine.connect() as connection:
+        return {
+            (row.site, row.time_class): (row.rating, row.provisional)
+            for row in connection.execute(
+                select(ratings).where(ratings.c.user_id == user_id)
+            )
+        }
+
+
+def add_goal(
+    admin_engine: Engine, user_id: UUID, site: str, time_class: str, current: int
+) -> None:
+    with admin_engine.begin() as connection:
+        connection.execute(
+            insert(table("rating_goals")).values(
+                **valid_values(
+                    "rating_goals",
+                    user_id,
+                    site=site,
+                    time_class=time_class,
+                    current_rating=current,
+                    goal_rating=3000,
+                )
+            )
+        )
+
+
+def current_ratings(admin_engine: Engine, user_id: UUID) -> dict[tuple[str, str], int]:
+    goals = table("rating_goals")
+    with admin_engine.connect() as connection:
+        return {
+            (row.site, row.time_class): row.current_rating
+            for row in connection.execute(
+                select(goals).where(goals.c.user_id == user_id)
+            )
+        }
+
+
+def test_saved_ratings_are_the_users_own_and_one_row_for_each_time_control(
+    store: SyncStore, user: UUID, admin_engine: Engine
+) -> None:
+    store.save_ratings(user, SITE, RATED)
+
+    assert stored_ratings(admin_engine, user) == {
+        (SITE, "bullet"): (1411, False),
+        (SITE, "blitz"): (1522, True),
+        (SITE, "rapid"): (1633, False),
+    }
+
+
+def test_saving_again_changes_the_rating_and_the_time_and_adds_no_row(
+    store: SyncStore, user: UUID, admin_engine: Engine
+) -> None:
+    ratings = table("account_ratings")
+    store.save_ratings(user, SITE, RATED)
+    with admin_engine.begin() as connection:
+        connection.execute(update(ratings).values(updated_at=START))
+
+    store.save_ratings(
+        user, SITE, [SiteRating("blitz", 1544, False), SiteRating("rapid", 1633, False)]
+    )
+
+    assert stored_ratings(admin_engine, user) == {
+        (SITE, "bullet"): (1411, False),
+        (SITE, "blitz"): (1544, False),
+        (SITE, "rapid"): (1633, False),
+    }
+    with admin_engine.connect() as connection:
+        touched = {
+            row.time_class: row.updated_at > START
+            for row in connection.execute(
+                select(ratings).where(ratings.c.user_id == user)
+            )
+        }
+    assert touched == {"bullet": False, "blitz": True, "rapid": True}
+
+
+def test_saving_no_ratings_changes_nothing(
+    store: SyncStore, user: UUID, admin_engine: Engine
+) -> None:
+    store.save_ratings(user, SITE, RATED)
+
+    store.save_ratings(user, SITE, [])
+
+    assert len(stored_ratings(admin_engine, user)) == 3
+
+
+def test_saving_changes_only_the_goals_of_that_site_and_time_control(
+    store: SyncStore,
+    user: UUID,
+    admin_engine: Engine,
+    new_user: Callable[[], UUID],
+) -> None:
+    stranger = new_user()
+    with admin_engine.begin() as connection:
+        connection.execute(
+            insert(table("chess_accounts")).values(
+                user_id=stranger, site=SITE, username="other_player"
+            )
+        )
+        connection.execute(
+            insert(table("chess_accounts")).values(
+                user_id=user, site="chesscom", username="some_player"
+            )
+        )
+    for who, site, time_class in (
+        (user, SITE, "blitz"),
+        (user, SITE, "classical"),
+        (user, "chesscom", "blitz"),
+        (stranger, SITE, "blitz"),
+    ):
+        add_goal(admin_engine, who, site, time_class, 900)
+
+    store.save_ratings(user, SITE, RATED)
+
+    assert current_ratings(admin_engine, user) == {
+        (SITE, "blitz"): 1522,
+        (SITE, "classical"): 900,
+        ("chesscom", "blitz"): 900,
+    }
+    assert current_ratings(admin_engine, stranger) == {(SITE, "blitz"): 900}
+    assert stored_ratings(admin_engine, stranger) == {}
+
+
+def test_a_goal_set_by_hand_takes_the_synced_rating_again_at_the_next_save(
+    store: SyncStore, user: UUID, admin_engine: Engine
+) -> None:
+    add_goal(admin_engine, user, SITE, "rapid", 900)
+    store.save_ratings(user, SITE, RATED)
+    goals = table("rating_goals")
+    with admin_engine.begin() as connection:
+        connection.execute(update(goals).values(current_rating=1000))
+
+    store.save_ratings(user, SITE, [SiteRating("rapid", 1700, False)])
+
+    assert current_ratings(admin_engine, user) == {(SITE, "rapid"): 1700}
+
+
+def test_a_synced_rating_at_or_above_the_goal_is_stored_like_any_other(
+    store: SyncStore, user: UUID, admin_engine: Engine
+) -> None:
+    add_goal(admin_engine, user, SITE, "rapid", 900)
+    goals = table("rating_goals")
+    with admin_engine.begin() as connection:
+        connection.execute(update(goals).values(goal_rating=1633))
+
+    store.save_ratings(user, SITE, RATED)
+
+    assert current_ratings(admin_engine, user) == {(SITE, "rapid"): 1633}
+
+
+def test_ratings_for_a_site_that_is_not_linked_are_refused_and_nothing_changes(
+    store: SyncStore, user: UUID, admin_engine: Engine
+) -> None:
+    add_goal(admin_engine, user, "chesscom", "blitz", 900)
+
+    with pytest.raises(DBAPIError) as caught:
+        store.save_ratings(user, "chesscom", RATED)
+
+    assert sqlstate(caught.value) == FOREIGN_KEY_VIOLATION
+    assert stored_ratings(admin_engine, user) == {}
+    assert current_ratings(admin_engine, user) == {("chesscom", "blitz"): 900}
+
+
+def test_ratings_saved_in_the_name_of_a_user_without_the_account_are_refused(
+    store: SyncStore,
+    user: UUID,
+    admin_engine: Engine,
+    new_user: Callable[[], UUID],
+) -> None:
+    stranger = new_user()
+
+    with pytest.raises(DBAPIError):
+        store.save_ratings(stranger, SITE, RATED)
+
+    assert stored_ratings(admin_engine, stranger) == {}
+    assert stored_ratings(admin_engine, user) == {}
+
+
+def test_a_rating_out_of_range_is_refused_by_the_database_and_nothing_is_stored(
+    store: SyncStore, user: UUID, admin_engine: Engine
+) -> None:
+    with pytest.raises(DBAPIError):
+        store.save_ratings(user, SITE, [*RATED, SiteRating("classical", 3501, False)])
+
+    assert stored_ratings(admin_engine, user) == {}

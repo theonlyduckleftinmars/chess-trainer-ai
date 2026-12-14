@@ -1,0 +1,24 @@
+{
+  "id": "bishop_bender",
+  "username": "Bishop_Bender",
+  "perfs": {
+    "chess960": {"games": 11, "rating": 1612, "rd": 141, "prog": 19, "prov": true},
+    "antichess": {"games": 0, "rating": 1500, "rd": 500, "prog": 0, "prov": true},
+    "ultraBullet": {"games": 3, "rating": 1710, "rd": 210, "prog": 0, "prov": true},
+    "bullet": {"games": 7714, "rating": 2431, "rd": 45, "prog": -8},
+    "blitz": {"games": 2208, "rating": 2287, "rd": 52, "prog": 6},
+    "rapid": {"games": 23, "rating": 1802, "rd": 80, "prog": 10, "prov": true},
+    "classical": {"games": 0, "rating": 1500, "rd": 500, "prog": 0, "prov": true},
+    "correspondence": {"games": 5, "rating": 1650, "rd": 110, "prog": 0, "prov": true},
+    "puzzle": {"games": 1456, "rating": 2102, "rd": 71, "prog": 8},
+    "storm": {"runs": 145, "score": 40}
+  },
+  "createdAt": 1290415680000,
+  "seenAt": 1796650000000,
+  "playTime": {"total": 1234567, "tv": 0},
+  "url": "https://lichess.org/@/bishop_bender",
+  "count": {"all": 9961, "rated": 9800, "ai": 0, "draw": 400, "drawH": 400, "loss": 4000, "lossH": 4000, "win": 5561, "winH": 5561, "bookmark": 0, "playing": 0, "import": 0, "me": 0},
+  "followable": true,
+  "following": false,
+  "blocking": false
+}

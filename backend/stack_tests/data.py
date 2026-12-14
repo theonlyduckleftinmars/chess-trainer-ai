@@ -9,6 +9,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.db import Database
 from app.models import (
+    AccountRating,
     Analysis,
     Base,
     BotGame,
@@ -22,6 +23,7 @@ from app.models import (
 
 TABLES = (
     "chess_accounts",
+    "account_ratings",
     "rating_goals",
     "games",
     "analyses",
@@ -30,10 +32,11 @@ TABLES = (
     "sync_jobs",
     "bot_games",
 )
-DELETABLE = frozenset(TABLES) - {"puzzle_progress"}
+DELETABLE = frozenset(TABLES) - {"puzzle_progress", "account_ratings"}
 GAME_KEYED = ("analyses", "explanations", "puzzle_progress")
 UPDATABLE_COLUMNS = {
     "chess_accounts": frozenset({"last_synced_at", "auto_sync_until"}),
+    "account_ratings": frozenset({"rating", "provisional", "updated_at"}),
     "rating_goals": frozenset({"current_rating", "goal_rating"}),
     "games": frozenset(
         {
@@ -73,7 +76,9 @@ def table(name: str) -> Table:
     return Base.metadata.tables[name]
 
 
-def key_column(name: str) -> Column[UUID]:
+def key_column(name: str) -> Column[Any]:
+    if name == "account_ratings":
+        return table(name).c["site"]
     return table(name).c["game_id" if name in GAME_KEYED else "id"]
 
 
@@ -87,6 +92,12 @@ def valid_values(table: str, user_id: UUID, **overrides: Any) -> dict[str, Any]:
     token = uuid.uuid4().hex[:12]
     values: dict[str, dict[str, Any]] = {
         "chess_accounts": {"site": FIRST_SITE, "username": f"user_{token}"},
+        "account_ratings": {
+            "site": FIRST_SITE,
+            "time_class": "blitz",
+            "rating": 1500,
+            "provisional": False,
+        },
         "rating_goals": {
             "site": FIRST_SITE,
             "time_class": "blitz",
@@ -154,9 +165,10 @@ class Seeded:
     sync_id: UUID
     bot_game_id: UUID
 
-    def ids(self) -> dict[str, UUID]:
+    def ids(self) -> dict[str, UUID | str]:
         return {
             "chess_accounts": self.account_id,
+            "account_ratings": self.site,
             "rating_goals": self.goal_id,
             "games": self.game_id,
             "analyses": self.game_id,
@@ -180,12 +192,13 @@ def seed(database: Database, user_id: UUID, site: str = FIRST_SITE) -> Seeded:
             .values(**valid_values("chess_accounts", user_id, site=site))
             .returning(ChessAccount.id)
         ).scalar_one()
+        rating = AccountRating(**valid_values("account_ratings", user_id, site=site))
         goal = RatingGoal(**valid_values("rating_goals", user_id, site=site))
         game = Game(**valid_values("games", user_id, site=site))
         spare_game = Game(**valid_values("games", user_id, site=site))
         sync = SyncJob(**valid_values("sync_jobs", user_id, site=site))
         bot_game = BotGame(**valid_values("bot_games", user_id, site=site))
-        session.add_all([goal, game, spare_game, sync, bot_game])
+        session.add_all([rating, goal, game, spare_game, sync, bot_game])
         session.flush()
         analysis = Analysis(**valid_values("analyses", user_id, game_id=game.id))
         explanation = Explanation(

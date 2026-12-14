@@ -12,6 +12,7 @@ from app.game_check import (
     timestamp,
     uci_moves,
 )
+from app.ratings import SiteRating, chesscom_ratings
 from app.site_http import BadResponse, NotFound, UserNotFound
 from app.vocab import Color, TimeClass
 
@@ -68,8 +69,16 @@ class ChessCom:
     def valid_username(self, username: str) -> bool:
         return USERNAME.fullmatch(username) is not None
 
-    def download(self, url: str) -> bytes:
-        return site_http.download(url, API_PREFIX, "application/json", self._user_agent)
+    def download(self, url: str, quick: bool = False) -> bytes:
+        return site_http.download(
+            url, API_PREFIX, "application/json", self._user_agent, quick
+        )
+
+    def ratings(self, username: str) -> list[SiteRating]:
+        if not self.valid_username(username):
+            raise UserNotFound
+        body = self.download(f"{API_PREFIX}player/{username}/stats", quick=True)
+        return chesscom_ratings(site_http.json_body(body))
 
     def pages(
         self, username: str, since: datetime | None = None

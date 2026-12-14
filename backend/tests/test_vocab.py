@@ -9,16 +9,13 @@ from app.chess_accounts import USERNAME_PATTERN
 from app.goals import SetGoal
 from app.vocab import Site, TimeClass
 
-TABLES_SQL = (
-    Path(__file__).resolve().parents[2]
-    / "supabase"
-    / "migrations"
-    / "20261208120100_tables_and_policies.sql"
-).read_text()
+MIGRATIONS = Path(__file__).resolve().parents[2] / "supabase" / "migrations"
+TABLES_SQL = (MIGRATIONS / "20261208120100_tables_and_policies.sql").read_text()
+RATINGS_SQL = (MIGRATIONS / "20261211130000_account_ratings.sql").read_text()
 
 
 def listed(column: str) -> list[set[str]]:
-    found = re.findall(rf"check \({column} in \(([^)]*)\)\)", TABLES_SQL)
+    found = re.findall(rf"check \({column} in \(([^)]*)\)\)", TABLES_SQL + RATINGS_SQL)
     return [set(re.findall(r"'([^']*)'", items)) for items in found]
 
 

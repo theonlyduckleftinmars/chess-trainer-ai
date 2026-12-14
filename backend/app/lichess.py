@@ -12,6 +12,7 @@ from app.game_check import (
     uci_from_san,
 )
 from app.limits import MAX_GAMES_PER_SYNC
+from app.ratings import SiteRating, lichess_ratings
 from app.site_http import NotFound, UserNotFound
 from app.vocab import Color, TimeClass
 
@@ -63,10 +64,15 @@ class Lichess:
     def valid_username(self, username: str) -> bool:
         return USERNAME.fullmatch(username) is not None
 
-    def download(self, url: str) -> bytes:
-        return site_http.download(
-            url, API_PREFIX, "application/x-ndjson", self._user_agent
-        )
+    def download(self, url: str, quick: bool = False) -> bytes:
+        accept = "application/json" if quick else "application/x-ndjson"
+        return site_http.download(url, API_PREFIX, accept, self._user_agent, quick)
+
+    def ratings(self, username: str) -> list[SiteRating]:
+        if not self.valid_username(username):
+            raise UserNotFound
+        body = self.download(f"{API_PREFIX}user/{username}", quick=True)
+        return lichess_ratings(site_http.json_body(body))
 
     def pages(
         self, username: str, since: datetime | None = None

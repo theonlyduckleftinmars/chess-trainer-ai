@@ -27,7 +27,9 @@ CHESSCOM_ARCHIVES = re.compile(
 CHESSCOM_MONTH = re.compile(
     r"https://api\.chess\.com/pub/player/([a-z0-9_-]+)/games/([0-9]{4})/([0-9]{2})"
 )
+CHESSCOM_STATS = re.compile(r"https://api\.chess\.com/pub/player/([a-z0-9_-]+)/stats")
 LICHESS_GAMES = re.compile(r"https://lichess\.org/api/games/user/([a-z0-9_-]+)\?.*")
+LICHESS_USER = re.compile(r"https://lichess\.org/api/user/([a-z0-9_-]+)")
 
 
 def wait_at_gate() -> None:
@@ -47,17 +49,21 @@ def read_saved(path: Path, username: str) -> bytes:
 
 
 class SavedChessCom(ChessCom):
-    def download(self, url: str) -> bytes:
+    def download(self, url: str, quick: bool = False) -> bytes:
         if found := CHESSCOM_ARCHIVES.fullmatch(url):
             return read_saved(SAVED / "chesscom" / found[1] / "archives.json", found[1])
         if found := CHESSCOM_MONTH.fullmatch(url):
             name = f"{found[2]}-{found[3]}.json"
             return read_saved(SAVED / "chesscom" / found[1] / name, found[1])
+        if found := CHESSCOM_STATS.fullmatch(url):
+            return read_saved(SAVED / "chesscom" / found[1] / "stats.json", found[1])
         raise NotFound
 
 
 class SavedLichess(Lichess):
-    def download(self, url: str) -> bytes:
+    def download(self, url: str, quick: bool = False) -> bytes:
+        if found := LICHESS_USER.fullmatch(url):
+            return read_saved(SAVED / "lichess" / f"{found[1]}.user.json", found[1])
         found = LICHESS_GAMES.fullmatch(url)
         if found is None:
             raise NotFound

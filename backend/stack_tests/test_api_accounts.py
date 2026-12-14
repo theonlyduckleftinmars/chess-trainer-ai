@@ -175,6 +175,7 @@ def test_unlinking_removes_that_sites_games_and_reviews_and_nothing_else(
     assert removed.json()["data"] is None
     assert counts(admin_engine, person_a.user_id) == {
         "chess_accounts": 1,
+        "account_ratings": 1,
         "rating_goals": 2,
         "games": 2,
         "analyses": 1,

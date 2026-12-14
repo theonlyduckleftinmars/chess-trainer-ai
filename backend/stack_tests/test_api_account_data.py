@@ -5,7 +5,7 @@ from uuid import UUID
 
 import pytest
 from redis import Redis
-from sqlalchemy import Engine, select, text
+from sqlalchemy import Engine, select, text, update
 
 from app.db import Database
 from app.ratelimit import USER_WRITE_LIMIT
@@ -98,11 +98,57 @@ def test_the_export_holds_all_of_one_users_data_and_nothing_of_anyone_elses(
             set(row) == {c.name for c in table(name).c if c.name != "user_id"}
             for row in rows
         )
-    for name in TABLES:
+    for name in set(TABLES) - {"account_ratings"}:
         for other in keys_in_database(admin_engine, name, person_b.user_id):
             assert other not in response.text
     assert str(person_b.user_id) not in response.text
     assert str(person_a.user_id) not in response.text
+
+
+def test_the_export_holds_each_rating_of_the_user_and_no_one_elses(
+    api: ApiProcess,
+    database: Database,
+    admin_engine: Engine,
+    person_a: Person,
+    person_b: Person,
+) -> None:
+    seed_both_sites(database, person_a)
+    seed_both_sites(database, person_b)
+    ratings = table("account_ratings")
+    with admin_engine.begin() as connection:
+        for person, value in ((person_a, 1111), (person_b, 2999)):
+            connection.execute(
+                update(ratings)
+                .where(ratings.c.user_id == person.user_id)
+                .values(rating=value)
+            )
+        connection.execute(
+            update(ratings)
+            .where(
+                ratings.c.user_id == person_a.user_id,
+                ratings.c.site == SECOND_SITE,
+            )
+            .values(provisional=True)
+        )
+
+    rows = exported(api, person_a)["account_ratings"]
+
+    assert sorted(
+        (r["site"], r["time_class"], r["rating"], r["provisional"]) for r in rows
+    ) == [
+        (FIRST_SITE, "blitz", 1111, False),
+        (SECOND_SITE, "blitz", 1111, True),
+    ]
+    assert all(
+        set(r) == {"site", "time_class", "rating", "provisional", "updated_at"}
+        for r in rows
+    )
+    assert all(r["updated_at"] for r in rows)
+    assert 2999 not in [r["rating"] for r in rows]
+    assert [r["rating"] for r in exported(api, person_b)["account_ratings"]] == [
+        2999,
+        2999,
+    ]
 
 
 def test_each_users_export_is_their_own(

@@ -44,6 +44,24 @@ class RatingGoal(Base):
     goal_rating: Mapped[int]
 
 
+class AccountRating(Base):
+    __tablename__ = "account_ratings"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "site"],
+            ["chess_accounts.user_id", "chess_accounts.site"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(primary_key=True)
+    site: Mapped[str] = mapped_column(primary_key=True)
+    time_class: Mapped[str] = mapped_column(primary_key=True)
+    rating: Mapped[int]
+    provisional: Mapped[bool] = mapped_column(server_default="false")
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class Game(Base):
     __tablename__ = "games"
     __table_args__ = (
