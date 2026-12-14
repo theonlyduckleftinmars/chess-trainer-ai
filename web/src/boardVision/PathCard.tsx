@@ -20,7 +20,7 @@ function Standing({
   mastered: number;
   total: number;
 }) {
-  if (status === "current") {
+  if (status === "current" || status === "open") {
     return (
       <Mono>
         {mastered} of {total}

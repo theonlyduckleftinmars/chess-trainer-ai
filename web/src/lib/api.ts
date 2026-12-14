@@ -13,11 +13,13 @@ const TIMEOUT_MS = 30_000;
 export class ApiError extends Error {
   readonly code: string;
   readonly requestId: string | undefined;
+  readonly status: number | undefined;
 
-  constructor(code: string, requestId?: string) {
+  constructor(code: string, requestId?: string, status?: number) {
     super(code);
     this.code = code;
     this.requestId = requestId;
+    this.status = status;
   }
 }
 
@@ -54,13 +56,21 @@ async function read<T>(response: Response, envelope: z.ZodType<T>) {
   if (response.ok) {
     const parsed = envelope.safeParse(json);
     if (parsed.success) return parsed.data;
-    throw new ApiError(BAD_RESPONSE);
+    throw new ApiError(BAD_RESPONSE, undefined, response.status);
   }
   const parsed = failure.safeParse(json);
   if (parsed.success) {
-    throw new ApiError(parsed.data.error.code, parsed.data.error.request_id);
+    throw new ApiError(
+      parsed.data.error.code,
+      parsed.data.error.request_id,
+      response.status,
+    );
   }
-  throw new ApiError(response.status === 401 ? UNAUTHORIZED : BAD_RESPONSE);
+  throw new ApiError(
+    response.status === 401 ? UNAUTHORIZED : BAD_RESPONSE,
+    undefined,
+    response.status,
+  );
 }
 
 function endSessionOf(userId: string) {

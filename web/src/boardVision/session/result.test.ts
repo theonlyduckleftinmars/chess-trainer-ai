@@ -5,7 +5,7 @@ import {
   progressWith,
   today,
 } from "@/test/boardVisionProgress";
-import type { Item, Prompt } from "../mastery";
+import { newItem, type Item, type Prompt } from "../mastery";
 import type { SquareSessionId } from "./queues";
 import { buildResult, plural, titleOf } from "./result";
 
@@ -58,7 +58,7 @@ describe("what moved up", () => {
       fw: {
         b3: item("known", day()),
         c4: item("learning", day()),
-        g8: { state: "new", run: 0, days: [], due: 0 },
+        g8: newItem,
       },
     });
     const final = progressWith({

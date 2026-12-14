@@ -378,3 +378,38 @@ export const exportData = (owner: string) =>
 
 export const deleteAccount = (owner: string) =>
   request("DELETE", "/account", z.null(), undefined, owner);
+
+const boardVisionItemSchema = z.object({
+  skill: z.enum(["find", "name", "move"]),
+  side: z.enum(["white", "black"]),
+  item: z.string(),
+  state: z.enum(["learning", "known", "mastered"]),
+  run: z.number().int().min(0).max(3),
+  run_days: z.number().int().min(0).max(3),
+  last_day: z.iso.date().nullable(),
+  due_on: z.iso.date(),
+});
+
+export const boardVisionSchema = z.object({
+  items: z.array(boardVisionItemSchema),
+  next_check_at: timestamp.nullable(),
+});
+export type SavedBoardVision = z.infer<typeof boardVisionSchema>;
+export type BoardVisionAnswers = {
+  answers: {
+    skill: "find" | "name" | "move";
+    side: "white" | "black";
+    item: string;
+    right: boolean;
+    ms: number;
+  }[];
+  played_on: string;
+};
+
+export const getBoardVision = (signal: AbortSignal) =>
+  get("/board-vision/progress", boardVisionSchema, signal);
+
+export const saveBoardVisionAnswers = (
+  body: BoardVisionAnswers,
+  owner: string,
+) => request("POST", "/board-vision/answers", boardVisionSchema, body, owner);

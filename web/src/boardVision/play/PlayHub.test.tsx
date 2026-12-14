@@ -48,7 +48,13 @@ test("what the session writes is what the hub shows when you go back", async () 
   await renderAt("/board-vision", session);
   showProgress(
     atPlay({
-      pawn: { state: "learning", run: 2, days: [today() - 1], due: today() },
+      pawn: {
+        state: "learning",
+        run: 2,
+        runDays: 1,
+        lastDay: today() - 1,
+        due: today(),
+      },
     }),
   );
   fireEvent.click(await screen.findByRole("link", { name: "Start session" }));

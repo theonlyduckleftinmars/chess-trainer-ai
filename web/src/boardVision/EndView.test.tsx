@@ -219,11 +219,11 @@ test("after a mix with nothing missed, another session is another practice", asy
   ).toBe("/board-vision/session/mix");
 });
 
-test("it says saving is coming soon, and never that progress was saved", async () => {
+test("it no longer says saving is coming soon, and says nothing of saving until a save has begun", async () => {
   await showing();
 
-  expect(screen.getByText("Saving progress is coming soon.")).toBeDefined();
-  expect(document.body.textContent).not.toMatch(/saved to your account/i);
+  expect(document.body.textContent).not.toMatch(/coming soon/i);
+  expect(screen.queryByRole("status")).toBeNull();
 });
 
 test("with no session to show, the page says so and leads back", async () => {

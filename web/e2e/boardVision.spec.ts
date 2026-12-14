@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { goToSession, seedProgress, unlocking } from "./boardVisionProgress";
+import type { Progress } from "../src/boardVision/mastery";
+import { answerBoardVision, unlocking } from "./boardVisionProgress";
 import { answerApi } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { aBatch } from "./puzzlesData";
@@ -13,18 +14,27 @@ const SIZES = [
   ["a phone", 390, 844],
 ] as const;
 
-async function open(page: Page, path: string, width: number, height: number) {
+async function open(
+  page: Page,
+  path: string,
+  width: number,
+  height: number,
+  progress?: Progress,
+) {
   await page.setViewportSize({ width, height });
+  const boardVision = answerBoardVision(progress);
   await answerApi(page, {
     "GET /puzzles": { data: aBatch() },
     "GET /chess-accounts": { data: [] },
     "GET /goals": { data: [] },
+    ...boardVision.answers,
   });
   await answerAuth(page, signInAs("a"));
   await seed(page, "a");
   await page.goto(path);
   await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
+  return boardVision;
 }
 
 for (const [where, width, height] of SIZES) {
@@ -52,11 +62,7 @@ for (const [where, width, height] of SIZES) {
     ).toHaveText(["New64", "Learning0", "Known0", "Mastered0"]);
     await expect(page.getByText("Nothing due for review yet.")).toBeVisible();
     await expect(page.getByText("20 prompts. No clock.")).toBeVisible();
-    await expect(
-      page.getByText(
-        "Saving progress is coming soon. For now, progress lasts until you close the page.",
-      ),
-    ).toBeVisible();
+    await expect(page.getByText(/coming soon/i)).toHaveCount(0);
 
     const steps = page.locator("main ol > li");
     await expect(steps).toHaveCount(5);
@@ -247,11 +253,10 @@ for (const [where, width, height] of SIZES) {
   });
 }
 
-test("a step opened from the hub once it is open starts a session, and a reload puts it back behind its step", async ({
+test("a step opened from the hub once it is open starts a session, and a reload keeps it open because the progress is saved", async ({
   page,
 }) => {
-  await open(page, "/board-vision", 1280, 900);
-  await seedProgress(page, unlocking("play"));
+  await open(page, "/board-vision", 1280, 900, unlocking("play"));
   await page.getByRole("link", { name: "Start session" }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Play the move" }),
@@ -263,20 +268,19 @@ test("a step opened from the hub once it is open starts a session, and a reload 
   await expect(
     page.getByRole("heading", { level: 1, name: "Play the move" }),
   ).toBeVisible();
-  await expect(
-    page.getByText(
-      "This step opens after step 4: Name the square, Black's side.",
-    ),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "End session" })).toHaveCount(
-    0,
-  );
+  await expect(page.getByText(/^This step opens after/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "End session" })).toBeVisible();
 });
 
 test("the practice mix and the check are locked by address until everything is mastered", async ({
   page,
 }) => {
-  await open(page, "/board-vision/session/check", 1280, 900);
+  const boardVision = await open(
+    page,
+    "/board-vision/session/check",
+    1280,
+    900,
+  );
   await expect(
     page.getByRole("heading", { level: 1, name: "2-minute check" }),
   ).toBeVisible();
@@ -284,7 +288,9 @@ test("the practice mix and the check are locked by address until everything is m
     page.getByText("This step opens after step 5: Play the move, openings."),
   ).toBeVisible();
 
-  await goToSession(page, "/board-vision/session/mix");
+  boardVision.store.use(unlocking("mix"));
+  await page.goto("/board-vision");
+  await page.getByRole("link", { name: "Practise anyway" }).click();
 
   await expect(
     page.getByRole("heading", { level: 1, name: "Practice" }),

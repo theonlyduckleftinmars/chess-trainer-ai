@@ -5,7 +5,7 @@ export const REQUEUE_GAP = 3;
 export const KNOWN_DUE_DAYS = 1;
 export const MASTERED_DUE_DAYS = 21;
 export const CHECK_EVERY_DAYS = 21;
-const RUN_TO_KNOW = 3;
+const RUN_CAP = 3;
 const DAYS_TO_MASTER = 2;
 const DAY_MS = 86_400_000;
 const FILES = "abcdefgh";
@@ -15,11 +15,18 @@ export type MasteryState = (typeof STATES)[number];
 export type Item = {
   readonly state: MasteryState;
   readonly run: number;
-  readonly days: readonly number[];
+  readonly runDays: number;
+  readonly lastDay: number | null;
   readonly due: number;
 };
 
-export const newItem: Item = { state: "new", run: 0, days: [], due: 0 };
+export const newItem: Item = {
+  state: "new",
+  run: 0,
+  runDays: 0,
+  lastDay: null,
+  due: 0,
+};
 
 export const SQUARE_STEP_IDS = ["fw", "nw", "fb", "nb"] as const;
 export const STEP_IDS = [...SQUARE_STEP_IDS, "play"] as const;
@@ -124,25 +131,34 @@ export function dayNumber(date: Date) {
 const rank = (state: MasteryState) => STATES.indexOf(state);
 
 export function next(item: Item, ok: boolean, ms: number, today: number): Item {
-  if (!ok) return { state: "learning", run: 0, days: [], due: today };
+  if (!ok) return { ...newItem, state: "learning", due: today };
   if (ms > QUICK_MS) {
-    return item.state === "new" ? { ...item, state: "learning" } : item;
+    return item.state === "new"
+      ? { ...newItem, state: "learning", due: today }
+      : item;
   }
-  const run = item.run + 1;
-  const days = item.days.includes(today) ? item.days : [...item.days, today];
+  const newDay = item.lastDay === null || today > item.lastDay;
+  const run = Math.min(item.run + 1, RUN_CAP);
+  const runDays = Math.min(item.runDays + (newDay ? 1 : 0), RUN_CAP);
   const state: MasteryState =
-    run >= RUN_TO_KNOW && days.length >= DAYS_TO_MASTER
-      ? "mastered"
-      : run >= RUN_TO_KNOW
-        ? "known"
-        : "learning";
+    run < RUN_CAP
+      ? "learning"
+      : runDays >= DAYS_TO_MASTER
+        ? "mastered"
+        : "known";
   const wait =
     state === "mastered"
       ? MASTERED_DUE_DAYS
       : state === "known"
         ? KNOWN_DUE_DAYS
         : 0;
-  return { state, run, days, due: today + wait };
+  return {
+    state,
+    run,
+    runDays,
+    lastDay: newDay ? today : item.lastDay,
+    due: today + wait,
+  };
 }
 
 export function tally(table: Table): Record<MasteryState, number> {
@@ -165,13 +181,25 @@ export function currentStep(progress: Progress): StepId | null {
   return STEP_IDS.find((id) => !stepDone(progress, id)) ?? null;
 }
 
-export type StepStatus = "done" | "current" | "locked";
+export type StepStatus = "done" | "current" | "open" | "locked";
+
+function started(progress: Progress, id: StepId) {
+  return Object.values(progress.steps[id]).some((item) => item.state !== "new");
+}
+
+export function stepOpen(progress: Progress, id: StepId) {
+  return (
+    started(progress, id) ||
+    STEP_IDS.slice(0, STEP_IDS.indexOf(id)).every((earlier) =>
+      stepDone(progress, earlier),
+    )
+  );
+}
 
 export function stepStatus(progress: Progress, id: StepId): StepStatus {
-  const current = currentStep(progress);
-  const at = STEP_IDS.indexOf(id);
-  if (current === null || at < STEP_IDS.indexOf(current)) return "done";
-  return id === current ? "current" : "locked";
+  if (stepDone(progress, id)) return "done";
+  if (id === currentStep(progress)) return "current";
+  return stepOpen(progress, id) ? "open" : "locked";
 }
 
 export function sessionOpen(progress: Progress, id: SessionId, today: number) {
@@ -179,7 +207,7 @@ export function sessionOpen(progress: Progress, id: SessionId, today: number) {
     return allMastered(progress) && progress.checkAt - today <= 0;
   }
   if (id === "mix") return allMastered(progress);
-  return stepStatus(progress, id) !== "locked";
+  return stepOpen(progress, id);
 }
 
 export function sessionAfter(
@@ -222,13 +250,9 @@ export function applyAnswer(
       [id]: { ...table, [key]: next(table[key] ?? newItem, ok, ms, today) },
     },
   };
-  return allMastered(updated) && !allMastered(progress)
+  return allMastered(updated)
     ? { ...updated, checkAt: today + CHECK_EVERY_DAYS }
     : updated;
-}
-
-export function rescheduleCheck(progress: Progress, today: number): Progress {
-  return { ...progress, checkAt: today + CHECK_EVERY_DAYS };
 }
 
 export function kindOf(san: string): KindId {

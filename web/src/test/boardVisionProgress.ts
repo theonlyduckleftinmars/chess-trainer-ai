@@ -1,4 +1,9 @@
+import type { AuthChangeEvent, Session } from "@supabase/auth-js";
 import { act } from "@testing-library/react";
+import { vi } from "vitest";
+import { auth } from "@/auth/client";
+import { watchSession } from "@/auth/session";
+import { createQueryClient } from "@/lib/queryClient";
 import {
   dayNumber,
   itemsOf,
@@ -12,13 +17,19 @@ import {
   type StepId,
 } from "@/boardVision/mastery";
 import { PROGRESS_KEY } from "@/boardVision/useBoardVisionProgress";
-import { getQueryClient } from "./helpers";
+import { getQueryClient, refusal, session, storeSession } from "./helpers";
 
 export const today = () => dayNumber(new Date());
 
 export function item(state: MasteryState, due = 0): Item {
   const run = state === "known" || state === "mastered" ? 3 : 1;
-  return { state, run, days: state === "mastered" ? [1, 2] : [1], due };
+  return {
+    state,
+    run,
+    runDays: state === "mastered" ? 2 : 1,
+    lastDay: state === "mastered" ? 2 : 1,
+    due,
+  };
 }
 
 export function allMastered(id: StepId): Record<string, Item> {
@@ -69,4 +80,45 @@ export function showProgress(progress: Progress) {
   act(() => {
     getQueryClient().setQueryData(PROGRESS_KEY, progress);
   });
+}
+
+type Announce = (event: AuthChangeEvent, current: Session | null) => void;
+
+export async function signedInClient() {
+  const client = createQueryClient();
+  let announce: Announce = () => undefined;
+  vi.mocked(auth.getSession).mockResolvedValue({
+    data: { session },
+    error: null,
+  } as never);
+  vi.mocked(auth.refreshSession).mockResolvedValue({
+    data: { user: null, session: null },
+    error: refusal("refresh_token_not_found"),
+  });
+  vi.mocked(auth.onAuthStateChange).mockImplementation((callback) => {
+    announce = callback as Announce;
+    void callback("INITIAL_SESSION", session);
+    return { data: { subscription: { unsubscribe: vi.fn() } } } as never;
+  });
+  storeSession(session);
+  await watchSession(client);
+  return {
+    client,
+    signOut() {
+      vi.mocked(auth.getSession).mockResolvedValue({
+        data: { session: null },
+        error: null,
+      } as never);
+      storeSession(null);
+      announce("SIGNED_OUT", null);
+    },
+    switchTo(next: Session) {
+      vi.mocked(auth.getSession).mockResolvedValue({
+        data: { session: next },
+        error: null,
+      } as never);
+      storeSession(next);
+      announce("SIGNED_IN", next);
+    },
+  };
 }

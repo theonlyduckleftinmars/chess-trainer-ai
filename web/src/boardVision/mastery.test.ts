@@ -14,7 +14,6 @@ import {
   next,
   QUICK_MS,
   requeue,
-  rescheduleCheck,
   sessionAfter,
   SESSION_SIZE,
   SESSION_IDS,
@@ -36,7 +35,13 @@ const QUICK = 900;
 const SLOW = QUICK_MS + 1;
 
 function item(state: MasteryState, run: number, days: number[], due = 0): Item {
-  return { state, run, days, due };
+  return {
+    state,
+    run,
+    runDays: days.length,
+    lastDay: days.at(-1) ?? null,
+    due,
+  };
 }
 
 function withTable(
@@ -74,7 +79,8 @@ describe("next", () => {
     expect(next(newItem, true, QUICK, 10)).toEqual({
       state: "learning",
       run: 1,
-      days: [10],
+      runDays: 1,
+      lastDay: 10,
       due: 10,
     });
   });
@@ -85,7 +91,13 @@ describe("next", () => {
       current = next(current, true, QUICK, 10);
     }
 
-    expect(current).toEqual({ state: "known", run: 3, days: [10], due: 11 });
+    expect(current).toEqual({
+      state: "known",
+      run: 3,
+      runDays: 1,
+      lastDay: 10,
+      due: 11,
+    });
   });
 
   test("a run of two is still learning, and due now", () => {
@@ -99,8 +111,9 @@ describe("next", () => {
 
     expect(next(known, true, QUICK, 11)).toEqual({
       state: "mastered",
-      run: 4,
-      days: [10, 11],
+      run: 3,
+      runDays: 2,
+      lastDay: 11,
       due: 11 + 21,
     });
   });
@@ -114,7 +127,8 @@ describe("next", () => {
     expect(current).toEqual({
       state: "mastered",
       run: 3,
-      days: [5, 6],
+      runDays: 2,
+      lastDay: 6,
       due: 6 + 21,
     });
   });
@@ -122,7 +136,7 @@ describe("next", () => {
   test("a second quick answer on the same day does not add the day twice", () => {
     const once = next(newItem, true, QUICK, 3);
 
-    expect(next(once, true, QUICK, 3).days).toEqual([3]);
+    expect(next(once, true, QUICK, 3).runDays).toBe(1);
   });
 
   test("an answer of exactly 3 seconds is quick, and one a millisecond over is slow", () => {
@@ -134,8 +148,9 @@ describe("next", () => {
     expect(next(newItem, true, SLOW, 4)).toEqual({
       state: "learning",
       run: 0,
-      days: [],
-      due: 0,
+      runDays: 0,
+      lastDay: null,
+      due: 4,
     });
   });
 
@@ -158,7 +173,8 @@ describe("next", () => {
       expect(next(before, false, QUICK, 7)).toEqual({
         state: "learning",
         run: 0,
-        days: [],
+        runDays: 0,
+        lastDay: null,
         due: 7,
       });
     },
@@ -169,7 +185,12 @@ describe("next", () => {
     current = next(current, false, QUICK, 2);
     current = next(current, true, QUICK, 3);
 
-    expect(current).toMatchObject({ state: "learning", run: 1, days: [3] });
+    expect(current).toMatchObject({
+      state: "learning",
+      run: 1,
+      runDays: 1,
+      lastDay: 3,
+    });
   });
 
   test("a slow answer inside a run neither adds to it nor ends it", () => {
@@ -178,6 +199,25 @@ describe("next", () => {
     current = next(current, true, QUICK, 2);
 
     expect(current).toMatchObject({ state: "known", run: 3 });
+  });
+
+  test("a fourth quick answer keeps the run and the days at 3, and a day that is not later adds no day", () => {
+    let current = next(
+      next(next(newItem, true, QUICK, 1), true, QUICK, 2),
+      true,
+      QUICK,
+      3,
+    );
+    current = next(current, true, QUICK, 4);
+    expect(current).toMatchObject({
+      state: "mastered",
+      run: 3,
+      runDays: 3,
+      lastDay: 4,
+    });
+
+    const early = next(next(newItem, true, QUICK, 5), true, QUICK, 4);
+    expect(early).toMatchObject({ run: 2, runDays: 1, lastDay: 5 });
   });
 
   test("it never changes the item it is given", () => {
@@ -284,7 +324,7 @@ describe("the path", () => {
     const backwards = withTable(newProgress(0), "nb", masteredAll("nb"));
 
     expect(currentStep(backwards)).toBe("fw");
-    expect(stepStatus(backwards, "nb")).toBe("locked");
+    expect(stepStatus(backwards, "nb")).toBe("done");
     expect(stepDone(backwards, "nb")).toBe(true);
   });
 
@@ -319,11 +359,24 @@ describe("sessionOpen", () => {
     expect(open(fwOnly)).toEqual(["fw", "nw"]);
   });
 
-  test("mastering a later step first opens nothing past the current one", () => {
+  test("a step with an answer in it stays open, as on the server, even when an earlier one is not mastered", () => {
     const backwards = withTable(newProgress(0), "nb", masteredAll("nb"));
 
-    expect(sessionOpen(backwards, "nb", 0)).toBe(false);
-    expect(open(backwards)).toEqual(["fw"]);
+    expect(open(backwards)).toEqual(["fw", "nb"]);
+    expect(
+      open(withTable(fwOnly, "fw", { a1: item("learning", 0, []) })),
+    ).toEqual(["fw"]);
+  });
+
+  test("one answer is enough to open a step that nothing before it has unlocked", () => {
+    const started = withTable(newProgress(0), "fb", {
+      h8: item("learning", 1, [1]),
+    });
+
+    expect(sessionOpen(started, "fb", 0)).toBe(true);
+    expect(sessionOpen(started, "nb", 0)).toBe(false);
+    expect(stepStatus(started, "fb")).toBe("open");
+    expect(stepStatus(started, "nb")).toBe("locked");
   });
 
   test("the practice mix opens with everything mastered, and the check only once it is due", () => {
@@ -475,15 +528,28 @@ describe("applyAnswer", () => {
   });
 });
 
-describe("rescheduleCheck", () => {
-  test("the next check is a full interval after today, and nothing else changes", () => {
-    const before = { ...newProgress(0), checkAt: 3 };
+describe("the check", () => {
+  test("every answer while everything is mastered moves the check a full interval from that day", () => {
+    const everything = STEP_IDS.reduce(
+      (progress, id) => withTable(progress, id, masteredAll(id)),
+      { ...newProgress(0), checkAt: 3 },
+    );
 
-    const after = rescheduleCheck(before, 40);
+    const after = applyAnswer(everything, "fw", "a1", true, QUICK, 40);
 
     expect(after.checkAt).toBe(40 + CHECK_EVERY_DAYS);
-    expect(after.steps).toBe(before.steps);
-    expect(before.checkAt).toBe(3);
+    expect(everything.checkAt).toBe(3);
+  });
+
+  test("a miss that takes a square out of mastered leaves the check alone", () => {
+    const everything = STEP_IDS.reduce(
+      (progress, id) => withTable(progress, id, masteredAll(id)),
+      { ...newProgress(0), checkAt: 3 },
+    );
+
+    expect(applyAnswer(everything, "fw", "a1", false, QUICK, 40).checkAt).toBe(
+      3,
+    );
   });
 });
 

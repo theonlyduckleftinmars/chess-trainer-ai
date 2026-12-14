@@ -17,7 +17,7 @@ export const FLASH_MS = 600;
 export const BLINK_MS = 260;
 
 export function useSquareSession(session: SquareSessionId) {
-  const { progress, today, answer, scheduleCheck } = useBoardVisionProgress();
+  const { progress, today, answer, flush } = useBoardVisionProgress();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [state, dispatch] = useReducer(sessionReducer, undefined, () =>
@@ -31,6 +31,8 @@ export function useSquareSession(session: SquareSessionId) {
   useEffect(() => {
     shownAt.current = performance.now();
   }, [state.index]);
+
+  useEffect(() => flush, [flush]);
 
   useEffect(() => {
     if (!state.miss) return;
@@ -61,7 +63,7 @@ export function useSquareSession(session: SquareSessionId) {
         today,
       }),
     );
-    if (session === "check") scheduleCheck();
+    flush();
     void navigate({ to: "/board-vision/done" });
   }
 
