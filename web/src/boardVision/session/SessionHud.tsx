@@ -66,13 +66,15 @@ export function SessionHud({
   total,
   feedback,
   say,
+  context,
   children,
 }: {
-  label: string;
+  label: ReactNode;
   at: number;
   total: number;
   feedback: Feedback;
   say: string;
+  context?: ReactNode;
   children?: ReactNode;
 }) {
   const shown = Math.min(at, total - 1) + 1;
@@ -80,7 +82,7 @@ export function SessionHud({
     <Card
       as="section"
       aria-label="This session"
-      className="grid gap-4 max-sm:gap-2 max-sm:px-4 max-sm:py-3"
+      className="grid gap-4 max-sm:gap-1.5 max-sm:px-4 max-sm:py-2.5"
     >
       <div className="flex items-end justify-between gap-x-6 gap-y-4">
         <div>
@@ -101,6 +103,7 @@ export function SessionHud({
           </dd>
         </dl>
       </div>
+      {context}
       <Segments at={at} total={total} />
       <FeedbackLine feedback={feedback} />
       <p role="status" className="sr-only">
