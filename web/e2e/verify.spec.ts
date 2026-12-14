@@ -13,7 +13,7 @@ const VERIFIED_AT = "2026-12-11T10:00:00Z";
 const START = "POST /chess-accounts/lichess/verify/start";
 const FINISH = "POST /chess-accounts/lichess/verify/finish";
 const EXPIRED =
-  "That Lichess sign-in expired or wasn't recognised. Start again from Settings.";
+  "That Lichess sign-in expired or wasn't recognised. Start again.";
 
 const lichess = (verified: boolean) => ({
   site: "lichess",
@@ -22,6 +22,12 @@ const lichess = (verified: boolean) => ({
   auto_sync_until: null,
   verified_at: verified ? VERIFIED_AT : null,
 });
+const goal = {
+  site: "lichess",
+  time_class: "rapid",
+  current_rating: 850,
+  goal_rating: 1000,
+};
 const chesscom = {
   site: "chesscom",
   username: "rook_roller",
@@ -32,7 +38,7 @@ const chesscom = {
 
 async function signedIn(page: Page, answers: Parameters<typeof answerApi>[1]) {
   const calls = await answerApi(page, {
-    "GET /goals": { data: [] },
+    "GET /goals": { data: [goal] },
     "GET /syncs/latest": { data: null },
     "GET /games": { data: [], meta: gamesMeta({ total: 0 }) },
     ...answers,
@@ -335,6 +341,7 @@ test("a new Lichess link on the welcome page is not imported until it is verifie
 }) => {
   let linked: unknown[] = [];
   const calls = await signedIn(page, {
+    "GET /goals": { data: [] },
     "GET /chess-accounts": () => ({ data: linked }),
     "PUT /chess-accounts/lichess": () => {
       linked = [lichess(false)];
@@ -356,11 +363,12 @@ test("a new Lichess link on the welcome page is not imported until it is verifie
   expect(calledOnce(calls, "POST /syncs")).toBe(0);
 });
 
-test("a Lichess account linked on the welcome page is verified in Settings and only then imported", async ({
+test("a Lichess account linked on the welcome page is verified, comes back to the welcome page and is imported only when started", async ({
   page,
 }) => {
   let linked: unknown[] = [];
   const calls = await signedIn(page, {
+    "GET /goals": { data: [] },
     "GET /chess-accounts": () => ({ data: linked }),
     "PUT /chess-accounts/lichess": () => {
       linked = [lichess(false)];
@@ -400,12 +408,90 @@ test("a Lichess account linked on the welcome page is verified in Settings and o
   await page.getByRole("button", { name: "Verify with Lichess" }).click();
 
   await expect(
+    page.getByRole("heading", { level: 1, name: "Welcome" }),
+  ).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/welcome");
+  expect(page.url()).not.toContain("state");
+  await expect(
+    page.getByText("Your Lichess account is verified."),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(calledOnce(calls, "POST /syncs")).toBe(0);
+  await page.getByRole("button", { name: "Start the import" }).click();
+
+  await expect(
+    page.getByText("Waiting to import rook_roller's games from Lichess."),
+  ).toBeVisible();
+  expect(calledOnce(calls, "POST /syncs")).toBe(1);
+  await page.reload();
+  await expect(page.getByText("Your Lichess account is verified.")).toHaveCount(
+    0,
+  );
+});
+
+test("a refused return with no goal saved yet ends on the welcome page with our words above the Verify button", async ({
+  page,
+}) => {
+  const violations = await watchForViolations(page);
+  await signedIn(page, {
+    "GET /goals": { data: [] },
+    "GET /chess-accounts": { data: [lichess(false)] },
+    [FINISH]: { status: 409, data: null, error: "lichess_account_mismatch" },
+  });
+
+  await page.goto(`/settings/lichess?code=${CODE}&state=${STATE}`);
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Welcome" }),
+  ).toBeVisible();
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText(
+    "You signed in to a different Lichess account than the one you linked.",
+  );
+  await expect(alert).toContainText("Request ID: req-e2e");
+  const above = await alert.boundingBox();
+  const button = await page
+    .getByRole("button", { name: "Verify with Lichess" })
+    .boundingBox();
+  expect(above?.y).toBeLessThan(button?.y ?? 0);
+  await expectReadable(page.getByRole("main"));
+  await expectNoViolations(page, violations);
+});
+
+test("a reload of the return page while the verify is still running ends as success, with one post", async ({
+  page,
+}) => {
+  let verified = false;
+  let posts = 0;
+  let arrived!: () => void;
+  const reached = new Promise<void>((done) => (arrived = done));
+  await signedIn(page, {
+    "GET /chess-accounts": () => ({ data: [lichess(verified)] }),
+  });
+  await page.route(
+    "http://localhost:54398/chess-accounts/lichess/verify/finish",
+    async (route) => {
+      if (route.request().method() === "OPTIONS") return route.fallback();
+      posts += 1;
+      verified = true;
+      arrived();
+      await new Promise<never>(() => undefined);
+    },
+  );
+
+  await page.goto(`/settings/lichess?code=${CODE}&state=${STATE}`);
+  await reached;
+  await page.reload();
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Settings" }),
+  ).toBeVisible();
+  await expect(page.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(
     page.getByText(/Your Lichess account is verified\./),
   ).toBeVisible();
-  expect(calledOnce(calls, "POST /syncs")).toBe(0);
-  await page.getByRole("link", { name: "Go to Games" }).click();
-  await page.getByRole("button", { name: "Sync Lichess" }).click();
-
-  await expect(page.getByText("Waiting to start.")).toBeVisible();
-  expect(calledOnce(calls, "POST /syncs")).toBe(1);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(posts).toBe(1);
+  expect(new URL(page.url()).pathname).toBe("/settings");
+  expect(page.url()).not.toContain("state");
 });

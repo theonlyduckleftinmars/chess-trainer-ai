@@ -244,7 +244,16 @@ test("the Lichess verify pages load under the content security policy and Liches
         },
       ],
     }),
-    "GET /goals": { data: [] },
+    "GET /goals": {
+      data: [
+        {
+          site: "lichess",
+          time_class: "rapid",
+          current_rating: 850,
+          goal_rating: 1000,
+        },
+      ],
+    },
     "POST /chess-accounts/lichess/verify/start": {
       data: {
         authorize_url: `https://lichess.org/oauth?response_type=code&client_id=chess-coach&state=${state}`,
@@ -293,9 +302,10 @@ test("the Lichess verify pages load under the content security policy and Liches
   );
   await expect(page.getByRole("alert")).toHaveCount(0);
   await visit(page, "/settings/lichess", "Settings");
-  await expect(page.getByRole("alert")).toContainText(
-    "Start again from Settings.",
-  );
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(
+    page.getByText(/Your Lichess account is verified\./),
+  ).toBeVisible();
   expect(calls.filter((c) => c.key.endsWith("/verify/finish")).length).toBe(2);
   await expectNoViolations(page, violations);
 });
