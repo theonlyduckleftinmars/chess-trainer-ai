@@ -205,6 +205,10 @@ export function applyAnswer(
     : updated;
 }
 
+export function rescheduleCheck(progress: Progress, today: number): Progress {
+  return { ...progress, checkAt: today + CHECK_EVERY_DAYS };
+}
+
 export function kindOf(san: string): KindId {
   if (san.startsWith("O-O")) return "castle";
   if (san.includes("+") || san.includes("#")) return "check";
@@ -213,9 +217,9 @@ export function kindOf(san: string): KindId {
 }
 
 export type Prompt = { readonly step: SquareStepId; readonly item: string };
-type Random = () => number;
+export type Random = () => number;
 
-function shuffled<T>(items: readonly T[], random: Random): T[] {
+export function shuffled<T>(items: readonly T[], random: Random): T[] {
   return items
     .map((item) => [random(), item] as const)
     .sort((a, b) => a[0] - b[0])
