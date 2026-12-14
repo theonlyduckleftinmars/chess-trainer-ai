@@ -157,6 +157,14 @@
   --color-sq-light: var(--sq-light);
   --color-board-frame: var(--board-frame);
   --color-board-ink: var(--board-ink);
+  --color-board-cobalt: var(--board-cobalt);
+  --color-board-try: var(--board-try);
+  --color-board-target: var(--board-target);
+  --color-board-wrong: var(--board-wrong);
+  --color-board-selected: var(--board-selected);
+  --color-board-selected-ring: var(--board-selected-ring);
+  --color-board-hover: var(--board-hover);
+  --color-board-label: var(--board-label);
   --color-last-move-key: var(--last-move-key);
   --color-arrow-better: var(--arrow-better);
   --color-arrow-goal: var(--arrow-goal);
@@ -210,6 +218,13 @@
 
   --board-ink: #141414;
   --board-cobalt: #1a2a9e;
+  --board-try: #c62c33;
+  --board-label: #ffffff;
+  --board-selected-ring: #876200;
+  --board-target: color-mix(in oklab, var(--board-cobalt) 92%, transparent);
+  --board-wrong: color-mix(in oklab, var(--board-try) 55%, transparent);
+  --board-selected: color-mix(in oklab, var(--sun) 90%, transparent);
+  --board-hover: color-mix(in oklab, var(--board-ink) 10%, transparent);
   --piece-white: #ffffff;
   --piece-black: #141414;
 

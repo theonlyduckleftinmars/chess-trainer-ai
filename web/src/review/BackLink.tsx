@@ -8,7 +8,7 @@ export function BackLink({
   to = "/games",
   children = "Games",
 }: {
-  to?: "/games" | "/bot-games";
+  to?: "/games" | "/bot-games" | "/board-vision";
   children?: string;
 }) {
   return (
