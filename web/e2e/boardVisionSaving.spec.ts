@@ -128,6 +128,36 @@ test("a save the server refuses is told in words, and the end page stays", async
   expect(posts()).toHaveLength(1);
 });
 
+test("a session whose first batch is refused and second is saved says so on the end page and the hub, and never says it was saved", async ({
+  page,
+}) => {
+  const { posts, store } = await open(page, FIND, (attempt) =>
+    attempt === 1 ? { status: 422, error: "stage_locked" } : null,
+  );
+
+  await answerRight(page, 20);
+
+  await expect(page).toHaveURL(/\/board-vision\/done$/);
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText(
+    "Couldn't save this session. That step isn't open yet, so those answers were not counted.",
+  );
+  await expect(alert).not.toContainText("stage_locked");
+  await expect.poll(() => posts().length).toBe(2);
+  await expect.poll(() => store.bodies.length).toBe(1);
+  await expect(page.getByText("Progress saved.")).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Back to Board vision" }).click();
+
+  await expect(
+    page.getByRole("heading", { level: 2, name: /^Find the square/ }),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText(
+    "Couldn't save this session.",
+  );
+  await expect(page.getByText("Progress saved.")).toHaveCount(0);
+});
+
 test("a save that fails on the server is tried again with the same body and then saved", async ({
   page,
 }) => {
