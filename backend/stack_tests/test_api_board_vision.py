@@ -44,7 +44,8 @@ def clean(admin_engine: Engine, person_a: Person, person_b: Person) -> Iterator[
     wipe(admin_engine, person_a.user_id, person_b.user_id)
 
 
-def today() -> date:
+@pytest.fixture
+def day() -> date:
     return datetime.now(UTC).date()
 
 
@@ -60,15 +61,9 @@ def quick(item: str = "e4", **changes: Any) -> dict[str, Any]:
 
 
 def send(
-    api: ApiProcess,
-    person: Person,
-    *answers: dict[str, Any],
-    played_on: date | None = None,
+    api: ApiProcess, person: Person, played_on: date, *answers: dict[str, Any]
 ) -> Any:
-    body = {
-        "answers": list(answers),
-        "played_on": (played_on or today()).isoformat(),
-    }
+    body = {"answers": list(answers), "played_on": played_on.isoformat()}
     return call(api, "POST", ANSWERS, person.token, json=body)
 
 
@@ -88,8 +83,8 @@ def rows_of(admin_engine: Engine, user_id: UUID) -> dict[tuple[str, str, str], A
         return {(r["skill"], r["side"], r["item"]): dict(r) for r in found}
 
 
-def stored_row(**changes: Any) -> dict[str, Any]:
-    yesterday = today() - timedelta(days=1)
+def stored_row(day: date, **changes: Any) -> dict[str, Any]:
+    yesterday = day - timedelta(days=1)
     return {
         "skill": "find",
         "side": "white",
@@ -111,9 +106,9 @@ def add_rows(admin_engine: Engine, user_id: UUID, rows: list[dict[str, Any]]) ->
         )
 
 
-def everything_mastered() -> list[dict[str, Any]]:
+def everything_mastered(day: date) -> list[dict[str, Any]]:
     return [
-        stored_row(skill=skill, side=side, item=item)
+        stored_row(day, skill=skill, side=side, item=item)
         for skill, side in STAGES
         for item in ITEMS[skill]
     ]
@@ -131,11 +126,12 @@ def test_both_routes_refuse_a_request_with_no_token(api: ApiProcess) -> None:
 
 
 def test_a_batch_is_saved_by_the_servers_rules_and_the_read_gives_it_back(
-    api: ApiProcess, admin_engine: Engine, person_a: Person
+    api: ApiProcess, admin_engine: Engine, person_a: Person, day: date
 ) -> None:
     response = send(
         api,
         person_a,
+        day,
         quick("e4"),
         quick("e4", ms=2999),
         quick("e4", ms=3000),
@@ -154,8 +150,8 @@ def test_a_batch_is_saved_by_the_servers_rules_and_the_read_gives_it_back(
         3,
         1,
     )
-    assert items["e4"]["last_day"] == today().isoformat()
-    assert items["e4"]["due_on"] == (today() + timedelta(days=1)).isoformat()
+    assert items["e4"]["last_day"] == day.isoformat()
+    assert items["e4"]["due_on"] == (day + timedelta(days=1)).isoformat()
     assert (items["d4"]["state"], items["d4"]["run"], items["d4"]["last_day"]) == (
         "learning",
         0,
@@ -170,13 +166,13 @@ def test_a_batch_is_saved_by_the_servers_rules_and_the_read_gives_it_back(
 
 
 def test_a_user_never_sees_or_changes_another_users_progress(
-    api: ApiProcess, admin_engine: Engine, person_a: Person, person_b: Person
+    api: ApiProcess, admin_engine: Engine, person_a: Person, person_b: Person, day: date
 ) -> None:
-    send(api, person_a, quick("e4"), quick("e4"))
+    send(api, person_a, day, quick("e4"), quick("e4"))
     before = rows_of(admin_engine, person_a.user_id)
 
     assert progress_of(api, person_b) == {"items": [], "next_check_at": None}
-    response = send(api, person_b, quick("e4", right=False), quick("d4"))
+    response = send(api, person_b, day, quick("e4", right=False), quick("d4"))
 
     assert response.status_code == 200
     assert {i["item"] for i in response.json()["data"]["items"]} == {"e4", "d4"}
@@ -187,9 +183,9 @@ def test_a_user_never_sees_or_changes_another_users_progress(
 
 
 def test_an_answer_for_a_stage_that_is_not_open_is_a_422_and_nothing_is_written(
-    api: ApiProcess, admin_engine: Engine, person_a: Person
+    api: ApiProcess, admin_engine: Engine, person_a: Person, day: date
 ) -> None:
-    response = send(api, person_a, quick("e4"), quick("a1", skill="name"))
+    response = send(api, person_a, day, quick("e4"), quick("a1", skill="name"))
 
     assert response.status_code == 422
     error = response.json()["error"]
@@ -201,20 +197,20 @@ def test_an_answer_for_a_stage_that_is_not_open_is_a_422_and_nothing_is_written(
 
 
 def test_after_a_stage_one_miss_an_opened_stage_still_saves_and_a_new_one_does_not(
-    api: ApiProcess, admin_engine: Engine, person_a: Person
+    api: ApiProcess, admin_engine: Engine, person_a: Person, day: date
 ) -> None:
-    rows = [stored_row(item=item) for item in ITEMS["find"] if item != "e4"]
+    rows = [stored_row(day, item=item) for item in ITEMS["find"] if item != "e4"]
     rows.append(
-        stored_row(state="learning", run=0, run_days=0, last_day=None, due_on=today())
+        stored_row(day, state="learning", run=0, run_days=0, last_day=None, due_on=day)
     )
     rows.append(
-        stored_row(skill="name", item="a1", state="learning", run=1, run_days=1)
+        stored_row(day, skill="name", item="a1", state="learning", run=1, run_days=1)
     )
     add_rows(admin_engine, person_a.user_id, rows)
     before = rows_of(admin_engine, person_a.user_id)
 
-    saved = send(api, person_a, quick("b1", skill="name"))
-    refused = send(api, person_a, quick("a8", side="black"))
+    saved = send(api, person_a, day, quick("b1", skill="name"))
+    refused = send(api, person_a, day, quick("a8", side="black"))
 
     assert saved.status_code == 200, saved.text
     assert refused.status_code == 422
@@ -225,13 +221,15 @@ def test_after_a_stage_one_miss_an_opened_stage_still_saves_and_a_new_one_does_n
 
 
 def test_a_stage_opens_in_the_same_batch_that_masters_the_last_item_before_it(
-    api: ApiProcess, admin_engine: Engine, person_a: Person
+    api: ApiProcess, admin_engine: Engine, person_a: Person, day: date
 ) -> None:
-    rows = [stored_row(item=item) for item in ITEMS["find"] if item != "h8"]
-    rows.append(stored_row(item="h8", state="known", run=3, run_days=1, due_on=today()))
+    rows = [stored_row(day, item=item) for item in ITEMS["find"] if item != "h8"]
+    rows.append(
+        stored_row(day, item="h8", state="known", run=3, run_days=1, due_on=day)
+    )
     add_rows(admin_engine, person_a.user_id, rows)
 
-    response = send(api, person_a, quick("h8"), quick("a1", skill="name"))
+    response = send(api, person_a, day, quick("h8"), quick("a1", skill="name"))
 
     assert response.status_code == 200, response.text
     saved = rows_of(admin_engine, person_a.user_id)
@@ -240,42 +238,42 @@ def test_a_stage_opens_in_the_same_batch_that_masters_the_last_item_before_it(
 
 
 def test_a_fourth_quick_answer_and_one_on_a_mastered_item_are_accepted(
-    api: ApiProcess, admin_engine: Engine, person_a: Person
+    api: ApiProcess, admin_engine: Engine, person_a: Person, day: date
 ) -> None:
-    add_rows(admin_engine, person_a.user_id, [stored_row()])
+    add_rows(admin_engine, person_a.user_id, [stored_row(day)])
 
-    response = send(api, person_a, quick("e4"), quick("e4"), quick("e4"))
+    response = send(api, person_a, day, quick("e4"), quick("e4"), quick("e4"))
 
     assert response.status_code == 200, response.text
     row = rows_of(admin_engine, person_a.user_id)[("find", "white", "e4")]
     assert (row["state"], row["run"], row["run_days"]) == ("mastered", 3, 3)
-    assert row["due_on"] == today() + timedelta(days=21)
+    assert row["due_on"] == day + timedelta(days=21)
 
 
 def test_the_same_batch_twice_leaves_a_valid_state_and_adds_no_day(
-    api: ApiProcess, admin_engine: Engine, person_a: Person
+    api: ApiProcess, admin_engine: Engine, person_a: Person, day: date
 ) -> None:
     batch = [quick("e4"), quick("e4")]
 
-    first = send(api, person_a, *batch)
-    second = send(api, person_a, *batch)
-    third = send(api, person_a, *batch)
+    first = send(api, person_a, day, *batch)
+    second = send(api, person_a, day, *batch)
+    third = send(api, person_a, day, *batch)
 
     assert [r.status_code for r in (first, second, third)] == [200, 200, 200]
     rows = rows_of(admin_engine, person_a.user_id)
     assert len(rows) == 1
     row = rows[("find", "white", "e4")]
     assert (row["state"], row["run"], row["run_days"]) == ("known", 3, 1)
-    assert row["last_day"] == today()
+    assert row["last_day"] == day
 
 
 def test_an_answer_for_an_earlier_day_adds_no_day(
-    api: ApiProcess, admin_engine: Engine, person_a: Person
+    api: ApiProcess, admin_engine: Engine, person_a: Person, day: date
 ) -> None:
-    later = today() + timedelta(days=1)
-    send(api, person_a, quick("e4"), played_on=later)
+    later = day + timedelta(days=1)
+    send(api, person_a, later, quick("e4"))
 
-    response = send(api, person_a, quick("e4"), played_on=today())
+    response = send(api, person_a, day, quick("e4"))
 
     assert response.status_code == 200, response.text
     row = rows_of(admin_engine, person_a.user_id)[("find", "white", "e4")]
@@ -283,12 +281,10 @@ def test_an_answer_for_an_earlier_day_adds_no_day(
 
 
 def test_a_day_more_than_one_from_the_servers_date_is_a_422_and_nothing_is_written(
-    api: ApiProcess, admin_engine: Engine, person_a: Person
+    api: ApiProcess, admin_engine: Engine, person_a: Person, day: date
 ) -> None:
     for offset in (-3, 3):
-        response = send(
-            api, person_a, quick("e4"), played_on=today() + timedelta(days=offset)
-        )
+        response = send(api, person_a, day + timedelta(days=offset), quick("e4"))
 
         assert response.status_code == 422
 
@@ -296,10 +292,10 @@ def test_a_day_more_than_one_from_the_servers_date_is_a_422_and_nothing_is_writt
 
 
 def test_parallel_batches_lose_nothing_and_none_is_a_server_error(
-    api: ApiProcess, admin_engine: Engine, person_a: Person
+    api: ApiProcess, admin_engine: Engine, person_a: Person, day: date
 ) -> None:
     def post(number: int) -> Any:
-        return send(api, person_a, quick("e4"), quick(f"b{number}"))
+        return send(api, person_a, day, quick("e4"), quick(f"b{number}"))
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         responses = list(pool.map(post, [1, 2, 3]))
@@ -315,12 +311,12 @@ def test_parallel_batches_lose_nothing_and_none_is_a_server_error(
 
 
 def test_a_deleted_users_token_gets_a_401_and_nothing_is_kept(
-    api: ApiProcess, admin_engine: Engine, new_person: Callable[[], Person]
+    api: ApiProcess, admin_engine: Engine, new_person: Callable[[], Person], day: date
 ) -> None:
     gone = new_person()
     assert call(api, "DELETE", "/account", gone.token).status_code == 200
 
-    response = send(api, gone, quick("e4"))
+    response = send(api, gone, day, quick("e4"))
 
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == "Bearer"
@@ -328,15 +324,15 @@ def test_a_deleted_users_token_gets_a_401_and_nothing_is_kept(
 
 
 def test_a_body_that_is_not_valid_is_a_generic_422_that_echoes_nothing(
-    api: ApiProcess, admin_engine: Engine, person_a: Person
+    api: ApiProcess, admin_engine: Engine, person_a: Person, day: date
 ) -> None:
     for body in (
-        {"answers": [quick(CANARY)], "played_on": today().isoformat()},
+        {"answers": [quick(CANARY)], "played_on": day.isoformat()},
         {"answers": [quick()], "played_on": CANARY},
-        {"answers": [quick()], "played_on": today().isoformat(), CANARY: 1},
-        {"answers": [quick(ms=-1)], "played_on": today().isoformat()},
-        {"answers": [], "played_on": today().isoformat()},
-        {"answers": [quick()] * 41, "played_on": today().isoformat()},
+        {"answers": [quick()], "played_on": day.isoformat(), CANARY: 1},
+        {"answers": [quick(ms=-1)], "played_on": day.isoformat()},
+        {"answers": [], "played_on": day.isoformat()},
+        {"answers": [quick()] * 41, "played_on": day.isoformat()},
     ):
         response = call(api, "POST", ANSWERS, person_a.token, json=body)
 
@@ -347,10 +343,11 @@ def test_a_body_that_is_not_valid_is_a_generic_422_that_echoes_nothing(
 
 
 def test_posts_count_against_the_shared_write_limit_and_no_bucket_of_their_own(
-    api: ApiProcess, person_a: Person, redis_client: Redis
+    api: ApiProcess, person_a: Person, redis_client: Redis, day: date
 ) -> None:
     statuses = [
-        send(api, person_a, quick()).status_code for _ in range(USER_WRITE_LIMIT + 1)
+        send(api, person_a, day, quick()).status_code
+        for _ in range(USER_WRITE_LIMIT + 1)
     ]
 
     assert statuses == [200] * USER_WRITE_LIMIT + [429]
@@ -361,9 +358,9 @@ def test_posts_count_against_the_shared_write_limit_and_no_bucket_of_their_own(
 
 
 def test_the_check_is_21_days_after_the_latest_update_once_all_261_are_mastered(
-    api: ApiProcess, admin_engine: Engine, person_a: Person
+    api: ApiProcess, admin_engine: Engine, person_a: Person, day: date
 ) -> None:
-    rows = everything_mastered()
+    rows = everything_mastered(day)
     assert len(rows) == TOTAL_ITEMS
     add_rows(admin_engine, person_a.user_id, rows)
 
@@ -376,11 +373,11 @@ def test_the_check_is_21_days_after_the_latest_update_once_all_261_are_mastered(
 
 
 def test_practising_after_full_mastery_moves_the_check(
-    api: ApiProcess, admin_engine: Engine, person_a: Person
+    api: ApiProcess, admin_engine: Engine, person_a: Person, day: date
 ) -> None:
-    add_rows(admin_engine, person_a.user_id, everything_mastered())
+    add_rows(admin_engine, person_a.user_id, everything_mastered(day))
 
-    response = send(api, person_a, quick("e4"))
+    response = send(api, person_a, day, quick("e4"))
 
     assert response.status_code == 200, response.text
     moved = datetime.fromisoformat(response.json()["data"]["next_check_at"])
@@ -389,11 +386,11 @@ def test_practising_after_full_mastery_moves_the_check(
 
 
 def test_a_miss_at_the_check_sends_the_item_back_to_learning_and_cancels_the_check(
-    api: ApiProcess, admin_engine: Engine, person_a: Person
+    api: ApiProcess, admin_engine: Engine, person_a: Person, day: date
 ) -> None:
-    add_rows(admin_engine, person_a.user_id, everything_mastered())
+    add_rows(admin_engine, person_a.user_id, everything_mastered(day))
 
-    response = send(api, person_a, quick("e4", right=False))
+    response = send(api, person_a, day, quick("e4", right=False))
 
     data = response.json()["data"]
     assert data["next_check_at"] is None
@@ -406,10 +403,10 @@ def test_a_miss_at_the_check_sends_the_item_back_to_learning_and_cancels_the_che
 
 
 def test_the_export_holds_the_progress_rows_without_the_user_id(
-    api: ApiProcess, person_a: Person, person_b: Person
+    api: ApiProcess, person_a: Person, person_b: Person, day: date
 ) -> None:
-    send(api, person_a, quick("e4"))
-    send(api, person_b, quick("e4"), quick("d4"))
+    send(api, person_a, day, quick("e4"))
+    send(api, person_b, day, quick("e4"), quick("d4"))
 
     response = call(api, "GET", "/account/export", person_a.token)
 
