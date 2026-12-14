@@ -80,7 +80,7 @@ export function SessionHud({
     <Card
       as="section"
       aria-label="This session"
-      className="grid gap-4 max-sm:gap-2.5 max-sm:px-4 max-sm:py-3"
+      className="grid gap-4 max-sm:gap-2 max-sm:px-4 max-sm:py-3"
     >
       <div className="flex items-end justify-between gap-x-6 gap-y-4">
         <div>

@@ -21,7 +21,7 @@ export function SessionFrame({
   ref?: Ref<HTMLDivElement>;
 }) {
   return (
-    <div ref={ref} className="grid gap-2 max-sm:-mx-2 max-sm:-mt-3">
+    <div ref={ref} className="grid gap-2 max-sm:-mx-2 max-sm:-mt-5">
       <div>
         <BackLink to="/board-vision" className="text-ink">
           Board vision

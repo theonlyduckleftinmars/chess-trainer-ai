@@ -77,7 +77,7 @@ function Ask({ state }: { state: PlayState }) {
         data-testid="prompt"
         className={cn(
           mono,
-          "mt-1.5 text-[6rem] leading-none font-medium tracking-[-0.05em] max-sm:mt-0.5 max-sm:text-[3.75rem]",
+          "mt-1.5 text-[6rem] leading-none font-medium tracking-[-0.05em] max-sm:mt-0.5 max-sm:text-[3.25rem]",
         )}
       >
         {san}
