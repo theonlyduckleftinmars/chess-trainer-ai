@@ -282,10 +282,11 @@ test("the game list asks an unverified Lichess account to verify instead of show
 
   await page.goto("/games");
 
-  const link = page.getByRole("link", {
-    name: "Verify your Lichess account to sync",
-  });
+  const link = page.getByRole("link", { name: "Verify Lichess" });
   await expect(link).toHaveAttribute("href", "/settings");
+  await expect(
+    page.getByText("Not verified, so syncing is paused."),
+  ).toBeVisible();
   expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(TARGET);
   await expect(page.getByRole("button", { name: "Sync Lichess" })).toHaveCount(
     0,
@@ -306,7 +307,7 @@ test("the unverified row never scrolls the page sideways, from 320 pixels up", a
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/games");
     await expect(
-      page.getByRole("link", { name: "Verify your Lichess account to sync" }),
+      page.getByRole("link", { name: "Verify Lichess" }),
     ).toBeVisible();
 
     const wide = await page.evaluate(
@@ -324,9 +325,9 @@ test("a verified Lichess account keeps its Sync button", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Sync Lichess" }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: /Verify your Lichess/ }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Verify Lichess" })).toHaveCount(
+    0,
+  );
 });
 
 test("a new Lichess link on the welcome page is not imported until it is verified", async ({
@@ -353,4 +354,58 @@ test("a new Lichess link on the welcome page is not imported until it is verifie
   expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(TARGET);
   await expectReadable(page.getByRole("main"));
   expect(calledOnce(calls, "POST /syncs")).toBe(0);
+});
+
+test("a Lichess account linked on the welcome page is verified in Settings and only then imported", async ({
+  page,
+}) => {
+  let linked: unknown[] = [];
+  const calls = await signedIn(page, {
+    "GET /chess-accounts": () => ({ data: linked }),
+    "PUT /chess-accounts/lichess": () => {
+      linked = [lichess(false)];
+      return { data: linked[0] };
+    },
+    [START]: () => ({
+      data: {
+        authorize_url: `https://lichess.org/oauth?response_type=code&client_id=chess-coach&state=${STATE}`,
+      },
+    }),
+    [FINISH]: () => {
+      linked = [lichess(true)];
+      return { data: linked[0] };
+    },
+    "POST /syncs": {
+      status: 202,
+      data: {
+        id: "00000000-0000-4000-8000-0000000000ab",
+        site: "lichess",
+        status: "queued",
+        imported_count: 0,
+        skipped_count: 0,
+        error_code: null,
+      },
+    },
+  });
+  await fakeLichess(page);
+  await page.goto("/welcome");
+  await page.getByLabel("Lichess").check();
+  await page.getByLabel("Username").fill("Rook_Roller");
+  await page.getByRole("button", { name: "Link and import" }).click();
+  await expect(
+    page.getByText("Verify your Lichess account to start the import."),
+  ).toBeVisible();
+  expect(calledOnce(calls, "POST /syncs")).toBe(0);
+
+  await page.getByRole("button", { name: "Verify with Lichess" }).click();
+
+  await expect(
+    page.getByText(/Your Lichess account is verified\./),
+  ).toBeVisible();
+  expect(calledOnce(calls, "POST /syncs")).toBe(0);
+  await page.getByRole("link", { name: "Go to Games" }).click();
+  await page.getByRole("button", { name: "Sync Lichess" }).click();
+
+  await expect(page.getByText("Waiting to start.")).toBeVisible();
+  expect(calledOnce(calls, "POST /syncs")).toBe(1);
 });

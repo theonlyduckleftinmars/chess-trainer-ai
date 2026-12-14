@@ -868,7 +868,7 @@ test("downloads the data the API answered, in a file the page names", async () =
 });
 
 const accountDeleted = "Your account and data were deleted.";
-const landingTitle = "Review your games against your own goal";
+const landingTitle = "Game review for chess.com and Lichess";
 
 async function deleteTheAccount() {
   const { router } = await openSettings({
@@ -1043,7 +1043,7 @@ test("deleting the account signs out here, clears the cache and ends on the land
 
   await screen.findByRole("heading", {
     level: 1,
-    name: "Review your games against your own goal",
+    name: "Game review for chess.com and Lichess",
   });
   expect(router.state.location.pathname).toBe("/");
   expect(server.keys()).toContain("DELETE /account");
@@ -1055,7 +1055,9 @@ test("deleting the account signs out here, clears the cache and ends on the land
   expect(lines).toEqual(["Your account and data were deleted."]);
   expect(getQueryClient().getQueryData(["goals"])).toBeUndefined();
   expect(getQueryClient().getQueryData(["chess-accounts"])).toBeUndefined();
-  expect(screen.getByRole("link", { name: "Sign in" })).toBeDefined();
+  expect(
+    within(screen.getByRole("banner")).getByRole("link", { name: "Sign in" }),
+  ).toBeDefined();
   expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
 });
 

@@ -51,12 +51,12 @@ async function expectReviewingList(page: Page) {
     WAIT,
   );
   await expect(page.getByText("chess.com: imported just now")).toBeVisible();
-  await expect(rows(page)).toHaveCount(20);
+  await expect(rows(page)).toHaveCount(7);
   await expect(rows(page).first()).toContainText(
     /Waiting for review|Reviewing…/,
   );
   await expect(rows(page).nth(1)).toContainText("Not reviewed");
-  await expect(unreviewed(page)).toHaveCount(19);
+  await expect(unreviewed(page)).toHaveCount(6);
 }
 
 const nextPage = (page: Page) =>
@@ -65,18 +65,18 @@ const previousPage = (page: Page) =>
   page.getByRole("link", { name: "Go to previous page" });
 
 async function pageThroughTheGames(page: Page) {
-  await expect(page.getByText("Page 1 of 5")).toBeVisible();
+  await expect(page.getByText("Page 1 of 15")).toBeVisible();
   const firstLink = rows(page).first().getByRole("link");
   const onPageOne = await firstLink.getAttribute("href");
   await nextPage(page).click();
   await expect(page).toHaveURL(/\/games\?page=2$/);
-  await expect(page.getByText("Page 2 of 5")).toBeVisible();
+  await expect(page.getByText("Page 2 of 15")).toBeVisible();
   await expect(firstLink).not.toHaveAttribute("href", onPageOne ?? "");
-  await expect(rows(page)).toHaveCount(20);
+  await expect(rows(page)).toHaveCount(7);
   await expect(firstLink).toBeFocused();
   await previousPage(page).click();
   await expect(page).toHaveURL(/\/games$/);
-  await expect(page.getByText("Page 1 of 5")).toBeVisible();
+  await expect(page.getByText("Page 1 of 15")).toBeVisible();
   await expect(firstLink).toHaveAttribute("href", onPageOne ?? "");
   await expect(firstLink).toBeFocused();
 }
@@ -108,16 +108,13 @@ async function expectLabel(page: Page, label: string) {
 }
 
 async function mistakesOpenOnTheFirst(page: Page) {
-  const panel = page.getByRole("region", { name: /^Your mistakes/ });
-  const count = Number(
-    /\((\d+)\)/.exec(
-      (await panel.getByRole("heading").textContent()) ?? "",
-    )?.[1],
-  );
+  const panel = page.getByRole("region", { name: "Moves to look at" });
+  const rows = panel.getByRole("heading", { level: 3 }).getByRole("button");
+  const count = await rows.count();
   expect(count).toBeGreaterThan(1);
-  await expect(panel).toContainText(`1 of ${count}`);
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
   const next = /Your next move, (\S+), was/.exec(await labelOf(page))?.[1];
-  await expect(panel).toContainText(`you played ${next}`);
+  await expect(rows.first()).toContainText(`${next}`);
   await expect(page.locator("[data-piece]")).not.toHaveCount(0);
   await expect(page.locator("svg.recharts-surface")).toBeVisible();
   await expect(page.locator(".recharts-reference-dot")).toHaveCount(count);
@@ -125,18 +122,22 @@ async function mistakesOpenOnTheFirst(page: Page) {
 }
 
 async function stepThroughMistakes(page: Page, count: number) {
-  const panel = page.getByRole("region", { name: /^Your mistakes/ });
+  const panel = page.getByRole("region", { name: "Moves to look at" });
+  const rows = panel.getByRole("heading", { level: 3 }).getByRole("button");
+  expect(await rows.count()).toBe(count);
   const first = await labelOf(page);
-  await page.getByRole("button", { name: "Next mistake" }).click();
-  await expect(panel).toContainText(`2 of ${count}`);
+  await rows.nth(1).click();
+  await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "true");
   expect(await labelOf(page)).not.toBe(first);
-  await page.getByRole("button", { name: "Previous mistake" }).click();
-  await expect(panel).toContainText(`1 of ${count}`);
+  await rows.first().click();
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
   await expectLabel(page, first);
 }
 
 async function moveWithTheMoveListAndTheArrowKeys(page: Page) {
-  const moves = page.getByRole("region", { name: "Moves" }).getByRole("button");
+  const moves = page
+    .getByRole("region", { name: "Moves", exact: true })
+    .getByRole("button");
   await moves.nth(0).click();
   const afterOne = await labelOf(page);
   await moves.nth(1).click();
@@ -180,7 +181,7 @@ async function flipTheBoard(page: Page) {
 async function useTheReviewPage(page: Page, title: string) {
   await expect(heading(page, title)).toBeVisible();
   await expect(
-    page.getByText("Judged against your goal of 1700"),
+    page.getByText(/^Judged against your goal of 1700 in /),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: /^View on chess\.com/ }),
@@ -270,7 +271,7 @@ test("a review without its line offers Review again, which queues it and finishe
   await saveBlitzGoalWhileImporting(page);
   await expect(rows(page).first()).toContainText(COUNTS, REVIEW_WAIT);
   await rows(page).first().getByRole("link").click();
-  const mistakes = page.getByRole("region", { name: /^Your mistakes/ });
+  const mistakes = page.getByRole("region", { name: "Moves to look at" });
   await expect(mistakes).toBeVisible();
   const again = page.getByRole("button", { name: "Review again" });
   await expect(again).toHaveCount(0);

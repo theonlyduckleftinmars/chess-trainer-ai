@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { Card } from "@/components/Card";
 import { FailureNotice } from "@/components/FailureNotice";
 import { FormButton } from "@/components/FormButton";
-import { notice, sectionHead, sectionTitle } from "@/components/printStyles";
+import { notice, sectionTitle } from "@/components/printStyles";
 import { SelectField } from "@/components/SelectField";
 import { apiMessage } from "@/lib/apiMessages";
 import { startBotGameSchema } from "@/lib/botGames";
@@ -59,7 +60,7 @@ export function StartForm({
   }
 
   return (
-    <section aria-labelledby="start-heading" className={sectionHead}>
+    <Card as="section" aria-labelledby="start-heading">
       <h2 id="start-heading" className={`${sectionTitle} mb-4`}>
         Start a game
       </h2>
@@ -94,6 +95,6 @@ export function StartForm({
           Start a bot game
         </FormButton>
       </form>
-    </section>
+    </Card>
   );
 }

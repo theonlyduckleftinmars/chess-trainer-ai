@@ -99,7 +99,7 @@ test("the return page replaces its history entry, so Back does not come back to 
 test("a double effect posts the pair once and shows no error after the success", async () => {
   const server = backend(async () => reply(lichessAccount));
 
-  await renderAt(addressOf(stateOf("strict")), session, true);
+  await renderAt(addressOf(stateOf("strict")), session, undefined, true);
 
   await settings();
   await screen.findByText(/Your Lichess account is verified\./);
@@ -153,6 +153,7 @@ test.each([
     "account_claimed",
     "This Lichess account is already verified by another Chess Coach user.",
   ],
+  [409, "account_not_linked", "Link an account for this site first."],
   [
     429,
     "verify_limit_reached",

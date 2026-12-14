@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { PageHeading } from "@/components/PageHeading";
 import { notice, rowLink, sectionHead } from "@/components/printStyles";
 import { ReadFailure } from "@/components/ReadFailure";
+import { TrainHeader } from "@/components/TrainHeader";
 import { dayOf } from "@/games/describe";
 import { puzzlesQuery, type PuzzleFilter, type Puzzles } from "@/lib/puzzles";
 import { Practice } from "./Practice";
@@ -79,7 +79,7 @@ function Loading({ focus }: { focus: boolean }) {
   return focus ? (
     <Stage focus>Loading your next puzzles...</Stage>
   ) : (
-    <p role="status" className="text-muted-foreground">
+    <p role="status" className="text-muted">
       Loading your puzzles...
     </p>
   );
@@ -108,9 +108,9 @@ export function PuzzlesPage() {
 
   return (
     <div>
-      <PageHeading className="mb-4">Practice puzzles</PageHeading>
+      <TrainHeader title="Practice puzzles" />
       <PuzzleFilters filter={filter} onChange={change} />
-      <div className="mt-8 grid gap-6">
+      <div className="mt-4 grid gap-6">
         {dropped && (
           <p role="status" className={notice}>
             That puzzle isn&apos;t available any more, so here are fresh ones.

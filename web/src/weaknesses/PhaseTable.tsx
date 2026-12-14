@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { mono } from "@/components/Mono";
 import { sectionTitle } from "@/components/printStyles";
 import {
   Table,
@@ -12,12 +13,12 @@ import { Counts } from "@/games/Counts";
 import type { Weaknesses } from "@/lib/endpoints";
 import { cn } from "@/lib/utils";
 import { per100, phaseNames, totalOf } from "./labels";
+import { PracticeLink } from "./PracticeLink";
 
 const wrapped = "whitespace-normal";
 const figure = cn(wrapped, "text-right");
-const absent = "text-muted-foreground";
-const rowHead =
-  "h-11 align-middle whitespace-normal text-foreground max-md:text-sm";
+const absent = "text-muted";
+const rowHead = "h-11 align-middle whitespace-normal text-ink";
 
 export function PhaseTable({ rows }: { rows: Weaknesses["phases"] }) {
   const headingId = useId();
@@ -44,15 +45,25 @@ export function PhaseTable({ rows }: { rows: Weaknesses["phases"] }) {
                 <TableHead scope="row" className={rowHead}>
                   {phaseNames[row.phase]}
                 </TableHead>
-                <TableCell className={figure}>{row.your_moves}</TableCell>
+                <TableCell className={cn(figure, mono)}>
+                  {row.your_moves}
+                </TableCell>
                 <TableCell className={wrapped}>
                   {totalOf(row.flagged) === 0 ? (
                     <span className={absent}>None</span>
                   ) : (
-                    <Counts counts={row.flagged} />
+                    <>
+                      <Counts counts={row.flagged} dense />
+                      <PracticeLink
+                        filter={{ phase: row.phase }}
+                        row={phaseNames[row.phase]}
+                      />
+                    </>
                   )}
                 </TableCell>
-                <TableCell className={cn(figure, rate === null && absent)}>
+                <TableCell
+                  className={cn(figure, rate === null ? absent : mono)}
+                >
                   {rate ?? "n/a"}
                 </TableCell>
               </TableRow>
@@ -60,7 +71,7 @@ export function PhaseTable({ rows }: { rows: Weaknesses["phases"] }) {
           })}
         </TableBody>
       </Table>
-      <p className="max-w-[65ch] text-sm text-muted-foreground">
+      <p className="max-w-[65ch] text-sm text-muted">
         The opening is each side&apos;s first 10 moves. An endgame starts when
         six or fewer queens, rooks, bishops and knights are left. Everything
         else is the middlegame.

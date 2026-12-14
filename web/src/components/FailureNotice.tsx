@@ -10,11 +10,13 @@ export function FailureNotice({
   error,
   message,
   onRetry,
+  className,
   children,
 }: {
   error: ApiError;
   message?: string;
   onRetry?: () => void;
+  className?: string;
   children?: ReactNode;
 }) {
   return (
@@ -22,7 +24,8 @@ export function FailureNotice({
       role="alert"
       className={cn(
         notice,
-        "grid justify-items-start gap-3 border-destructive text-sm",
+        "grid justify-items-start gap-3 border-error-ink text-sm",
+        className,
       )}
     >
       <p className={errorText}>
@@ -30,7 +33,7 @@ export function FailureNotice({
         {message ?? apiMessage(error.code)}
       </p>
       {error.requestId && (
-        <p className="text-muted-foreground">Request ID: {error.requestId}</p>
+        <p className="text-muted">Request ID: {error.requestId}</p>
       )}
       {onRetry && (
         <FormButton variant="outline" onClick={onRetry}>

@@ -105,7 +105,7 @@ test("onboard, import, set a goal, then change, download, unlink and delete in s
   await deleteDialog.getByLabel("Type DELETE to confirm").fill("DELETE");
   await deleteDialog.getByRole("button", { name: "Delete my account" }).click();
   await expect(
-    heading(page, "Review your games against your own goal"),
+    heading(page, "Game review for chess.com and Lichess"),
   ).toBeVisible();
   await expect(
     page.getByText("Your account and data were deleted."),
@@ -130,7 +130,7 @@ test("an unknown username can be changed to one that exists", async ({
   );
   await page.getByRole("button", { name: "Change username" }).click();
   await expect(
-    page.getByRole("heading", { name: "Step 1 of 2: Link your games" }),
+    page.getByRole("heading", { name: "Step 1 of 3: Link your games" }),
   ).toBeVisible();
 
   await linkAndImport(page, PLAYER);

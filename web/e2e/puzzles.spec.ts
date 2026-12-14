@@ -6,6 +6,7 @@ import { ALL_EDGES, expectFocusRing } from "./ringProbe";
 import {
   aBatch,
   aBlackPuzzle,
+  animationsDone,
   answer,
   aPuzzle,
   attemptBodies,
@@ -16,6 +17,7 @@ import {
   solved,
   wrong,
 } from "./puzzlesData";
+import { shellFits, targetsOf } from "./shell";
 
 const TARGET = 44;
 const MIN_SQUARE = 32;
@@ -31,6 +33,7 @@ const listControl = (page: Page) =>
   page.getByRole("button", { name: LIST_CONTROL });
 const squareWidth = async (page: Page) =>
   (await page.locator('[data-square="a1"]').boundingBox())?.width ?? 0;
+const filters = (page: Page) => page.getByText(/^Filters:/);
 const theAnswer = (page: Page) =>
   page.getByRole("heading", { level: 3, name: "The answer" });
 
@@ -176,6 +179,16 @@ const states: [string, (page: Page, width: number) => Promise<void>][] = [
     },
   ],
   [
+    "a puzzle with the filters open",
+    async (page, width) => {
+      await openPuzzles(page, { width });
+      await showFirstPuzzle(page);
+      await filters(page).click();
+      await expect(page.getByLabel("What went wrong")).toBeVisible();
+      await expect(page.getByLabel("Phase of the game")).toBeVisible();
+    },
+  ],
+  [
     "a puzzle with the move list off",
     async (page, width) => {
       await openPuzzles(page, { width, list: false });
@@ -195,9 +208,7 @@ for (const [name, reach] of states) {
       await page.evaluate(() => document.fonts.ready);
 
       await expectReadable(page.locator("body"));
-      const targets = page
-        .locator("header, main")
-        .locator("a, button, select, summary");
+      const targets = targetsOf(page, "a, button, select, summary");
       for (const target of await targets.all()) {
         const box = await target.boundingBox();
         if (await clippedControl(page, target, box)) continue;
@@ -238,6 +249,9 @@ for (const width of [320, 1280]) {
     await openPuzzles(page, { width });
     await showFirstPuzzle(page);
 
+    await test.step("the filters summary", () =>
+      expectFocusRing(page, filters(page), ALL_EDGES));
+    await filters(page).click();
     for (const [name, control] of [
       ["the type filter", page.getByLabel("What went wrong")],
       ["the phase filter", page.getByLabel("Phase of the game")],
@@ -256,6 +270,7 @@ for (const width of [320, 1280]) {
 
     await play(page, "d2d3");
     await expect(theAnswer(page)).toBeVisible();
+    await animationsDone(page);
     await expectFocusRing(
       page,
       page.getByRole("button", { name: "Next puzzle" }),
@@ -282,18 +297,12 @@ for (const width of WIDTHS) {
 
       const fits = await page.evaluate(() => ({
         page: document.documentElement.scrollWidth <= window.innerWidth,
-        header: [...document.querySelectorAll("header a, header button")].map(
-          (control) => {
-            const box = control.getBoundingClientRect();
-            return box.left >= 0 && box.right <= window.innerWidth;
-          },
-        ),
         squares: [...document.querySelectorAll("[data-square]")].map(
           (square) => square.getBoundingClientRect().width,
         ),
       }));
       expect(fits.page).toBe(true);
-      expect(fits.header.every(Boolean)).toBe(true);
+      expect((await shellFits(page)).every(Boolean)).toBe(true);
       expect(fits.squares).toHaveLength(64);
       if (width >= 320) {
         expect(Math.min(...fits.squares)).toBeGreaterThanOrEqual(MIN_SQUARE);
@@ -345,7 +354,7 @@ for (const [width, height] of [
     await showFirstPuzzle(page);
     await page.waitForFunction(() =>
       [...document.fonts].some(
-        (face) => /^"?Archivo"?$/.test(face.family) && face.status === "loaded",
+        (face) => /^"?Onest"?$/.test(face.family) && face.status === "loaded",
       ),
     );
 
@@ -650,23 +659,26 @@ test("with the list off, pointer users on a wide board see no control, and focus
   await showFirstPuzzle(page);
   const control = listControl(page);
   const everything = page.locator("main *");
+  const own = await control.elementHandle();
   const places = () =>
-    everything.evaluateAll((nodes) =>
-      nodes
-        .filter((node) => !node.closest("[data-tap]"))
-        .flatMap((node) => {
-          const box = node.getBoundingClientRect();
-          if (box.width <= 1 || box.height <= 1) return [];
-          return [
-            [
-              node.localName,
-              Math.round(box.x + scrollX),
-              Math.round(box.y + scrollY),
-              Math.round(box.width),
-              Math.round(box.height),
-            ],
-          ];
-        }),
+    everything.evaluateAll(
+      (nodes, skip) =>
+        nodes
+          .filter((node) => node !== skip && !node.closest("[data-tap]"))
+          .flatMap((node) => {
+            const box = node.getBoundingClientRect();
+            if (box.width <= 1 || box.height <= 1) return [];
+            return [
+              [
+                node.localName,
+                Math.round(box.x + scrollX),
+                Math.round(box.y + scrollY),
+                Math.round(box.width),
+                Math.round(box.height),
+              ],
+            ];
+          }),
+      own,
     );
 
   expect(await squareWidth(page)).toBeGreaterThanOrEqual(TARGET);
@@ -678,9 +690,7 @@ test("with the list off, pointer users on a wide board see no control, and focus
 
   const shown = await control.boundingBox();
   expect(shown?.height).toBeGreaterThanOrEqual(TARGET);
-  expect((await places()).filter(([name]) => name !== "button")).toEqual(
-    before.filter(([name]) => name !== "button"),
-  );
+  expect(await places()).toEqual(before);
   await expect(page.getByText("Drag your piece to its square.")).toBeVisible();
 });
 
@@ -733,6 +743,7 @@ for (const width of [320, 1280]) {
       }, 2);
     });
 
+    await filters(page).click();
     await page.getByLabel("Phase of the game").focus();
     await page.keyboard.press("Tab");
     await expect(listControl(page)).toBeFocused();

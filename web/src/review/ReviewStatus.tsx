@@ -1,3 +1,4 @@
+import { Card } from "@/components/Card";
 import { FailureNotice } from "@/components/FailureNotice";
 import { FormButton } from "@/components/FormButton";
 import { LimitLine } from "@/games/LimitLine";
@@ -6,8 +7,6 @@ import { REVIEW_LIMIT_REACHED } from "@/games/useReview";
 import { reviewFailureMessage } from "@/lib/apiMessages";
 import { isReviewing, type GameDetail } from "@/lib/endpoints";
 import { reviewWords } from "@/lib/vocab";
-import { cn } from "@/lib/utils";
-import { panel } from "./styles";
 import { useStartReview } from "./useStartReview";
 
 export function StartReview({
@@ -16,7 +15,7 @@ export function StartReview({
   children,
 }: {
   gameId: string;
-  className: string;
+  className?: string;
   children: string;
 }) {
   const limit = useReviewLimit();
@@ -45,23 +44,25 @@ export function ReviewStatus({ game }: { game: GameDetail }) {
 
   if (isReviewing(game)) {
     return (
-      <p className={panel}>
-        {game.analysis_status === "queued"
-          ? reviewWords.queued
-          : `${reviewWords.running} this takes a minute or two`}
-      </p>
+      <Card>
+        <p>
+          {game.analysis_status === "queued"
+            ? reviewWords.queued
+            : `${reviewWords.running} this takes a minute or two`}
+        </p>
+      </Card>
     );
   }
   return (
-    <div className={cn(panel, "grid content-start justify-items-start gap-3")}>
+    <Card className="grid content-start justify-items-start gap-3">
       {failed && (
-        <p role="alert" className="font-semibold text-destructive">
+        <p role="alert" className="font-semibold text-error-ink">
           Review failed. {reviewFailureMessage(game.analysis_error)}
         </p>
       )}
-      <StartReview gameId={game.id} className="focus-visible:ring-offset-paper">
+      <StartReview gameId={game.id}>
         {failed ? "Try again" : "Review this game"}
       </StartReview>
-    </div>
+    </Card>
   );
 }

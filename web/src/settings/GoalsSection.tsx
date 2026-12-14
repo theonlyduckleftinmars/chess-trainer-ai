@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { GoalForm } from "@/components/GoalForm";
 import { FormButton } from "@/components/FormButton";
-import { sectionHead, sectionTitle } from "@/components/printStyles";
+import { Card } from "@/components/Card";
+import { sectionTitle } from "@/components/printStyles";
 import { goalsQuery, removeGoal, saveGoal, type Goal } from "@/lib/endpoints";
 import { useUserMutation } from "@/lib/userMutation";
 import { cn } from "@/lib/utils";
@@ -48,7 +49,7 @@ export function GoalsSection() {
   let content;
   if (goals.isPending) {
     content = (
-      <p role="status" className="min-h-24 text-muted-foreground sm:min-h-40">
+      <p role="status" className="min-h-24 text-muted sm:min-h-40">
         Loading...
       </p>
     );
@@ -57,9 +58,7 @@ export function GoalsSection() {
       <FailureNotice error={goals.error} onRetry={() => void goals.refetch()} />
     );
   } else if (goals.data.length === 0) {
-    content = (
-      <p className="text-muted-foreground">No goals yet. Add one below.</p>
-    );
+    content = <p className="text-muted">No goals yet. Add one below.</p>;
   } else {
     content = (
       <ul>
@@ -98,7 +97,7 @@ export function GoalsSection() {
   }
 
   return (
-    <section aria-labelledby="goals-heading" className={sectionHead}>
+    <Card as="section" aria-labelledby="goals-heading">
       <h2
         id="goals-heading"
         ref={heading}
@@ -113,7 +112,7 @@ export function GoalsSection() {
         {save.isSuccess &&
           `Saved the ${name(save.data)} goal: ${save.data.current_rating} to ${save.data.goal_rating}.`}
       </p>
-      <h3 className="mt-8 mb-4 text-lg leading-[1.3] font-semibold">
+      <h3 className="mt-8 mb-4 font-medium">
         {editing ? `Change the ${name(editing)} goal` : "Add a goal"}
       </h3>
       <GoalForm
@@ -126,6 +125,6 @@ export function GoalsSection() {
         autoFocus={editing !== undefined}
         onSave={(goal) => save.mutate(goal)}
       />
-    </section>
+    </Card>
   );
 }

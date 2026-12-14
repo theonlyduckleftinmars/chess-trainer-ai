@@ -1,14 +1,16 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Chessboard, defaultArrowOptions } from "react-chessboard";
+import { cn } from "@/lib/utils";
 import { MARK_STYLES, type Marks } from "./marks";
 import type { BoardView, KeyKind, Squares } from "./position";
+import { FlagStamp } from "./FlagStamp";
 import { SquareLayer } from "./SquareLayer";
 import type { Drag } from "./useDragGesture";
 import { useReducedMotion } from "./useReducedMotion";
 
 const ARROW_OPACITY = 1;
-const PIECE_SLIDE_MS = 200;
-const PLAYED_SQUARE = { boxShadow: "inset 0 0 0 0.25rem var(--mark-played)" };
+const PIECE_SLIDE_MS = 280;
+const PLAYED_SQUARE = { backgroundColor: "var(--last-move)" };
 const BETTER_ARROW = "var(--arrow-better)";
 const HUMAN_ARROW = "var(--arrow-goal)";
 const ARROW_OPTIONS = { ...defaultArrowOptions, opacity: ARROW_OPACITY };
@@ -17,6 +19,8 @@ const SQUARE_OPTIONS = {
   darkSquareStyle: { backgroundColor: "var(--sq-dark)" },
   lightSquareNotationStyle: { color: "var(--sq-coord-on-light)" },
   darkSquareNotationStyle: { color: "var(--sq-coord-on-dark)" },
+  alphaNotationStyle: { fontWeight: 600 },
+  numericNotationStyle: { fontWeight: 600 },
 };
 
 const arrow = ({ from, to }: Squares, color: string) => ({
@@ -67,10 +71,16 @@ function KeyRow({ swatch, children }: { swatch: ReactNode; children: string }) {
 const ALL_ROWS: readonly KeyKind[] = ["better", "goal", "played"];
 const NO_MARKS: Marks = {};
 
-function Key({ rows }: { rows: readonly KeyKind[] }) {
+export function BoardKey({
+  rows,
+  className,
+}: {
+  rows: readonly KeyKind[];
+  className?: string;
+}) {
   if (rows.length === 0) return null;
   return (
-    <div aria-hidden="true" className="grid gap-2 text-sm">
+    <div aria-hidden="true" className={cn("grid gap-2 text-sm", className)}>
       {rows.includes("better") && (
         <KeyRow
           swatch={
@@ -91,7 +101,7 @@ function Key({ rows }: { rows: readonly KeyKind[] }) {
         <KeyRow
           swatch={
             <span className="grid h-5 w-11 flex-none place-items-center border border-border bg-sq-light">
-              <span className="size-3.5 border-[0.1875rem] border-mark-played" />
+              <span className="size-3.5 bg-last-move-key" />
             </span>
           }
         >
@@ -124,14 +134,14 @@ export function Board({
   marks?: Marks;
 }) {
   const reducedMotion = useReducedMotion();
-  const { played, better, human } = view;
+  const { played, better, human, flag } = view;
 
   return (
     <div className="grid gap-3">
       <div
         role="img"
         aria-label={label}
-        className="board-plate relative border-2 border-board-frame"
+        className="board-plate relative overflow-hidden rounded-board border-2 border-board-frame"
       >
         <div inert>
           <Chessboard
@@ -150,6 +160,13 @@ export function Board({
               ],
             }}
           />
+          {played && flag && (
+            <FlagStamp
+              square={played.to}
+              severity={flag}
+              orientation={orientation}
+            />
+          )}
         </div>
         {onSquare && (
           <SquareLayer
@@ -159,13 +176,15 @@ export function Board({
           />
         )}
       </div>
-      <p
-        aria-hidden="true"
-        className="border-t border-current pt-2 text-sm leading-snug"
-      >
-        {caption}
-      </p>
-      <Key rows={keyRows} />
+      {caption && (
+        <p
+          aria-hidden="true"
+          className="border-t border-current pt-2 text-sm leading-snug"
+        >
+          {caption}
+        </p>
+      )}
+      <BoardKey rows={keyRows} />
     </div>
   );
 }

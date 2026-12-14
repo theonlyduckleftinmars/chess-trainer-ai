@@ -1,5 +1,5 @@
 import * as React from "react";
-import { cn } from "@/lib/utils";
+import { cn, focusRing } from "@/lib/utils";
 
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
@@ -7,9 +7,9 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
       type={type}
       data-slot="input"
       className={cn(
-        "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs transition-colors outline-none selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
-        "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring",
-        "aria-invalid:border-destructive aria-invalid:ring-destructive/20",
+        "h-11 w-full min-w-0 rounded-sm border border-field bg-paper px-3 text-base text-ink transition-colors selection:bg-cobalt selection:text-on-cobalt placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-45",
+        focusRing,
+        "aria-invalid:border-error-ink aria-invalid:shadow-[inset_0_0_0_1px_var(--error-ink)]",
         className,
       )}
       {...props}

@@ -4,6 +4,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { watchSession } from "@/auth/session";
+import { MotionProvider } from "@/lib/MotionProvider";
 import { createQueryClient } from "@/lib/queryClient";
 import { createAppRouter } from "@/router";
 import "./index.css";
@@ -18,9 +19,11 @@ const queryClient = createQueryClient();
 void watchSession(queryClient).then(() =>
   createRoot(root).render(
     <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={createAppRouter(queryClient)} />
-      </QueryClientProvider>
+      <MotionProvider>
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={createAppRouter(queryClient)} />
+        </QueryClientProvider>
+      </MotionProvider>
     </StrictMode>,
   ),
 );

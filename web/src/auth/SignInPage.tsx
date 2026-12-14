@@ -4,6 +4,7 @@ import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { Card } from "@/components/Card";
 import { ErrorLine } from "@/components/ErrorLine";
 import { FormButton } from "@/components/FormButton";
 import { PageHeading } from "@/components/PageHeading";
@@ -53,42 +54,52 @@ export function SignInPage() {
   return (
     <div className="max-w-md">
       <PageHeading>Sign in</PageHeading>
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-4">
-        <TextField
-          label="Email"
-          type="email"
-          autoComplete="email"
-          error={errors.email?.message}
-          {...register("email")}
-        />
-        <TextField
-          label="Password"
-          type="password"
-          autoComplete="current-password"
-          error={errors.password?.message}
-          {...register("password")}
-        />
-        {refusal && <ErrorLine>{messageFor(refusal.code)}</ErrorLine>}
-        {refusal?.code === "email_not_confirmed" && (
-          <ResendButton email={refusal.email} lockedAtStart={false} />
-        )}
-        <FormButton type="submit" busy={isSubmitting} busyLabel="Signing in...">
-          Sign in
-        </FormButton>
-      </form>
-      <div className="mt-6 border-t pt-2">
-        <p>
-          <Link to="/forgot-password" className={rowLink}>
-            Forgot your password?
-          </Link>
-        </p>
-        <p className={linkRow}>
-          New here?{" "}
-          <Link to="/sign-up" className={rowLink}>
-            Create an account
-          </Link>
-        </p>
-      </div>
+      <Card>
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+          className="grid gap-4"
+        >
+          <TextField
+            label="Email"
+            type="email"
+            autoComplete="email"
+            error={errors.email?.message}
+            {...register("email")}
+          />
+          <TextField
+            label="Password"
+            type="password"
+            autoComplete="current-password"
+            error={errors.password?.message}
+            {...register("password")}
+          />
+          {refusal && <ErrorLine>{messageFor(refusal.code)}</ErrorLine>}
+          {refusal?.code === "email_not_confirmed" && (
+            <ResendButton email={refusal.email} lockedAtStart={false} />
+          )}
+          <FormButton
+            type="submit"
+            busy={isSubmitting}
+            busyLabel="Signing in..."
+          >
+            Sign in
+          </FormButton>
+        </form>
+        <div className="mt-6 border-t pt-2">
+          <p>
+            <Link to="/forgot-password" className={rowLink}>
+              Forgot your password?
+            </Link>
+          </p>
+          <p className={linkRow}>
+            New here?{" "}
+            <Link to="/sign-up" className={rowLink}>
+              Create an account
+            </Link>
+          </p>
+        </div>
+      </Card>
     </div>
   );
 }

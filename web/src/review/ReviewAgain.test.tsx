@@ -3,7 +3,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { failure, reply } from "@/test/fakeServer";
 import { click } from "@/test/helpers";
-import { humanLine, panel } from "@/test/reviewDom";
+import { humanLine, openRows, PANEL } from "@/test/reviewDom";
 import {
   aGameWithoutReview,
   aReviewedGame,
@@ -47,7 +47,7 @@ test("offers Review again, with what it adds, beside the review that came before
   expect(screen.getByText(SENTENCE)).toBeDefined();
   expect((again() as HTMLButtonElement).disabled).toBe(false);
   expect(screen.queryByRole("button", { name: "Review this game" })).toBeNull();
-  expect(panel().getByText("1 of 5")).toBeDefined();
+  expect(openRows()).toHaveLength(1);
   expect(humanLine()).toBeNull();
 });
 
@@ -96,7 +96,7 @@ test("starts the review again, waits for it by polling, and then shows the line 
   answer = fresh;
   await advance(3000);
 
-  await screen.findByRole("region", { name: "Your mistakes (1)" });
+  await screen.findByRole("region", { name: PANEL });
   expect(humanLine()?.textContent).toBe(
     "Players near your goal (1700) most often play O-O (41%).",
   );

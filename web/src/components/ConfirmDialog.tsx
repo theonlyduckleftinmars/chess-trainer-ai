@@ -2,8 +2,6 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { FormButton } from "@/components/FormButton";
 import { sectionTitle } from "@/components/printStyles";
 
-const onPaper = "focus-visible:ring-offset-paper";
-
 export function ConfirmDialog({
   open,
   title,
@@ -49,7 +47,7 @@ export function ConfirmDialog({
         if (pending) ref.current?.showModal();
         else onClose();
       }}
-      className="m-auto w-full max-w-[min(28rem,calc(100%_-_3rem))] border border-t-3 border-input border-t-foreground bg-paper p-6 text-foreground outline-none backdrop:bg-scrim"
+      className="m-auto w-full max-w-[min(28rem,calc(100%_-_3rem))] rounded-lg border border-line-strong bg-paper p-6 text-ink outline-none backdrop:bg-scrim"
     >
       {open && (
         <div className="grid gap-4">
@@ -58,12 +56,7 @@ export function ConfirmDialog({
           </h2>
           {children}
           <div className="flex flex-wrap justify-end gap-3">
-            <FormButton
-              variant="outline"
-              disabled={pending}
-              className={onPaper}
-              onClick={onClose}
-            >
+            <FormButton variant="outline" disabled={pending} onClick={onClose}>
               Cancel
             </FormButton>
             <FormButton
@@ -71,7 +64,6 @@ export function ConfirmDialog({
               disabled={confirmDisabled}
               busy={pending}
               busyLabel={pendingLabel}
-              className={onPaper}
               onClick={onConfirm}
             >
               {confirmLabel}

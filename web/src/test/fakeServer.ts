@@ -38,7 +38,7 @@ export function page(
     success: true,
     data: games,
     error: null,
-    meta: { limit: 20, page: 1, total: games.length, reviewing, ...meta },
+    meta: { limit: 7, page: 1, total: games.length, reviewing, ...meta },
   });
 }
 

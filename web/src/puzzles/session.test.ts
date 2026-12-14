@@ -12,9 +12,10 @@ import { reduce, START, type Event, type Session } from "./session";
 const parsed = (value: unknown) => checkedSchema.parse(value);
 const run = (events: Event[], from: Session = START) =>
   events.reduce(reduce, from);
-const checked = (value: unknown): Event => ({
+const checked = (value: unknown, move?: string): Event => ({
   type: "checked",
   checked: parsed(value),
+  move,
 });
 
 test("a puzzle starts with no hints, no wrong tries and no end", () => {
@@ -23,6 +24,7 @@ test("a puzzle starts with no hints, no wrong tries and no end", () => {
     wrongTries: 0,
     tries: 0,
     last: null,
+    tried: null,
     ended: null,
   });
 });
@@ -69,6 +71,15 @@ test("a solve and a reveal end the try with the answer", () => {
 test("once the try has ended nothing changes it", () => {
   const ended = run([checked(aChecked())]);
   expect(run([{ type: "hint" }, checked(wrongGuess)], ended)).toBe(ended);
+});
+
+test("the move that was tried is kept with its answer", () => {
+  const after = run([
+    checked(wrongGuess, "f3e5"),
+    checked(notChecked("busy"), "d2d3"),
+  ]);
+  expect(after.tried).toBe("d2d3");
+  expect(run([checked(wrongGuess)]).tried).toBeNull();
 });
 
 test("each answer is a new line, so the status region says it again", () => {

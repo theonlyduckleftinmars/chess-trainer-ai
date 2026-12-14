@@ -13,7 +13,7 @@ import {
   answerLabel,
   boardLabel,
   chancesText,
-  contextText,
+  originText,
   hintText,
   resultOf,
 } from "./words";
@@ -39,10 +39,9 @@ test("the second hint names the piece and its square in words", () => {
 
 test("the board label and the context hold neither the game's move nor the better move", () => {
   const answer = anAnswer();
-  const shown = [boardLabel(puzzle), contextText(puzzle)].join(" ");
+  const shown = [boardLabel(puzzle), originText(puzzle)].join(" ");
 
   expect(shown).toContain("White to move after Bc5.");
-  expect(shown).toContain("Your opponent just played Bc5.");
   for (const hidden of [
     answer.game_san,
     answer.best_san,
@@ -53,13 +52,8 @@ test("the board label and the context hold neither the game's move nor the bette
   }
 });
 
-test("the context says who plays which side, where, and what just happened", () => {
-  expect(contextText(puzzle)).toBe(
-    "From your blitz game on Lichess, Dec 3. You play White. Your opponent just played Bc5. Find a better move than the one you played.",
-  );
-  expect(
-    contextText({ ...puzzle, previous_san: null, previous_move: null }),
-  ).toContain("You move first.");
+test("the origin says where and when the game was played", () => {
+  expect(originText(puzzle)).toBe("From your blitz game on Lichess, Dec 3.");
 });
 
 test("the label after the end names both moves", () => {

@@ -15,13 +15,16 @@ import {
   goalsQuery,
   latestSyncQuery,
   saveGoal,
+  STARTING_GOAL_GAMES,
   unlinkAccount,
   type Account,
 } from "@/lib/endpoints";
+import { takeLandingLink } from "@/lib/landingLink";
 import { useBeginImport } from "@/lib/useBeginImport";
 import { useUserMutation } from "@/lib/userMutation";
 import { cn } from "@/lib/utils";
 import { ImportLine } from "./ImportLine";
+import { stepHeading, Steps } from "./Steps";
 
 function StepHeading({ children }: { children: string }) {
   const ref = useRef<HTMLHeadingElement>(null);
@@ -54,6 +57,7 @@ function Welcome() {
   const navigate = useNavigate();
   const accounts = useQuery(accountsQuery);
   const [skipped, setSkipped] = useState(false);
+  const [carried, setCarried] = useState(takeLandingLink);
   const [unlinking, setUnlinking] = useState<Account | null>(null);
   const account = accounts.data?.[0];
   const sync = useQuery({
@@ -61,7 +65,7 @@ function Welcome() {
     enabled: account !== undefined,
   });
   const games = useQuery({
-    ...gamesQuery(),
+    ...gamesQuery({}, 1, STARTING_GOAL_GAMES),
     refetchInterval: false,
     enabled: account !== undefined,
   });
@@ -99,7 +103,7 @@ function Welcome() {
     return (
       <>
         <PageHeading>Welcome</PageHeading>
-        <p role="status" className="text-muted-foreground">
+        <p role="status" className="text-muted">
           Loading...
         </p>
       </>
@@ -125,13 +129,18 @@ function Welcome() {
       <>
         <PageHeading>Welcome</PageHeading>
         {failed}
-        <StepHeading>Step 1 of 2: Link your games</StepHeading>
+        <Steps states={["current", "later", "later"]} />
+        <StepHeading>{stepHeading(1)}</StepHeading>
         <LinkForm
+          defaults={carried ?? undefined}
           submitLabel="Link and import"
           pendingLabel="Linking..."
           pending={begin.isPending}
           error={begin.error}
-          onLink={(values) => begin.mutate(values)}
+          onLink={(values) => {
+            setCarried(null);
+            begin.mutate(values);
+          }}
         >
           <FormButton
             type="button"
@@ -149,7 +158,8 @@ function Welcome() {
     <>
       <PageHeading>Welcome</PageHeading>
       {failed}
-      <StepHeading>Step 2 of 2: Set a goal</StepHeading>
+      <Steps states={[account ? "done" : "skipped", "current", "later"]} />
+      <StepHeading>{stepHeading(2)}</StepHeading>
       {account && (
         <div className="mb-4">
           <ImportLine

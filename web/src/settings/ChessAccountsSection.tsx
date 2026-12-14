@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { FailureNotice } from "@/components/FailureNotice";
 import { LinkForm } from "@/components/LinkForm";
 import { FormButton } from "@/components/FormButton";
-import { notice, sectionHead, sectionTitle } from "@/components/printStyles";
+import { Card } from "@/components/Card";
+import { notice, sectionTitle } from "@/components/printStyles";
 import { UnlinkDialog } from "@/components/UnlinkDialog";
 import { ApiError } from "@/lib/api";
 import {
@@ -58,7 +59,7 @@ export function ChessAccountsSection() {
   let content;
   if (accounts.isPending) {
     content = (
-      <p role="status" className="min-h-58 text-muted-foreground">
+      <p role="status" className="min-h-80 text-muted">
         Loading...
       </p>
     );
@@ -123,7 +124,7 @@ export function ChessAccountsSection() {
   }
 
   return (
-    <section aria-labelledby="accounts-heading" className={sectionHead}>
+    <Card as="section" aria-labelledby="accounts-heading">
       <h2
         id="accounts-heading"
         ref={heading}
@@ -165,6 +166,6 @@ export function ChessAccountsSection() {
         onConfirm={(account) => unlink.mutate(account.site)}
         onClose={() => setUnlinking(null)}
       />
-    </section>
+    </Card>
   );
 }

@@ -1,4 +1,7 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "vitest";
+
+const indexCss = await readFile("src/index.css", "utf8");
 
 const NAMED_COLOURS = [
   "aliceblue antiquewhite aqua aquamarine azure beige bisque black",
@@ -45,17 +48,45 @@ const COLOUR_LITERAL = new RegExp(
   "i",
 );
 const DARK_UTILITY = /(?:^|[\s"'`:])dark:/;
+const VIOLET_WORD =
+  /\b(?:violet|lavender|lilac|purple|indigo|periwinkle|orchid|mauve)\b/i;
+const HEX = /#[0-9a-f]{6}\b/gi;
 
-const sources = Object.entries(
-  import.meta.glob<string>("./**/*.{ts,tsx,css}", {
-    query: "?raw",
-    import: "default",
-    eager: true,
-  }),
-).filter(([path]) => !/\.test\.tsx?$|^\.\/test\//.test(path));
+const sources: [string, string][] = [
+  ...Object.entries(
+    import.meta.glob<string>("./**/*.{ts,tsx}", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }),
+  ).filter(([path]) => !/\.test\.tsx?$|^\.\/test\//.test(path)),
+  ["./index.css", indexCss],
+];
 
 function offenders(files: typeof sources, pattern: RegExp) {
   return files.filter(([, text]) => pattern.test(text)).map(([path]) => path);
+}
+
+function isVioletOrLavender(hex: string) {
+  const [r, g, b] = [1, 3, 5].map(
+    (at) => parseInt(hex.slice(at, at + 2), 16) / 255,
+  );
+  const high = Math.max(r, g, b);
+  const low = Math.min(r, g, b);
+  const lightness = (high + low) / 2;
+  const chroma = high - low;
+  if (chroma === 0) return false;
+  const saturation = chroma / (1 - Math.abs(2 * lightness - 1));
+  const sector =
+    high === r
+      ? ((g - b) / chroma + 6) % 6
+      : high === g
+        ? (b - r) / chroma + 2
+        : (r - g) / chroma + 4;
+  const hue = sector * 60;
+  const violet = hue >= 245 && hue <= 335 && saturation >= 0.12;
+  const paleLavender = hue >= 235 && lightness >= 0.85 && saturation >= 0.3;
+  return violet || paleLavender;
 }
 
 test("the themes come from the tokens alone, so no file uses a dark: utility", () => {
@@ -70,6 +101,40 @@ test("a colour is written only in index.css", () => {
       COLOUR_LITERAL,
     ),
   ).toEqual([]);
+});
+
+test("no file names violet, lavender or a purple palette", () => {
+  expect(offenders(sources, VIOLET_WORD)).toEqual([]);
+});
+
+test("every colour in index.css is a hex value or a mix of tokens, and none is violet or lavender", () => {
+  expect(indexCss).not.toMatch(/\b(?:oklch|oklab|lch|lab|hsla?|hwb|rgba?)\(/i);
+  const hexes = indexCss.match(HEX) ?? [];
+
+  expect(hexes.length).toBeGreaterThan(30);
+  expect(hexes.filter(isVioletOrLavender)).toEqual([]);
+});
+
+test.each(["#7c3aed", "#9333ea", "#8b5cf6", "#6a5acd", "#e6e6fa", "#c9b8f0"])(
+  "the violet check catches %s",
+  (hex) => {
+    expect(isVioletOrLavender(hex)).toBe(true);
+  },
+);
+
+test.each([
+  "#2b45d9",
+  "#6e9cff",
+  "#1a2a9e",
+  "#141414",
+  "#f4f4f4",
+  "#e5484d",
+  "#e35d0b",
+  "#ffc93c",
+  "#b58863",
+  "#d9ccb7",
+])("the violet check lets %s through", (hex) => {
+  expect(isVioletOrLavender(hex)).toBe(false);
 });
 
 test.each([
@@ -98,25 +163,41 @@ test.each([
   "ring-taupe-300",
   "border-t-slate-200",
   "inset-ring-black",
+  "bg-orange-500",
+  "text-violet-600",
 ])("the guard catches %s", (probe) => {
   expect(COLOUR_LITERAL.test(probe)).toBe(true);
 });
 
 test.each([
-  "bg-background",
-  "text-spot",
+  "bg-ground",
+  "bg-paper",
+  "text-ink",
+  "text-muted",
+  "text-cobalt",
+  "text-on-cobalt",
+  "border-line",
+  "border-line-strong",
+  "border-card-border",
+  "text-error-ink",
+  "text-coral-text",
+  "bg-coral",
+  "fill-orange",
+  "stroke-sun-ring",
+  "bg-square-light",
   'stroke="currentColor"',
-  'fill="var(--destructive)"',
-  "ring-offset-background",
-  "placeholder:text-muted-foreground",
+  'fill="var(--coral)"',
+  "ring-offset-paper",
+  "placeholder:text-muted",
   "bg-transparent",
   "border-input",
   'user_color: "white" | "black"',
   'color: "white" | "black"',
   '<RepertoireTable side="white" />',
   '<Check color="currentColor" />',
-  '<Check color="var(--spot)" />',
+  '<Check color="var(--cobalt)" />',
   "bg-[var(--scrim)]",
+  "bg-[color-mix(in_oklab,var(--ink)_8%,transparent)]",
 ])("the guard lets %s through", (probe) => {
   expect(COLOUR_LITERAL.test(probe)).toBe(false);
 });

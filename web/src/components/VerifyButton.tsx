@@ -1,5 +1,6 @@
 import { FailureNotice } from "@/components/FailureNotice";
 import { FormButton } from "@/components/FormButton";
+import { ArrowGlyph } from "@/components/ui/button";
 import { startLichessVerify } from "@/lib/endpoints";
 import { leaveTo } from "@/lib/leave";
 import { useUserMutation } from "@/lib/userMutation";
@@ -18,6 +19,7 @@ export function VerifyButton() {
         onClick={() => start.mutate()}
       >
         Verify with Lichess
+        <ArrowGlyph />
       </FormButton>
       {start.error && <FailureNotice error={start.error} />}
     </div>

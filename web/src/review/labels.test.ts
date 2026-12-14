@@ -1,11 +1,16 @@
 import { describe, expect, test } from "vitest";
 import type { FlaggedMove } from "@/lib/endpoints";
 import {
-  chancesText,
+  chanceSwing,
+  chartMove,
+  flaggedMoveName,
   graphLabel,
-  mistakeTitle,
+  moveName,
   moveNumber,
   positionLabel,
+  shortCaption,
+  splitExplanation,
+  tipText,
   unplayedMessage,
 } from "./labels";
 import { replay } from "./position";
@@ -74,20 +79,85 @@ describe("what the board says about the position", () => {
   });
 });
 
-describe("the mistake panel", () => {
+describe("the flagged moves", () => {
   test("numbers a move by the full move it belongs to", () => {
     expect([1, 2, 3, 4, 27, 28].map(moveNumber)).toEqual([1, 1, 2, 2, 14, 14]);
   });
 
-  test("names the move the player made", () => {
-    expect(mistakeTitle(aMistake(3), game)).toBe("Move 2: you played Nf3");
-    expect(mistakeTitle(aMistake(4), game)).toBe("Move 2: you played Nc6");
+  test("names a move the way a scoresheet does, with dots after a black move's number", () => {
+    expect(moveName(3, "Nf3")).toBe("2. Nf3");
+    expect(moveName(4, "Nc6")).toBe("2... Nc6");
+    expect(flaggedMoveName(aMistake(3), game)).toBe("2. Nf3");
+    expect(flaggedMoveName(aMistake(4), game)).toBe("2... Nc6");
   });
 
-  test("gives the winning chances rounded to whole percents", () => {
+  test("gives the winning chances before and after, rounded to whole percents", () => {
     expect(
-      chancesText(aMistake(3, { chance_before: 60.5, chance_after: 33.4 })),
-    ).toBe("Winning chances: 61% to 33%");
+      chanceSwing(aMistake(3, { chance_before: 60.5, chance_after: 33.4 })),
+    ).toBe("61% \u2192 33%");
+  });
+
+  test("words the tooltip of a flagged move with its severity and the swing", () => {
+    expect(
+      tipText(
+        aMistake(3, {
+          severity: "blunder",
+          chance_before: 54.2,
+          chance_after: 23.1,
+        }),
+      ),
+    ).toBe("Blunder: 54% \u2192 23%");
+  });
+
+  test("splits the better move off the end of a template explanation", () => {
+    expect(
+      splitExplanation(
+        "This move made your position worse. Your opponent's best reply is Nxd5. Better was d4.",
+      ),
+    ).toEqual({
+      lead: "This move made your position worse. Your opponent's best reply is Nxd5.",
+      better: "d4",
+    });
+    expect(splitExplanation("Better was Nxf3+.")).toEqual({
+      lead: "",
+      better: "Nxf3+",
+    });
+  });
+
+  test.each([
+    "This move leaves your knight on c6 to be taken by a pawn.",
+    "Better was Nxf3 for you.",
+    "Better was d4. And then more.",
+  ])(
+    "leaves an explanation that does not end on the better move whole: %s",
+    (text) => {
+      expect(splitExplanation(text)).toEqual({ lead: text, better: null });
+    },
+  );
+});
+
+describe("the captions", () => {
+  test("names the starting position", () => {
+    expect(shortCaption(game, [], 0)).toBe("The starting position");
+  });
+
+  test("names the move just played, with its severity when it was flagged", () => {
+    expect(shortCaption(game, [], 3)).toBe("After 2. Nf3");
+    expect(shortCaption(game, [], 4)).toBe("After 2... Nc6");
+    expect(shortCaption(game, [aMistake(3, { severity: "blunder" })], 3)).toBe(
+      "After 2. Nf3, a blunder",
+    );
+    expect(
+      shortCaption(game, [aMistake(3, { severity: "inaccuracy" })], 3),
+    ).toBe("After 2. Nf3, an inaccuracy");
+  });
+
+  test("labels the chart by the move to be played from a position, and by the last move at the end", () => {
+    expect(
+      [0, 1, 2, 20, 21].map((position) => chartMove(position, 69)),
+    ).toEqual([1, 1, 2, 11, 11]);
+    expect(chartMove(69, 69)).toBe(35);
+    expect(chartMove(70, 70)).toBe(35);
   });
 });
 

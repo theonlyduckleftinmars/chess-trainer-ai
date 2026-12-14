@@ -35,7 +35,7 @@ test("every page loads under the content security policy when signed out", async
 }) => {
   const violations = await watchForViolations(page);
 
-  await visit(page, "/", "Review your games against your own goal");
+  await visit(page, "/", "Game review for chess.com and Lichess");
   await visit(page, "/sign-up", "Create your account");
   await visit(page, "/sign-in", "Sign in");
   await visit(page, "/forgot-password", "Forgot your password?");
@@ -192,12 +192,12 @@ test("the welcome page links an account, shows the import and saves a goal under
 
   await visit(page, "/welcome", "Welcome");
   await expect(
-    page.getByRole("heading", { name: "Step 1 of 2: Link your games" }),
+    page.getByRole("heading", { name: "Step 1 of 3: Link your games" }),
   ).toBeVisible();
   await page.getByLabel("Username").fill("Rook_Roller");
   await page.getByRole("button", { name: "Link and import" }).click();
   await expect(
-    page.getByRole("heading", { name: "Step 2 of 2: Set a goal" }),
+    page.getByRole("heading", { name: "Step 2 of 3: Set a goal" }),
   ).toBeVisible();
   await expect(
     page.getByText(
@@ -393,7 +393,7 @@ test("the settings page opens every dialog, downloads the data and deletes the a
   await confirm.click();
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Review your games against your own goal",
+    "Game review for chess.com and Lichess",
   );
   await expect(
     page.getByText("Your account and data were deleted."),
@@ -524,23 +524,27 @@ test("the game list shows every review state, the daily limit, a second page and
   });
 
   await visit(page, "/games", "Your games");
-  await expect(page.getByText("chess.com: imported 2 min ago")).toBeVisible();
+  await expect(page.getByText("Imported 2 min ago")).toBeVisible();
   await expect(
     page.getByText(
       "Imported your newest 6 games. 2 games are being reviewed. 2 skipped:",
     ),
   ).toBeVisible();
   await expect(
-    page.getByRole("list", { name: "Goal", exact: true }).getByRole("listitem"),
-  ).toHaveText(["chess.com Rapid 850 to 1000"]);
+    page
+      .getByRole("list", { name: "Review goals", exact: true })
+      .getByRole("listitem"),
+  ).toHaveText([/^chess\.com Rapid\s*850 to 1000/]);
+  const rows = page.getByRole("region", { name: "Games", exact: true });
   for (const text of [
-    "1 inaccuracy, 2 mistakes, 1 blunder",
+    "?!1 inaccuracy, ?2 mistakes, ??1 blunder",
     "Reviewing…",
     "Waiting for review",
-    "Review failed. The review engine stopped partway. Try again.",
+    "Review failed.",
+    "The review engine stopped partway. Try again.",
     "Not reviewed",
   ]) {
-    await expect(page.getByText(text)).toBeVisible();
+    await expect(rows.getByText(text)).toBeVisible();
   }
 
   await page.getByRole("button", { name: /^Review:/ }).click();

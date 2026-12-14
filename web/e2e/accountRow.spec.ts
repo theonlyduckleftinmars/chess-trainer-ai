@@ -64,7 +64,7 @@ async function openGames(
   await page.waitForFunction(
     (wanted) =>
       [...document.fonts].some(
-        (face) => /^"?Archivo"?$/.test(face.family) && face.status === wanted,
+        (face) => /^"?Onest"?$/.test(face.family) && face.status === wanted,
       ),
     fonts === "blocked" ? "error" : "loaded",
   );
@@ -90,24 +90,24 @@ for (const [site, name] of sites) {
   for (const [wording, age] of wordings) {
     const label = `${name} with "${wording}"`;
 
-    test(`the Sync button of ${label} holds its place with the fallback font and with Archivo, at every width from ${FIRST_WIDTH} to ${LAST_WIDTH} pixels`, async ({
+    test(`the Sync button of ${label} holds its place with the fallback font and with Onest, at every width from ${FIRST_WIDTH} to ${LAST_WIDTH} pixels`, async ({
       page,
       context,
     }) => {
-      const archivoPage = await context.newPage();
-      const [fallback, archivo] = await Promise.all([
+      const onestPage = await context.newPage();
+      const [fallback, onest] = await Promise.all([
         openGames(page, site, name, age, "blocked"),
-        openGames(archivoPage, site, name, age, "loaded"),
+        openGames(onestPage, site, name, age, "loaded"),
       ]);
 
       const drifts: string[] = [];
       for (const width of widths) {
         await Promise.all(
-          [page, archivoPage].map((p) =>
+          [page, onestPage].map((p) =>
             p.setViewportSize({ width, height: HEIGHT }),
           ),
         );
-        const spots = await Promise.all([boxOf(fallback), boxOf(archivo)]);
+        const spots = await Promise.all([boxOf(fallback), boxOf(onest)]);
         drifts.push(...drift(spots, width));
         expect(spots[1].height).toBeGreaterThanOrEqual(44);
       }
@@ -138,21 +138,21 @@ for (const [site, name] of sites) {
   }
 }
 
-test(`the top bar is as tall with the fallback font as with Archivo, at every width from ${FIRST_WIDTH} to ${LAST_WIDTH} pixels`, async ({
+test(`the top bar is as tall with the fallback font as with Onest, at every width from ${FIRST_WIDTH} to ${LAST_WIDTH} pixels`, async ({
   page,
   context,
 }) => {
-  const archivoPage = await context.newPage();
+  const onestPage = await context.newPage();
   await Promise.all([
     openGames(page, "chesscom", "chess.com", null, "blocked"),
-    openGames(archivoPage, "chesscom", "chess.com", null, "loaded"),
+    openGames(onestPage, "chesscom", "chess.com", null, "loaded"),
   ]);
-  const bars = [page, archivoPage].map((p) => p.getByRole("banner"));
+  const bars = [page, onestPage].map((p) => p.getByRole("banner"));
 
   const drifts: string[] = [];
   for (const width of widths) {
     await Promise.all(
-      [page, archivoPage].map((p) =>
+      [page, onestPage].map((p) =>
         p.setViewportSize({ width, height: HEIGHT }),
       ),
     );

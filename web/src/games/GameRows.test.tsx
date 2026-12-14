@@ -78,7 +78,7 @@ test.each([
   [{ analysis_status: "done", counts: null }, "Not reviewed", "Review"],
   [
     { analysis_status: "failed", analysis_error: "engine_failed" },
-    "Review failed. The review engine stopped partway. Try again.",
+    "Review failed.",
     "Try again",
   ],
 ])("a game with %j reads %s", async (overrides, text, button) => {
@@ -108,8 +108,10 @@ test.each([
   });
   await openGames();
 
-  expect(rows()[0].textContent).toContain(`Review failed. ${text}`);
-  expect(screen.getByRole("button", { name: /^Try again:/ })).toBeDefined();
+  const reason = within(rows()[0]).getByText(text, { exact: false });
+  expect(rows()[0].textContent).toContain("Review failed.");
+  const button = screen.getByRole("button", { name: /^Try again:/ });
+  expect(button.getAttribute("aria-describedby")).toBe(reason.id);
 });
 
 test("the link and the button are separate controls, each named for its game", async () => {
@@ -296,7 +298,14 @@ test("a review that was already made shows its result once the page reloads", as
 
   click("Review: Won as White, Rapid, 850 vs 872, Dec 7");
 
-  await screen.findByText(lineText("2 mistakes, 1 blunder"));
+  await within(screen.getByRole("region", { name: "Games" })).findByText(
+    lineText("2 mistakes, 1 blunder"),
+  );
+  expect(
+    screen.getByRole("region", {
+      name: "Next: the 3 flagged moves in your win on Dec 7",
+    }),
+  ).toBeDefined();
 });
 
 test("at the daily limit every Review and Try again button is disabled and one line says when reviews start again", async () => {
@@ -376,7 +385,7 @@ test("with no games it says so", async () => {
   ).toBeNull();
 });
 
-test("a row shows the opening name under the result, cut short on a phone, and no ECO code", async () => {
+test("a row shows the opening name under the result, and no ECO code", async () => {
   const game = aGame({
     opening: { eco: "B90", name: "Sicilian Defense: Najdorf Variation" },
   });
@@ -389,7 +398,6 @@ test("a row shows the opening name under the result, cut short on a phone, and n
   expect(name.previousElementSibling).toBe(
     screen.getByRole("link", { name: /^Won as White/ }),
   );
-  expect(name.classList.contains("max-md:truncate")).toBe(true);
   expect(rows()[0].textContent).not.toContain("B90");
 });
 
@@ -398,7 +406,8 @@ test("a game with no opening yet shows no opening line", async () => {
   await openGames();
 
   const link = screen.getByRole("link", { name: /^Won as White/ });
-  expect(link.nextElementSibling?.textContent).toBe("Not reviewed");
+  expect(link.parentElement?.querySelector("p")).toBeNull();
+  expect(within(rows()[0]).getByText("Not reviewed")).toBeDefined();
 });
 
 test("each count keeps its words and gets a shape that assistive technology skips", async () => {

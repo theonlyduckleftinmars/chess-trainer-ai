@@ -29,6 +29,11 @@ function cellsAt(event: PointerEvent<HTMLElement>) {
   };
 }
 
+function coveredAt(event: PointerEvent<HTMLElement>) {
+  const top = document.elementFromPoint(event.clientX, event.clientY);
+  return !top || !event.currentTarget.contains(top);
+}
+
 function centredOn(event: PointerEvent<HTMLElement>) {
   const { box, col, row } = cellsAt(event);
   const place = (cell: number, side: number) =>
@@ -120,9 +125,12 @@ export function useDragGesture(
       onPointerDown,
       onPointerMove,
       onPointerUp: (event: PointerEvent<HTMLElement>) =>
-        finish(event, squareAt(event)),
+        finish(event, coveredAt(event) ? null : squareAt(event)),
       onPointerCancel: (event: PointerEvent<HTMLElement>) =>
         finish(event, null),
+      onLostPointerCapture: (event: PointerEvent<HTMLElement>) => {
+        if (event.target === event.currentTarget) finish(event, null);
+      },
     },
   };
 }

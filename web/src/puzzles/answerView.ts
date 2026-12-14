@@ -1,5 +1,6 @@
 import { Chess } from "chess.js";
 import type { PuzzleAnswer } from "@/lib/puzzles";
+import type { Severity } from "@/lib/vocab";
 import {
   humanArrow,
   tryMove,
@@ -13,7 +14,11 @@ function squaresOf(fen: string, uci: string): Squares | null {
   return move && { from: move.from, to: move.to };
 }
 
-export function answerView(fen: string, answer: PuzzleAnswer): BoardView {
+export function answerView(
+  fen: string,
+  answer: PuzzleAnswer,
+  flag: Severity,
+): BoardView {
   const better = squaresOf(fen, answer.best_move);
   const played = squaresOf(fen, answer.game_move);
   return {
@@ -21,6 +26,7 @@ export function answerView(fen: string, answer: PuzzleAnswer): BoardView {
     played,
     better,
     human: humanArrow(fen, answer.human_moves?.[0], [better, played], better),
+    flag,
   };
 }
 

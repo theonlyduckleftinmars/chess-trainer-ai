@@ -36,7 +36,7 @@ export function LichessReturnPage() {
   return (
     <div className="max-w-xl">
       <PageHeading>Verifying your Lichess account</PageHeading>
-      <p role="status" className="text-muted-foreground">
+      <p role="status" className="text-muted">
         Checking with Lichess...
       </p>
     </div>

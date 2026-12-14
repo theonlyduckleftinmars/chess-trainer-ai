@@ -148,7 +148,7 @@ test("reaching the daily limit far down the list keeps the page and the focus wh
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 800 });
-  const games = Array.from({ length: 20 }, (_, n) => aGame(n + 1));
+  const games = Array.from({ length: 7 }, (_, n) => aGame(n + 1));
   await signedInOn(page, {
     "GET /chess-accounts": {
       data: [{ ...ACCOUNT, last_synced_at: "2026-12-08T10:00:00Z" }],
@@ -156,14 +156,14 @@ test("reaching the daily limit far down the list keeps the page and the focus wh
     "GET /goals": { data: [GOAL] },
     "GET /syncs/latest": { data: null },
     "GET /games": { data: games, meta: gamesMeta() },
-    [`POST /games/${games[14].id}/analysis`]: {
+    [`POST /games/${games[6].id}/analysis`]: {
       status: 429,
       data: null,
       error: "daily_review_limit_reached",
     },
   });
   await page.goto("/games");
-  const review = page.getByRole("button", { name: /^Review: .*Nov 15$/ });
+  const review = page.getByRole("button", { name: /^Review: .*Nov 23$/ });
   await review.scrollIntoViewIfNeeded();
   const scrolled = await page.evaluate(() => window.scrollY);
   expect(scrolled).toBeGreaterThan(0);
@@ -175,5 +175,5 @@ test("reaching the daily limit far down the list keeps the page and the focus wh
   await afterTwoFrames(page);
 
   expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
-  await expect(page.getByRole("link", { name: /Nov 15$/ })).toBeFocused();
+  await expect(page.getByRole("link", { name: /Nov 23$/ })).toBeFocused();
 });

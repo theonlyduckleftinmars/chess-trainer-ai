@@ -14,6 +14,11 @@ const SENDS =
 const LABEL =
   "Written by an AI model. Its moves, squares and numbers were checked. Its wording was not.";
 const FIRST = game.flagged[0];
+const lead = (explanation: string) =>
+  explanation.replace(/ Better was \S+\.$/, "");
+const PANEL = "Moves to look at";
+const row = (page: Page, index: number) =>
+  page.getByRole("heading", { level: 3 }).getByRole("button").nth(index);
 const ANSWER_LENGTH = 400;
 const TEXT =
   'Nd5 let the knight be taken. <b>Nxd5</b> <img src="x" onerror="window.pwned = 1"> was free.'.padEnd(
@@ -22,7 +27,7 @@ const TEXT =
   );
 const MIN_TARGET = 44;
 const SLOW_ANSWER_MS = 800;
-const AWAY_ANSWER_MS = 1500;
+const AWAY_ANSWER_MS = 4000;
 const NEAR_TOP_PX = 80;
 const DESKTOP_WIDTH = 1280;
 const available = { ...game, llm_available: true };
@@ -93,7 +98,7 @@ for (const [width, height] of [
     await expect(button(page)).toHaveAttribute("aria-busy", "true");
     await expect(button(page)).toBeDisabled();
     await expect(page.locator("[aria-busy]")).toHaveCount(1);
-    const mistakes = page.getByRole("region", { name: /^Your mistakes/ });
+    const mistakes = page.getByRole("region", { name: PANEL });
     await expect(mistakes.getByText(LABEL)).toBeVisible();
 
     await expect(
@@ -128,18 +133,20 @@ test("Explain stays pending when you leave the mistake and come back before the 
 
   await button(page).click();
   await expect(button(page)).toBeDisabled();
-  await page.getByRole("button", { name: "Next mistake" }).click();
-  await expect(page.getByText(game.flagged[1].explanation)).toBeVisible();
+  await row(page, 1).click();
+  await expect(page.getByText(lead(game.flagged[1].explanation))).toBeVisible();
+  await expect(button(page)).toHaveCount(1);
   await expect(button(page)).toBeEnabled();
-  await page.getByRole("button", { name: "Previous mistake" }).click();
+  await row(page, 0).click();
 
-  await expect(page.getByText(FIRST.explanation)).toBeVisible();
+  await expect(page.getByText(lead(FIRST.explanation))).toBeVisible();
+  await expect(button(page)).toHaveCount(1);
   await expect(button(page)).toHaveAttribute("aria-busy", "true");
   await expect(button(page)).toBeDisabled();
   await button(page).click({ force: true });
   await expect(
     page
-      .getByRole("region", { name: /^Your mistakes/ })
+      .getByRole("region", { name: PANEL })
       .locator("p", { hasText: "Nd5 let the knight" }),
   ).toHaveText(TEXT);
   await expect(button(page)).toHaveCount(0);
@@ -153,9 +160,9 @@ test("a game with no provider set up shows no Explain button and no line about s
   const violations = await watchForViolations(page);
   await openReview(page, 375);
 
-  await expect(
-    page.getByRole("region", { name: /^Your mistakes/ }),
-  ).toContainText("Move 5: you played Nd5");
+  await expect(page.getByRole("region", { name: PANEL })).toContainText(
+    "5. Nd5",
+  );
   await expect(button(page)).toHaveCount(0);
   await expect(page.getByText(SENDS)).toHaveCount(0);
   await expect(page.locator("[aria-live='polite']")).toHaveCount(0);
@@ -199,7 +206,7 @@ test("when the answer is the template, the standard explanation stays and the no
       "The AI service isn't available right now, so the explanation above is the standard one. Try again later.",
     ),
   ).toBeVisible();
-  await expect(page.getByText(FIRST.explanation)).toHaveCount(1);
+  await expect(page.getByText(lead(FIRST.explanation))).toHaveCount(1);
   await expect(page.getByText(LABEL)).toHaveCount(0);
   await expect(button(page)).toBeEnabled();
   await expectReadable(page.locator("body"));

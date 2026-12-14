@@ -90,23 +90,23 @@ test("sends the token and the body to the API and returns the checked data", asy
 test("reads a page with its numbers", async () => {
   fakeServer({
     "GET /games": () =>
-      page([{ site: "chesscom" }], { page: 2, total: 21, reviewing: 1 }),
+      page([{ site: "chesscom" }], { page: 2, total: 8, reviewing: 1 }),
   });
   await startSignedIn();
 
   expect(await requestPage("/games?page=2", goals)).toEqual({
     data: [{ site: "chesscom" }],
-    meta: { limit: 20, page: 2, total: 21, reviewing: 1 },
+    meta: { limit: 7, page: 2, total: 8, reviewing: 1 },
   });
 });
 
 test("reads a page past the end, which has no rows and a total", async () => {
-  fakeServer({ "GET /games": () => page([], { page: 9, total: 21 }) });
+  fakeServer({ "GET /games": () => page([], { page: 9, total: 8 }) });
   await startSignedIn();
 
   expect(await requestPage("/games?page=9", goals)).toEqual({
     data: [],
-    meta: { limit: 20, page: 9, total: 21, reviewing: 0 },
+    meta: { limit: 7, page: 9, total: 8, reviewing: 0 },
   });
 });
 
@@ -119,7 +119,7 @@ test.each([
         JSON.stringify({
           success: true,
           data: [],
-          meta: { limit: 20, page: 1, total: -1, reviewing: 0 },
+          meta: { limit: 7, page: 1, total: -1, reviewing: 0 },
         }),
       ),
   ],
@@ -131,6 +131,18 @@ test.each([
     code: BAD_RESPONSE,
   });
 });
+
+test.each(["page", "total", "reviewing"])(
+  "a meta missing its page keys: %s missing is a bad response",
+  async (key) => {
+    fakeServer({ "GET /games": () => page([], { [key]: undefined }) });
+    await startSignedIn();
+
+    await expect(requestPage("/games", goals)).rejects.toMatchObject({
+      code: BAD_RESPONSE,
+    });
+  },
+);
 
 test("sends no content type when there is no body", async () => {
   const server = fakeServer({ "GET /goals": () => reply([]) });

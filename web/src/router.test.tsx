@@ -1,9 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { auth } from "@/auth/client";
+import { unlocking } from "@/test/boardVisionProgress";
 import { fakeServer, reply } from "@/test/fakeServer";
 import {
   click,
+  mainNav,
   networkFailure,
   renderAt,
   session,
@@ -40,26 +42,21 @@ test("a signed-out visitor sees the landing page with its own title", async () =
   expect(
     screen.getByRole("heading", {
       level: 1,
-      name: "Review your games against your own goal",
+      name: "Game review for chess.com and Lichess",
     }),
   ).toBeDefined();
   expect(document.title).toBe(APP_NAME);
-  const signUps = screen.getAllByRole("link", {
-    name: "Create a free account",
-  });
-  expect(signUps.map((link) => link.getAttribute("href"))).toEqual([
-    "/sign-up",
-    "/sign-up",
-  ]);
-  expect(screen.getByRole("link", { name: "Sign in" })).toBeDefined();
+  expect(
+    within(screen.getByRole("banner")).getByRole("link", { name: "Sign in" }),
+  ).toBeDefined();
   expect(
     within(screen.getByRole("main")).getByRole("heading", { level: 1 }),
   ).toBeDefined();
   expect(
-    within(screen.getByRole("main")).getAllByRole("link", {
-      name: "Create a free account",
+    within(screen.getByRole("main")).getByRole("button", {
+      name: "Import my games",
     }),
-  ).toHaveLength(2);
+  ).toBeDefined();
 });
 
 test("focus moves to the heading and the title changes with the page", async () => {
@@ -96,79 +93,177 @@ test.each(["/", "/sign-up", "/sign-in"])(
   },
 );
 
-test("the top bar links Games, Repertoire, Weak spots, Settings and Sign out, in that order", async () => {
+test("the wide top bar links Games, Train, Weak spots, Bots, Repertoire, Settings and Sign out, in that order", async () => {
   await renderAt("/games", session);
 
-  const nav = screen.getByRole("navigation", { name: "Main" });
+  const nav = mainNav("wide");
   expect(
-    Array.from(nav.querySelectorAll("a, button")).map(
+    Array.from(screen.getByRole("banner").querySelectorAll("a, button")).map(
       (item) => item.textContent,
     ),
   ).toEqual([
     APP_NAME,
     "Games",
-    "Repertoire",
+    "Train",
     "Weak spots",
+    "Bots",
+    "Repertoire",
     "Settings",
     "Sign out",
   ]);
   expect(
-    within(nav).getByRole("link", { name: "Repertoire" }).getAttribute("href"),
-  ).toBe("/repertoire");
-  expect(
-    within(nav).getByRole("link", { name: "Weak spots" }).getAttribute("href"),
-  ).toBe("/weaknesses");
+    Array.from(nav.querySelectorAll("a")).map((link) =>
+      link.getAttribute("href"),
+    ),
+  ).toEqual([
+    "/games",
+    "/puzzles",
+    "/weaknesses",
+    "/bot-games",
+    "/repertoire",
+    "/settings",
+  ]);
 });
 
-test("the top bar marks Weak spots on its page", async () => {
+test("the bottom bar links Games, Train, Weak spots and Bots, then More with Repertoire and Settings after it", async () => {
+  await renderAt("/games", session);
+
+  const nav = mainNav("phone");
+  expect(
+    Array.from(nav.querySelectorAll("a, button")).map(
+      (item) => item.textContent,
+    ),
+  ).toEqual([
+    "Games",
+    "Train",
+    "Weak spots",
+    "Bots",
+    "More",
+    "Repertoire",
+    "Settings",
+  ]);
+  expect(
+    Array.from(nav.querySelectorAll("a")).map((link) =>
+      link.getAttribute("href"),
+    ),
+  ).toEqual([
+    "/games",
+    "/puzzles",
+    "/weaknesses",
+    "/bot-games",
+    "/repertoire",
+    "/settings",
+  ]);
+});
+
+test("the bottom bar is the sibling right after the banner and before the main region", async () => {
+  await renderAt("/games", session);
+
+  const banner = screen.getByRole("banner");
+  expect(banner.nextElementSibling).toBe(mainNav("phone"));
+  expect(mainNav("phone").nextElementSibling).toBe(screen.getByRole("main"));
+  expect(within(banner).queryAllByRole("navigation", { name: "Main" })).toEqual(
+    [mainNav("wide")],
+  );
+});
+
+test.each(["wide", "phone"] as const)(
+  "the %s bar marks Weak spots on its page",
+  async (layout) => {
+    fakeServer({
+      "GET /weaknesses": () =>
+        reply({ games: 0, phases: [], types: [], goals: [] }),
+    });
+    await renderAt("/weaknesses", session);
+
+    const nav = within(mainNav(layout));
+    expect(
+      nav
+        .getByRole("link", { name: "Weak spots" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    expect(
+      nav.getByRole("link", { name: "Games" }).getAttribute("aria-current"),
+    ).toBeNull();
+  },
+);
+
+test("the wide bar marks Weak spots and not Repertoire on the weak spots page", async () => {
   fakeServer({
     "GET /weaknesses": () =>
       reply({ games: 0, phases: [], types: [], goals: [] }),
   });
   await renderAt("/weaknesses", session);
 
-  const nav = screen.getByRole("navigation", { name: "Main" });
+  const nav = within(mainNav("wide"));
   expect(
-    within(nav)
-      .getByRole("link", { name: "Weak spots" })
-      .getAttribute("aria-current"),
+    nav.getByRole("link", { name: "Weak spots" }).getAttribute("aria-current"),
   ).toBe("page");
   expect(
-    within(nav)
-      .getByRole("link", { name: "Repertoire" })
-      .getAttribute("aria-current"),
+    nav.getByRole("link", { name: "Repertoire" }).getAttribute("aria-current"),
   ).toBeNull();
 });
 
-test("the top bar marks the page you are on", async () => {
+test("the wide bar marks the page you are on", async () => {
   await renderAt("/settings", session);
 
-  const nav = screen.getByRole("navigation", { name: "Main" });
+  const nav = within(mainNav("wide"));
   expect(
-    within(nav)
-      .getByRole("link", { name: "Settings" })
-      .getAttribute("aria-current"),
+    nav.getByRole("link", { name: "Settings" }).getAttribute("aria-current"),
   ).toBe("page");
   expect(
-    within(nav)
-      .getByRole("link", { name: "Games" })
-      .getAttribute("aria-current"),
+    nav.getByRole("link", { name: "Games" }).getAttribute("aria-current"),
   ).toBeNull();
 });
 
-test("the top bar marks Games on the games page", async () => {
-  await renderAt("/games", session);
+test.each(["wide", "phone"] as const)(
+  "the %s bar marks Games on the games page",
+  async (layout) => {
+    await renderAt("/games", session);
 
-  const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(
+      within(mainNav(layout))
+        .getByRole("link", { name: "Games" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+  },
+);
+
+test.each(["/sign-in", "/sign-up"])(
+  "the top bar leaves out its Sign in link on %s, where the page has its own",
+  async (path) => {
+    await renderAt(path);
+
+    const banner = within(screen.getByRole("banner"));
+    expect(banner.getByRole("link", { name: "Chess Coach" })).toBeDefined();
+    expect(banner.queryByRole("link", { name: "Sign in" })).toBeNull();
+    expect(screen.getAllByRole("navigation", { name: "Main" })).toHaveLength(1);
+  },
+);
+
+test("signed-out pages and the loading band keep one Main navigation and no bottom bar", async () => {
+  await renderAt("/forgot-password");
+
+  expect(screen.getAllByRole("navigation", { name: "Main" })).toHaveLength(1);
   expect(
-    within(nav)
-      .getByRole("link", { name: "Games" })
-      .getAttribute("aria-current"),
-  ).toBe("page");
+    within(mainNav("wide")).getByRole("link", { name: "Sign in" }),
+  ).toBeDefined();
+  expect(document.querySelector("[data-tab-bar]")).toBeNull();
+  expect(screen.queryByRole("button", { name: /^More/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+
+  act(() => {
+    const announce = vi.mocked(auth.onAuthStateChange).mock.calls[0][0];
+    void announce("SIGNED_IN", session);
+  });
+
+  const nav = await screen.findByText("Loading...");
+  expect(nav.parentElement).toBe(mainNav("wide"));
+  expect(screen.getAllByRole("navigation", { name: "Main" })).toHaveLength(1);
+  expect(document.querySelector("[data-tab-bar]")).toBeNull();
 });
 
 test.each([
-  ["/", undefined],
   ["/sign-in", undefined],
   ["/games", session],
 ])(
@@ -184,6 +279,30 @@ test.each([
   },
 );
 
+test("the landing has no shell footer: its closing carries the same credit, so none is lost", async () => {
+  await renderAt("/");
+
+  expect(screen.queryByRole("contentinfo")).toBeNull();
+  expect(
+    within(screen.getByRole("main")).getByText(
+      "Reviews by Stockfish, human moves and bots by Maia-2, opening names from Lichess (CC0).",
+    ),
+  ).toBeDefined();
+});
+
+test.each(["/", "/sign-in"])(
+  "the top bar on %s sits on the DESIGN.md wrap, with no page width of its own",
+  async (path) => {
+    await renderAt(path);
+
+    const classes = screen.getByRole("banner").querySelector("nav")?.className;
+    expect(classes).toContain("w-[min(100%-3rem,80rem)]");
+    expect(classes).toContain("sm:w-[min(100%-6rem,80rem)]");
+    expect(classes).toContain("lg:w-[min(100%-10rem,80rem)]");
+    expect(classes).not.toContain("max-w-");
+  },
+);
+
 test.each([
   ["/repertoire", "Your repertoire"],
   ["/repertoire?site=lichess&time_class=blitz", "Your repertoire"],
@@ -193,6 +312,8 @@ test.each([
   ["/games?page=3", "Your games"],
   ["/puzzles", "Practice puzzles"],
   ["/puzzles?type=left_piece&phase=endgame", "Practice puzzles"],
+  ["/board-vision", "Board vision"],
+  ["/board-vision/done", "Session done"],
   [
     "/games?opening=Sicilian+Defense&color=white&site=chesscom&time_class=rapid",
     "Your games",
@@ -351,6 +472,7 @@ test.each([
   "/auth/callback",
   "/auth/callback#type=recovery&token_hash=placeholder",
   "/auth/./callback",
+  "/board-vision/session/fb",
 ])(
   "sign-in drops the return address %s and goes to /games",
   async (redirect) => {
@@ -366,6 +488,28 @@ test("sign-in ignores a return address that is not text", async () => {
 
   expect(router.state.location.pathname).toBe("/sign-in");
   expect(screen.getByRole("heading", { name: "Sign in" })).toBeDefined();
+});
+
+test.each([
+  "/board-vision/session/zz",
+  "/board-vision/session/FW",
+  "/board-vision/session/fw%2Fnw",
+  "/board-vision/session",
+])("%s is not found, with no session page behind it", async (address) => {
+  await renderAt(address, session);
+
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Page not found" }),
+  ).toBeDefined();
+});
+
+test("a signed-in visitor to a board vision address sees its page with its own title", async () => {
+  await renderAt("/board-vision/session/play", session, unlocking("play"));
+
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Play the move" }),
+  ).toBeDefined();
+  expect(document.title).toBe(`Play the move, openings | ${APP_NAME}`);
 });
 
 test("an unknown address shows Page not found with a link home", async () => {
@@ -392,11 +536,13 @@ test("signing out ends the session on this device and returns to the landing pag
   click("Sign out");
 
   await screen.findByRole("heading", {
-    name: "Review your games against your own goal",
+    name: "Game review for chess.com and Lichess",
   });
   expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
   expect(router.state.location.pathname).toBe("/");
-  expect(screen.getByRole("link", { name: "Sign in" })).toBeDefined();
+  expect(
+    within(screen.getByRole("banner")).getByRole("link", { name: "Sign in" }),
+  ).toBeDefined();
 });
 
 test("signing out still leaves the page when the server cannot be reached", async () => {
@@ -409,7 +555,7 @@ test("signing out still leaves the page when the server cannot be reached", asyn
   click("Sign out");
 
   await screen.findByRole("heading", {
-    name: "Review your games against your own goal",
+    name: "Game review for chess.com and Lichess",
   });
   expect(router.state.location.pathname).toBe("/");
   expect(screen.queryByRole("alert")).toBeNull();

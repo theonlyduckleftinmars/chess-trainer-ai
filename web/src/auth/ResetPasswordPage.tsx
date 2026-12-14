@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { Card } from "@/components/Card";
 import { ErrorLine } from "@/components/ErrorLine";
 import { FormButton } from "@/components/FormButton";
 import { PageHeading } from "@/components/PageHeading";
@@ -77,12 +78,14 @@ function NewPasswordForm({ user }: { user: Account }) {
     return (
       <div className="max-w-md">
         <PageHeading>Link expired</PageHeading>
-        <p>{messageFor(expiredCode)}</p>
-        <p className="mt-4">
-          <Link to="/forgot-password" className={rowLink}>
-            Send a new link
-          </Link>
-        </p>
+        <Card>
+          <p>{messageFor(expiredCode)}</p>
+          <p className="mt-4">
+            <Link to="/forgot-password" className={rowLink}>
+              Send a new link
+            </Link>
+          </p>
+        </Card>
       </div>
     );
   }
@@ -90,33 +93,39 @@ function NewPasswordForm({ user }: { user: Account }) {
   return (
     <div className="max-w-md">
       <PageHeading>Choose a new password</PageHeading>
-      <p className="mb-4">
-        Changing the password for <strong>{user.email}</strong>. If that isn't
-        your email address, sign out.
-      </p>
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-4">
-        <TextField
-          label="New password"
-          type={shown ? "text" : "password"}
-          autoComplete="new-password"
-          hint="At least 12 characters."
-          error={errors.password?.message}
-          {...register("password")}
-        />
-        <FormButton
-          type="button"
-          variant="outline"
-          aria-pressed={shown}
-          className="justify-self-start"
-          onClick={() => setShown(!shown)}
+      <Card>
+        <p className="mb-4">
+          Changing the password for <strong>{user.email}</strong>. If that isn't
+          your email address, sign out.
+        </p>
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+          className="grid gap-4"
         >
-          Show password
-        </FormButton>
-        {formError && <ErrorLine>{formError}</ErrorLine>}
-        <FormButton type="submit" busy={isSubmitting} busyLabel="Saving...">
-          Save new password
-        </FormButton>
-      </form>
+          <TextField
+            label="New password"
+            type={shown ? "text" : "password"}
+            autoComplete="new-password"
+            hint="At least 12 characters."
+            error={errors.password?.message}
+            {...register("password")}
+          />
+          <FormButton
+            type="button"
+            variant="outline"
+            aria-pressed={shown}
+            className="justify-self-start"
+            onClick={() => setShown(!shown)}
+          >
+            Show password
+          </FormButton>
+          {formError && <ErrorLine>{formError}</ErrorLine>}
+          <FormButton type="submit" busy={isSubmitting} busyLabel="Saving...">
+            Save new password
+          </FormButton>
+        </form>
+      </Card>
     </div>
   );
 }

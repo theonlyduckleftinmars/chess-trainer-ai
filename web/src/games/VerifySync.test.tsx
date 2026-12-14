@@ -16,13 +16,12 @@ test("an unverified Lichess account says to verify, links to Settings, and has n
   });
   await openGames();
 
-  const link = screen.getByRole("link", {
-    name: "Verify your Lichess account to sync",
-  });
+  const link = screen.getByRole("link", { name: "Verify Lichess" });
   expect(link.getAttribute("href")).toBe("/settings");
-  expect(link.className).toContain("min-h-11");
+  expect(link.className).toContain("h-11");
   expect(screen.queryByRole("button", { name: /^Sync/ })).toBeNull();
-  expect(screen.getByText("Lichess: not imported yet")).toBeDefined();
+  expect(screen.getByText("Not imported yet")).toBeDefined();
+  expect(screen.getByText("Not verified, so syncing is paused.")).toBeDefined();
   expect(server.count("POST /syncs")).toBe(0);
 });
 
@@ -31,7 +30,7 @@ test("a verified Lichess account keeps its Sync button and offers no link to ver
   await openGames();
 
   expect(screen.getByRole("button", { name: "Sync Lichess" })).toBeDefined();
-  expect(screen.queryByRole("link", { name: /Verify your/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /^Verify/ })).toBeNull();
 });
 
 test("only the Lichess line asks for verifying when both sites are linked", async () => {
@@ -41,14 +40,14 @@ test("only the Lichess line asks for verifying when both sites are linked", asyn
   });
   await openGames();
 
-  const [chesscom, lichess] = screen.getAllByRole("listitem");
+  const [chesscom, lichess] = within(
+    screen.getByRole("region", { name: "Linked chess accounts" }),
+  ).getAllByRole("listitem");
   expect(
     within(chesscom).getByRole("button", { name: "Sync chess.com" }),
   ).toBeDefined();
   expect(
-    within(lichess).getByRole("link", {
-      name: "Verify your Lichess account to sync",
-    }),
+    within(lichess).getByRole("link", { name: "Verify Lichess" }),
   ).toBeDefined();
   expect(within(lichess).queryByRole("button")).toBeNull();
 });
@@ -66,7 +65,7 @@ test("a chess.com account that was never verified syncs as before", async () => 
       }) as HTMLButtonElement
     ).disabled,
   ).toBe(false);
-  expect(screen.queryByRole("link", { name: /Verify your/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /^Verify/ })).toBeNull();
 });
 
 test("a failed sync of an unverified account offers no retry that cannot work", async () => {
@@ -103,9 +102,7 @@ test("linking a new Lichess account from the list links it and starts no import"
   type("Username", "Rook_Roller");
   click("Link and import");
 
-  await screen.findByRole("link", {
-    name: "Verify your Lichess account to sync",
-  });
+  await screen.findByRole("link", { name: "Verify Lichess" });
   expect(server.count("PUT /chess-accounts/lichess")).toBe(1);
   expect(server.count("POST /syncs")).toBe(0);
   expect(screen.queryByRole("alert")).toBeNull();
@@ -161,7 +158,27 @@ test("a sync the API refuses as not verified says so in words and links to Setti
     "Verify your Lichess account in Settings before you sync it.",
   );
   expect(alert.textContent).not.toContain("The server says");
-  await screen.findByRole("link", {
-    name: "Verify your Lichess account to sync",
+  await screen.findByRole("link", { name: "Verify Lichess" });
+});
+
+test("a failed sync that says the account was not verified gives our words and a retry once it is verified", async () => {
+  gamesBackend({
+    "GET /chess-accounts": () => reply([lichessAccount]),
+    "GET /syncs/latest": () =>
+      reply(
+        aSync({
+          site: "lichess",
+          status: "failed",
+          error_code: "account_not_verified",
+        }),
+      ),
   });
+  await openGames();
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain(
+    "Verify your Lichess account in Settings before you sync it.",
+  );
+  expect(alert.textContent).not.toContain("account_not_verified");
+  expect(screen.getByRole("button", { name: "Try again" })).toBeDefined();
 });
