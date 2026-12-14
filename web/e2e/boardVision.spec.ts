@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { goToSession, seedProgress, unlocking } from "./boardVisionProgress";
 import { answerApi } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { aBatch } from "./puzzlesData";
@@ -206,4 +207,87 @@ test("a session address with a step that does not exist is not found", async ({
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Page not found",
   );
+});
+
+for (const [where, width, height] of SIZES) {
+  test(`a locked step opened by its address shows a calm page with one way back, on ${where}`, async ({
+    page,
+  }) => {
+    await open(page, "/board-vision/session/nw", width, height);
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Name the square" }),
+    ).toBeFocused();
+    await expect(page).toHaveTitle("Name the square | Chess Coach");
+    await expect(
+      page.getByText(
+        "This step opens after step 1: Find the square, White's side.",
+      ),
+    ).toBeVisible();
+    await expect(page.locator("[data-square]")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "End session" })).toHaveCount(
+      0,
+    );
+    const back = page.getByRole("link", { name: "Back to Board vision" });
+    const box = await back.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(TARGET);
+    await expectReadable(page.getByRole("main"));
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+
+    await back.click();
+
+    await expect(page).toHaveURL(/\/board-vision$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Board vision" }),
+    ).toBeVisible();
+  });
+}
+
+test("a step opened from the hub once it is open starts a session, and a reload puts it back behind its step", async ({
+  page,
+}) => {
+  await open(page, "/board-vision", 1280, 900);
+  await seedProgress(page, unlocking("play"));
+  await page.getByRole("link", { name: "Start session" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Play the move" }),
+  ).toBeFocused();
+  await expect(page.getByRole("button", { name: "End session" })).toBeVisible();
+
+  await page.reload();
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Play the move" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "This step opens after step 4: Name the square, Black's side.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "End session" })).toHaveCount(
+    0,
+  );
+});
+
+test("the practice mix and the check are locked by address until everything is mastered", async ({
+  page,
+}) => {
+  await open(page, "/board-vision/session/check", 1280, 900);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "2-minute check" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("This step opens after step 5: Play the move, openings."),
+  ).toBeVisible();
+
+  await goToSession(page, "/board-vision/session/mix");
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Practice" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "End session" })).toBeVisible();
 });

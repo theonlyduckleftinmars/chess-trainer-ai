@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import lines from "../src/boardVision/play/lines.json" with { type: "json" };
+import { goToSession } from "./boardVisionProgress";
 import { answerApi } from "./fakeApi";
 import { expectNoViolations, watchForViolations } from "./policy";
 import { aBatch } from "./puzzlesData";
@@ -35,7 +36,7 @@ async function open(page: Page, width = 1280, height = 900) {
   });
   await answerAuth(page, signInAs("a"));
   await seed(page, "a");
-  await page.goto(PLAY);
+  await goToSession(page, PLAY);
   await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
 }
