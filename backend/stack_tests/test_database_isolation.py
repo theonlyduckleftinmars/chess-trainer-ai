@@ -3,7 +3,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.exc import DBAPIError
 
@@ -28,6 +28,7 @@ from stack_tests.data import (
 
 CHANGES: dict[str, dict[str, Any]] = {
     "chess_accounts": {"last_synced_at": SOME_DAY, "auto_sync_until": SOME_DAY},
+    "account_ratings": {"rating": 2000},
     "rating_goals": {"goal_rating": 2000},
     "games": {
         "analysis_status": "failed",
@@ -40,6 +41,7 @@ CHANGES: dict[str, dict[str, Any]] = {
 }
 NEW_ROW_FOR_A: dict[str, dict[str, Any]] = {
     "chess_accounts": {"site": SECOND_SITE},
+    "account_ratings": {"time_class": "rapid"},
     "rating_goals": {"time_class": "rapid"},
     "games": {},
     "analyses": {},
@@ -52,6 +54,7 @@ NO_UPDATE_ATTEMPT = {
     "analyses": {"engine": "Other 1"},
     "explanations": {"text": "Other"},
 }
+CHANGING = {"rating", "provisional", "updated_at"}
 UPDATABLE = [name for name in TABLES if UPDATABLE_COLUMNS[name]]
 NOT_UPDATABLE = [name for name in TABLES if not UPDATABLE_COLUMNS[name]]
 NOT_DELETABLE = [name for name in TABLES if name not in DELETABLE]
@@ -245,6 +248,97 @@ def test_user_b_cannot_attach_a_game_to_user_a_chess_account(
     assert error["C"] == FOREIGN_KEY_VIOLATION
     assert error["n"] == "games_user_id_site_fkey"
     assert rows_as(database, world.a.user_id, "games") == before
+
+
+def test_user_b_cannot_attach_a_rating_to_user_a_chess_account(
+    database: Database, world: World
+) -> None:
+    before = rows_as(database, world.a.user_id, "account_ratings")
+
+    with (
+        pytest.raises(DBAPIError) as caught,
+        database.transaction(world.b.user_id) as session,
+    ):
+        session.execute(
+            insert(table("account_ratings")).values(
+                **valid_values("account_ratings", world.b.user_id, site=world.a.site)
+            )
+        )
+
+    error = pg_error(caught.value)
+    assert error["C"] == FOREIGN_KEY_VIOLATION
+    assert error["n"] == "account_ratings_user_id_site_fkey"
+    assert rows_as(database, world.a.user_id, "account_ratings") == before
+
+
+def test_a_user_can_upsert_onto_their_own_rating_and_it_changes_only_the_three_columns(
+    database: Database, new_user: Callable[[], UUID]
+) -> None:
+    seeded = seed(database, new_user())
+    ratings = table("account_ratings")
+    new = upsert(ratings).values(
+        **valid_values("account_ratings", seeded.user_id, site=seeded.site, rating=1999)
+    )
+
+    def row() -> dict[str, Any]:
+        with database.transaction(seeded.user_id) as session:
+            return dict(session.execute(select(ratings)).mappings().one())
+
+    before = row()
+    with database.transaction(seeded.user_id) as session:
+        session.execute(
+            new.on_conflict_do_update(
+                index_elements=[
+                    ratings.c.user_id,
+                    ratings.c.site,
+                    ratings.c.time_class,
+                ],
+                set_={
+                    "rating": new.excluded.rating,
+                    "provisional": new.excluded.provisional,
+                    "updated_at": func.now(),
+                },
+            )
+        )
+
+    after = row()
+    assert after["rating"] == 1999
+    assert after["updated_at"] > before["updated_at"]
+    assert {k: v for k, v in after.items() if k not in CHANGING} == {
+        k: v for k, v in before.items() if k not in CHANGING
+    }
+
+
+def test_user_b_cannot_upsert_onto_user_a_rating(
+    database: Database, world: World
+) -> None:
+    before = rows_as(database, world.a.user_id, "account_ratings")
+    ratings = table("account_ratings")
+    new = upsert(ratings).values(
+        **valid_values(
+            "account_ratings", world.a.user_id, site=world.a.site, rating=100
+        )
+    )
+
+    with (
+        pytest.raises(DBAPIError) as caught,
+        database.transaction(world.b.user_id) as session,
+    ):
+        session.execute(
+            new.on_conflict_do_update(
+                index_elements=[
+                    ratings.c.user_id,
+                    ratings.c.site,
+                    ratings.c.time_class,
+                ],
+                set_={"rating": new.excluded.rating},
+            )
+        )
+
+    error = pg_error(caught.value)
+    assert error["C"] == INSUFFICIENT_PRIVILEGE
+    assert "row-level security" in error["M"]
+    assert rows_as(database, world.a.user_id, "account_ratings") == before
 
 
 def upsert_puzzle(user_id: UUID, game_id: UUID, filtered: bool, **changes: Any) -> Any:

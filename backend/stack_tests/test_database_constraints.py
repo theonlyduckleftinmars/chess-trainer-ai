@@ -11,6 +11,7 @@ from app.db import Database
 from stack_tests.data import (
     CHECK_VIOLATION,
     FIRST_SITE,
+    FOREIGN_KEY_VIOLATION,
     GAME_KEYED,
     SECOND_SITE,
     UNIQUE_VIOLATION,
@@ -59,6 +60,19 @@ def context(database: Database, new_user: Callable[[], UUID]) -> Context:
 @pytest.fixture
 def bare_user(new_user: Callable[[], UUID]) -> Context:
     return Context(new_user(), UUID(int=0))
+
+
+@pytest.fixture
+def linked_user(database: Database, new_user: Callable[[], UUID]) -> Context:
+    user_id = new_user()
+    for site in SITES:
+        insert_row(
+            database,
+            user_id,
+            "chess_accounts",
+            valid_values("chess_accounts", user_id, site=site),
+        )
+    return Context(user_id, UUID(int=0))
 
 
 def row(name: str, context: Context, **overrides: Any) -> dict[str, Any]:
@@ -170,6 +184,9 @@ CASES = [
             " ".join([ONE_MOVE] * (BOT_GAME_HALF_MOVES + 1)),
         ),
     ),
+    *listed("account_ratings", "site", SITES),
+    *listed("account_ratings", "time_class", TIME_CLASSES),
+    *ranged("account_ratings", "rating"),
     *ranged("rating_goals", "current_rating"),
     *ranged("rating_goals", "goal_rating"),
     *ranged("games", "user_rating"),
@@ -288,9 +305,8 @@ def test_the_check_constraints(
     accepted: bool,
 ) -> None:
     needs_games = name in ("games", *GAME_KEYED)
-    context: Context = request.getfixturevalue(
-        "context" if needs_games else "bare_user"
-    )
+    fixture = "linked_user" if name == "account_ratings" else "bare_user"
+    context: Context = request.getfixturevalue("context" if needs_games else fixture)
     values = row(name, context, **{column: value})
     if accepted:
         insert_row(database, context.user_id, name, values)
@@ -433,6 +449,58 @@ def test_one_chess_account_per_site_and_one_goal_per_time_control(
         row(name, context),
         UNIQUE_VIOLATION,
         constraint,
+    )
+
+
+def test_one_rating_per_account_and_time_control(
+    database: Database, context: Context
+) -> None:
+    assert_rejected(
+        database,
+        context.user_id,
+        "account_ratings",
+        row("account_ratings", context),
+        UNIQUE_VIOLATION,
+        "account_ratings_pkey",
+    )
+    insert_row(
+        database,
+        context.user_id,
+        "account_ratings",
+        row("account_ratings", context, time_class="rapid"),
+    )
+    insert_row(
+        database,
+        context.user_id,
+        "account_ratings",
+        row("account_ratings", context, site=SECOND_SITE, time_class="rapid"),
+    )
+
+
+def test_a_rating_needs_the_account_of_its_site_to_be_linked(
+    database: Database, new_user: Callable[[], UUID]
+) -> None:
+    user_id = new_user()
+    insert_row(
+        database,
+        user_id,
+        "chess_accounts",
+        valid_values("chess_accounts", user_id, site=FIRST_SITE),
+    )
+
+    assert_rejected(
+        database,
+        user_id,
+        "account_ratings",
+        valid_values("account_ratings", user_id, site=SECOND_SITE),
+        FOREIGN_KEY_VIOLATION,
+        "account_ratings_user_id_site_fkey",
+    )
+    insert_row(
+        database,
+        user_id,
+        "account_ratings",
+        valid_values("account_ratings", user_id, site=FIRST_SITE),
     )
 
 

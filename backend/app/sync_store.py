@@ -23,8 +23,9 @@ from app.db import Database
 from app.game_check import ImportedGame
 from app.limits import MAX_GAMES_PER_USER
 from app.logs import FOREIGN_KEY_VIOLATION, PROBLEMS, sqlstate
-from app.models import ChessAccount, Game, SyncJob
+from app.models import AccountRating, ChessAccount, Game, RatingGoal, SyncJob
 from app.openings import tag_game
+from app.ratings import SiteRating
 from app.sync_state import ACTIVE, DEAD
 from app.vocab import GATED_SITE, Site
 
@@ -222,6 +223,52 @@ class SyncStore:
                 update(ChessAccount)
                 .where(ChessAccount.user_id == user_id, ChessAccount.site == site)
                 .values(last_synced_at=func.now())
+            )
+
+    def save_ratings(
+        self, user_id: UUID, site: Site, ratings: Sequence[SiteRating]
+    ) -> None:
+        if not ratings:
+            return
+        new = insert(AccountRating).values(
+            [
+                {
+                    "user_id": user_id,
+                    "site": site,
+                    "time_class": found.time_class,
+                    "rating": found.rating,
+                    "provisional": found.provisional,
+                }
+                for found in ratings
+            ]
+        )
+        with self._database.transaction(user_id) as session:
+            session.execute(
+                new.on_conflict_do_update(
+                    index_elements=[
+                        AccountRating.user_id,
+                        AccountRating.site,
+                        AccountRating.time_class,
+                    ],
+                    set_={
+                        "rating": new.excluded.rating,
+                        "provisional": new.excluded.provisional,
+                        "updated_at": func.now(),
+                    },
+                )
+            )
+            session.execute(
+                update(RatingGoal)
+                .where(
+                    RatingGoal.user_id == user_id,
+                    RatingGoal.site == site,
+                    AccountRating.user_id == RatingGoal.user_id,
+                    AccountRating.site == RatingGoal.site,
+                    AccountRating.time_class == RatingGoal.time_class,
+                    RatingGoal.current_rating != AccountRating.rating,
+                )
+                .values(current_rating=AccountRating.rating)
+                .execution_options(synchronize_session=False)
             )
 
     def fail(

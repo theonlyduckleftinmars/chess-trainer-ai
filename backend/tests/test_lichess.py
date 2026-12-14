@@ -1,14 +1,23 @@
+import json
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from app import lichess
+from app import lichess, site_http
 from app.game_check import ImportedGame
 from app.lichess import Lichess
-from app.site_http import BadResponse, SiteBusy, SiteUnavailable, UserNotFound
+from app.ratings import SiteRating
+from app.site_http import (
+    BadResponse,
+    NotFound,
+    SiteBusy,
+    SiteUnavailable,
+    UserNotFound,
+)
 from tests.games import END_TIME, FOOLS_UCI, lichess_entry
-from tests.site_server import SiteServer, lines_reply, reply, site_server
+from tests.site_server import SiteServer, json_reply, lines_reply, reply, site_server
 
 AGENT = "test-agent/1.0"
 QUERY = (
@@ -314,3 +323,94 @@ def test_a_game_against_the_computer_has_no_rating_and_is_skipped() -> None:
     del entry["players"]["black"]["rating"]
 
     assert game_of(entry) is None
+
+
+USER_FIXTURE = Path(__file__).parent / "fixtures" / "lichess_user.json"
+
+
+def ratings_from(
+    server: SiteServer, monkeypatch: pytest.MonkeyPatch
+) -> list[SiteRating]:
+    monkeypatch.setattr(lichess, "API_PREFIX", f"{server.url}/api/")
+    return Lichess(AGENT).ratings("alice")
+
+
+def test_the_ratings_come_from_one_json_request_for_the_user(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with site_server() as server:
+        server.routes["/api/user/alice"] = json_reply(
+            json.loads(USER_FIXTURE.read_text())
+        )
+
+        found = ratings_from(server, monkeypatch)
+
+        assert found == [
+            SiteRating("bullet", 2431, False),
+            SiteRating("blitz", 2287, False),
+            SiteRating("rapid", 1802, True),
+            SiteRating("correspondence", 1650, True),
+        ]
+        [seen] = server.requests
+        assert (seen["method"], seen["path"]) == ("GET", "/api/user/alice")
+        assert seen["headers"]["User-Agent"] == AGENT
+        assert seen["headers"]["Accept"] == "application/json"
+        assert not {"Authorization", "Cookie"} & set(seen["headers"])
+
+
+def test_the_ratings_request_has_the_short_limits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(site_http, "QUICK_RESPONSE_BYTES", 100)
+    with site_server() as server:
+        server.routes["/api/user/alice"] = json_reply(
+            json.loads(USER_FIXTURE.read_text())
+        )
+
+        with pytest.raises(BadResponse):
+            ratings_from(server, monkeypatch)
+
+
+def test_a_404_for_the_ratings_is_a_bad_response_not_an_unknown_username(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with site_server() as server, pytest.raises(NotFound):
+        ratings_from(server, monkeypatch)
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [(429, SiteBusy), (503, SiteUnavailable), (500, SiteUnavailable)],
+)
+def test_other_answers_for_the_ratings_are_passed_on(
+    status: int, error: type[Exception], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with site_server() as server:
+        server.routes["/api/user/alice"] = reply(status)
+
+        with pytest.raises(error):
+            ratings_from(server, monkeypatch)
+
+
+@pytest.mark.parametrize("body", [b"<html>", b"", b"[" * 200_000, b"[]", b"{}"])
+def test_ratings_that_are_not_a_user_are_a_bad_response(
+    body: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with site_server() as server:
+        server.routes["/api/user/alice"] = reply(body=body)
+
+        with pytest.raises(BadResponse):
+            ratings_from(server, monkeypatch)
+
+
+@pytest.mark.parametrize("username", ["../x", "a/b", "a?b=1", "", "a b", "ab\n"])
+def test_a_username_the_site_could_not_have_is_unknown_without_any_request(
+    username: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with site_server() as server:
+        monkeypatch.setattr(lichess, "API_PREFIX", f"{server.url}/api/")
+
+        with pytest.raises(UserNotFound):
+            Lichess(AGENT).ratings(username)
+
+        assert server.requests == []
