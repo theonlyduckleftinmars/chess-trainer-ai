@@ -182,6 +182,14 @@ export function sessionOpen(progress: Progress, id: SessionId, today: number) {
   return stepStatus(progress, id) !== "locked";
 }
 
+export function sessionAfter(
+  progress: Progress,
+  id: SessionId,
+  today: number,
+): SessionId | null {
+  return sessionOpen(progress, id, today) ? id : currentStep(progress);
+}
+
 export function stepBefore(id: SessionId) {
   const at = STEP_IDS.findIndex((stepId) => stepId === id);
   const number = at < 0 ? STEPS.length : at;

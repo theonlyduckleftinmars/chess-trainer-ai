@@ -15,6 +15,7 @@ import {
   QUICK_MS,
   requeue,
   rescheduleCheck,
+  sessionAfter,
   SESSION_SIZE,
   SESSION_IDS,
   sessionOpen,
@@ -346,6 +347,30 @@ describe("sessionOpen", () => {
       "nb",
       "play",
     ]);
+  });
+});
+
+describe("sessionAfter", () => {
+  const fwOnly = withTable(newProgress(0), "fw", masteredAll("fw"));
+  const everything = STEP_IDS.reduce(
+    (progress, id) => withTable(progress, id, masteredAll(id)),
+    newProgress(0),
+  );
+
+  test("a session that is open stays what it is", () => {
+    expect(sessionAfter(fwOnly, "nw", 0)).toBe("nw");
+    expect(sessionAfter(fwOnly, "fw", 0)).toBe("fw");
+    expect(sessionAfter(everything, "mix", 0)).toBe("mix");
+  });
+
+  test("a practice that a miss has just closed leads to the step that is current", () => {
+    const missed = withTable(everything, "fb", {
+      ...masteredAll("fb"),
+      c4: item("learning", 0, []),
+    });
+
+    expect(sessionAfter(missed, "mix", 0)).toBe("fb");
+    expect(sessionAfter(newProgress(0), "mix", 0)).toBe("fw");
   });
 });
 
