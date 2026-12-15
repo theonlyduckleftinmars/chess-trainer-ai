@@ -103,26 +103,22 @@ def explain_or_template(
     """
     if explainer is None:
         return template(facts, NO_PROVIDER)
-    prompt = render(facts)
-    outcome = _attempt(explainer, prompt, facts)
+    outcome = _attempt(explainer, facts)
     if not isinstance(outcome, _Refused):
         return outcome
     if not outcome.target:
         return template(facts, outcome.reason, outcome.kind)
-    again = _attempt(explainer, prompt, facts, (outcome.target,))
+    again = _attempt(explainer, facts, (outcome.target,))
     if not isinstance(again, _Refused):
         return again
     return template(facts, outcome.reason, again=again.code)
 
 
 def _attempt(
-    explainer: Explainer,
-    prompt: Prompt,
-    facts: ExplanationFacts,
-    exclude: tuple[str, ...] = (),
+    explainer: Explainer, facts: ExplanationFacts, exclude: tuple[str, ...] = ()
 ) -> Explained | _Refused:
     try:
-        reply = explainer.explain(prompt, exclude)
+        reply = explainer.explain(render(facts), exclude)
     except ExplainerError as error:
         return _Refused(error.reason)
     except Exception as error:

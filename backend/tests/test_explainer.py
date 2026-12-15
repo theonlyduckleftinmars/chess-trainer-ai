@@ -257,6 +257,24 @@ def test_an_error_on_the_first_ask_is_never_asked_again_and_gets_no_verdict(
     assert provider.verdicts == []
 
 
+def test_an_error_while_rendering_the_prompt_gives_the_template_and_calls_nobody(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def broken(facts: object) -> Prompt:
+        raise RuntimeError("canary")
+
+    monkeypatch.setattr("app.explainer.render", broken)
+    provider = FakeProvider(GOOD_ANSWERS[0])
+
+    with caplog.at_level(logging.INFO, logger="app.explanations"):
+        explained = explain_or_template(provider, FACTS)
+
+    assert explained == Explained(TEMPLATE, "template", "provider_error")
+    assert provider.calls == []
+    assert "RuntimeError" in caplog.text
+    assert "canary" not in caplog.text
+
+
 def test_the_reasons_are_a_closed_set_that_holds_every_rule_of_the_check() -> None:
     assert set(get_args(ProviderReason)) == {TIMEOUT, RATE_LIMITED, UNAVAILABLE}
     assert set(get_args(FallbackReason)) == {
