@@ -4,7 +4,6 @@ from typing import NamedTuple
 from app.explanation_facts import ExplanationFacts, Loose
 
 PROMPT_VERSION = 1
-TEMPERATURE = 0.2
 MAX_OUTPUT_TOKENS = 120
 
 SYSTEM = (

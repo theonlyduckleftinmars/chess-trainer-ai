@@ -16,7 +16,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app import explanations
 from app.evals import EVALS
-from app.explainer import Explainer, ExplainerError
+from app.explainer import Explainer, ExplainerError, Reply
 from app.explanation_cache import cache_key, facts_at
 from app.explanation_prompt import PROMPT_VERSION, render
 from app.judging import cutoffs_for, judge
@@ -226,9 +226,9 @@ def test_the_transactions_close_before_the_provider_is_called_and_a_new_one_stor
     events: list[str] = []
 
     class Recording(FakeProvider):
-        def explain(self, prompt: Any) -> str:
+        def explain(self, prompt: Any, exclude: tuple[str, ...] = ()) -> Reply:
             events.append("call")
-            return super().explain(prompt)
+            return super().explain(prompt, exclude)
 
     cast(FastAPI, client.app).state.database = FakeDatabase(session, events)
     provide(client, Recording(GOOD))
@@ -587,12 +587,12 @@ def test_a_fifth_call_at_once_gets_the_template_with_busy() -> None:
     started = threading.Barrier(LLM_PROVIDER_CALLS + 1)
 
     class Held(FakeProvider):
-        def explain(self, prompt: Any) -> str:
+        def explain(self, prompt: Any, exclude: tuple[str, ...] = ()) -> Reply:
             self.calls.append(prompt)
             if len(self.calls) <= LLM_PROVIDER_CALLS:
                 started.wait(timeout=10)
                 release.wait(timeout=10)
-            return GOOD
+            return Reply(GOOD)
 
     provider = Held()
     answers: list[Any] = []

@@ -4,6 +4,7 @@ import chess
 
 from app.evals import Position
 from app.explain import MistakeType
+from app.explainer import Reply, Verdict
 from app.explanation_check import Reason
 from app.explanation_facts import ExplanationFacts, build_facts
 from app.explanation_prompt import Prompt, render
@@ -122,8 +123,10 @@ def bad_answers(facts: ExplanationFacts) -> dict[str, BadAnswer]:
 
 class FakeProvider:
     """Answers with what it is told to, in order. An exception in the script is
-    raised, which is how a timeout or a 429 is played, and any other item is
-    returned as it is, so a test can hand back something that is not text.
+    raised, a string becomes the text of a reply that names no giver, a `Reply` is
+    returned as it is, and any other item is returned as it is too, so a test can hand
+    back something that is not an answer. It keeps the prompts it was asked, what each
+    ask excluded, and the verdicts it was told.
     """
 
     provider = "fake"
@@ -132,10 +135,18 @@ class FakeProvider:
     def __init__(self, *script: object) -> None:
         self._script = list(script)
         self.calls: list[Prompt] = []
+        self.excluded: list[tuple[str, ...]] = []
+        self.verdicts: list[tuple[Reply, Verdict]] = []
 
-    def explain(self, prompt: Prompt) -> str:
+    def explain(self, prompt: Prompt, exclude: tuple[str, ...] = ()) -> Reply:
         self.calls.append(prompt)
+        self.excluded.append(exclude)
         answer = self._script.pop(0)
         if isinstance(answer, Exception):
             raise answer
-        return cast(str, answer)
+        if isinstance(answer, str):
+            return Reply(answer)
+        return cast(Reply, answer)
+
+    def verdict(self, reply: Reply, verdict: Verdict) -> None:
+        self.verdicts.append((reply, verdict))

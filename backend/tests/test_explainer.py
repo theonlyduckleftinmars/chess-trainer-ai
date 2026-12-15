@@ -1,3 +1,5 @@
+import hashlib
+import json
 import logging
 import re
 from dataclasses import replace
@@ -15,6 +17,8 @@ from app.explainer import (
     ExplainerError,
     FallbackReason,
     ProviderReason,
+    Reply,
+    Verdict,
     explain_or_template,
 )
 from app.explanation_check import Reason
@@ -22,7 +26,6 @@ from app.explanation_prompt import (
     MAX_OUTPUT_TOKENS,
     PROMPT_VERSION,
     SYSTEM,
-    TEMPERATURE,
     Prompt,
     render,
 )
@@ -124,6 +127,136 @@ def test_an_unexpected_error_is_logged_by_its_type_and_never_by_its_message(
     assert "secret" not in logged
 
 
+def test_a_good_answer_is_told_ok_and_a_refused_one_is_told_the_rule() -> None:
+    good = FakeProvider(GOOD_ANSWERS[0])
+    explain_or_template(good, FACTS)
+
+    assert good.verdicts == [(Reply(GOOD_ANSWERS[0]), "ok")]
+    for name, (text, reason) in bad_answers(FACTS).items():
+        refused = FakeProvider(text)
+        explain_or_template(refused, FACTS)
+
+        assert refused.verdicts == [(Reply(text), str(reason))], name
+
+
+def test_a_verdict_that_raises_never_loses_an_answer_that_passed(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class Failing(FakeProvider):
+        def verdict(self, reply: Reply, verdict: Verdict) -> None:
+            raise RuntimeError("canary")
+
+    with caplog.at_level(logging.INFO, logger="app.explanations"):
+        explained = explain_or_template(Failing(GOOD_ANSWERS[0]), FACTS)
+
+    assert explained == Explained(GOOD_ANSWERS[0], "llm")
+    assert "RuntimeError" in caplog.text
+    assert "canary" not in caplog.text
+
+
+def test_a_verdict_that_raises_does_not_stop_the_ask_again() -> None:
+    text = bad_answers(FACTS)["tactic"].text
+
+    class Failing(FakeProvider):
+        def verdict(self, reply: Reply, verdict: Verdict) -> None:
+            raise RuntimeError("down")
+
+    provider = Failing(Reply(text, "a", "haiku"), Reply(GOOD_ANSWERS[0], "b", "x"))
+
+    assert explain_or_template(provider, FACTS) == Explained(GOOD_ANSWERS[0], "llm")
+    assert provider.excluded == [(), ("haiku",)]
+
+
+def test_a_refusal_from_a_provider_that_names_no_giver_is_not_asked_again() -> None:
+    text = bad_answers(FACTS)["tactic"].text
+    provider = FakeProvider(text, GOOD_ANSWERS[0])
+
+    assert explain_or_template(provider, FACTS).source == "template"
+    assert len(provider.calls) == 1
+
+
+def test_a_refusal_from_a_named_giver_is_asked_again_once_without_that_giver() -> None:
+    text = bad_answers(FACTS)["tactic"].text
+    refused, accepted = Reply(text, "a" * 32, "haiku"), Reply(GOOD_ANSWERS[0], "b", "x")
+    provider = FakeProvider(refused, accepted)
+
+    assert explain_or_template(provider, FACTS) == Explained(GOOD_ANSWERS[0], "llm")
+    assert provider.calls == [render(FACTS)] * 2
+    assert provider.excluded == [(), ("haiku",)]
+    assert provider.verdicts == [(refused, "word"), (accepted, "ok")]
+
+
+def test_a_second_refusal_gives_the_first_rule_and_no_third_ask(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    first = bad_answers(FACTS)["tactic"]
+    second = bad_answers(FACTS)["illegal_move"]
+    provider = FakeProvider(
+        Reply(first.text, "a", "haiku"),
+        Reply(second.text, "b", "other"),
+        Reply(GOOD_ANSWERS[0], "c", "third"),
+    )
+
+    with caplog.at_level(logging.INFO, logger="app.explanations"):
+        explained = explain_or_template(provider, FACTS)
+
+    assert explained == Explained(
+        TEMPLATE, "template", cast(FallbackReason, f"check_{first.reason}")
+    )
+    assert provider.excluded == [(), ("haiku",)]
+    assert [verdict for _, verdict in provider.verdicts] == [
+        first.reason,
+        second.reason,
+    ]
+    assert [r.getMessage() for r in caplog.records] == [
+        f"explanation fell back to the template: check_{first.reason}, "
+        f"ask again: check_{second.reason}"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("again", "code"),
+    [
+        (ExplainerError(UNAVAILABLE), "unavailable"),
+        (ExplainerError(TIMEOUT), "timeout"),
+        (ExplainerError(RATE_LIMITED), "rate_limited"),
+        (RuntimeError("canary"), "provider_error (RuntimeError)"),
+        (None, "bad_answer (NoneType)"),
+    ],
+)
+def test_a_failed_second_ask_gives_the_first_rule_and_is_logged_beside_it(
+    again: object, code: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    first = bad_answers(FACTS)["tactic"]
+    provider = FakeProvider(Reply(first.text, "a", "haiku"), again)
+
+    with caplog.at_level(logging.INFO, logger="app.explanations"):
+        explained = explain_or_template(provider, FACTS)
+
+    assert explained == Explained(
+        TEMPLATE, "template", cast(FallbackReason, f"check_{first.reason}")
+    )
+    assert len(provider.verdicts) == 1
+    assert [r.getMessage() for r in caplog.records] == [
+        f"explanation fell back to the template: check_{first.reason}, "
+        f"ask again: {code}"
+    ]
+    assert "canary" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "error", [ExplainerError(TIMEOUT), RuntimeError("x"), None, 42]
+)
+def test_an_error_on_the_first_ask_is_never_asked_again_and_gets_no_verdict(
+    error: object,
+) -> None:
+    provider = FakeProvider(error, Reply(GOOD_ANSWERS[0], "a", "haiku"))
+
+    assert explain_or_template(provider, FACTS).source == "template"
+    assert len(provider.calls) == 1
+    assert provider.verdicts == []
+
+
 def test_the_reasons_are_a_closed_set_that_holds_every_rule_of_the_check() -> None:
     assert set(get_args(ProviderReason)) == {TIMEOUT, RATE_LIMITED, UNAVAILABLE}
     assert set(get_args(FallbackReason)) == {
@@ -175,9 +308,42 @@ def test_a_good_answer_is_not_logged_as_a_fallback(
 
 
 def test_the_prompt_is_version_one_with_the_settings_the_ruling_fixed() -> None:
-    assert (PROMPT_VERSION, TEMPERATURE, MAX_OUTPUT_TOKENS) == (1, 0.2, 120)
+    assert (PROMPT_VERSION, MAX_OUTPUT_TOKENS) == (1, 120)
     for phrase in ("ALLOWED_MOVES", "digits", "at most 60 words", "plain text"):
         assert phrase in SYSTEM
+
+
+PINNED_PROMPTS = {
+    1: "060854865874ac531508df46a72de727ba02b048097d6c9b5fec8cd11be88e81",
+}
+
+
+def test_a_change_to_the_prompt_needs_a_new_prompt_version_and_a_new_pin() -> None:
+    material = json.dumps([SYSTEM, render(FACTS).user, MAX_OUTPUT_TOKENS])
+
+    assert (
+        PINNED_PROMPTS.get(PROMPT_VERSION)
+        == hashlib.sha256(material.encode()).hexdigest()
+    )
+
+
+def test_the_rules_of_the_check_are_the_verdicts_the_gateway_takes_for_explain() -> (
+    None
+):
+    assert [reason.value for reason in Reason] == [
+        "size",
+        "sentences",
+        "paragraph",
+        "characters",
+        "link",
+        "move",
+        "square",
+        "piece",
+        "owner",
+        "piece_square",
+        "number",
+        "word",
+    ]
 
 
 def test_the_prompt_lists_the_facts_as_key_value_lines_and_then_the_allowed_moves() -> (
