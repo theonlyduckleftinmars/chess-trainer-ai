@@ -30,6 +30,7 @@ from app.auth import TokenVerifier
 from app.db import Database, DatabaseConfigError
 from app.envelope import Envelope, install_error_handlers, ok
 from app.explainer import Explainer
+from app.explainer_gateway import GatewayExplainer
 from app.jobs import (
     AnalysisQueue,
     PlayQueue,
@@ -85,6 +86,13 @@ def create_app(
     backoff: Backoff | None = None,
 ) -> FastAPI:
     configure_logging()
+    if (
+        explainer is None
+        and settings.llm_provider == "gateway"
+        and settings.gateway_url
+        and settings.gateway_token
+    ):
+        explainer = GatewayExplainer(settings.gateway_url, settings.gateway_token)
     database = Database(
         settings.database_url.get_secret_value(), settings.database_ca_file
     )

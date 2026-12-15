@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from redis import Redis
 
 import app.main
+from app.explainer_gateway import GatewayExplainer
 from app.jobs import RqPlayQueue, RqSyncQueue
 from app.main import app_from_env, create_app
 from tests.support import DATABASE_URL, FakeCounter, settings_for
@@ -25,7 +26,7 @@ ENV = {
 
 
 def use_env(monkeypatch: pytest.MonkeyPatch, **env: str) -> None:
-    for name in ENV:
+    for name in (*ENV, "LLM_PROVIDER", "GATEWAY_URL", "GATEWAY_TOKEN"):
         monkeypatch.delenv(name, raising=False)
     for name, value in {**ENV, **env}.items():
         monkeypatch.setenv(name, value)
@@ -37,6 +38,64 @@ def test_the_factory_builds_the_app_from_the_environment(
     use_env(monkeypatch)
 
     assert isinstance(app_from_env(), FastAPI)
+
+
+def test_the_factory_gives_the_app_no_explainer_unless_the_provider_is_the_gateway(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_env(monkeypatch)
+    assert app_from_env().state.explainer is None
+
+    use_env(
+        monkeypatch,
+        LLM_PROVIDER="gateway",
+        GATEWAY_URL="http://localhost:8081",
+        GATEWAY_TOKEN=CANARY * 4,
+    )
+    held = app_from_env().state.explainer
+
+    assert isinstance(held, GatewayExplainer)
+    assert (held.provider, held.model) == ("gateway", "explain")
+    assert CANARY not in repr(held)
+
+
+def test_the_gateway_provider_without_its_url_or_token_stops_the_app(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_env(monkeypatch, LLM_PROVIDER="gateway")
+
+    with pytest.raises(SystemExit) as stopped:
+        app_from_env()
+
+    assert "GATEWAY_URL: must be set when LLM_PROVIDER is gateway" in str(stopped.value)
+    assert "GATEWAY_TOKEN: must be set when LLM_PROVIDER is gateway" in str(
+        stopped.value
+    )
+
+
+def test_turning_only_the_provider_off_starts_the_app_with_no_explainer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_env(
+        monkeypatch,
+        LLM_PROVIDER="none",
+        GATEWAY_URL="http://localhost:8081",
+        GATEWAY_TOKEN=CANARY * 4,
+    )
+
+    assert app_from_env().state.explainer is None
+
+
+def test_a_bad_gateway_token_stops_the_app_even_with_no_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_env(monkeypatch, GATEWAY_TOKEN=CANARY)
+
+    with pytest.raises(SystemExit) as stopped:
+        app_from_env()
+
+    assert "GATEWAY_TOKEN: must be 43 to 256 letters" in str(stopped.value)
+    assert CANARY not in str(stopped.value)
 
 
 def test_missing_settings_stop_the_app_with_a_clear_message(
