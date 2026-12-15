@@ -29,6 +29,11 @@ DEFAULT_IMPORT_USER_AGENT = "chess-coach-import/1.0"
 RAILWAY_PRIVATE_SUFFIX = ".railway.internal"
 DNS_LABEL = r"[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?"
 DNS_NAME = re.compile(rf"{DNS_LABEL}(\.{DNS_LABEL})*")
+GATEWAY_URL = re.compile(
+    r"http://(?P<host>[A-Za-z0-9.-]{1,253}):(?P<port>[1-9][0-9]{0,4})"
+)
+GATEWAY_TOKEN = re.compile(r"[A-Za-z0-9_-]{43,256}")
+MAX_PORT = 65535
 
 
 class SettingsError(Exception):
@@ -68,6 +73,11 @@ def _origin(value: str, development: bool, example: str) -> str:
     return f"{parts.scheme}://{parts.netloc.lower()}"
 
 
+def _needed_with_gateway(present: bool, info: ValidationInfo) -> None:
+    if info.data.get("llm_provider") == "gateway" and not present:
+        raise ValueError("must be set when LLM_PROVIDER is gateway")
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -82,7 +92,9 @@ class Settings(BaseModel):
     import_user_agent: str = Field(
         default=DEFAULT_IMPORT_USER_AGENT, validate_default=True
     )
-    llm_provider: Literal["none"] = "none"
+    llm_provider: Literal["none", "gateway"] = "none"
+    gateway_url: str | None = Field(default=None, validate_default=True)
+    gateway_token: SecretStr | None = Field(default=None, validate_default=True)
 
     @property
     def development(self) -> bool:
@@ -168,6 +180,41 @@ class Settings(BaseModel):
             )
         if not development and not parts.password:
             raise ValueError("must include a password")
+        return value
+
+    @field_validator("gateway_url")
+    @classmethod
+    def _gateway_origin(cls, value: str | None, info: ValidationInfo) -> str | None:
+        _needed_with_gateway(value is not None, info)
+        if value is None:
+            return None
+        found = GATEWAY_URL.fullmatch(value)
+        host = found["host"].lower() if found else ""
+        private = DNS_NAME.fullmatch(host) and host.endswith(RAILWAY_PRIVATE_SUFFIX)
+        local = host in LOCAL_HOSTS
+        development = info.data.get("environment") == "development"
+        if (
+            not found
+            or int(found["port"]) > MAX_PORT
+            or not (local if development else private)
+        ):
+            raise ValueError(
+                "must be http://localhost:<port> or http://127.0.0.1:<port>"
+                if development
+                else f"must be http://<name>{RAILWAY_PRIVATE_SUFFIX}:<port>"
+            )
+        return f"http://{host}:{found['port']}"
+
+    @field_validator("gateway_token")
+    @classmethod
+    def _gateway_secret(
+        cls, value: SecretStr | None, info: ValidationInfo
+    ) -> SecretStr | None:
+        _needed_with_gateway(value is not None, info)
+        if value is None:
+            return None
+        if not GATEWAY_TOKEN.fullmatch(value.get_secret_value()):
+            raise ValueError("must be 43 to 256 letters, digits, - or _")
         return value
 
     @field_validator("trusted_proxies", mode="before")

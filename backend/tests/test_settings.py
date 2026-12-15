@@ -28,6 +28,16 @@ DEVELOPMENT = {
 }
 
 
+GATEWAY_URL = "http://llm-gateway.railway.internal:8080"
+GATEWAY_TOKEN = (CANARY + "-") * 4
+GATEWAY = {
+    "LLM_PROVIDER": "gateway",
+    "GATEWAY_URL": GATEWAY_URL,
+    "GATEWAY_TOKEN": GATEWAY_TOKEN,
+}
+LOCAL_GATEWAY = {**GATEWAY, "GATEWAY_URL": "http://localhost:8081"}
+
+
 def refusal(env: dict[str, str]) -> str:
     with pytest.raises(SettingsError) as caught:
         load_settings(env)
@@ -271,6 +281,8 @@ def test_only_known_names_are_read() -> None:
         "trusted_proxies",
         "import_user_agent",
         "llm_provider",
+        "gateway_url",
+        "gateway_token",
     }
 
 
@@ -468,3 +480,235 @@ def test_no_other_value_is_accepted_for_the_llm_provider_in_any_environment(
     env: dict[str, str], name: str
 ) -> None:
     assert "LLM_PROVIDER: " in refusal({**env, "LLM_PROVIDER": name})
+
+
+def test_production_takes_the_gateway_on_the_railway_private_network() -> None:
+    settings = load_settings({**PRODUCTION, **GATEWAY})
+
+    assert settings.llm_provider == "gateway"
+    assert settings.gateway_url == GATEWAY_URL
+    assert settings.gateway_token is not None
+    assert settings.gateway_token.get_secret_value() == GATEWAY_TOKEN
+
+
+@pytest.mark.parametrize(
+    ("url", "kept"),
+    [
+        ("http://localhost:8081", "http://localhost:8081"),
+        ("http://127.0.0.1:8080", "http://127.0.0.1:8080"),
+        ("http://LocalHost:8080", "http://localhost:8080"),
+    ],
+)
+def test_development_takes_the_gateway_on_localhost(url: str, kept: str) -> None:
+    settings = load_settings({**DEVELOPMENT, **GATEWAY, "GATEWAY_URL": url})
+
+    assert settings.gateway_url == kept
+
+
+@pytest.mark.parametrize(
+    ("url", "kept"),
+    [
+        ("http://Llm-Gateway.Railway.Internal:8080", GATEWAY_URL),
+        ("http://a.b.railway.internal:1", "http://a.b.railway.internal:1"),
+        ("http://x.railway.internal:65535", "http://x.railway.internal:65535"),
+    ],
+)
+def test_the_gateway_origin_is_normalised(url: str, kept: str) -> None:
+    settings = load_settings({**PRODUCTION, **GATEWAY, "GATEWAY_URL": url})
+
+    assert settings.gateway_url == kept
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://localhost:8080",
+        "http://127.0.0.1:8080",
+        "https://llm-gateway.railway.internal:8080",
+        "http://llm-gateway.up.railway.app:8080",
+        "http://evil.com:8080",
+        "http://evil.com:8080#@llm-gateway.railway.internal:8080",
+        "http://:pw@llm-gateway.railway.internal:8080",
+        "http://user@llm-gateway.railway.internal:8080",
+        "http://evil.com@llm-gateway.railway.internal:8080",
+        "http://llm-gateway.railway.internal",
+        "http://llm-gateway.railway.internal:",
+        "http://llm-gateway.railway.internal:0",
+        "http://llm-gateway.railway.internal:08080",
+        "http://llm-gateway.railway.internal:65536",
+        "http://llm-gateway.railway.internal:123456",
+        "http://llm-gateway.railway.internal:80a",
+        "http://llm-gateway.railway.internal:8080/",
+        "http://llm-gateway.railway.internal:8080/v1",
+        "http://llm-gateway.railway.internal:8080/?a=b",
+        "http://llm-gateway.railway.internal:8080#x",
+        "http://llm-gateway.railway.internal.:8080",
+        "http://llm-gateway.railway.internal.evil.com:8080",
+        "http://notrailway.internal:8080",
+        "http://railway.internal:8080",
+        "http://.railway.internal:8080",
+        "http://-.railway.internal:8080",
+        "http://a..railway.internal:8080",
+        "http://a_b.railway.internal:8080",
+        "http://a%2e.railway.internal:8080",
+        "http://a%00.railway.internal:8080",
+        "http://[::1]:8080",
+        "http://é.railway.internal:8080",
+        "http://llm gateway.railway.internal:8080",
+        "ftp://llm-gateway.railway.internal:8080",
+        "llm-gateway.railway.internal:8080",
+        "//llm-gateway.railway.internal:8080",
+    ],
+)
+def test_production_refuses_a_gateway_that_is_not_a_railway_private_host_and_port(
+    url: str,
+) -> None:
+    message = refusal({**PRODUCTION, **GATEWAY, "GATEWAY_URL": url})
+
+    assert "GATEWAY_URL: must be http://<name>.railway.internal:<port>" in message
+    assert GATEWAY_TOKEN not in message
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        GATEWAY_URL,
+        "https://localhost:8080",
+        "http://localhost",
+        "http://localhost:8080/",
+        "http://localhost:8080/v1",
+        "http://[::1]:8080",
+        "http://0.0.0.0:8080",
+        "http://localhost.evil.com:8080",
+        "http://evil.com:8080",
+    ],
+)
+def test_development_refuses_a_gateway_that_is_not_on_localhost(url: str) -> None:
+    message = refusal({**DEVELOPMENT, **GATEWAY, "GATEWAY_URL": url})
+
+    assert "GATEWAY_URL: must be http://localhost:<port>" in message
+
+
+@pytest.mark.parametrize("size", [43, 44, 100, 256])
+def test_the_gateway_token_takes_43_to_256_letters_digits_hyphens_and_underscores(
+    size: int,
+) -> None:
+    token = ("Ab0-_" * 60)[:size]
+
+    settings = load_settings({**PRODUCTION, **GATEWAY, "GATEWAY_TOKEN": token})
+
+    assert settings.gateway_token is not None
+    assert settings.gateway_token.get_secret_value() == token
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        CANARY,
+        "a" * 42,
+        "a" * 257,
+        f"{CANARY}-{'a' * 40} x",
+        f"{CANARY}-{'a' * 40}=",
+        f"{CANARY}-{'a' * 40}+",
+        f"{CANARY}-{'a' * 40}/",
+        f"{CANARY}-{'a' * 40}.",
+        f"{CANARY}-{'a' * 40}\u00e9",
+        f"{CANARY}-{'a' * 40}\nX-Injected: 1",
+    ],
+)
+def test_a_gateway_token_of_another_shape_is_refused_without_being_printed(
+    token: str,
+) -> None:
+    message = refusal({**PRODUCTION, **GATEWAY, "GATEWAY_TOKEN": token})
+
+    assert "GATEWAY_TOKEN: must be 43 to 256 letters, digits, - or _" in message
+    assert CANARY not in message
+
+
+def test_the_gateway_provider_needs_both_the_url_and_the_token() -> None:
+    both = refusal({**PRODUCTION, "LLM_PROVIDER": "gateway"})
+    no_token = refusal({**PRODUCTION, **GATEWAY, "GATEWAY_TOKEN": " "})
+    no_url = refusal({**DEVELOPMENT, **LOCAL_GATEWAY, "GATEWAY_URL": ""})
+
+    assert "GATEWAY_URL: must be set when LLM_PROVIDER is gateway" in both
+    assert "GATEWAY_TOKEN: must be set when LLM_PROVIDER is gateway" in both
+    assert "GATEWAY_TOKEN: must be set when LLM_PROVIDER is gateway" in no_token
+    assert "GATEWAY_URL: must be set when LLM_PROVIDER is gateway" in no_url
+
+
+@pytest.mark.parametrize("provider", [{}, {"LLM_PROVIDER": "none"}])
+def test_the_url_and_the_token_may_stay_set_when_the_provider_is_none(
+    provider: dict[str, str],
+) -> None:
+    present = {"GATEWAY_URL": GATEWAY_URL, "GATEWAY_TOKEN": GATEWAY_TOKEN}
+
+    settings = load_settings({**PRODUCTION, **present, **provider})
+
+    assert settings.llm_provider == "none"
+    assert settings.gateway_url == GATEWAY_URL
+    assert settings.gateway_token is not None
+    assert settings.gateway_token.get_secret_value() == GATEWAY_TOKEN
+
+
+@pytest.mark.parametrize("env", [PRODUCTION, DEVELOPMENT])
+def test_switching_only_the_provider_to_none_keeps_the_settings_valid(
+    env: dict[str, str],
+) -> None:
+    gateway = {**env, **(LOCAL_GATEWAY if env is DEVELOPMENT else GATEWAY)}
+
+    assert load_settings(gateway).llm_provider == "gateway"
+    assert load_settings({**gateway, "LLM_PROVIDER": "none"}).llm_provider == "none"
+    assert (
+        load_settings(
+            {k: v for k, v in gateway.items() if k != "LLM_PROVIDER"}
+        ).llm_provider
+        == "none"
+    )
+
+
+@pytest.mark.parametrize("provider", ["none", ""])
+def test_a_url_or_token_that_is_present_is_checked_with_no_provider_too(
+    provider: str,
+) -> None:
+    bad_url = refusal(
+        {
+            **PRODUCTION,
+            **GATEWAY,
+            "LLM_PROVIDER": provider,
+            "GATEWAY_URL": "https://evil.com:8080",
+        }
+    )
+    bad_token = refusal(
+        {**PRODUCTION, **GATEWAY, "LLM_PROVIDER": provider, "GATEWAY_TOKEN": CANARY}
+    )
+
+    assert "GATEWAY_URL: must be http://<name>.railway.internal:<port>" in bad_url
+    assert "GATEWAY_TOKEN: must be 43 to 256 letters, digits, - or _" in bad_token
+    assert CANARY not in bad_token
+
+
+def test_no_provider_needs_neither_the_url_nor_the_token() -> None:
+    for env in (PRODUCTION, DEVELOPMENT):
+        settings = load_settings(env)
+
+        assert settings.gateway_url is None
+        assert settings.gateway_token is None
+
+
+def test_the_gateway_token_never_shows_in_a_repr_a_str_or_a_dump() -> None:
+    settings = load_settings({**PRODUCTION, **GATEWAY})
+
+    for shown in (repr(settings), str(settings), settings.model_dump_json()):
+        assert GATEWAY_TOKEN not in shown
+    assert GATEWAY_TOKEN not in str(settings.model_dump())
+    assert GATEWAY_TOKEN not in repr(settings.gateway_token)
+
+
+@pytest.mark.parametrize("env", [PRODUCTION, DEVELOPMENT])
+def test_the_gateway_provider_is_accepted_in_both_environments(
+    env: dict[str, str],
+) -> None:
+    local = env is DEVELOPMENT
+    settings = load_settings({**env, **(LOCAL_GATEWAY if local else GATEWAY)})
+
+    assert settings.llm_provider == "gateway"
