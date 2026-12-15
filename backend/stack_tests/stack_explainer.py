@@ -1,7 +1,7 @@
 import threading
 from typing import Any
 
-from app.explainer import ExplainerError, ProviderReason
+from app.explainer import ExplainerError, ProviderReason, Reply
 from app.explanation_prompt import Prompt
 from tests.fake_provider import FakeProvider
 
@@ -25,12 +25,12 @@ class StackExplainer(FakeProvider):
         if not hold:
             self.released.set()
 
-    def explain(self, prompt: Prompt) -> str:
+    def explain(self, prompt: Prompt, exclude: tuple[str, ...] = ()) -> Reply:
         with self._lock:
             self.waiting += 1
         try:
             self.released.wait(HOLD_SECONDS)
-            return super().explain(prompt)
+            return super().explain(prompt, exclude)
         finally:
             with self._lock:
                 self.waiting -= 1

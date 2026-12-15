@@ -2,7 +2,7 @@ import logging
 from dataclasses import dataclass
 from typing import Literal, Protocol, cast, get_args
 
-from app.explanation_check import check
+from app.explanation_check import Reason, check
 from app.explanation_facts import ExplanationFacts
 from app.explanation_prompt import Prompt, render
 
@@ -52,11 +52,23 @@ class ExplainerError(Exception):
         self.reason = reason
 
 
+Verdict = Literal["ok"] | Reason
+
+
+@dataclass(frozen=True)
+class Reply:
+    text: str
+    attempt_id: str | None = None
+    target: str | None = None
+
+
 class Explainer(Protocol):
     provider: str
     model: str
 
-    def explain(self, prompt: Prompt) -> str: ...
+    def explain(self, prompt: Prompt, exclude: tuple[str, ...] = ()) -> Reply: ...
+
+    def verdict(self, reply: Reply, verdict: Verdict) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -66,37 +78,78 @@ class Explained:
     reason: FallbackReason | None = None
 
 
+@dataclass(frozen=True)
+class _Refused:
+    reason: FallbackReason
+    kind: str | None = None
+    target: str | None = None
+
+    @property
+    def code(self) -> str:
+        return self.reason if self.kind is None else f"{self.reason} ({self.kind})"
+
+
 def explain_or_template(
     explainer: Explainer | None, facts: ExplanationFacts
 ) -> Explained:
     """The provider's answer when it passes the check, and the template sentence in
     `facts` when there is no provider, it fails or answers with something that is
     not text, or the answer does not pass. The provider is handed only the rendered
-    prompt. The reason is logged as a code, never the answer.
+    prompt, and told whether each answer passed. An answer that fails the check from
+    a provider that names who gave it is asked for once more, without that giver.
+    When that does not give a passing answer either, the reason is the first
+    answer's rule, and the second outcome is logged beside it. The reason is logged
+    as a code, never the answer.
     """
     if explainer is None:
         return template(facts, NO_PROVIDER)
+    outcome = _attempt(explainer, facts)
+    if not isinstance(outcome, _Refused):
+        return outcome
+    if not outcome.target:
+        return template(facts, outcome.reason, outcome.kind)
+    again = _attempt(explainer, facts, (outcome.target,))
+    if not isinstance(again, _Refused):
+        return again
+    return template(facts, outcome.reason, again=again.code)
+
+
+def _attempt(
+    explainer: Explainer, facts: ExplanationFacts, exclude: tuple[str, ...] = ()
+) -> Explained | _Refused:
     try:
-        answer = explainer.explain(render(facts))
+        reply = explainer.explain(render(facts), exclude)
     except ExplainerError as error:
-        return template(facts, error.reason)
+        return _Refused(error.reason)
     except Exception as error:
-        return template(facts, PROVIDER_ERROR, type(error).__name__)
-    if not isinstance(answer, str):
-        return template(facts, BAD_ANSWER, type(answer).__name__)
-    text = answer.strip()
+        return _Refused(PROVIDER_ERROR, type(error).__name__)
+    if not isinstance(reply, Reply) or not isinstance(reply.text, str):
+        return _Refused(BAD_ANSWER, type(reply).__name__)
+    text = reply.text.strip()
     failed = check(text, facts)
-    if failed is not None:
-        return template(facts, cast(FallbackReason, f"check_{failed}"))
-    return Explained(text, "llm")
+    _tell(explainer, reply, "ok" if failed is None else failed)
+    if failed is None:
+        return Explained(text, "llm")
+    return _Refused(cast(FallbackReason, f"check_{failed}"), None, reply.target)
+
+
+def _tell(explainer: Explainer, reply: Reply, verdict: Verdict) -> None:
+    try:
+        explainer.verdict(reply, verdict)
+    except Exception as error:
+        FALLBACKS.warning("verdict not sent: %s", type(error).__name__)
 
 
 def template(
-    facts: ExplanationFacts, reason: FallbackReason, kind: str | None = None
+    facts: ExplanationFacts,
+    reason: FallbackReason,
+    kind: str | None = None,
+    again: str | None = None,
 ) -> Explained:
     FALLBACKS.info(
-        "explanation fell back to the template: %s%s",
+        "explanation fell back to the template: %s%s%s",
         reason,
         "" if kind is None else f" ({kind})",
+        "" if again is None else f", ask again: {again}",
     )
     return Explained(facts.fact, "template", reason)
