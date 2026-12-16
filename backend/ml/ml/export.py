@@ -16,6 +16,7 @@ from ml.arguments import hex_digits
 from ml.checkpoint import load_file
 from ml.config import Settings
 from ml.data import Code
+from ml.evaluate import overlap
 from ml.export_record import (
     FILE_NAMES,
     RECORD,
@@ -202,6 +203,11 @@ def export(
     folder unless both files have the signature and match PyTorch. A folder that
     already holds an export of the same checkpoint is left as it is.
     """
+    if overlap(out_dir, work_dir):
+        raise ExportError(
+            "The output folder and the work folder must not be the same folder or "
+            "hold one another"
+        )
     with locked(out_dir, break_lock):
         if (out_dir / SCORED).exists():
             raise ExportError(
