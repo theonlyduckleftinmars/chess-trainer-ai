@@ -226,6 +226,33 @@ def test_the_job_publishes_both_files_and_a_record_that_scoring_can_check(
     assert not (out / LOCK).exists()
 
 
+@pytest.mark.parametrize("where", ["same", "work in out", "out in work", "linked"])
+def test_equal_or_overlapping_output_and_work_folders_are_refused_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    checkpoint = write_checkpoint(tmp_path / "best.pt")
+    out = tmp_path / "drive"
+    out.mkdir()
+    (out / "keep.txt").write_text("kept")
+    link = tmp_path / "link"
+    link.symlink_to(out)
+    work = {
+        "same": out,
+        "work in out": out / "disk",
+        "out in work": tmp_path,
+        "linked": link,
+    }[where]
+    before = sorted((str(p), p.stat().st_mtime_ns) for p in tmp_path.rglob("*"))
+    monkeypatch.setattr(exporter, "write_onnx", lambda *a: pytest.fail("exported"))
+
+    with pytest.raises(ExportError, match="output folder and the work folder"):
+        export(checkpoint, FIXTURE_PATH, out, work, CODE, log=lambda _: None)
+
+    assert sorted((str(p), p.stat().st_mtime_ns) for p in tmp_path.rglob("*")) == before
+    assert (out / "keep.txt").read_text() == "kept"
+    assert not (out / LOCK).exists()
+
+
 def test_a_folder_whose_export_was_scored_is_refused_before_anything_is_overwritten(
     tmp_path: Path, two_threads: None
 ) -> None:
