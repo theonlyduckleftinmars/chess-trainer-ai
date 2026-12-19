@@ -18,6 +18,7 @@ jobs:
       backend: ${{ steps.scope.outputs.backend }}
       image: ${{ steps.scope.outputs.image }}
       supabase: ${{ steps.scope.outputs.supabase }}
+      dark: ${{ steps.scope.outputs.dark }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,10 +33,13 @@ jobs:
           [ "$#" = 3 ] && [ "$3" = "${HEAD_SHA:?}" ] || { echo "HEAD is not the merge of the pull request head" >&2; exit 1; }
           changed=$(mktemp)
           git diff --name-only --no-renames -z HEAD^1 HEAD > "$changed"
-          web=false backend=false image=false supabase=false
+          web=false backend=false image=false supabase=false dark=false
           while IFS= read -r -d '' file; do
             case "$file" in
               .github/workflows/ci.yml) web=true backend=true image=true supabase=true ;;
+            esac
+            case "$file" in
+              web/*.css|web/index.html|web/src/*[sS]tyles.ts|web/playwright.config.ts|.github/workflows/ci.yml) dark=true ;;
             esac
             case "$file" in
               web/*|backend/tests/fixtures/board_vision_rules.json) web=true ;;
@@ -59,7 +63,7 @@ jobs:
               backend/pyproject.toml|backend/uv.lock|backend/.python-version) supabase=true ;;
             esac
           done < "$changed"
-          printf 'web=%s\nbackend=%s\nimage=%s\nsupabase=%s\n' "$web" "$backend" "$image" "$supabase" | tee -a "$GITHUB_OUTPUT"
+          printf 'web=%s\nbackend=%s\nimage=%s\nsupabase=%s\ndark=%s\n' "$web" "$backend" "$image" "$supabase" "$dark" | tee -a "$GITHUB_OUTPUT"
 
   web:
     needs: changes
@@ -88,7 +92,25 @@ jobs:
           VITE_API_URL: https://api.example.com
       - run: test -s dist/_headers
       - run: npm audit
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --project=light
+
+  web-dark:
+    needs: changes
+    if: needs.changes.outputs.dark == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+      - run: npm ci
+      - run: npm run test:e2e -- --project=dark
 
   backend:
     needs: changes
