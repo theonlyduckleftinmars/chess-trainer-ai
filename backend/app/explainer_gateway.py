@@ -91,7 +91,7 @@ class _Failure(BaseModel):
 
 class GatewayExplainer:
     """Asks the owner's LLM gateway for the explanation of one flagged move, and
-    tells it whether Chess Coach's check accepted the answer. It logs a status and
+    tells it whether chrainer.ai's check accepted the answer. It logs a status and
     a known code, never the token, the prompt, the answer or the gateway's message.
     """
 

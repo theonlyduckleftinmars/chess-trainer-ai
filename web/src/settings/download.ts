@@ -2,7 +2,7 @@ export function exportFileName() {
   const today = new Date();
   const month = String(today.getMonth() + 1).padStart(2, "0");
   const day = String(today.getDate()).padStart(2, "0");
-  return `chess-coach-export-${today.getFullYear()}-${month}-${day}.json`;
+  return `chrainer-export-${today.getFullYear()}-${month}-${day}.json`;
 }
 
 export function saveJson(data: unknown, fileName: string) {

@@ -8,9 +8,9 @@ SIGN_UP_LINK = re.compile(
     r"http://localhost:5173/auth/callback#type=signup&token_hash=[0-9a-f]{56}\b"
 )
 LINK_OR_CODE = re.compile(r"https?:|href|\d{6,}", re.IGNORECASE)
-MAGIC_LINK_SUBJECT = re.compile(r"Chess Coach doesn't sign in by email")
+MAGIC_LINK_SUBJECT = re.compile(r"chrainer\.ai doesn't sign in by email")
 EMAIL_CHANGE_SUBJECT = re.compile(
-    r"Chess Coach doesn't change email addresses by email"
+    r"chrainer\.ai doesn't change email addresses by email"
 )
 
 

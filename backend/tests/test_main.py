@@ -143,7 +143,7 @@ def test_production_refuses_the_default_import_user_agent_and_the_app_stops(
 
     message = str(stopped.value)
     assert "IMPORT_USER_AGENT: " in message
-    assert "chess-coach-import" not in message
+    assert "chrainer.ai-import" not in message
 
 
 def test_a_remote_database_without_a_ca_file_stops_the_app(

@@ -854,11 +854,11 @@ test("downloads the data the API answered, in a file the page names", async () =
     click("Download my data");
 
     await screen.findByText(
-      "Download started: chess-coach-export-2026-12-08.json.",
+      "Download started: chrainer-export-2026-12-08.json.",
     );
     expect(server.keys()).toContain("GET /account/export");
     expect(downloads).toEqual([
-      { href: "blob:export", download: "chess-coach-export-2026-12-08.json" },
+      { href: "blob:export", download: "chrainer-export-2026-12-08.json" },
     ]);
     expect(JSON.parse(await (savedBlob as Blob).text())).toEqual(exported);
     expect((savedBlob as Blob).type).toBe("application/json");
@@ -967,9 +967,7 @@ test.each([
 
     click("Download my data");
 
-    await screen.findByText(
-      `Download started: chess-coach-export-${date}.json.`,
-    );
+    await screen.findByText(`Download started: chrainer-export-${date}.json.`);
   } finally {
     vi.useRealTimers();
     vi.unstubAllEnvs();

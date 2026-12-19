@@ -46,7 +46,7 @@ const byCode = new Map([
   ],
   [
     "account_claimed",
-    "This Lichess account is already verified by another Chess Coach user.",
+    "This Lichess account is already verified by another chrainer.ai user.",
   ],
   [
     "verify_limit_reached",

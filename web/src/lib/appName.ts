@@ -1,1 +1,1 @@
-export const APP_NAME = "Chess Coach";
+export const APP_NAME = "chrainer.ai";

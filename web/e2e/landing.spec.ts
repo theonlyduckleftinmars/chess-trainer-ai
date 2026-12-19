@@ -113,7 +113,7 @@ for (const width of [375, 820, 1440]) {
 
     const bar = page.getByRole("banner");
     const logo = await bar
-      .getByRole("link", { name: "Chess Coach" })
+      .getByRole("link", { name: "chrainer.ai" })
       .boundingBox();
     const signIn = await bar
       .getByRole("link", { name: "Sign in" })
@@ -259,7 +259,7 @@ test("the hero enters on load, once, and not at all under reduced motion", async
   await expect(
     page.getByRole("heading", { level: 1, name: "Sign in" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Chess Coach" }).first().click();
+  await page.getByRole("link", { name: "chrainer.ai" }).first().click();
   await expect(
     page.getByRole("heading", { level: 1, name: /^Game review/ }),
   ).toBeVisible();

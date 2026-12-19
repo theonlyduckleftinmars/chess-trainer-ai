@@ -256,7 +256,7 @@ test("the Lichess verify pages load under the content security policy and Liches
     },
     "POST /chess-accounts/lichess/verify/start": {
       data: {
-        authorize_url: `https://lichess.org/oauth?response_type=code&client_id=chess-coach&state=${state}`,
+        authorize_url: `https://lichess.org/oauth?response_type=code&client_id=chrainer.ai&state=${state}`,
       },
     },
     "POST /chess-accounts/lichess/verify/finish": () => {
@@ -385,7 +385,7 @@ test("the settings page opens every dialog, downloads the data and deletes the a
   await page.getByRole("button", { name: "Download my data" }).click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(
-    /^chess-coach-export-\d{4}-\d{2}-\d{2}\.json$/,
+    /^chrainer-export-\d{4}-\d{2}-\d{2}\.json$/,
   );
 
   await page.getByRole("button", { name: "Delete my account" }).click();

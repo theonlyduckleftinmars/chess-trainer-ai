@@ -41,7 +41,7 @@ TABLES = {
     "bot_games",
 }
 FILE_NAME = re.compile(
-    r'^attachment; filename="chess-coach-export-\d{4}-\d{2}-\d{2}\.json"$'
+    r'^attachment; filename="chrainer-export-\d{4}-\d{2}-\d{2}\.json"$'
 )
 STOP = threading.Event()
 

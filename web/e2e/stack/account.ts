@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { linkIn, waitForEmail } from "./mail";
 
-export const SIGN_UP_EMAIL = /^Confirm your email for Chess Coach$/;
+export const SIGN_UP_EMAIL = /^Confirm your email for chrainer\.ai$/;
 
 export type Account = { email: string; password: string };
 

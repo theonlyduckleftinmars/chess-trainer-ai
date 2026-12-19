@@ -178,7 +178,7 @@ for (const [where, width, height] of SIZES) {
       page.getByRole("heading", { level: 1, name: "Find the square" }),
     ).toHaveCount(1);
     await expect(page).toHaveTitle(
-      "Find the square, White's side | Chess Coach",
+      "Find the square, White's side | chrainer.ai",
     );
     await expect(
       page.getByText("White's side. 20 prompts, no clock."),
@@ -224,7 +224,7 @@ for (const [where, width, height] of SIZES) {
     await expect(
       page.getByRole("heading", { level: 1, name: "Name the square" }),
     ).toBeFocused();
-    await expect(page).toHaveTitle("Name the square | Chess Coach");
+    await expect(page).toHaveTitle("Name the square | chrainer.ai");
     await expect(
       page.getByText(
         "This step opens after step 1: Find the square, White's side.",

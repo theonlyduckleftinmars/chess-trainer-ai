@@ -1,6 +1,8 @@
-# Chess Coach
+# chrainer.ai
 
 A free chess trainer that adapts to each player. It reviews your chess.com and Lichess games against your own rating goal, using Stockfish, a move-prediction model and plain-language explanations. The project is in Phase 1 (game review) and isn't ready to use yet.
+
+The product is named chrainer.ai. Names that are real identifiers keep the old name: the Worker `chess-coach`, the `chess-coach-api` Docker tags and the `chess-coach-ml` Drive folder.
 
 ## Layout
 
@@ -111,7 +113,7 @@ A review searches every position with 250,000 nodes, one thread and a 64 MB hash
 - `IMPORT_USER_AGENT` is the User-Agent sent to chess.com and Lichess (`.env.example`). It defaults to a generic value that is fine for local work. Lichess requires a value that names the app, its website or a contact email, so production refuses the default and stops at startup until you set it.
 - `LLM_PROVIDER` is `none` or `gateway`. `none`, the default, never sends an explanation to a provider, and every answer is the template sentence. `gateway` sends each flagged move's prompt to the owner's LLM gateway, which answers with Claude Haiku. It needs `GATEWAY_URL` and `GATEWAY_TOKEN`, and each is checked whenever it is set, so setting only `LLM_PROVIDER` back to `none` turns explanations off with no other change. `GATEWAY_URL` is `http://<name>.railway.internal:<port>` in production (checked like the Redis host: a DNS name that ends `.railway.internal`, an explicit port, and no user, path, query or fragment) and `http://localhost:<port>` or `http://127.0.0.1:<port>` in development; a public host is refused even over https. `GATEWAY_TOKEN` is 43 to 256 letters, digits, `-` or `_`, and on Railway a reference to the gateway's own variable.
   - The call is one POST through the no-redirect, no-proxy client. The first ask has 12 seconds, a re-ask 8 and a verdict 1, each as a wall-clock limit on the whole exchange, at most 22 seconds together. Every body is capped at 64 KiB, the answer and the error alike, and read through a schema: a malformed body, a redirect or an unknown status is `provider_error`, a 429 `budget_exhausted` is `rate_limited` (and starts the one-minute busy window), a 503 `all_failed` or `store_unavailable`, a refused connection and a reset are `unavailable`, and a 504 `deadline` or a client timeout is `timeout`.
-  - Chess Coach's check stays the final gate. Each answer, including one the gateway cached, is sent back as a verdict (`ok` or the rule that refused it, best effort), so the gateway keeps accepted answers and drops refused ones. A refused answer is asked for once more with `exclude` set to the target that gave it (`cache` for a cached answer). Whatever the second ask gives, if it does not pass the reason is the first answer's rule, and the second outcome is logged beside it. Only the first ask's 429 starts the busy window. The token, the prompt, the answer and the gateway's own message are never logged, only a status and a known code.
+  - chrainer.ai's check stays the final gate. Each answer, including one the gateway cached, is sent back as a verdict (`ok` or the rule that refused it, best effort), so the gateway keeps accepted answers and drops refused ones. A refused answer is asked for once more with `exclude` set to the target that gave it (`cache` for a cached answer). Whatever the second ask gives, if it does not pass the reason is the first answer's rule, and the second outcome is logged beside it. Only the first ask's 429 starts the busy window. The token, the prompt, the answer and the gateway's own message are never logged, only a status and a known code.
 
 ### Scheduled sync
 
@@ -247,7 +249,7 @@ Variables on `api`, `sync-worker` and `analysis-worker` (set non-secret ones wit
 | `SUPABASE_PUBLISHABLE_KEY` | the publishable key from step 1 |
 | `WEB_ORIGIN` | the `*.workers.dev` address, with no path |
 | `REDIS_URL` | the Railway reference `${{redis.REDIS_URL}}`, never a copied value |
-| `IMPORT_USER_AGENT` | the app's name and its web address, such as `chess-coach/1.0 (+https://chess-coach.<your subdomain>.workers.dev)` |
+| `IMPORT_USER_AGENT` | the app's name and its web address, such as `chrainer.ai/1.0 (+https://chess-coach.<your subdomain>.workers.dev)` |
 | `TRUSTED_PROXIES` | on `api` only, and only after the proxy check shows which address and header Railway's proxy really sends. Leave it unset until then |
 
 The `STOCKFISH_PATH` is already set in the image. On the `redis` service, `REDIS_PASSWORD` comes from the password script, and `REDIS_URL` is `redis://default:${{REDIS_PASSWORD}}@${{RAILWAY_PRIVATE_DOMAIN}}:6379/0`. Plain `redis://` is allowed in production only for a plain host name (letters, digits, hyphens and dots, after any percent-decoding) that ends in `.railway.internal`, and only with a password.

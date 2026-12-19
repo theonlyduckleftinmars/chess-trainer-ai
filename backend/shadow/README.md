@@ -1,4 +1,4 @@
-# Chess Coach shadow bot
+# chrainer.ai shadow bot
 
 A separate uv project, like `backend/maia_export/` and `backend/ml/`. Nothing here goes into the API image: `backend/.dockerignore` leaves it out and CI checks that `/app/shadow` is absent. It never imports `backend/ml`, `maia2`, `einops` or `onnxruntime`, and a test pins that. The lock is hashed and covers Linux x86-64 and macOS arm64. torch 2.15.0 comes from PyPI on macOS and from the PyTorch CPU index on Linux (marked `explicit`), so no NVIDIA libraries are locked.
 
@@ -59,12 +59,12 @@ uv sync --locked
 uv run python -m shadow.weights ~/maia2-weights
 ```
 
-In the app, Settings, "Download my data". The file lands in `~/Downloads` as `chess-coach-export-YYYY-MM-DD.json`. Keep it there: the command refuses a path inside any git checkout, for the export and for the report folder.
+In the app, Settings, "Download my data". The file lands in `~/Downloads` as `chrainer-export-YYYY-MM-DD.json`. Keep it there: the command refuses a path inside any git checkout, for the export and for the report folder.
 
 First, count only. It reads the export, prints counts, loads no weights and fits nothing:
 
 ```
-uv run --locked python -m shadow.experiment ~/Downloads/chess-coach-export-YYYY-MM-DD.json --count-only
+uv run --locked python -m shadow.experiment ~/Downloads/chrainer-export-YYYY-MM-DD.json --count-only
 ```
 
 It prints, for `blitz` (bullet and blitz games) and `rapid` (rapid, classical and correspondence): the games, the positions from half-move 11, whether the family meets the 150-game floor, and the games and positions the newest 20% would hold out. Only a family with 150 games or more is fitted. The floor is not lowered.
@@ -72,7 +72,7 @@ It prints, for `blitz` (bullet and blitz games) and `rapid` (rapid, classical an
 Then, only when a family meets the floor:
 
 ```
-uv run --locked python -m shadow.experiment ~/Downloads/chess-coach-export-YYYY-MM-DD.json --weights ~/maia2-weights --out ~/shadow-stage1
+uv run --locked python -m shadow.experiment ~/Downloads/chrainer-export-YYYY-MM-DD.json --weights ~/maia2-weights --out ~/shadow-stage1
 ```
 
 It does these in order:

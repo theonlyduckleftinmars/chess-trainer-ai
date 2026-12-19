@@ -17,7 +17,7 @@ import {
 import { backdateSignUpEmail } from "./database";
 import { linkIn, waitForEmail, waitForEmails, type Mail } from "./mail";
 
-const RESET_EMAIL = /^Choose a new password for Chess Coach$/;
+const RESET_EMAIL = /^Choose a new password for chrainer\.ai$/;
 
 async function freshPage(
   browser: Browser,

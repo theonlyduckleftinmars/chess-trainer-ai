@@ -267,7 +267,7 @@ def test_a_production_worker_on_linux_is_given_the_default_worker_class(
 
 
 @pytest.mark.parametrize("queue", ["sync", "analysis"])
-@pytest.mark.parametrize("value", [None, "", "chess-coach-import/1.0"])
+@pytest.mark.parametrize("value", [None, "", "chrainer.ai-import/1.0"])
 def test_a_production_worker_refuses_the_default_user_agent_naming_only_the_setting(
     monkeypatch: pytest.MonkeyPatch, queue: str, value: str | None
 ) -> None:
@@ -282,7 +282,7 @@ def test_a_production_worker_refuses_the_default_user_agent_naming_only_the_sett
         worker.start(queue, pick_fake)
 
     assert "IMPORT_USER_AGENT: " in str(stopped.value)
-    assert "chess-coach-import" not in str(stopped.value)
+    assert "chrainer.ai-import" not in str(stopped.value)
     assert FakeWorker.started == []
 
 

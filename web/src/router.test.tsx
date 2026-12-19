@@ -235,7 +235,7 @@ test.each(["/sign-in", "/sign-up"])(
     await renderAt(path);
 
     const banner = within(screen.getByRole("banner"));
-    expect(banner.getByRole("link", { name: "Chess Coach" })).toBeDefined();
+    expect(banner.getByRole("link", { name: "chrainer.ai" })).toBeDefined();
     expect(banner.queryByRole("link", { name: "Sign in" })).toBeNull();
     expect(screen.getAllByRole("navigation", { name: "Main" })).toHaveLength(1);
   },
