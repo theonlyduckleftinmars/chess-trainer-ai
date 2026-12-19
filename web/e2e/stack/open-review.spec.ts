@@ -45,7 +45,7 @@ async function expectImportingList(page: Page) {
     page
       .getByRole("list", { name: "Review goals", exact: true })
       .getByRole("listitem"),
-  ).toContainText(["chess.com Blitz 950 to 1700"]);
+  ).toHaveText([/^chess\.com Blitz\s*950 to 1700/]);
 }
 
 async function expectReviewingList(page: Page) {
