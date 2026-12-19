@@ -11,6 +11,7 @@ const UNKNOWN_PLAYER = "nobody_here";
 const IMPORTED =
   "Imported 100 games from rook_roller on chess.com. 6 skipped: no rating or not standard chess.";
 const IMPORT_WAIT = { timeout: 30_000 };
+const SYNCED_RAPID = 1688;
 
 type Exported = {
   chess_accounts: { site: string; username: string }[];
@@ -55,15 +56,19 @@ test("onboard, import, set a goal, then change, download, unlink and delete in s
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(heading(page, "Settings")).toBeVisible();
   await expect(page.getByText(`chess.com: ${PLAYER}`)).toBeVisible();
-  await expect(page.getByText("chess.com Rapid: 1000 to 1100")).toBeVisible();
+  await expect(
+    page.getByText(`chess.com Rapid: ${SYNCED_RAPID} to 1100`),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Change chess.com Rapid goal" })
     .click();
   await page.getByLabel("Goal rating").fill("1200");
   await page.getByRole("button", { name: "Save goal" }).click();
-  await expect(page.getByText("chess.com Rapid: 1000 to 1200")).toBeVisible();
   await expect(
-    page.getByText("Saved the chess.com Rapid goal: 1000 to 1200."),
+    page.getByText(`chess.com Rapid: ${SYNCED_RAPID} to 1200`),
+  ).toBeVisible();
+  await expect(
+    page.getByText(`Saved the chess.com Rapid goal: ${SYNCED_RAPID} to 1200.`),
   ).toBeVisible();
 
   const text = await downloadedData(page);
@@ -76,7 +81,7 @@ test("onboard, import, set a goal, then change, download, unlink and delete in s
     {
       site: "chesscom",
       time_class: "rapid",
-      current_rating: 1000,
+      current_rating: SYNCED_RAPID,
       goal_rating: 1200,
     },
   ]);

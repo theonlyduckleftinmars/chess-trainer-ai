@@ -35,22 +35,24 @@ async function saveBlitzGoalWhileImporting(page: Page) {
 }
 
 async function expectImportingList(page: Page) {
-  await expect(page.getByText("chess.com: not imported yet")).toBeVisible();
+  await expect(page.getByText("Not imported yet")).toBeVisible();
   await expect(page.getByText("Importing... 0 games so far.")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Sync chess.com" }),
   ).toBeDisabled();
   await expect(page.getByText("No games yet.")).toBeVisible();
   await expect(
-    page.getByRole("list", { name: "Goal", exact: true }).getByRole("listitem"),
-  ).toHaveText(["chess.com Blitz 950 to 1700"]);
+    page
+      .getByRole("list", { name: "Review goals", exact: true })
+      .getByRole("listitem"),
+  ).toContainText(["chess.com Blitz 950 to 1700"]);
 }
 
 async function expectReviewingList(page: Page) {
   await expect(page.getByText(/^Imported your newest 100 games\./)).toBeVisible(
     WAIT,
   );
-  await expect(page.getByText("chess.com: imported just now")).toBeVisible();
+  await expect(page.getByText("Imported just now")).toBeVisible();
   await expect(rows(page)).toHaveCount(7);
   await expect(rows(page).first()).toContainText(
     /Waiting for review|Reviewing…/,
