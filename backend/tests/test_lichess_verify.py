@@ -135,6 +135,7 @@ def test_start_returns_a_pkce_url_with_no_scope_and_keeps_the_state_for_the_user
         "state",
     }
     assert query["response_type"] == "code"
+    assert query["client_id"] == "chrainer.ai"
     assert query["code_challenge_method"] == "S256"
     assert query["redirect_uri"] == f"{WEB_ORIGIN}/settings/lichess"
     [(state, (owner, verifier))] = states.held.items()
