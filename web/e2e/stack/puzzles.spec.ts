@@ -56,16 +56,15 @@ async function openThePuzzleFromWeakSpots(page: Page) {
   await expect(
     page.getByText("0 to repeat, 1 new. From your newest reviewed game."),
   ).toBeVisible();
-  await expect(page.getByText("Blunder", { exact: true })).toBeVisible();
+  await expect(page.getByText("Blunder in your game")).toBeVisible();
   await expect(yourMove(page)).toBeVisible();
 }
 
 async function missItWithAMoveTheEngineChecks(page: Page) {
   await play(page, LOSING_MOVE);
-  await expect(page.getByText(/^Not quite\./)).toContainText(
-    "Your opponent's best reply would be exf4.",
-    WAIT,
-  );
+  await expect(
+    page.getByRole("status").filter({ hasText: "Not quite." }),
+  ).toContainText("Your opponent's best reply would be exf4.", WAIT);
   await expect(yourMove(page)).toBeFocused();
   await expect(
     page.getByRole("heading", { level: 3, name: "The answer" }),
