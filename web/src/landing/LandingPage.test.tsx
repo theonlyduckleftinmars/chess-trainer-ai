@@ -106,6 +106,7 @@ test("the closing and the footer links go to the sections and the sign-in page",
 
 test("the panels that show the product are described, hold no control of their own and no tab stop", async () => {
   await renderAt("/");
+  await main().findByRole("img", { name: /^The puzzle position/ });
 
   const panels = main().getAllByRole("group", {
     name: /^(?:A puzzle|Weak spots|Goals|The Your data)/,
@@ -113,6 +114,9 @@ test("the panels that show the product are described, hold no control of their o
 
   expect(panels).toHaveLength(4);
   for (const panel of panels) {
-    expect(panel.querySelectorAll("a, button, [tabindex]")).toHaveLength(0);
+    const stops = [...panel.querySelectorAll("a, button, [tabindex]")].filter(
+      (element) => !element.closest("[inert]"),
+    );
+    expect(stops).toHaveLength(0);
   }
 });
