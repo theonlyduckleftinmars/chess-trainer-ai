@@ -14,7 +14,7 @@ from app.site_http import BadResponse, SiteBusy, SiteError, SiteUnavailable
 
 ORIGIN = "https://lichess.org"
 AUTHORIZE_URL = f"{ORIGIN}/oauth"
-CLIENT_ID = "chess-coach"
+CLIENT_ID = "chrainer.ai"
 TOTAL_SECONDS = 5
 MAX_RESPONSE_BYTES = 16 * 1024
 MAX_CALLS_AT_ONCE = 4

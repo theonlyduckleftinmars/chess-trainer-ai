@@ -155,7 +155,7 @@ test.each([
   [
     409,
     "account_claimed",
-    "This Lichess account is already verified by another Chess Coach user.",
+    "This Lichess account is already verified by another chrainer.ai user.",
   ],
   [409, "account_not_linked", "Link an account for this site first."],
   [

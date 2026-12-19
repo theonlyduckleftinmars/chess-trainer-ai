@@ -146,7 +146,7 @@ test("the bottom bar is the sibling right after the banner and before the main r
   }, BAR);
   expect(order).toEqual([true, "main"]);
 
-  await page.getByRole("link", { name: "Chess Coach" }).focus();
+  await page.getByRole("link", { name: "chrainer.ai" }).focus();
   const names: string[] = [];
   for (let step = 0; step < 6; step += 1) {
     await page.keyboard.press("Tab");
@@ -180,7 +180,7 @@ for (const width of [320, 1280]) {
       page.getByRole("banner").getByRole("navigation", { name: "Main" }),
     ).toHaveCount(1);
     await expect(mainNav(page).getByRole("link")).toHaveText([
-      "Chess Coach",
+      "chrainer.ai",
       "Sign in",
     ]);
     await expect(page.locator(BAR)).toHaveCount(0);

@@ -34,3 +34,6 @@ coverage/
 .DS_Store
 
 /backend/models/
+
+chrainer-export-*.json
+chess-coach-export-*.json

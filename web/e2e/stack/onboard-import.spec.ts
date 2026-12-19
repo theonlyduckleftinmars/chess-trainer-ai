@@ -29,7 +29,7 @@ async function downloadedData(page: Page) {
   await page.getByRole("button", { name: "Download my data" }).click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(
-    /^chess-coach-export-\d{4}-\d{2}-\d{2}\.json$/,
+    /^chrainer-export-\d{4}-\d{2}-\d{2}\.json$/,
   );
   return readFile(await file.path(), "utf8");
 }

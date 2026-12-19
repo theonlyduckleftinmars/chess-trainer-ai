@@ -25,7 +25,7 @@ from stack_tests.stack import Stack
 pytestmark = pytest.mark.usefixtures("clean_limits")
 EXPORT = "/account/export"
 FILE_NAME = re.compile(
-    r'^attachment; filename="chess-coach-export-\d{4}-\d{2}-\d{2}\.json"$'
+    r'^attachment; filename="chrainer-export-\d{4}-\d{2}-\d{2}\.json"$'
 )
 NOTHING = dict.fromkeys(TABLES, 0)
 

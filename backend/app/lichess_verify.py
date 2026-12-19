@@ -196,7 +196,7 @@ def _mark_verified(request: Request, user_id: UUID, username: str) -> LinkedAcco
             raise ApiError(
                 409,
                 "account_claimed",
-                "This account is linked to another Chess Coach user.",
+                "This account is linked to another chrainer.ai user.",
             ) from None
         raise
 

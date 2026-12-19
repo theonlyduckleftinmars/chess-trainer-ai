@@ -113,7 +113,7 @@ test("Verify with Lichess goes to Lichess, comes back, verifies once, and ends o
     "GET /chess-accounts": () => ({ data: [lichess(verified)] }),
     [START]: () => ({
       data: {
-        authorize_url: `https://lichess.org/oauth?response_type=code&client_id=chess-coach&state=${STATE}`,
+        authorize_url: `https://lichess.org/oauth?response_type=code&client_id=chrainer.ai&state=${STATE}`,
       },
     }),
     [FINISH]: () => {
@@ -376,7 +376,7 @@ test("a Lichess account linked on the welcome page is verified, comes back to th
     },
     [START]: () => ({
       data: {
-        authorize_url: `https://lichess.org/oauth?response_type=code&client_id=chess-coach&state=${STATE}`,
+        authorize_url: `https://lichess.org/oauth?response_type=code&client_id=chrainer.ai&state=${STATE}`,
       },
     }),
     [FINISH]: () => {

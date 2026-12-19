@@ -283,19 +283,19 @@
       // The sign-up and reset links carry a one-time token hash after "#", which browsers never send to the web host (D36). The other two templates hold no link and no code.
       "template": {
         "confirmation": {
-          "subject": "Confirm your email for Chess Coach",
+          "subject": "Confirm your email for chrainer.ai",
           "content_path": "./supabase/templates/confirmation.html"
         },
         "recovery": {
-          "subject": "Choose a new password for Chess Coach",
+          "subject": "Choose a new password for chrainer.ai",
           "content_path": "./supabase/templates/recovery.html"
         },
         "magic_link": {
-          "subject": "Chess Coach doesn't sign in by email",
+          "subject": "chrainer.ai doesn't sign in by email",
           "content_path": "./supabase/templates/magic_link.html"
         },
         "email_change": {
-          "subject": "Chess Coach doesn't change email addresses by email",
+          "subject": "chrainer.ai doesn't change email addresses by email",
           "content_path": "./supabase/templates/email_change.html"
         }
       },

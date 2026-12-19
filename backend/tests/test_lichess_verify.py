@@ -208,7 +208,7 @@ def test_the_whole_flow_verifies_and_revokes_the_token(
         "code": CODE,
         "code_verifier": verifier,
         "redirect_uri": f"{WEB_ORIGIN}/settings/lichess",
-        "client_id": "chess-coach",
+        "client_id": "chrainer.ai",
     }
     assert account["headers"]["Authorization"] == f"Bearer {TOKEN}"
     assert (revoke["method"], revoke["path"]) == ("DELETE", "/api/token")

@@ -8,7 +8,7 @@ from redis import Redis
 from app.settings import Settings, SettingsError, load_settings
 
 CANARY = "canary-7f3a9"
-DEFAULT_USER_AGENT = "chess-coach-import/1.0"
+DEFAULT_USER_AGENT = "chrainer.ai-import/1.0"
 
 PRODUCTION = {
     "DATABASE_URL": "postgresql+pg8000://app_api:pw@db.example.com:5432/postgres",

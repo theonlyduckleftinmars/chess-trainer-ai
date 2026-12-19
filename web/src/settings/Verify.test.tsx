@@ -15,7 +15,7 @@ vi.mock("@/lib/leave", () => ({ leaveTo: vi.fn() }));
 
 const START = "POST /chess-accounts/lichess/verify/start";
 const AUTHORIZE =
-  "https://lichess.org/oauth?response_type=code&client_id=chess-coach&state=abc";
+  "https://lichess.org/oauth?response_type=code&client_id=chrainer.ai&state=abc";
 
 async function openSettings(
   accounts: unknown[],

@@ -30,7 +30,7 @@ def export(
             ]
             for table in Base.metadata.sorted_tables
         }
-    name = f"chess-coach-export-{datetime.now(UTC).date()}.json"
+    name = f"chrainer-export-{datetime.now(UTC).date()}.json"
     response.headers["Content-Disposition"] = f'attachment; filename="{name}"'
     response.headers["Cache-Control"] = "no-store"
     return ok(data)

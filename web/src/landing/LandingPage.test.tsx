@@ -95,7 +95,7 @@ test("the closing and the footer links go to the sections and the sign-in page",
 
   expect(links).toEqual([
     ["Import my games", "/#import"],
-    ["Chess Coach", "/"],
+    ["chrainer.ai", "/"],
     ["Puzzles", "/#from-your-games"],
     ["Weak spots", "/#weak-spots"],
     ["Review", "/#every-move"],

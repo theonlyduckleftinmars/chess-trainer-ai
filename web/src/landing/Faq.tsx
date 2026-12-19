@@ -4,7 +4,7 @@ import { grid12, lead, sandFrame, screen, wrap } from "./styles";
 
 const QUESTIONS = [
   [
-    "What does Chess Coach cost?",
+    "What does chrainer.ai cost?",
     "Nothing. Imports, reviews, explanations and puzzles are free.",
   ],
   [
@@ -24,7 +24,7 @@ const QUESTIONS = [
     "Yes, after the first import. Sync brings them in now.",
   ],
   [
-    "Can I export or delete my Chess Coach data?",
+    "Can I export or delete my chrainer.ai data?",
     "Yes. Settings has Download my data and Delete my account.",
   ],
 ] as const;

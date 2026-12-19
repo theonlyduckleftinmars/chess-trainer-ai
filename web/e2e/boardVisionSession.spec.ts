@@ -64,7 +64,7 @@ test("the keyboard plays a Find session from the first prompt to the done page",
     name: "Find the square",
   });
   await expect(heading).toBeFocused();
-  await expect(page).toHaveTitle("Find the square, White's side | Chess Coach");
+  await expect(page).toHaveTitle("Find the square, White's side | chrainer.ai");
 
   await page.keyboard.press("Tab");
   await expect(squareAt(page, "e2")).toBeFocused();

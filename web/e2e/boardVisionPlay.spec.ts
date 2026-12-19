@@ -148,7 +148,7 @@ test("the keyboard plays the first line as White, then the next line starts as B
   await expect(
     page.getByRole("heading", { level: 1, name: "Play the move" }),
   ).toBeFocused();
-  await expect(page).toHaveTitle("Play the move, openings | Chess Coach");
+  await expect(page).toHaveTitle("Play the move, openings | chrainer.ai");
   await expect(promptLine(page)).toHaveText("Italian Game, move 1, as White");
   await expect(prompt(page)).toHaveText("e4");
 
